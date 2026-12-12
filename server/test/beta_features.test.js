@@ -77,13 +77,13 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
-    assert.equal(health.version, '1.3.0');
+    assert.equal(health.version, '1.3.1');
     assert.ok(health.pluginSync && typeof health.pluginSync.status === 'string');
 
     const updRes = await fetch(`${baseUrl}/api/app/update-check?force=1`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.3.0');
+    assert.equal(upd.currentVersion, '1.3.1');
     assert.equal(typeof upd.updateAvailable, 'boolean');
     assert.equal(typeof upd.betaChannel, 'boolean');
     assert.equal(typeof upd.canSelfUpdate, 'boolean');
@@ -94,7 +94,7 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     assert.equal(selfUpdStatusRes.status, 200);
     const selfUpdStatus = await selfUpdStatusRes.json();
     assert.equal(selfUpdStatus.state, 'idle');
-    assert.equal(selfUpdStatus.currentVersion, '1.3.0');
+    assert.equal(selfUpdStatus.currentVersion, '1.3.1');
 
     // 1c. GET /api/vodka/list-dirs returns pure-Node drives & directories without hanging
     const repoRoot = path.resolve(__dirname, '..', '..');

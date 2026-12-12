@@ -2654,8 +2654,8 @@
       } else if (msg.type === 'waypoint_updated') {
         applyActiveWaypoint(msg.waypoint || null);
       } else if (msg.type === 'waypoint_ack') {
-        if (msg.action === 'set' && (msg.waypoint_active || msg.blip)) {
-          showToast(`📍 In-game GPS confirmed (${msg.waypoint_active ? 'Waypoint' : 'Blip'})!`);
+        if (msg.action === 'set' && msg.waypoint_active) {
+          showToast('📍 In-game GPS Waypoint set!');
         }
       } else if (msg.type === 'plugin_sync') {
         handlePluginSyncStatus(msg);
