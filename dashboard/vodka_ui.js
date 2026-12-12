@@ -478,6 +478,34 @@
       });
     }
 
+    const checkAppBtn = document.getElementById('btn-check-app-update');
+    if (checkAppBtn) {
+      checkAppBtn.addEventListener('click', async () => {
+        checkAppBtn.disabled = true;
+        setOutput('Checking GitHub Releases for LootGoblin Tracker updates…');
+        const { ok, data } = await apiJson('/api/app/update-check?force=1');
+        checkAppBtn.disabled = false;
+        if (!ok || !data) {
+          setOutput('Failed to query local update-check endpoint.', true);
+          return;
+        }
+        window.dispatchEvent(new CustomEvent('lootgoblin:recheck-updates', { detail: data }));
+        const ch = data.betaChannel ? 'Beta + Stable' : 'Stable Only';
+        if (data.error) {
+          setOutput(
+            `Current version: v${data.currentVersion} (${ch})\nGitHub unreachable: ${data.error}\nReleases: ${data.releaseUrl}`,
+            true
+          );
+        } else if (data.updateAvailable) {
+          setOutput(
+            `Update available: v${data.latestVersion} (current: v${data.currentVersion}, channel: ${ch})\nDownload: ${data.releaseUrl}`
+          );
+        } else {
+          setOutput(`Up to date! Installed: v${data.currentVersion} (latest on GitHub: v${data.latestVersion}, channel: ${ch}).`);
+        }
+      });
+    }
+
     const betaChk = document.getElementById('chk-beta-updates');
     if (betaChk) {
       betaChk.addEventListener('change', async () => {

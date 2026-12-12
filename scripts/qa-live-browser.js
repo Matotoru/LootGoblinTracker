@@ -589,7 +589,7 @@ async function run() {
 
     // 14. Update Checker API, Zero Console Errors
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.3.0-beta.4', 'Update API must report 1.3.0-beta.4');
+    assert.equal(updateApi.currentVersion, '1.3.0-beta.5', 'Update API must report 1.3.0-beta.5');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
        pill.textContent = '⬆ Update v1.3.1';
@@ -633,8 +633,15 @@ async function run() {
       `const modal = document.getElementById('vodka-modal');
        const chk = document.getElementById('chk-beta-updates');
        const obs = document.getElementById('obs-overlay-url')?.value || '';
-       return modal && !modal.classList.contains('hidden') && chk && obs.includes('/overlay') ? { obs, checked: chk.checked } : null;`,
-      'Setup modal exposes #chk-beta-updates and OBS overlay URL'
+       const updBtn = document.getElementById('btn-check-app-update');
+       return modal && !modal.classList.contains('hidden') && chk && updBtn && obs.includes('/overlay') ? { obs, checked: chk.checked } : null;`,
+      'Setup modal exposes #chk-beta-updates, #btn-check-app-update and OBS overlay URL'
+    );
+    await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
+    await cdp.waitFor(
+      `const out = document.getElementById('vodka-output');
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.3.0-beta.5') ? out.textContent : null;`,
+      'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
 

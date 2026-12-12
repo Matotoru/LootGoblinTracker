@@ -67,12 +67,13 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const baseUrl = `http://127.0.0.1:${info.httpPort}`;
 
     // 1. GET /api/app/update-check returns valid JSON with beta version & betaChannel flag
-    const updRes = await fetch(`${baseUrl}/api/app/update-check`);
+    const updRes = await fetch(`${baseUrl}/api/app/update-check?force=1`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.3.0-beta.4');
+    assert.equal(upd.currentVersion, '1.3.0-beta.5');
     assert.equal(typeof upd.updateAvailable, 'boolean');
     assert.equal(typeof upd.betaChannel, 'boolean');
+    assert.equal(typeof upd.checkedAt, 'number');
     assert.ok(typeof upd.releaseUrl === 'string' && upd.releaseUrl.length > 0);
 
     // 1c. GET /api/vodka/list-dirs returns pure-Node drives & directories without hanging

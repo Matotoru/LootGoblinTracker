@@ -38,7 +38,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.3.0-beta.4';
+const APP_VERSION = '1.3.0-beta.5';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -957,16 +957,17 @@ function createServer(options = {}) {
     if (req.method === 'GET' && pathname === '/api/app/update-check') {
       const cfg = loadConfig();
       const chParam = parsedUrl.searchParams.get('channel');
+      const force = parsedUrl.searchParams.get('force') === '1';
       const betaChannel = Boolean(chParam === 'beta' || (chParam !== 'stable' && (cfg.betaChannel || APP_VERSION.includes('-beta'))));
       const cacheKey = betaChannel ? 'beta' : 'stable';
       const now = Date.now();
-      if (updateCheckCache[cacheKey] && now - updateCheckCache[cacheKey].ts < 3600 * 1000) {
+      if (!force && updateCheckCache[cacheKey] && now - updateCheckCache[cacheKey].ts < 5 * 60 * 1000) {
         sendJson(res, 200, updateCheckCache[cacheKey].data);
         return;
       }
       try {
         const ac = new AbortController();
-        const timer = setTimeout(() => ac.abort(), 5000);
+        const timer = setTimeout(() => ac.abort(), 10000);
         const targetUrl = betaChannel ? GITHUB_RELEASES_LIST_URL : GITHUB_RELEASE_LATEST_URL;
         const ghRes = await fetch(targetUrl, {
           headers: { 'User-Agent': 'LootGoblinTracker/' + APP_VERSION, Accept: 'application/vnd.github+json' },
@@ -1000,17 +1001,21 @@ function createServer(options = {}) {
           updateAvailable,
           isPrerelease: Boolean(bestRel && bestRel.prerelease),
           betaChannel,
+          checkedAt: now,
+          error: null,
           releaseUrl: (bestRel && bestRel.url) || 'https://github.com/Matotoru/LootGoblinTracker/releases/latest',
         };
         updateCheckCache[cacheKey] = { ts: now, data: payload };
         sendJson(res, 200, payload);
-      } catch (_err) {
+      } catch (err) {
         sendJson(res, 200, {
           currentVersion: APP_VERSION,
           latestVersion: APP_VERSION,
           updateAvailable: false,
           isPrerelease: APP_VERSION.includes('-beta'),
           betaChannel,
+          checkedAt: Date.now(),
+          error: err && err.message ? err.message : 'GitHub unreachable',
           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/latest',
         });
       }

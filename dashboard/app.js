@@ -2854,16 +2854,18 @@
       });
     });
 
-    window.addEventListener('lootgoblin:recheck-updates', () => {
-      checkAppUpdates(true);
+    window.addEventListener('lootgoblin:recheck-updates', (e) => {
+      const detail = e && e.detail && typeof e.detail === 'object' ? e.detail : null;
+      checkAppUpdates(true, detail, !detail);
     });
     setInterval(refreshGameStatusPill, 2000);
+    setInterval(() => checkAppUpdates(false), 10 * 60 * 1000);
   }
 
-  async function checkAppUpdates(forceHide = false) {
+  async function checkAppUpdates(forceHide = false, prefetched = null, forceFresh = false) {
     const pill = document.getElementById('btn-app-update');
     if (!pill) return;
-    const res = await fetchJsonSafe('/api/app/update-check');
+    const res = prefetched || (await fetchJsonSafe(`/api/app/update-check${forceFresh ? '?force=1' : ''}`));
     if (res && res.updateAvailable && res.releaseUrl) {
       pill.href = res.releaseUrl;
       pill.textContent = `⬆ Update v${res.latestVersion}`;
