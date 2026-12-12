@@ -70,10 +70,19 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const updRes = await fetch(`${baseUrl}/api/app/update-check`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.3.0-beta.3');
+    assert.equal(upd.currentVersion, '1.3.0-beta.4');
     assert.equal(typeof upd.updateAvailable, 'boolean');
     assert.equal(typeof upd.betaChannel, 'boolean');
     assert.ok(typeof upd.releaseUrl === 'string' && upd.releaseUrl.length > 0);
+
+    // 1c. GET /api/vodka/list-dirs returns pure-Node drives & directories without hanging
+    const repoRoot = path.resolve(__dirname, '..', '..');
+    const dirsRes = await fetch(`${baseUrl}/api/vodka/list-dirs?dir=${encodeURIComponent(repoRoot)}`);
+    assert.equal(dirsRes.status, 200);
+    const dirsJson = await dirsRes.json();
+    assert.equal(dirsJson.ok, true);
+    assert.ok(Array.isArray(dirsJson.drives) && dirsJson.drives.length >= 1);
+    assert.ok(dirsJson.dirs.some((d) => d.name === 'server') && dirsJson.dirs.some((d) => d.name === 'dashboard'));
 
     // 1b. GET /api/data/extended, /api/data/thresholds (35 rows), /api/data/catalog (40 gang ops), & GET /overlay return valid v1.3.0 payloads
     const extRes = await fetch(`${baseUrl}/api/data/extended`);

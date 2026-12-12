@@ -560,6 +560,19 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-vodka-setup').click();`);
     await cdp.waitFor(`return !document.getElementById('vodka-modal')?.classList.contains('hidden') && (document.getElementById('vodka-status-pills')?.children?.length || 0) > 0;`, 'Setup modal opened & loaded');
     await sleep(250);
+    await cdp.eval(`document.querySelector('[data-browse-target="input-vodka-dir"]')?.click();`);
+    const fpOpened = await cdp.waitFor(
+      `const fp = document.getElementById('folder-picker-modal');
+       const drives = document.querySelectorAll('#fp-drives .fp-drive-chip').length;
+       const rows = document.querySelectorAll('#fp-list .fp-row').length;
+       const btn = document.querySelector('[data-browse-target="input-vodka-dir"]');
+       return fp && !fp.classList.contains('hidden') && drives >= 1 && rows >= 1 && btn && !btn.disabled ? { drives, rows, btnText: btn.textContent.trim() } : null;`,
+      'Browse button opens in-app folder picker with drives & folders'
+    );
+    await cdp.eval(`document.getElementById('btn-fp-select').click();`);
+    await cdp.waitFor(`return document.getElementById('folder-picker-modal')?.classList.contains('hidden');`, 'Folder picker closes on Select');
+    const vodkaPathAfterBrowse = await cdp.eval(`return document.getElementById('input-vodka-dir')?.value?.trim() || '';`);
+    assert.ok(vodkaPathAfterBrowse.length > 0, 'Browse folder picker must populate input-vodka-dir');
     await cdp.eval(`document.querySelector('#runtime-mode-switcher [data-runtime-mode="larpcity"]')?.click();`);
     const larpSwitchOk = await cdp.waitFor(`return document.getElementById('btn-vodka-deploy')?.textContent?.includes('LARPCity');`, 'Switch runtime to LARPCity in Setup modal');
     await cdp.eval(`document.querySelector('#runtime-mode-switcher [data-runtime-mode="vodka"]')?.click(); document.getElementById('btn-vodka-close').click();`);
@@ -576,7 +589,7 @@ async function run() {
 
     // 14. Update Checker API, Zero Console Errors
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.3.0-beta.3', 'Update API must report 1.3.0-beta.3');
+    assert.equal(updateApi.currentVersion, '1.3.0-beta.4', 'Update API must report 1.3.0-beta.4');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
        pill.textContent = '⬆ Update v1.3.1';

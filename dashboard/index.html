@@ -382,6 +382,35 @@
     </div>
   </div>
 
+  <!-- In-App Folder Picker Modal (fast pure-Node fallback/primary replacing flaky WinForms dialogs) -->
+  <div class="modal-backdrop hidden" id="folder-picker-modal" role="dialog" aria-modal="true" aria-labelledby="folder-picker-title">
+    <div class="modal-card modal-card-lg fp-modal-card">
+      <div class="modal-header">
+        <h3 id="folder-picker-title">Select Folder</h3>
+        <button class="btn-icon" id="btn-fp-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="fp-drives-bar" id="fp-drives"></div>
+        <div class="fp-path-bar">
+          <button type="button" class="btn btn-sm" id="btn-fp-up" title="Parent folder">⬆ Up</button>
+          <input type="text" id="fp-path-input" placeholder="C:\Games\VODKA" autocomplete="off" />
+          <button type="button" class="btn btn-sm" id="btn-fp-go">Go</button>
+        </div>
+        <div class="fp-current-badges" id="fp-current-badges"></div>
+        <div class="fp-list" id="fp-list">
+          <div class="empty-hint">Loading folders…</div>
+        </div>
+      </div>
+      <div class="modal-footer fp-footer">
+        <button type="button" class="btn btn-sm" id="btn-fp-native" title="Try native Windows Open File dialog">🪟 Windows Dialog</button>
+        <div class="fp-footer-right">
+          <button type="button" class="btn btn-sm" id="btn-fp-cancel">Cancel</button>
+          <button type="button" class="btn btn-sm btn-accent" id="btn-fp-select">✓ Select This Folder</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Live Toast Notifications -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 

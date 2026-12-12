@@ -212,24 +212,155 @@
       });
     }
 
-    // Browse buttons (native Windows FolderBrowserDialog)
+    // Instant In-App Folder Picker + optional native Windows Dialog
+    let fpState = {
+      targetId: '',
+      title: 'Select Folder',
+      currentDir: '',
+      parentDir: '',
+    };
+
+    const fpModal = document.getElementById('folder-picker-modal');
+    const fpTitle = document.getElementById('folder-picker-title');
+    const fpDrives = document.getElementById('fp-drives');
+    const fpPathInput = document.getElementById('fp-path-input');
+    const fpCurrentBadges = document.getElementById('fp-current-badges');
+    const fpList = document.getElementById('fp-list');
+    const fpUpBtn = document.getElementById('btn-fp-up');
+
+    async function loadFolderPickerDir(dirPath) {
+      if (!fpList) return;
+      fpList.innerHTML = '<div class="empty-hint">Loading folders…</div>';
+      const q = dirPath ? `?dir=${encodeURIComponent(dirPath)}` : '';
+      const { ok, data } = await apiJson(`/api/vodka/list-dirs${q}`);
+      if (!ok || !data || !data.ok) {
+        fpList.innerHTML = `<div class="empty-hint">Failed to open path: ${(data && data.error) || 'Error'}</div>`;
+        return;
+      }
+      fpState.currentDir = data.currentDir || '';
+      fpState.parentDir = data.parentDir || '';
+      if (fpPathInput) fpPathInput.value = fpState.currentDir;
+      if (fpUpBtn) fpUpBtn.disabled = !fpState.parentDir;
+
+      if (fpDrives) {
+        const items = [
+          ...(data.drives || []).map((d) => ({ label: `💾 ${d}`, path: d })),
+          ...(data.shortcuts || []).map((s) => ({ label: `★ ${s.label}`, path: s.path })),
+        ];
+        fpDrives.innerHTML = '';
+        for (const it of items) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `fp-drive-chip${fpState.currentDir.toLowerCase() === it.path.toLowerCase() ? ' is-active' : ''}`;
+          b.textContent = it.label;
+          b.addEventListener('click', () => loadFolderPickerDir(it.path));
+          fpDrives.appendChild(b);
+        }
+      }
+
+      if (fpCurrentBadges) {
+        const badges = Array.isArray(data.currentBadges) ? data.currentBadges : [];
+        fpCurrentBadges.innerHTML = badges.length
+          ? badges.map((b) => `<span class="fp-badge">✓ ${b} detected here</span>`).join('')
+          : '<span class="muted" style="font-size:11px;">Open a folder or click "Select This Folder" to use the current path.</span>';
+      }
+
+      const dirs = Array.isArray(data.dirs) ? data.dirs : [];
+      if (!dirs.length) {
+        fpList.innerHTML = `<div class="empty-hint">${data.error ? `Cannot list folder: ${data.error}` : 'No subfolders inside this directory.'}</div>`;
+        return;
+      }
+      fpList.innerHTML = '';
+      for (const d of dirs) {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'fp-row';
+        const left = document.createElement('span');
+        left.className = 'fp-row-name';
+        left.textContent = `📁 ${d.name}`;
+        row.appendChild(left);
+        if (Array.isArray(d.badges) && d.badges.length) {
+          const right = document.createElement('span');
+          right.className = 'fp-row-badges';
+          for (const bg of d.badges) {
+            const chip = document.createElement('span');
+            chip.className = 'fp-badge';
+            chip.textContent = bg;
+            right.appendChild(chip);
+          }
+          row.appendChild(right);
+        }
+        row.addEventListener('click', () => loadFolderPickerDir(d.path));
+        fpList.appendChild(row);
+      }
+    }
+
+    function openFolderPicker(targetId, title, initialPath) {
+      if (!fpModal) return;
+      fpState.targetId = targetId;
+      fpState.title = title || 'Select Folder';
+      if (fpTitle) fpTitle.textContent = fpState.title;
+      fpModal.classList.remove('hidden');
+      loadFolderPickerDir(initialPath || '');
+    }
+
+    function closeFolderPicker() {
+      if (fpModal) fpModal.classList.add('hidden');
+    }
+
+    document.getElementById('btn-fp-close')?.addEventListener('click', closeFolderPicker);
+    document.getElementById('btn-fp-cancel')?.addEventListener('click', closeFolderPicker);
+    if (fpModal) {
+      fpModal.addEventListener('click', (e) => {
+        if (e.target === fpModal) closeFolderPicker();
+      });
+    }
+    fpUpBtn?.addEventListener('click', () => {
+      if (fpState.parentDir) loadFolderPickerDir(fpState.parentDir);
+    });
+    document.getElementById('btn-fp-go')?.addEventListener('click', () => {
+      if (fpPathInput) loadFolderPickerDir(fpPathInput.value);
+    });
+    fpPathInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        loadFolderPickerDir(fpPathInput.value);
+      }
+    });
+    document.getElementById('btn-fp-select')?.addEventListener('click', () => {
+      const input = document.getElementById(fpState.targetId);
+      const chosen = (fpPathInput && fpPathInput.value.trim()) || fpState.currentDir;
+      if (input && chosen) {
+        input.value = chosen;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      closeFolderPicker();
+    });
+    const nativeBtn = document.getElementById('btn-fp-native');
+    nativeBtn?.addEventListener('click', async () => {
+      nativeBtn.disabled = true;
+      const prev = nativeBtn.textContent;
+      nativeBtn.textContent = 'Opening…';
+      const { data } = await apiJson('/api/vodka/browse', {
+        method: 'POST',
+        body: JSON.stringify({ title: fpState.title, initialPath: fpState.currentDir }),
+      });
+      nativeBtn.disabled = false;
+      nativeBtn.textContent = prev;
+      if (data && data.path) {
+        const input = document.getElementById(fpState.targetId);
+        if (input) input.value = data.path;
+        closeFolderPicker();
+      }
+    });
+
+    // Browse buttons open the instant in-app folder picker cleanly
     document.querySelectorAll('[data-browse-target]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
+      btn.addEventListener('click', () => {
         const targetId = btn.getAttribute('data-browse-target');
         const title = btn.getAttribute('data-browse-title') || 'Select folder';
         const input = document.getElementById(targetId);
-        btn.disabled = true;
-        const prev = btn.textContent;
-        btn.textContent = '…';
-        const { data } = await apiJson('/api/vodka/browse', {
-          method: 'POST',
-          body: JSON.stringify({ title, initialPath: input ? input.value : '' }),
-        });
-        btn.disabled = false;
-        btn.textContent = prev;
-        if (data && data.path && input) {
-          input.value = data.path;
-        }
+        openFolderPicker(targetId, title, input ? input.value : '');
       });
     });
 

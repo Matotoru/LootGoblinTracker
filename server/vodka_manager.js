@@ -390,25 +390,151 @@ async function runDiagnose({
   return runPowerShellFile(scriptPath, args);
 }
 
+let activeBrowseChild = null;
+
+function inspectDirBadges(dirPath) {
+  const badges = [];
+  try {
+    if (fs.existsSync(path.join(dirPath, 'vodka.exe'))) badges.push('VODKA');
+    if (fs.existsSync(path.join(dirPath, 'larp.exe')) || fs.existsSync(path.join(dirPath, 'Larp', 'bin', 'larp.exe'))) badges.push('LARPCity');
+    if (fs.existsSync(path.join(dirPath, 'game_scarlett_master.exe'))) badges.push('Game');
+    if (fs.existsSync(path.join(dirPath, '7952987A')) || /[\\/]7952987A$/i.test(dirPath)) badges.push('Saves');
+  } catch {
+    // ignore permission errors
+  }
+  return badges;
+}
+
+function listDirectories(rawDir = '') {
+  const drives = [];
+  if (process.platform === 'win32') {
+    for (let code = 67; code <= 90; code += 1) {
+      const root = `${String.fromCharCode(code)}:\\`;
+      try {
+        if (fs.existsSync(root)) drives.push(root);
+      } catch {
+        // ignore inaccessible drive
+      }
+    }
+  } else {
+    drives.push('/');
+  }
+
+  const shortcutCandidates = [
+    { label: 'User Home', path: os.homedir() },
+    process.env.LOCALAPPDATA ? { label: 'LocalAppData\\larp', path: path.join(process.env.LOCALAPPDATA, 'larp', 'data') } : null,
+    { label: 'C:\\Games', path: 'C:\\Games' },
+    { label: 'D:\\Games', path: 'D:\\Games' },
+    { label: 'F:\\Games', path: 'F:\\Games' },
+  ].filter(Boolean);
+
+  const shortcuts = [];
+  for (const sc of shortcutCandidates) {
+    try {
+      if (sc.path && fs.existsSync(sc.path) && fs.statSync(sc.path).isDirectory()) {
+        shortcuts.push(sc);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  let currentDir = String(rawDir || '').trim().replace(/^"(.*)"$/, '$1');
+  if (currentDir && !fs.existsSync(currentDir)) {
+    let probe = path.dirname(currentDir);
+    while (probe && probe !== path.dirname(probe) && !fs.existsSync(probe)) {
+      probe = path.dirname(probe);
+    }
+    currentDir = probe && fs.existsSync(probe) ? probe : '';
+  }
+  if (currentDir) {
+    try {
+      const st = fs.statSync(currentDir);
+      if (!st.isDirectory()) currentDir = path.dirname(currentDir);
+    } catch {
+      currentDir = '';
+    }
+  }
+
+  if (!currentDir) {
+    currentDir = drives[0] || os.homedir() || REPO_ROOT;
+  }
+  currentDir = path.resolve(currentDir);
+  const parsedRoot = path.parse(currentDir).root;
+  const parentDir = currentDir === parsedRoot ? '' : path.dirname(currentDir);
+
+  const dirs = [];
+  let readError = '';
+  try {
+    const entries = fs.readdirSync(currentDir, { withFileTypes: true });
+    for (const ent of entries) {
+      if (!ent.isDirectory()) continue;
+      if (ent.name === '$Recycle.Bin' || ent.name === 'System Volume Information') continue;
+      const fullPath = path.join(currentDir, ent.name);
+      dirs.push({
+        name: ent.name,
+        path: fullPath,
+        badges: inspectDirBadges(fullPath),
+      });
+    }
+    dirs.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  } catch (err) {
+    readError = err.message;
+  }
+
+  return {
+    ok: true,
+    currentDir,
+    parentDir,
+    drives,
+    shortcuts,
+    currentBadges: inspectDirBadges(currentDir),
+    dirs,
+    error: readError || undefined,
+  };
+}
+
 function browseFolderDialog(title = 'Select VODKA folder', initialPath = '') {
   return new Promise((resolve) => {
+    if (activeBrowseChild) {
+      try {
+        activeBrowseChild.kill();
+      } catch {
+        // ignore
+      }
+      activeBrowseChild = null;
+    }
+
     const psCode = `
 Add-Type -AssemblyName System.Windows.Forms
-$dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-$dlg.Description = $env:LG_DLG_TITLE
-$dlg.ShowNewFolderButton = $false
-if ($env:LG_DLG_INIT -and (Test-Path -LiteralPath $env:LG_DLG_INIT)) { $dlg.SelectedPath = $env:LG_DLG_INIT }
+$dlg = New-Object System.Windows.Forms.OpenFileDialog
+$dlg.Title = $env:LG_DLG_TITLE
+$dlg.ValidateNames = $false
+$dlg.CheckFileExists = $false
+$dlg.CheckPathExists = $true
+$dlg.FileName = 'Select Folder'
+$dlg.Filter = 'Folders|*.this_extension_does_not_exist'
+if ($env:LG_DLG_INIT -and (Test-Path -LiteralPath $env:LG_DLG_INIT)) { $dlg.InitialDirectory = $env:LG_DLG_INIT }
 $owner = New-Object System.Windows.Forms.Form
 $owner.TopMost = $true
+$owner.ShowInTaskbar = $true
+$owner.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
+$owner.Width = 1
+$owner.Height = 1
+$owner.Opacity = 0
+$owner.Show()
+$owner.Activate()
 $res = $dlg.ShowDialog($owner)
 $owner.Dispose()
-if ($res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }
+if ($res -eq [System.Windows.Forms.DialogResult]::OK -and $dlg.FileName) {
+  Write-Output (Split-Path -Parent $dlg.FileName)
+}
 `;
-    execFile(
+    const child = execFile(
       'powershell.exe',
       ['-NoProfile', '-STA', '-Command', psCode],
       {
-        timeout: 120000,
+        timeout: 60000,
         windowsHide: true,
         env: {
           ...process.env,
@@ -417,6 +543,7 @@ if ($res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.Select
         },
       },
       (err, stdout) => {
+        if (activeBrowseChild === child) activeBrowseChild = null;
         const picked = (stdout || '').trim();
         resolve({
           ok: !err && Boolean(picked),
@@ -425,6 +552,7 @@ if ($res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.Select
         });
       }
     );
+    activeBrowseChild = child;
   });
 }
 
@@ -492,6 +620,7 @@ module.exports = {
   getLanUrls,
   runDeploy,
   runDiagnose,
+  listDirectories,
   browseFolderDialog,
   parseViceTraceContent,
   openBrowser,

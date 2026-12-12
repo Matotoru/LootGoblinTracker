@@ -25,6 +25,7 @@ const {
   getLanUrls,
   runDeploy,
   runDiagnose,
+  listDirectories,
   browseFolderDialog,
   parseViceTraceContent,
   openBrowser,
@@ -37,7 +38,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.3.0-beta.3';
+const APP_VERSION = '1.3.0-beta.4';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -832,6 +833,17 @@ function createServer(options = {}) {
         sendJson(res, 200, { ok: true, ...env });
       } catch (err) {
         sendJson(res, 400, { ok: false, error: err.message });
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/vodka/list-dirs') {
+      try {
+        const dirParam = parsedUrl.searchParams.get('dir') || '';
+        const result = listDirectories(dirParam);
+        sendJson(res, 200, result);
+      } catch (err) {
+        sendJson(res, 500, { ok: false, error: err.message });
       }
       return;
     }

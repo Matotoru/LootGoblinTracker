@@ -1842,6 +1842,116 @@ body {
   display: none;
 }
 
+#folder-picker-modal {
+  z-index: 2500;
+}
+.fp-drives-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.fp-drive-chip {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  background: rgba(0, 240, 255, 0.08);
+  color: #e4ecff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fp-drive-chip:hover,
+.fp-drive-chip.is-active {
+  background: rgba(0, 240, 255, 0.22);
+  border-color: #00f0ff;
+  color: #ffffff;
+}
+.fp-path-bar {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.fp-path-bar input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(9, 12, 20, 0.94);
+  color: #eef2ff;
+  font-size: 12px;
+  font-family: Consolas, monospace;
+}
+.fp-current-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+  min-height: 20px;
+}
+.fp-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(79, 209, 117, 0.16);
+  border: 1px solid rgba(79, 209, 117, 0.5);
+  color: #7df6a4;
+  font-size: 11px;
+  font-weight: 700;
+}
+.fp-list {
+  max-height: 290px;
+  overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  background: rgba(9, 12, 20, 0.86);
+  padding: 4px;
+}
+.fp-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #e6ecff;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.fp-row:hover {
+  background: rgba(0, 240, 255, 0.13);
+}
+.fp-row-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fp-row-badges {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.fp-footer {
+  justify-content: space-between !important;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fp-footer-right {
+  display: flex;
+  gap: 8px;
+}
+
 @media (max-width: 900px) {
   .topbar {
     height: auto;
