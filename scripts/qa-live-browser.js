@@ -589,7 +589,7 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & Zero Console Errors
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.3.0-beta.8', 'Update API must report 1.3.0-beta.8');
+    assert.equal(updateApi.currentVersion, '1.3.0', 'Update API must report 1.3.0');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
@@ -598,7 +598,7 @@ async function run() {
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.3.0-beta.8',
+           currentVersion: '1.3.0',
            latestVersion: '1.3.1',
            downloadSize: 28 * 1024 * 1024,
            downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.3.1/LootGoblinTracker-Portable.zip',
@@ -658,7 +658,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.3.0-beta.8') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.3.0') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);

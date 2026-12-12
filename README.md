@@ -21,22 +21,24 @@ Local **100% completion auto-tracker** and interactive **HiDPI Leonida map** for
 1. Download **`LootGoblinTracker-Portable.zip`** from **[Releases](https://github.com/Matotoru/LootGoblinTracker/releases/latest)** and extract the folder anywhere (Node.js is already bundled; do not run `.exe` from inside the ZIP).
 2. Launch **`LootGoblinTracker.exe`**:
    - The map opens automatically in your browser (`http://127.0.0.1:8080/`).
-   - A purple goblin icon appears in both the Windows system tray and taskbar.
+   - A purple goblin icon sits cleanly in the Windows system tray near the clock (left-click opens the map, right-click opens menu/exit).
 3. Click **`⚙ Setup`** in the top-right corner of the map:
    - Choose your runtime: **`VODKA (mods\)`** or **`LARPCity (Larp\bin\)`**.
-   - Use **`Browse…`** to select your **VODKA** (`vodka.exe`) or **LARPCity** (`Larp\` / `Larp\bin\`) folder and your **Saves** folder (`data\7952987A` or `%LOCALAPPDATA%\larp\data\7952987A`).
-   - Click **`Save Paths`** → **`Install Plugin`**.
+   - Use **`Browse…`** (instant in-app folder picker) to select your **VODKA** (`vodka.exe`) or **LARPCity** (`Larp\` / `Larp\bin\`) folder and your **Saves** folder (`data\7952987A` or `%LOCALAPPDATA%\larp\data\7952987A`).
+   - Click **`Save Paths`** → **`Install Plugin`**. After initial setup, future updates automatically sync `auto_tracker.asi` and native tables when the game isn't running!
 4. Launch the game through VODKA or LARPCity (`series-x.cmd` / `series-s.cmd`) — once you load into the world, your player position and found items sync automatically.
 
 ### Key Features
 
-- **HiDPI Vector Leonida Map:** `Day` and `Night` styles, smooth auto-centering when opening pins near screen edges, crisp `14×14 px` player dot, and `Hide Found` toggle (hides one-time items while keeping shops, garages, and repeatable activities visible).
+- **Smooth GPU-Optimized Leonida Map:** Single-Canvas 2× Retina Sprite-Atlas marker renderer (`28px` spatial hit-grid, zero DOM pin thrashing or edge pop-in) + 180-tile LRU cache (`Day` / `Night`), `Hide Found` toggle, smooth auto-centering popups, and crisp `14×14 px` player dot.
 - **Full Auto-Tracking (`auto_tracker.asi` + read-only save watcher):**
-  - **1,360** collectible hashes (including **18** Collectible Card sets tracked individually, Meteorites, Kenton's Treasures, Wyman cars, and more).
-  - **Unique Weapons** (`kitcollected` + unlocks + inventory) and **231** weapon pickups with distinct markers.
+  - **35 official 100% completion thresholds** with real completion weights, **4 Extended Tabs** (`Challenges`, `Trophies`, `Animals`, `Side Missions`), and full **Vehicles** (600+ Base & Standout across 16 classes) & **Weapons** (200+ Unique & Standard Issue) compendiums.
+  - **1,360** collectible hashes (including individual Collectible Card sets, Meteorites, Style Magazines, Kenton's Treasures, Doubloons, Wyman cars, and more).
   - **Illegal Operations (`40/40`)** with a hybrid **`KEY VALUABLES`** HUD inside each hideout card: previews safes, luxury watches, standout vehicles, and unique/legendary weapons, syncs live with save slots, and lets you toggle or jump straight to each valuable.
-  - **Robberies, Standout Vehicles, Random Events** (transient script thread detector), plus separate **`Kitty Litter Labs`** and **`Skunk Ape Effigies (Kirk's)`** filters.
-- **One-Click Map Data Updater:** **`↻ Update Map Data`** button in Setup pulls upstream map updates directly from GitHub.
+  - **Robberies, Standout Vehicles (`16` vehicle classes), Random Events** (transient script thread detector), plus separate **`Kitty Litter Labs`** and **`Skunk Ape Effigies (Kirk's)`** filters.
+- **In-Game GPS Waypoints & Route Planner:** Set an in-game GPS route + objective blip directly from any map popup (**`📍 Waypoint`** button), plan custom multi-stop routes, drop custom note pins (`Right-click`), and visualize explored regions (**Visual Fog of War**, 52 regions).
+- **Local In-App Self-Updater & One-Click Data Updater:** **`⬆ Update`** downloads & verifies releases via SHA-256 right inside the dashboard (preserving configs & progress) with an optional Beta Update Channel toggle, **`Auto-Sync`** keeps `auto_tracker.asi` updated automatically, and **`↻ Update Map Data`** pulls upstream map updates directly from GitHub.
+- **Bilingual UI (`EN / RU`), Mobile Layout & Streamer OBS `/overlay`:** Full interface translation, quick filter presets, multi-profile save switching, responsive mobile view, LAN QR second-screen mode, and transparent **`/overlay`** widget for OBS/streamers.
 
 ### Building from Source
 
@@ -101,22 +103,24 @@ Contributions, bug reports, missing hashes/coordinates, and PRs are welcome!
 1. Скачайте **`LootGoblinTracker-Portable.zip`** со страницы **[Releases](https://github.com/Matotoru/LootGoblinTracker/releases/latest)** и распакуйте архив в любую папку (Node.js уже встроен; не запускайте `.exe` прямо из ZIP).
 2. Запустите **`LootGoblinTracker.exe`**:
    - Карта автоматически откроется в браузере (`http://127.0.0.1:8080/`).
-   - Значок фиолетового гоблина появится в системном трее и на панели задач Windows.
+   - Значок фиолетового гоблина появится в системном трее возле часов (не захламляя панель задач: ЛКМ — открыть карту, ПКМ — меню/выход).
 3. Нажмите **`⚙ Setup`** в правом верхнем углу карты:
    - Выберите нужный рантайм: **`VODKA (mods\)`** или **`LARPCity (Larp\bin\)`**.
-   - Через **`Browse…`** укажите папку с **VODKA** (`vodka.exe`) или **LARPCity** (`Larp\` / `Larp\bin\`) и папку сейвов (`data\7952987A` или `%LOCALAPPDATA%\larp\data\7952987A`).
-   - Нажмите **`Save Paths`** → **`Install Plugin`**.
+   - Через **`Browse…`** (встроенный выбор папок) укажите папку с **VODKA** (`vodka.exe`) или **LARPCity** (`Larp\` / `Larp\bin\`) и папку сейвов (`data\7952987A` или `%LOCALAPPDATA%\larp\data\7952987A`).
+   - Нажмите **`Save Paths`** → **`Install Plugin`**. После первой установки плагин `auto_tracker.asi` и таблицы нативов обновляются автоматически!
 4. Запустите игру через VODKA или LARPCity (`series-x.cmd` / `series-s.cmd`) — после входа в мир позиция игрока и найденные предметы начнут отмечаться автоматически.
 
 ### Основные возможности
 
-- **HiDPI векторная карта Леониды:** режимы `Day` и `Night`, плавное автоцентрирование при открытии карточек у края экрана, аккуратная точка игрока (`14×14 px`) и фильтр `Hide Found` (скрывает одноразовые предметы, оставляя магазины, гаражи и активности).
+- **Быстрая карта Леониды (оптимизация GPU):** единый 2× Retina `<canvas>`-слой маркеров со спрайт-атласом и пространственной сеткой кликов (без подгрузки точек с краёв и пересоздания тысяч SVG) + LRU-кэш на `180` тайлов (`Day` и `Night`), автоцентрирование карточек, точка игрока (`14×14 px`) и фильтр `Hide Found`.
 - **Полный автотрекер (`auto_tracker.asi` + read-only парсер сейвов):**
-  - **1 360** коллекционных хэшей (включая **18** наборов коллекционных карточек с прогрессом по каждому сету, метеориты, сокровища Кентона, машины Уаймана и др.).
-  - **Уникальное оружие** (`kitcollected` + разблокировки + инвентарь) и **231** точка подбора оружия с разными маркерами.
-  - **Illegal Operations (`40/40`)** с гибридным HUD-блоком **`KEY VALUABLES`** прямо в карточке логова: предпросмотр всех ключевых ценностей (сейфы, люксовые часы, уникальные авто и оружие), живая синхронизация со слотами сейва, быстрая отметка и переход к самой ценности.
-  - **Ограбления, стендаут-автомобили, рандомные ивенты** (детектор транзиентных скриптов), а также раздельные категории **`Kitty Litter Labs`** и **`Skunk Ape Effigies (Kirk's)`**.
-- **Обновление базы карты в 1 клик:** кнопка **`↻ Update Map Data`** в окне настройки.
+  - **Все 35 официальных целей прогресса на 100%**, **4 расширенных вкладки** (`Challenges`, `Trophies`, `Animals`, `Side Missions`) и полные каталоги **Vehicles** (`600+` базовых и стендаут-авто по **16 классам**) и **Weapons** (`200+` уникальных и обычных стволов).
+  - **1 360** коллекционных хэшей (коллекционные карточки по сетам, метеориты, журналы стиля, сокровища Кентона, дублоны, машины Уаймана и др.).
+  - **Illegal Operations (`40/40`)** с блоком **`KEY VALUABLES`** в карточке логова: предпросмотр сейфов, часов, уникальных авто и оружия, живая синхронизация со слотами сейва и переход к ценности.
+  - **Ограбления, стендаут-автомобили по классам, рандомные ивенты** и раздельные фильтры **`Kitty Litter Labs`** и **`Skunk Ape Effigies (Kirk's)`**.
+- **GPS-вейпоинты в игру и планировщик маршрута:** кнопка **`📍 Waypoint`** в карточке любой точки ставит метку прямо на внутриигровую карту и мини-радар; также доступны планировщик маршрута, заметки на карте (`ПКМ`) и визуальный **Туман войны** (52 региона).
+- **Локальное автообновление трекера и плагина:** кнопка **`⬆ Update`** скачивает и проверяет SHA-256 архива прямо внутри приложения (сохраняя настройки и прогресс) с поддержкой бета-канала, трекер сам обновляет установленный `.asi`-плагин, а **`↻ Update Map Data`** подтягивает свежие точки карты с GitHub.
+- **Языки `EN / RU`, мобильная версия и OBS-виджет `/overlay`:** переключение языка, быстрые пресеты фильтров, профили сохранений, адаптивный мобильный режим, QR-код для второго экрана и прозрачный виджет `/overlay` для OBS.
 
 ### Сборка из исходников
 
