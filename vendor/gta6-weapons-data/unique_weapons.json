@@ -25,7 +25,7 @@
     "id": "weapon-spawn-003",
     "name": "Legendary Shotgun",
     "type": "Weapon pickup",
-    "isUnique": false,
+    "isUnique": true,
     "description": "Next to a wrecked smuggler's boat",
     "region": "hamlet",
     "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/weapon-spawn-003.webp",
@@ -135,23 +135,25 @@
     "id": "weapon-spawn-013",
     "name": "Kingfishers Laird 350 (Legendary Sniper Rifle)",
     "type": "Weapon pickup",
-    "isUnique": false,
+    "isUnique": true,
     "description": "Manatee Motel, Pelican Valley: a fully upgraded legendary sniper rifle. Kill the tiger, then keep the wall to your right and go to the next room with the open door. There is also about $2,000 and some bricks of cocaine.",
     "region": "vice",
     "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/weapon-spawn-013.webp",
     "wx": -3011.2,
-    "wy": -4131.2
+    "wy": -4131.2,
+    "kitHash": "639ca278"
   },
   {
     "id": "weapon-spawn-014",
     "name": "Kingfishers W-22 (Legendary)",
     "type": "Weapon pickup",
-    "isUnique": false,
+    "isUnique": true,
     "description": "In the main building connected to the pier.",
     "region": "keys",
     "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-014.webp",
     "wx": -4492.8,
-    "wy": -4441.6
+    "wy": -4441.6,
+    "kitHash": "0cb1ac53"
   },
   {
     "id": "weapon-spawn-015",
@@ -223,12 +225,13 @@
     "id": "weapon-spawn-021",
     "name": "Darknite Drifter (Legendary)",
     "type": "Weapon pickup",
-    "isUnique": false,
+    "isUnique": true,
     "description": "In the ammu nation shop at the entrance",
     "region": "Port Gellhorn",
     "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/weapon-spawn-021.webp",
     "wx": -6748.8,
-    "wy": 4038.4
+    "wy": 4038.4,
+    "kitHash": "80cdcb78"
   },
   {
     "id": "weapon-spawn-022",
@@ -256,12 +259,13 @@
     "id": "weapon-spawn-024",
     "name": "Crabshack VF5 SMG (Unique Variant)",
     "type": "Weapon pickup",
-    "isUnique": false,
+    "isUnique": true,
     "description": "$8000 Marked Bills Screenshot from Norzza's youTube video.",
     "region": "keys",
     "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/weapon-spawn-024.webp",
     "wx": -3974.4,
-    "wy": -4083.2
+    "wy": -4083.2,
+    "kitHash": "9da186b7"
   },
   {
     "id": "weapon-spawn-025",

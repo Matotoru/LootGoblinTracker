@@ -84,9 +84,10 @@
     "official": 10
   },
   "clubs": {
-    "source": "save-garage",
+    "source": "save-garage+supplements",
     "locations": 5,
     "places": 5,
+    "added": 1,
     "official": 6
   },
   "meditations": {
@@ -121,7 +122,7 @@
   },
   "landmarks": {
     "source": "save-garage",
-    "locations": 32,
+    "locations": 31,
     "places": 31,
     "official": 31
   },
@@ -175,14 +176,15 @@
   },
   "street-art": {
     "source": "save-garage",
-    "locations": 114,
+    "locations": 113,
     "places": 112,
     "official": 112
   },
   "kenton": {
-    "source": "fbritoferreira",
+    "source": "save-garage+supplements",
     "locations": 7,
     "places": 7,
+    "added": 2,
     "official": 7
   },
   "underwater": {
@@ -318,9 +320,10 @@
     "official": 14
   },
   "bars": {
-    "source": "save-garage",
+    "source": "save-garage+supplements",
     "locations": 141,
     "places": 144,
+    "added": 19,
     "official": 158
   },
   "street-food": {

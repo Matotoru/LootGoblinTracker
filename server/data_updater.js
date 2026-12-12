@@ -172,7 +172,7 @@ const SHARED_CATEGORIES = {
   meteorites: { match: [['meteorite', 'Meteorite']], section: 'COLLECTIBLES', catName: 'Meteorites', official: 300 },
   flamingos: { match: [['flamingo', 'Cocaine Flamingo']], section: 'COLLECTIBLES', catName: 'Cocaine Flamingos', official: 124 },
   'street-art': { match: [['streetart', 'Ahol Street Art']], section: 'COLLECTIBLES', catName: 'Ahol street art', official: 112 },
-  kenton: { match: [['other', 'Shipwreck']], section: 'COLLECTIBLES', catName: "Kenton's shipwrecks", official: 7, preferLocations: true },
+  kenton: { match: [['other', 'Shipwreck']], section: 'COLLECTIBLES', catName: "Kenton's treasures", official: 7, preferLocations: false },
   underwater: { match: [['underwater', 'Underwater discovery']], section: 'COLLECTIBLES', catName: 'Underwater discoveries', official: 33 },
   watches: { match: [['watch', 'Luxury Watch']], section: 'COLLECTIBLES', catName: 'Luxury watches', official: 38 },
   scoops: { match: [['scoop', 'Scoop Container']], section: 'COLLECTIBLES', catName: 'Scoop containers', official: 189 },
@@ -220,9 +220,57 @@ const PLACES_ONLY_KINDS = new Set([
   'transport|Ferry',
 ]);
 
+function loadPlacesDataSafe() {
+  try {
+    return JSON.parse(fs.readFileSync(PLACES_PATH, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function loadPlacesPoints(p) {
+  const out = {};
+  for (const [cid, b] of Object.entries((p && p.pts) || {})) {
+    const coords = (b && b.p) || [];
+    const pts = [];
+    for (let i = 0; i + 1 < coords.length; i += 3) {
+      pts.push([coords[i], coords[i + 1]]);
+    }
+    out[cid] = pts;
+  }
+  return out;
+}
+
+function hasNearby(pts, wx, wy, radiusMeters) {
+  if (!Array.isArray(pts) || !pts.length) return false;
+  const r2 = radiusMeters * radiusMeters;
+  for (let i = 0; i < pts.length; i += 1) {
+    const dx = wx - pts[i][0];
+    const dy = wy - pts[i][1];
+    if (dx * dx + dy * dy < r2) return true;
+  }
+  return false;
+}
+
+function placesHasCard(p, setName, cardNameLower) {
+  const cb = (p && p.pts && p.pts.cards) || null;
+  if (!cb || !Array.isArray(cb.p)) return false;
+  const n = Math.floor(cb.p.length / 3);
+  const subs = cb.s || {};
+  const titles = cb.t || {};
+  for (let i = 0; i < n; i += 1) {
+    const s = String((Array.isArray(subs) ? subs[i] : subs[String(i)]) || '');
+    const t = String((Array.isArray(titles) ? titles[i] : titles[String(i)]) || '').toLowerCase();
+    if (s.toLowerCase() === setName.toLowerCase() && (t === cardNameLower || t.includes(cardNameLower))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function placesCounts() {
   try {
-    const p = JSON.parse(fs.readFileSync(PLACES_PATH, 'utf8'));
+    const p = loadPlacesDataSafe();
     const out = {};
     for (const [cid, b] of Object.entries(p.pts || {})) out[cid] = Math.floor(((b && b.p) || []).length / 3);
     return out;
@@ -245,6 +293,13 @@ function pickLocations(spec, nLocs, nPlaces) {
 function rebuildDerivedFromLocations(locationsPath = LOCS_PATH) {
   if (!fs.existsSync(locationsPath)) return null;
   const locs = JSON.parse(fs.readFileSync(locationsPath, 'utf8'));
+  const placesData = loadPlacesDataSafe();
+  const placesPts = loadPlacesPoints(placesData);
+  const bankPts = [...(placesPts.banks || []), ...(placesPts['big-banks'] || [])];
+  const golfPts = [...(placesPts.golf || []), ...(placesPts.minigolf || [])];
+  const hasDelightsJason = placesHasCard(placesData, 'Delights', 'jason');
+  let addedDelightsJason = false;
+
   const weapons = [];
   const extras = [];
   const sharedBuckets = {};
@@ -279,10 +334,107 @@ function rebuildDerivedFromLocations(locationsPath = LOCS_PATH) {
         id: l.id,
         name: l.name || 'Unique Weapon',
         type: l.type || 'Unique Weapon',
-        isUnique: /unique/i.test(l.type || l.id || ''),
+        isUnique: /unique|legendary/i.test(`${l.type || ''} ${l.id || ''} ${l.name || ''}`),
         description: l.description || '',
         region: l.area || l.region || '',
         screenshotUrl: shot,
+        wx,
+        wy,
+      });
+      continue;
+    }
+
+    if (l.kind === 'bank' && l.type === 'Bank') {
+      if (!hasNearby(bankPts, wx, wy, 100)) {
+        extras.push({
+          id: l.id || `bank_sup_${extras.length}`,
+          name: l.name || 'Bank',
+          subcat: 'banks',
+          section: 'ROBBERIES',
+          catName: 'Banks',
+          desc: l.description || '',
+          region: l.area || l.region || '',
+          screenshotUrl: shot,
+          replacesPlaces: false,
+          wx,
+          wy,
+        });
+      }
+      continue;
+    }
+
+    if ((l.kind === 'leisure' && l.type === 'Golf') || (l.kind === 'arcade' && l.type === 'Mini golf')) {
+      if (!hasNearby(golfPts, wx, wy, 120)) {
+        extras.push({
+          id: l.id || `golf_sup_${extras.length}`,
+          name: l.name || 'Golf',
+          subcat: 'golf',
+          section: 'ACTIVITIES',
+          catName: 'Golf',
+          desc: l.description || '',
+          region: l.area || l.region || '',
+          screenshotUrl: shot,
+          replacesPlaces: false,
+          wx,
+          wy,
+        });
+      }
+      continue;
+    }
+
+    if (l.kind === 'treasure') {
+      const nm = String(l.name || '');
+      const hay = `${nm} ${l.description || ''}`;
+      if (/doubloon/i.test(nm)) {
+        if (!hasNearby(placesPts.doubloons, wx, wy, 40)) {
+          extras.push({
+            id: l.id || `doubloon_sup_${extras.length}`,
+            name: nm || 'Gold Doubloon',
+            subcat: 'doubloons',
+            section: 'COLLECTIBLES',
+            catName: 'Doubloons',
+            desc: l.description || '',
+            region: l.area || l.region || '',
+            screenshotUrl: shot,
+            replacesPlaces: false,
+            wx,
+            wy,
+          });
+        }
+        continue;
+      }
+      if (/kenton|nuestra|urca|shipwreck/i.test(hay)) {
+        if (!hasNearby(placesPts.kenton, wx, wy, 5)) {
+          extras.push({
+            id: l.id || `kenton_sup_${extras.length}`,
+            name: nm || "Kenton's treasure",
+            subcat: 'kenton',
+            section: 'COLLECTIBLES',
+            catName: "Kenton's treasures",
+            desc: l.description || '',
+            region: l.area || l.region || '',
+            screenshotUrl: shot,
+            replacesPlaces: false,
+            wx,
+            wy,
+          });
+        }
+        continue;
+      }
+    }
+
+    if (l.kind === 'card' && !hasDelightsJason && !addedDelightsJason && l.id === 'collectible-card-023') {
+      addedDelightsJason = true;
+      extras.push({
+        id: l.id,
+        name: 'Delights: Jason (Standard)',
+        subcat: 'cardset:Delights',
+        section: 'COLLECTIBLE CARDS',
+        catName: 'Delights cards',
+        desc: l.description || '',
+        region: l.area || l.region || '',
+        screenshotUrl: shot,
+        replacesPlaces: false,
         wx,
         wy,
       });
@@ -320,13 +472,36 @@ function rebuildDerivedFromLocations(locationsPath = LOCS_PATH) {
     }
   }
 
+  const SUPPLEMENT_RADIUS = {
+    clubs: 100,
+    bars: 60,
+    kenton: 40,
+  };
   const pc = placesCounts();
   for (const [subcat, spec] of Object.entries(SHARED_CATEGORIES)) {
     const bucket = sharedBuckets[subcat] || [];
     const nPlaces = pc[subcat] || 0;
     const useLocs = pickLocations(spec, bucket.length, nPlaces);
-    choices[subcat] = { source: useLocs ? 'fbritoferreira' : 'save-garage', locations: bucket.length, places: nPlaces, official: spec.official };
-    if (useLocs) extras.push(...bucket);
+    if (useLocs) {
+      choices[subcat] = { source: 'fbritoferreira', locations: bucket.length, places: nPlaces, official: spec.official };
+      extras.push(...bucket);
+    } else if (Object.prototype.hasOwnProperty.call(SUPPLEMENT_RADIUS, subcat)) {
+      const supRadius = SUPPLEMENT_RADIUS[subcat];
+      const existing = placesPts[subcat] || [];
+      const supItems = bucket
+        .filter((item) => !hasNearby(existing, item.wx, item.wy, supRadius))
+        .map((item) => ({ ...item, replacesPlaces: false }));
+      choices[subcat] = {
+        source: supItems.length ? 'save-garage+supplements' : 'save-garage',
+        locations: bucket.length,
+        places: nPlaces,
+        added: supItems.length,
+        official: spec.official,
+      };
+      extras.push(...supItems);
+    } else {
+      choices[subcat] = { source: 'save-garage', locations: bucket.length, places: nPlaces, official: spec.official };
+    }
   }
 
   // Keep the unique-weapon -> weaponkit hash links (built by plugin/tools/gen_weapon_hashes.py)

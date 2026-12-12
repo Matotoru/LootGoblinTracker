@@ -372,7 +372,7 @@ async function run() {
          encounters: getCnt('Random events'),
        };
        window.__qaDiag = s;
-       return s.stunts === '1/130' && s.bridges === '1/202' && s.knife === '1/40' && s.hoops === '1/100' && s.doubloons === '1/99' && s.watches === '1/39' && s.encounters === '0/883' ? s : null;`,
+       return s.stunts === '1/130' && s.bridges === '1/202' && s.knife === '1/40' && s.hoops === '1/100' && s.doubloons === '1/109' && s.watches === '1/39' && s.encounters === '0/883' ? s : null;`,
       'All 6 exact-hash categories updated and Random events stays 0/883'
     );
     record('6-7. All 6 Exact-Hash Syncs + Thresholds + Regions', `region="${liveRegion.txt}", counts=${JSON.stringify(all6Counters)}`);
@@ -576,7 +576,7 @@ async function run() {
 
     // 14. Update Checker API, Zero Console Errors
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.3.0-beta.1', 'Update API must report 1.3.0-beta.1');
+    assert.equal(updateApi.currentVersion, '1.3.0-beta.2', 'Update API must report 1.3.0-beta.2');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
        pill.textContent = '⬆ Update v1.3.1';
@@ -687,9 +687,36 @@ async function run() {
       extTabs[t] = info;
     }
     await cdp.eval(`document.querySelector('#catalog-tabs .tab[data-tab="collectibles"]')?.click();`);
+
+    const countParities = await cdp.eval(`
+      const pills = Array.from(document.querySelectorAll('.g6-subcat-pill'));
+      const totalOf = (lbl) => {
+        const txt = pills.find((p) => p.querySelector('.g6-subcat-label')?.textContent?.trim() === lbl)?.querySelector('.g6-subcat-count')?.textContent?.trim() || '0/0';
+        return Number(txt.split('/')[1] || 0);
+      };
+      return {
+        styleMagazines: totalOf('Style magazines'),
+        nightclubs: totalOf('Nightclubs'),
+        uniqueWeapons: totalOf('Unique weapons'),
+        bars: totalOf('Bars'),
+        kenton: totalOf("Kenton's treasures"),
+        banks: totalOf('Banks'),
+        golf: totalOf('Golf'),
+        gangTab: document.getElementById('tab-cnt-gang_operations')?.textContent?.trim() || ''
+      };
+    `);
+    assert.equal(countParities.styleMagazines, 45, 'Style magazines must be 45');
+    assert.equal(countParities.nightclubs, 6, 'Nightclubs must be 6');
+    assert.ok(countParities.uniqueWeapons >= 117, `Unique weapons >= 117, got ${countParities.uniqueWeapons}`);
+    assert.ok(countParities.bars >= 158, `Bars >= 158, got ${countParities.bars}`);
+    assert.ok(countParities.kenton >= 41, `Kenton's treasures >= 41, got ${countParities.kenton}`);
+    assert.ok(countParities.banks >= 14, `Banks >= 14, got ${countParities.banks}`);
+    assert.ok(countParities.golf >= 6, `Golf >= 6, got ${countParities.golf}`);
+    assert.equal(countParities.gangTab, '0/40', 'Gang Ops catalog must be 40');
+
     record(
       '15. v1.3.0 UI Features & 4 Extended Tabs',
-      `game=${gameLive}, ru="${ruSetupTxt}", obs="${betaObsCheck.obs}", wp="${wpPillTxt}", route="${routeTxt}", tabs=${JSON.stringify(extTabs)}`
+      `game=${gameLive}, ru="${ruSetupTxt}", obs="${betaObsCheck.obs}", wp="${wpPillTxt}", route="${routeTxt}", tabs=${JSON.stringify(extTabs)}, parities=${JSON.stringify(countParities)}`
     );
 
     // 16. OBS /overlay + Mobile 390x844 Responsive Layout + Final Screenshots

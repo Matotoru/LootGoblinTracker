@@ -68,7 +68,10 @@ function loadDataCatalog(options = {}) {
 
   const collectibles = parseTsv(path.join(hashDbSaveDir, 'collectibles.tsv'));
   const vehicles = parseTsv(path.join(hashDbSaveDir, 'vehicle_compendium.tsv'));
-  const gang_operations = parseTsv(path.join(hashDbSaveDir, 'gang_operations.tsv'));
+  const NON_GANG_OWNERS = new Set(['bankdruthers', 'bankfleecavcia', 'e6902700', 'compoundkingfishersstilthouse']);
+  const gang_operations = parseTsv(path.join(hashDbSaveDir, 'gang_operations.tsv')).filter(
+    (item) => item.kind !== 'bank' && !NON_GANG_OWNERS.has(String(item.owner || '').trim().toLowerCase())
+  );
   const robbery_locations = parseTsv(path.join(hashDbSaveDir, 'robbery_locations.tsv'));
   const missions = parseTsv(path.join(hashDbSaveDir, 'missions_and_tasks.tsv'));
 
