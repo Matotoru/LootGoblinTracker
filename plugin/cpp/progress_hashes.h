@@ -639,4 +639,16 @@ static constexpr ChecklistStatSpec kChecklistStatSpecs[24] = {
     {"animals", 0x7AFE7032u, 0x75FA4D0Cu, 0x5B5EEFFEu},
 };
 static constexpr size_t kChecklistStatSpecCount = 24;
+
+static constexpr ChecklistStatSpec kChallengeCategorySpecs[8] = {
+    {"challenge_combat", 0xA1A4B648u, 0xF5D004CFu, 0x5B5EEFFEu},
+    {"challenge_criminal", 0xA1A4B648u, 0x073D2400u, 0x5B5EEFFEu},
+    {"challenge_exploration", 0xA1A4B648u, 0x8D42DE3Fu, 0x5B5EEFFEu},
+    {"challenge_fitness", 0xA1A4B648u, 0xB246908Bu, 0x5B5EEFFEu},
+    {"challenge_shopping", 0xA1A4B648u, 0x10EE1F26u, 0x5B5EEFFEu},
+    {"challenge_sports", 0xA1A4B648u, 0xC7CD04F0u, 0x5B5EEFFEu},
+    {"challenge_survival", 0xA1A4B648u, 0xAFAB26E8u, 0x5B5EEFFEu},
+    {"challenge_vehicle", 0xA1A4B648u, 0xFA3D2FD7u, 0x5B5EEFFEu},
+};
+static constexpr size_t kChallengeCategorySpecCount = 8;
 } // namespace lootgoblin

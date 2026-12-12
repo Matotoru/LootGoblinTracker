@@ -10,6 +10,7 @@ if str(engine_dir) not in sys.path:
     sys.path.insert(0, str(engine_dir))
 
 import activities  # noqa: E402
+import challenges  # noqa: E402
 import completiondata  # noqa: E402
 import fog  # noqa: E402
 import fogdata  # noqa: E402
@@ -100,6 +101,11 @@ checklist_specs = [
     ("animals", joaat("studied"), joaat("animals"), ST),
 ]
 
+challenge_specs = [
+    (f"challenge_{key}", challenges.B_COUNTER, sid, ST)
+    for sid, key, _lbl in challenges.CATEGORIES
+]
+
 lines = [
     "#pragma once",
     "#include <cstdint>",
@@ -185,6 +191,14 @@ for key, base, qual, owner in checklist_specs:
 lines += [
     "};",
     f"static constexpr size_t kChecklistStatSpecCount = {len(checklist_specs)};",
+    "",
+    f"static constexpr ChecklistStatSpec kChallengeCategorySpecs[{len(challenge_specs)}] = {{",
+]
+for key, base, qual, owner in challenge_specs:
+    lines.append(f'    {{"{key}", 0x{base:08X}u, 0x{qual:08X}u, 0x{owner:08X}u}},')
+lines += [
+    "};",
+    f"static constexpr size_t kChallengeCategorySpecCount = {len(challenge_specs)};",
     "} // namespace lootgoblin",
     "",
 ]
@@ -193,5 +207,5 @@ out_path.write_text("\n".join(lines), encoding="utf-8")
 print(
     f"Generated {out_path}: gangs={len(gangs)}, robberies={len(robberies)}, "
     f"vehicles={len(vehicles)}, stunts={len(stunts)}, hoops={len(hoops)}, "
-    f"meditations={len(meditations)}, regions={len(regions)}, checklist={len(checklist_specs)}"
+    f"meditations={len(meditations)}, regions={len(regions)}, checklist={len(checklist_specs)}, challenges={len(challenge_specs)}"
 )

@@ -4,6 +4,7 @@ const dgram = require('dgram');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
+const { execFile } = require('child_process');
 const { WebSocketServer, WebSocket } = require('ws');
 
 const {
@@ -34,9 +35,11 @@ const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_HTTP_PORT = 8080;
 const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
+const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0-beta.1';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
+const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
 // Item slot label hashes from game text (Save Garage gangs.py ITEM_LABELS)
 const GANG_ITEM_LABELS = {
@@ -80,9 +83,14 @@ const GANG_ITEM_LABELS = {
 function compareSemver(remoteTag, localTag) {
   const parse = (v) => {
     const cleaned = String(v || '').trim().replace(/^v/i, '');
-    const [core, pre] = cleaned.split('-');
+    const dashIdx = cleaned.indexOf('-');
+    const core = dashIdx >= 0 ? cleaned.slice(0, dashIdx) : cleaned;
+    const preRaw = dashIdx >= 0 ? cleaned.slice(dashIdx + 1) : '';
     const parts = core.split('.').map((n) => parseInt(n, 10) || 0);
-    return { major: parts[0] || 0, minor: parts[1] || 0, patch: parts[2] || 0, pre: Boolean(pre) };
+    const preParts = preRaw
+      ? preRaw.split('.').map((tok) => (/^\d+$/.test(tok) ? Number(tok) : tok.toLowerCase()))
+      : [];
+    return { major: parts[0] || 0, minor: parts[1] || 0, patch: parts[2] || 0, pre: Boolean(preRaw), preParts };
   };
   const r = parse(remoteTag);
   const l = parse(localTag);
@@ -90,6 +98,18 @@ function compareSemver(remoteTag, localTag) {
   if (r.minor !== l.minor) return r.minor > l.minor ? 1 : -1;
   if (r.patch !== l.patch) return r.patch > l.patch ? 1 : -1;
   if (r.pre !== l.pre) return r.pre ? -1 : 1; // stable release > pre-release on same core version
+  const maxLen = Math.max(r.preParts.length, l.preParts.length);
+  for (let i = 0; i < maxLen; i += 1) {
+    if (i >= r.preParts.length) return -1;
+    if (i >= l.preParts.length) return 1;
+    const rp = r.preParts[i];
+    const lp = l.preParts[i];
+    if (rp === lp) continue;
+    if (typeof rp === 'number' && typeof lp === 'number') return rp > lp ? 1 : -1;
+    if (typeof rp === 'number') return -1;
+    if (typeof lp === 'number') return 1;
+    return rp > lp ? 1 : -1;
+  }
   return 0;
 }
 
@@ -163,6 +183,7 @@ function createServer(options = {}) {
   const httpPort = options.httpPort !== undefined ? options.httpPort : Number(process.env.HTTP_PORT || DEFAULT_HTTP_PORT);
   const wsPort = options.wsPort !== undefined ? options.wsPort : Number(process.env.WS_PORT || DEFAULT_WS_PORT);
   const udpPort = options.udpPort !== undefined ? options.udpPort : Number(process.env.UDP_PORT || DEFAULT_UDP_PORT);
+  const commandUdpPort = options.commandUdpPort !== undefined ? options.commandUdpPort : Number(process.env.CMD_UDP_PORT || DEFAULT_CMD_UDP_PORT);
   const calibrationPath = options.calibrationPath || DEFAULT_CALIBRATION_PATH;
   const dashboardDir = path.resolve(options.dashboardDir || DEFAULT_DASHBOARD_DIR);
   const enableSaveWatcher = options.enableSaveWatcher !== false;
@@ -172,10 +193,13 @@ function createServer(options = {}) {
 
   const startedAt = Date.now();
   let lastTelemetry = null;
+  let lastTelemetryAt = 0;
   let telemetryCount = 0;
   let mockRunner = null;
   let mockRunning = false;
-  let updateCheckCache = null;
+  const updateCheckCache = {};
+  let extendedCatalogCache = null;
+  let activeWaypoint = null;
   const liveGangDetails = {};
   const liveChecklistCounts = {};
   const liveExploredRegionsMap = new Map();
@@ -331,6 +355,42 @@ function createServer(options = {}) {
     return null;
   }
 
+  function sendCommandToPlugin(payload) {
+    return new Promise((resolve) => {
+      if (!commandUdpPort || commandUdpPort <= 0) {
+        resolve(false);
+        return;
+      }
+      const sock = dgram.createSocket('udp4');
+      const buf = Buffer.from(JSON.stringify(payload), 'utf8');
+      sock.send(buf, commandUdpPort, '127.0.0.1', (err) => {
+        sock.close();
+        resolve(!err);
+      });
+    });
+  }
+
+  function loadExtendedCatalog() {
+    if (extendedCatalogCache) return Promise.resolve(extendedCatalogCache);
+    const bridgeScript = path.resolve(__dirname, 'save_parser_bridge.py');
+    const pythonExe = options.pythonExe || process.env.PYTHON_EXE || 'python';
+    return new Promise((resolve) => {
+      execFile(pythonExe, [bridgeScript, '--catalog-meta'], { timeout: 15000, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, stdout) => {
+        if (err) {
+          resolve({ ok: false, error: err.message, regions: [], challenges: { categories: [], known: [], of: 80 }, trophies: [], animals: [], sideMissions: [] });
+          return;
+        }
+        try {
+          const parsed = JSON.parse(stdout.trim());
+          if (parsed && parsed.ok) extendedCatalogCache = parsed;
+          resolve(parsed);
+        } catch (parseErr) {
+          resolve({ ok: false, error: parseErr.message, regions: [], challenges: { categories: [], known: [], of: 80 }, trophies: [], animals: [], sideMissions: [] });
+        }
+      });
+    });
+  }
+
   function getProgressSnapshot() {
     const items = Array.from(progressByHash.values());
     const byCategory = {};
@@ -345,9 +405,12 @@ function createServer(options = {}) {
       bySource,
       items,
       lastTelemetry,
+      lastTelemetryAt,
+      activeWaypoint,
       gangDetails: getMergedGangDetails(),
       checklist: getMergedChecklist(),
       exploredRegions: getMergedExploredRegions(),
+      extendedProgress: saveWatcher.lastExtendedProgress || null,
       saveWatcher: saveWatcher.getStatus(),
     };
   }
@@ -423,6 +486,7 @@ function createServer(options = {}) {
       }
 
       lastTelemetry = enriched;
+      lastTelemetryAt = Date.now();
       telemetryCount += 1;
       broadcast(enriched);
     } else if (msg.type === 'progress_update') {
@@ -497,12 +561,15 @@ function createServer(options = {}) {
       if (info && info.exploredRegions) {
         broadcast({ type: 'regions_update', exploredRegions: getMergedExploredRegions(), ts: Date.now() });
       }
+      if (info && info.extendedProgress) {
+        broadcast({ type: 'extended_progress_update', extendedProgress: info.extendedProgress, ts: Date.now() });
+      }
     },
   });
 
   // Static file server helper for ../dashboard/
   function serveDashboardStatic(req, res, pathname) {
-    const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+    const relPath = pathname === '/' ? 'index.html' : pathname === '/overlay' ? 'overlay.html' : pathname.replace(/^\/+/, '');
     const resolvedPath = path.resolve(dashboardDir, relPath);
     const relativeToRoot = path.relative(dashboardDir, resolvedPath);
 
@@ -749,6 +816,8 @@ function createServer(options = {}) {
       try {
         const body = await readJsonBody(req);
         saveConfig(body);
+        delete updateCheckCache.stable;
+        delete updateCheckCache.beta;
         const env = detectVodkaEnvironment();
         if (
           env.detected.saveDir &&
@@ -833,37 +902,103 @@ function createServer(options = {}) {
       return;
     }
 
+    if (req.method === 'GET' && pathname === '/api/data/extended') {
+      const extData = await loadExtendedCatalog();
+      sendJson(res, 200, extData);
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/game/waypoint') {
+      try {
+        const body = await readJsonBody(req);
+        const wx = Number(body.x);
+        const wy = Number(body.y);
+        const wz = Number.isFinite(Number(body.z)) ? Number(body.z) : 20;
+        if (!Number.isFinite(wx) || !Number.isFinite(wy)) {
+          sendJson(res, 400, { ok: false, error: 'Numeric x and y coordinates are required' });
+          return;
+        }
+        activeWaypoint = {
+          x: wx,
+          y: wy,
+          z: wz,
+          name: body.name ? String(body.name).slice(0, 120) : 'Custom Waypoint',
+          ts: Date.now(),
+        };
+        await sendCommandToPlugin({ cmd: 'set_waypoint', x: wx, y: wy, z: wz });
+        broadcast({ type: 'waypoint_updated', waypoint: activeWaypoint, ts: Date.now() });
+        sendJson(res, 200, { ok: true, waypoint: activeWaypoint });
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err.message });
+      }
+      return;
+    }
+
+    if (req.method === 'DELETE' && pathname === '/api/game/waypoint') {
+      activeWaypoint = null;
+      await sendCommandToPlugin({ cmd: 'clear_waypoint' });
+      broadcast({ type: 'waypoint_updated', waypoint: null, ts: Date.now() });
+      sendJson(res, 200, { ok: true, waypoint: null });
+      return;
+    }
+
     if (req.method === 'GET' && pathname === '/api/app/update-check') {
+      const cfg = loadConfig();
+      const chParam = parsedUrl.searchParams.get('channel');
+      const betaChannel = Boolean(chParam === 'beta' || (chParam !== 'stable' && (cfg.betaChannel || APP_VERSION.includes('-beta'))));
+      const cacheKey = betaChannel ? 'beta' : 'stable';
       const now = Date.now();
-      if (updateCheckCache && now - updateCheckCache.ts < 3600 * 1000) {
-        sendJson(res, 200, updateCheckCache.data);
+      if (updateCheckCache[cacheKey] && now - updateCheckCache[cacheKey].ts < 3600 * 1000) {
+        sendJson(res, 200, updateCheckCache[cacheKey].data);
         return;
       }
       try {
         const ac = new AbortController();
         const timer = setTimeout(() => ac.abort(), 5000);
-        const ghRes = await fetch(GITHUB_RELEASE_LATEST_URL, {
+        const targetUrl = betaChannel ? GITHUB_RELEASES_LIST_URL : GITHUB_RELEASE_LATEST_URL;
+        const ghRes = await fetch(targetUrl, {
           headers: { 'User-Agent': 'LootGoblinTracker/' + APP_VERSION, Accept: 'application/vnd.github+json' },
           signal: ac.signal,
         });
         clearTimeout(timer);
         if (!ghRes.ok) throw new Error(`HTTP ${ghRes.status}`);
-        const rel = await ghRes.json();
-        const latestVersion = String(rel.tag_name || '').replace(/^v/i, '');
+        const rawJson = await ghRes.json();
+        let bestRel = null;
+        if (Array.isArray(rawJson)) {
+          for (const rel of rawJson) {
+            if (!rel || rel.draft) continue;
+            const tag = String(rel.tag_name || '').replace(/^v/i, '');
+            if (!tag) continue;
+            if (!bestRel || compareSemver(tag, bestRel.tag) > 0) {
+              bestRel = { tag, url: rel.html_url, prerelease: Boolean(rel.prerelease) };
+            }
+          }
+        } else if (rawJson && typeof rawJson === 'object') {
+          bestRel = {
+            tag: String(rawJson.tag_name || '').replace(/^v/i, ''),
+            url: rawJson.html_url,
+            prerelease: Boolean(rawJson.prerelease),
+          };
+        }
+        const latestVersion = (bestRel && bestRel.tag) || APP_VERSION;
         const updateAvailable = Boolean(latestVersion && compareSemver(latestVersion, APP_VERSION) > 0);
         const payload = {
           currentVersion: APP_VERSION,
-          latestVersion: latestVersion || APP_VERSION,
+          latestVersion,
           updateAvailable,
-          releaseUrl: rel.html_url || 'https://github.com/Matotoru/LootGoblinTracker/releases/latest',
+          isPrerelease: Boolean(bestRel && bestRel.prerelease),
+          betaChannel,
+          releaseUrl: (bestRel && bestRel.url) || 'https://github.com/Matotoru/LootGoblinTracker/releases/latest',
         };
-        updateCheckCache = { ts: now, data: payload };
+        updateCheckCache[cacheKey] = { ts: now, data: payload };
         sendJson(res, 200, payload);
       } catch (_err) {
         sendJson(res, 200, {
           currentVersion: APP_VERSION,
           latestVersion: APP_VERSION,
           updateAvailable: false,
+          isPrerelease: APP_VERSION.includes('-beta'),
+          betaChannel,
           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/latest',
         });
       }

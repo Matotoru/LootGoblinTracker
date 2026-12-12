@@ -15,6 +15,7 @@ const DEFAULT_CONFIG = {
   saveDir: '',
   autoOpenBrowser: true,
   lanAccess: true,
+  betaChannel: false,
 };
 
 function loadConfig(configPath = DEFAULT_CONFIG_PATH) {
@@ -39,6 +40,7 @@ function saveConfig(patch, configPath = DEFAULT_CONFIG_PATH) {
     ...(typeof patch.saveDir === 'string' ? { saveDir: patch.saveDir.trim() } : {}),
     ...(typeof patch.autoOpenBrowser === 'boolean' ? { autoOpenBrowser: patch.autoOpenBrowser } : {}),
     ...(typeof patch.lanAccess === 'boolean' ? { lanAccess: patch.lanAccess } : {}),
+    ...(typeof patch.betaChannel === 'boolean' ? { betaChannel: patch.betaChannel } : {}),
   };
   const tmpPath = `${configPath}.tmp`;
   fs.writeFileSync(tmpPath, JSON.stringify(next, null, 2), 'utf8');

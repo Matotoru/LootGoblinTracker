@@ -245,7 +245,65 @@ def extract_from_jsav_bytes(jsav_bytes):
     except Exception:
         pass
 
-    return items, checklist_summary, gang_details, explored_regions
+    extended_progress = {"challenges": None, "animals": [], "sideMissions": []}
+    try:
+        import challenges
+
+        ch_res = challenges.read(jsav_bytes)
+        if isinstance(ch_res, dict):
+            extended_progress["challenges"] = {
+                "done": ch_res.get("done", 0),
+                "of": ch_res.get("of", 80),
+                "categories": [
+                    {
+                        "key": c.get("key"),
+                        "label": c.get("label"),
+                        "done": c.get("done", 0),
+                        "of": c.get("of", 10),
+                        "counter": c.get("counter"),
+                        "challenges": c.get("challenges") or [],
+                    }
+                    for c in (ch_res.get("categories") or [])
+                    if isinstance(c, dict)
+                ],
+            }
+    except Exception:
+        pass
+
+    try:
+        import compendium
+
+        comp_res = compendium.read(jsav_bytes)
+        if isinstance(comp_res, dict):
+            for grp in comp_res.get("types") or []:
+                if isinstance(grp, dict) and grp.get("group") == "animals":
+                    extended_progress["animals"] = [
+                        e.get("id") for e in (grp.get("entries") or []) if isinstance(e, dict) and e.get("discovered") and e.get("id")
+                    ]
+                    break
+    except Exception:
+        pass
+
+    try:
+        import sidemissions
+
+        sm_res = sidemissions.read(jsav_bytes)
+        if isinstance(sm_res, dict):
+            extended_progress["sideMissions"] = [
+                {
+                    "id": t.get("id"),
+                    "title": t.get("title"),
+                    "kind": t.get("kind"),
+                    "chapter": t.get("chapter"),
+                    "state": t.get("state"),
+                }
+                for t in (sm_res.get("tasks") or [])
+                if isinstance(t, dict) and t.get("state") in ("done", "offered", "refused", "withdrawn")
+            ]
+    except Exception:
+        pass
+
+    return items, checklist_summary, gang_details, explored_regions, extended_progress
 
 
 def parse_save_file(file_path, keys_path=None):
@@ -254,7 +312,7 @@ def parse_save_file(file_path, keys_path=None):
     # Plaintext JSAV JSON
     stripped = raw.lstrip()
     if stripped.startswith(b"{"):
-        items, checklist_summary, gang_details, explored_regions = extract_from_jsav_bytes(raw)
+        items, checklist_summary, gang_details, explored_regions, extended_progress = extract_from_jsav_bytes(raw)
         return {
             "ok": True,
             "format": "jsav",
@@ -264,6 +322,7 @@ def parse_save_file(file_path, keys_path=None):
             "checklist": checklist_summary,
             "gangDetails": gang_details,
             "exploredRegions": explored_regions,
+            "extendedProgress": extended_progress,
         }
 
     # ASAV container
@@ -285,7 +344,7 @@ def parse_save_file(file_path, keys_path=None):
                 decoded_len = hdr.decoded_end - xboxsave.HDR
                 lz4_payload = raw[xboxsave.HDR : xboxsave.HDR + clear_len]
                 jsav_bytes = xboxsave.lz4_decompress(lz4_payload, decoded_len)
-                items, checklist_summary, gang_details, explored_regions = extract_from_jsav_bytes(jsav_bytes)
+                items, checklist_summary, gang_details, explored_regions, extended_progress = extract_from_jsav_bytes(jsav_bytes)
                 return {
                     "ok": True,
                     "format": "asav_unencrypted",
@@ -295,6 +354,7 @@ def parse_save_file(file_path, keys_path=None):
                     "checklist": checklist_summary,
                     "gangDetails": gang_details,
                     "exploredRegions": explored_regions,
+                    "extendedProgress": extended_progress,
                 }
             except Exception as exc:
                 return {
@@ -306,6 +366,7 @@ def parse_save_file(file_path, keys_path=None):
                     "checklist": None,
                     "gangDetails": {},
                     "exploredRegions": None,
+                    "extendedProgress": None,
                     "note": f"ASAV header parsed; payload decode failed: {exc}",
                 }
 
@@ -315,7 +376,7 @@ def parse_save_file(file_path, keys_path=None):
             try:
                 keys = xboxsave.parse_keys(Path(effective_keys_path).read_text(encoding="utf-8"))
                 jsav_bytes, _ = xboxsave.decode(raw, keys)
-                items, checklist_summary, gang_details, explored_regions = extract_from_jsav_bytes(jsav_bytes)
+                items, checklist_summary, gang_details, explored_regions, extended_progress = extract_from_jsav_bytes(jsav_bytes)
                 return {
                     "ok": True,
                     "format": "asav_decrypted",
@@ -325,6 +386,7 @@ def parse_save_file(file_path, keys_path=None):
                     "checklist": checklist_summary,
                     "gangDetails": gang_details,
                     "exploredRegions": explored_regions,
+                    "extendedProgress": extended_progress,
                 }
             except Exception as exc:
                 return {
@@ -336,6 +398,7 @@ def parse_save_file(file_path, keys_path=None):
                     "checklist": None,
                     "gangDetails": {},
                     "exploredRegions": None,
+                    "extendedProgress": None,
                     "note": f"ASAV header parsed; decryption unavailable: {exc}",
                 }
 
@@ -348,6 +411,7 @@ def parse_save_file(file_path, keys_path=None):
             "checklist": None,
             "gangDetails": {},
             "exploredRegions": None,
+            "extendedProgress": None,
             "note": "ASAV header parsed (set GTA6_SAVE_KEYS to decrypt full JSAV payload).",
         }
 
@@ -358,14 +422,176 @@ def parse_save_file(file_path, keys_path=None):
         "items": [],
         "gangDetails": {},
         "exploredRegions": None,
+        "extendedProgress": None,
+    }
+
+
+def build_catalog_meta():
+    import challenges
+    import compendium
+    import fog
+    import fogdata
+    import sidemissionsdata
+    import trophydata
+
+    # Macro centroids from leonida.json / Leonida map layout for Fog of War region overlays
+    macro_anchors = {
+        "vice": (-1092.0, -300.0, 2600.0),
+        "beach": (1500.0, -400.0, 1400.0),
+        "gellhorn": (-6236.0, 3348.0, 2300.0),
+        "keys": (-6472.0, -6372.0, 2200.0),
+        "kalaga": (-4200.0, 7400.0, 2600.0),
+        "ambrosia": (-4400.0, 500.0, 2000.0),
+        "grassrivers": (-3600.0, -2800.0, 2200.0),
+    }
+
+    region_buckets = {}
+    root = Path(__file__).resolve().parent.parent
+    extra_pois_path = root / "vendor" / "gta6-weapons-data" / "extra_pois.json"
+    if extra_pois_path.is_file():
+        try:
+            for ep in json.loads(extra_pois_path.read_text(encoding="utf-8")):
+                reg = str(ep.get("region") or "").strip().lower()
+                wx = ep.get("wx")
+                wy = ep.get("wy")
+                if reg and isinstance(wx, (int, float)) and isinstance(wy, (int, float)):
+                    key = "".join(ch for ch in reg if ch.isalnum())
+                    region_buckets.setdefault(key, []).append((float(wx), float(wy)))
+        except Exception:
+            pass
+
+    places_path = root / "vendor" / "save-garage" / "ui" / "map" / "places.json"
+    if places_path.is_file():
+        try:
+            places_pts = json.loads(places_path.read_text(encoding="utf-8")).get("pts", {})
+            ct = places_pts.get("cities-towns") or {}
+            coords = ct.get("p") or []
+            titles = ct.get("t") or {}
+            for idx in range(len(coords) // 3):
+                nm = str(titles[str(idx)] if isinstance(titles, dict) else (titles[idx] if idx < len(titles) else "")).lower()
+                key = "".join(ch for ch in nm if ch.isalnum())
+                if key:
+                    region_buckets.setdefault(key, []).append((float(coords[idx * 3]), float(coords[idx * 3 + 1])))
+        except Exception:
+            pass
+
+    def resolve_region_geo(slug, label, index):
+        s_clean = "".join(ch for ch in slug.lower() if ch.isalnum())
+        n_clean = "".join(ch for ch in label.lower() if ch.isalnum())
+        pts = region_buckets.get(s_clean) or region_buckets.get(n_clean)
+        if not pts:
+            for k, arr in region_buckets.items():
+                if s_clean in k or n_clean in k or (len(k) >= 5 and k in s_clean):
+                    pts = arr
+                    break
+        if pts:
+            cx = sum(p[0] for p in pts) / len(pts)
+            cy = sum(p[1] for p in pts) / len(pts)
+            return round(cx, 1), round(cy, 1), 950.0
+        lower = f"{slug} {label}".lower()
+        base = macro_anchors["vice"]
+        if any(w in lower for w in ("beach", "ocean", "venetian", "starfish", "prawn")):
+            base = macro_anchors["beach"]
+        elif any(w in lower for w in ("gellhorn", "watson", "grayson", "harrison", "saber", "port")):
+            base = macro_anchors["gellhorn"]
+        elif any(w in lower for w in ("key", "gator", "quays", "kenton", "lento", "gloriana", "waning", "capri", "abismo")):
+            base = macro_anchors["keys"]
+        elif any(w in lower for w in ("kalaga", "barebone", "valdemar", "lummox", "kelly", "mariana")):
+            base = macro_anchors["kalaga"]
+        elif any(w in lower for w in ("ambrosia", "leonard", "redhill")):
+            base = macro_anchors["ambrosia"]
+        elif any(w in lower for w in ("grass", "swamp", "buckskin")):
+            base = macro_anchors["grassrivers"]
+        angle = (index * 2.39996)
+        ring = 450.0 + (index % 5) * 280.0
+        import math
+        return round(base[0] + math.cos(angle) * ring, 1), round(base[1] + math.sin(angle) * ring, 1), 850.0
+
+    regions_out = []
+    for idx, full_slug in enumerate(fogdata.NAMED):
+        slug = full_slug[len("region_") :] if full_slug.startswith("region_") else full_slug
+        label = fog.PLACE.get(slug, slug)
+        wx, wy, radius = resolve_region_geo(slug, label, idx)
+        regions_out.append({"slug": slug, "name": label, "wx": wx, "wy": wy, "radius": radius})
+
+    challenge_cats = [
+        {
+            "id": f"0x{sid:08x}",
+            "key": key,
+            "label": label,
+            "of": 10,
+        }
+        for sid, key, label in challenges.CATEGORIES
+    ]
+    known_challenges = [
+        {"id": f"0x{cid:08x}", "title": title, "description": desc}
+        for cid, (title, desc) in sorted(challenges.KNOWN.items(), key=lambda x: x[1][0].lower())
+    ]
+
+    trophies_out = [
+        {
+            "id": t.id,
+            "name": t.name,
+            "grade": t.grade,
+            "hidden": bool(t.hidden),
+            "req": t.req,
+            "back": list(t.back) if isinstance(t.back, tuple) else t.back,
+            "reason": t.reason,
+        }
+        for t in trophydata.TROPHIES
+    ]
+
+    animals_out = [
+        {
+            "id": f"0x{c['hash']:08x}",
+            "name": c.get("name") or "",
+            "label": c.get("label") or c.get("name") or "",
+            "grade": c.get("grade") or "named",
+        }
+        for c in (compendium.CANDIDATES.get(compendium.T_ANIMALS) or [])
+    ]
+
+    side_missions_out = [
+        {
+            "id": f"0x{tid:08x}",
+            "title": info.get("title") or f"Optional Task 0x{tid:08x}",
+            "kind": "objective" if info.get("objective") else "mission",
+            "chapter": info.get("chapter"),
+            "players": info.get("players"),
+        }
+        for tid, info in sidemissionsdata.TASKS.items()
+        if info.get("title")
+    ]
+    side_missions_out.sort(key=lambda x: (x["chapter"] if isinstance(x["chapter"], int) else 99, x["title"].lower()))
+
+    return {
+        "ok": True,
+        "regions": regions_out,
+        "challenges": {"categories": challenge_cats, "known": known_challenges, "of": 80},
+        "trophies": trophies_out,
+        "animals": animals_out,
+        "sideMissions": side_missions_out,
     }
 
 
 def main():
     parser = argparse.ArgumentParser(description="Read-only GTA VI save parser bridge")
-    parser.add_argument("save_file", help="Path to copied save file to parse")
+    parser.add_argument("save_file", nargs="?", default=None, help="Path to copied save file to parse")
     parser.add_argument("--keys", default=None, help="Optional path to save-garage keys file")
+    parser.add_argument("--catalog-meta", action="store_true", help="Output extended trophies, challenges, animals, regions & side missions catalog JSON")
     args = parser.parse_args()
+
+    if args.catalog_meta:
+        try:
+            result = build_catalog_meta()
+        except Exception as exc:
+            result = {"ok": False, "error": str(exc)}
+        sys.stdout.write(json.dumps(result) + "\n")
+        return
+
+    if not args.save_file:
+        sys.stdout.write(json.dumps({"ok": False, "error": "Missing save_file argument", "items": []}) + "\n")
+        return
 
     try:
         result = parse_save_file(args.save_file, args.keys)

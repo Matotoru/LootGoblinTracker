@@ -30,6 +30,8 @@
 #  ifndef WIN32_LEAN_AND_MEAN
 #    define WIN32_LEAN_AND_MEAN
 #  endif
+#  include <winsock2.h>
+#  include <ws2tcpip.h>
 #  include <windows.h>
 #endif
 
@@ -58,9 +60,15 @@ constexpr uint64_t kCollectibleResyncIntervalMs = 30000;
 const shvi_api* g_api = nullptr;
 std::atomic<bool> g_stopping{false};
 
+constexpr uint16_t kCommandUdpPort = 8767;
 std::mutex g_udp_mutex;
 UdpTelemetrySender g_udp;
 PickupHookManager g_hooks{500};
+#if defined(_WIN32)
+SOCKET g_cmd_sock = INVALID_SOCKET;
+bool g_cmd_wsa_ready = false;
+#endif
+int32_t g_tracker_blip = 0;
 Vec3 g_last_pos{};
 uint32_t g_last_zone_hash = 0;
 std::unordered_set<uint32_t> g_reported_collectibles;
@@ -907,6 +915,16 @@ void scan_extended_progress(const Vec3& player_pos) {
         for (size_t i = 0; i < kChecklistStatSpecCount; ++i) {
             finalize_stat_layout(kChecklistStatSpecs[i].base);
         }
+        for (size_t i = 0; i < kChallengeCategorySpecCount; ++i) {
+            const auto& sp = kChallengeCategorySpecs[i];
+            uint64_t val = 0;
+            if (read_stat_raw(sp.base, sp.qual, sp.owner, false, val)) {
+                push_count(sp.key, static_cast<int32_t>(val & 0xFFFFFFFFULL));
+            }
+        }
+        for (size_t i = 0; i < kChallengeCategorySpecCount; ++i) {
+            finalize_stat_layout(kChallengeCategorySpecs[i].base);
+        }
     }
     for (const auto& cw : g_category_watches) {
         if (cw.initialized && cw.last_count > 0) {
@@ -996,6 +1014,7 @@ void reset_plugin_state() {
     g_layout_n = 0;
     g_unlock_native = ~0ULL;
     g_visible_native = ~0ULL;
+    g_tracker_blip = 0;
     // Stagger resync epochs so 100% saves never burst all categories on the same tick
     const uint64_t now_ms = now_epoch_ms();
     g_last_resync_ms = now_ms;
@@ -1006,6 +1025,167 @@ void reset_plugin_state() {
         cw.initialized = false;
         cw.last_count = 0;
     }
+}
+
+void close_command_socket() noexcept {
+#if defined(_WIN32)
+    if (g_cmd_sock != INVALID_SOCKET) {
+        closesocket(g_cmd_sock);
+        g_cmd_sock = INVALID_SOCKET;
+    }
+    if (g_cmd_wsa_ready) {
+        WSACleanup();
+        g_cmd_wsa_ready = false;
+    }
+#endif
+}
+
+bool open_command_socket() noexcept {
+#if defined(_WIN32)
+    close_command_socket();
+    WSADATA wsa{};
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return false;
+    g_cmd_wsa_ready = true;
+    SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s == INVALID_SOCKET) {
+        close_command_socket();
+        return false;
+    }
+    u_long nonblock = 1;
+    ioctlsocket(s, FIONBIO, &nonblock);
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = htons(kCommandUdpPort);
+    if (bind(s, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0) {
+        closesocket(s);
+        close_command_socket();
+        return false;
+    }
+    g_cmd_sock = s;
+    return true;
+#else
+    return false;
+#endif
+}
+
+uint32_t joaat_ascii(const char* s) noexcept {
+    uint32_t h = 0;
+    if (!s) return 0;
+    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p; ++p) {
+        unsigned char c = *p;
+        if (c >= 'A' && c <= 'Z') c = static_cast<unsigned char>(c + 32);
+        h += c;
+        h += (h << 10);
+        h ^= (h >> 6);
+    }
+    h += (h << 3);
+    h ^= (h >> 11);
+    h += (h << 15);
+    return h;
+}
+
+bool extract_json_float(const std::string& json, const char* key, float& out_val) noexcept {
+    const std::string pat = std::string("\"") + key + "\":";
+    const size_t pos = json.find(pat);
+    if (pos == std::string::npos) return false;
+    const char* start = json.c_str() + pos + pat.size();
+    while (*start == ' ' || *start == '\t') ++start;
+    char* end = nullptr;
+    const float v = std::strtof(start, &end);
+    if (end == start) return false;
+    out_val = sanitize_float(v);
+    return true;
+}
+
+void clear_tracker_waypoint() {
+    if (!g_api) {
+        g_tracker_blip = 0;
+        return;
+    }
+    if (g_tracker_blip != 0) {
+        const uint64_t h_clear = shvi_engine_hash("_CLEAR_BLIP");
+        const uint64_t h_rem = shvi_engine_hash("REMOVE_BLIP");
+        if (host_has_native(h_clear)) {
+            g_api->native_init(h_clear);
+            g_api->native_push64(static_cast<uint64_t>(static_cast<int64_t>(g_tracker_blip)));
+            g_api->native_call();
+        } else if (host_has_native(h_rem)) {
+            int64_t blip_slot = static_cast<int64_t>(g_tracker_blip);
+            g_api->native_init(h_rem);
+            g_api->native_push64(reinterpret_cast<uint64_t>(&blip_slot));
+            g_api->native_call();
+        }
+        g_tracker_blip = 0;
+    }
+    const uint64_t h_off = shvi_engine_hash("SET_WAYPOINT_OFF");
+    if (host_has_native(h_off)) {
+        g_api->native_init(h_off);
+        g_api->native_call();
+    }
+}
+
+void set_tracker_waypoint(float x, float y, float z) {
+    if (!g_api) return;
+    clear_tracker_waypoint();
+
+    const uint64_t h_set_wp = shvi_engine_hash("SET_NEW_WAYPOINT");
+    if (host_has_native(h_set_wp)) {
+        g_api->native_init(h_set_wp);
+        g_api->native_push64(static_cast<uint64_t>(float_to_bits(x)));
+        g_api->native_push64(static_cast<uint64_t>(float_to_bits(y)));
+        g_api->native_call();
+    }
+
+    const uint64_t h_blip = shvi_engine_hash("BLIP_ADD_FOR_COORDS");
+    if (host_has_native(h_blip)) {
+        const Vec3 target{x, y, z, 0.0f};
+        const Vec3Slots packed = pack_vec3_slots(target);
+        g_api->native_init(h_blip);
+        g_api->native_push64(0x63351D54ULL);  // tracker coord blip style
+        g_api->native_push64(packed.xy);
+        g_api->native_push64(packed.zw);
+        const uint64_t* r = g_api->native_call();
+        const int32_t blip = r ? static_cast<int32_t>((*r) & 0xFFFFFFFFULL) : 0;
+        if (blip != 0) {
+            g_tracker_blip = blip;
+            const uint64_t h_mod = shvi_engine_hash("BLIP_ADD_MODIFIER");
+            if (host_has_native(h_mod)) {
+                g_api->native_init(h_mod);
+                g_api->native_push64(static_cast<uint64_t>(static_cast<int64_t>(blip)));
+                g_api->native_push64(static_cast<uint64_t>(joaat_ascii("BLIP_MODIFIER_GPS")));
+                g_api->native_call();
+            }
+        }
+    }
+}
+
+void poll_command_socket() {
+#if defined(_WIN32)
+    if (g_cmd_sock == INVALID_SOCKET) return;
+    char buf[512];
+    for (int iter = 0; iter < 8; ++iter) {
+        const int n = recv(g_cmd_sock, buf, static_cast<int>(sizeof(buf) - 1), 0);
+        if (n <= 0) break;
+        buf[n] = '\0';
+        const std::string msg(buf, static_cast<size_t>(n));
+        if (msg.find("\"clear_waypoint\"") != std::string::npos) {
+            clear_tracker_waypoint();
+            log_info("auto_tracker: cleared GPS waypoint via dashboard");
+        } else if (msg.find("\"set_waypoint\"") != std::string::npos) {
+            float wx = 0.0f;
+            float wy = 0.0f;
+            float wz = 20.0f;
+            if (extract_json_float(msg, "x", wx) && extract_json_float(msg, "y", wy)) {
+                extract_json_float(msg, "z", wz);
+                set_tracker_waypoint(wx, wy, wz);
+                char logbuf[128];
+                std::snprintf(logbuf, sizeof(logbuf), "auto_tracker: GPS waypoint set -> (%.1f, %.1f, %.1f)", wx, wy, wz);
+                log_info(logbuf);
+            }
+        }
+    }
+#endif
 }
 
 void script_main(void* /*user*/) {
@@ -1058,6 +1238,7 @@ void script_main(void* /*user*/) {
 
                 scan_category_deltas(sample.pos);
             }
+            poll_command_socket();
         }
 
         g_api->script_wait(kTelemetryIntervalMs);
@@ -1128,6 +1309,9 @@ SHVI_PLUGIN_EXPORT int shvi_plugin_load(const shvi_api* api) {
         if (!g_udp.open(UdpTelemetrySender::kDefaultHost, UdpTelemetrySender::kDefaultPort)) {
             log_info("auto_tracker: warning - failed to open UDP socket 127.0.0.1:8766");
         }
+        if (!open_command_socket()) {
+            log_info("auto_tracker: warning - failed to bind UDP command socket 127.0.0.1:8767");
+        }
     }
 
     return api->script_register(SHVI_THIS_MODULE, script_main, nullptr);
@@ -1139,6 +1323,7 @@ SHVI_PLUGIN_EXPORT void shvi_plugin_unload(void) {
         g_api->module_unregister(SHVI_THIS_MODULE);
     }
     std::lock_guard<std::mutex> lock(g_udp_mutex);
+    close_command_socket();
     g_udp.close();
     g_hooks.clear();
     reset_plugin_state();

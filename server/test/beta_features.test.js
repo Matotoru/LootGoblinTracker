@@ -66,13 +66,30 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const info = await server.start();
     const baseUrl = `http://127.0.0.1:${info.httpPort}`;
 
-    // 1. GET /api/app/update-check returns valid JSON with beta version
+    // 1. GET /api/app/update-check returns valid JSON with beta version & betaChannel flag
     const updRes = await fetch(`${baseUrl}/api/app/update-check`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.2.0');
+    assert.equal(upd.currentVersion, '1.3.0-beta.1');
     assert.equal(typeof upd.updateAvailable, 'boolean');
+    assert.equal(typeof upd.betaChannel, 'boolean');
     assert.ok(typeof upd.releaseUrl === 'string' && upd.releaseUrl.length > 0);
+
+    // 1b. GET /api/data/extended & GET /overlay return valid v1.3.0 payloads
+    const extRes = await fetch(`${baseUrl}/api/data/extended`);
+    assert.equal(extRes.status, 200);
+    const ext = await extRes.json();
+    assert.equal(ext.ok, true);
+    assert.equal(ext.trophies.length, 55);
+    assert.equal(ext.challenges.categories.length, 8);
+    assert.equal(ext.regions.length, 52);
+    assert.ok(ext.animals.length > 100);
+    assert.ok(ext.sideMissions.length > 20);
+
+    const ovRes = await fetch(`${baseUrl}/overlay`);
+    assert.equal(ovRes.status, 200);
+    const ovHtml = await ovRes.text();
+    assert.ok(ovHtml.includes('LOOTGOBLIN 100%'));
 
     // Connect WebSocket
     ws = new WebSocket(`ws://127.0.0.1:${info.wsPort}`);
@@ -136,6 +153,23 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     ws.off('message', onRandomMsg);
     assert.equal(receivedRandomEvent, false, 'Must NOT broadcast random_event proximity progress');
 
+    // 5b. POST/DELETE /api/game/waypoint broadcasts waypoint_updated WS events
+    const wpSetPromise = waitForWsMessage(ws, (m) => m.type === 'waypoint_updated' && m.waypoint && m.waypoint.name === 'Test Waypoint');
+    const wpSetRes = await fetch(`${baseUrl}/api/game/waypoint`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ x: -100, y: 200, z: 25, name: 'Test Waypoint' }),
+    });
+    assert.equal(wpSetRes.status, 200);
+    const wpSetMsg = await wpSetPromise;
+    assert.equal(wpSetMsg.waypoint.x, -100);
+    assert.equal(wpSetMsg.waypoint.y, 200);
+
+    const wpDelPromise = waitForWsMessage(ws, (m) => m.type === 'waypoint_updated' && m.waypoint === null);
+    const wpDelRes = await fetch(`${baseUrl}/api/game/waypoint`, { method: 'DELETE' });
+    assert.equal(wpDelRes.status, 200);
+    await wpDelPromise;
+
     // 6. GET /api/progress exposes merged live state (without random_event)
     const progRes = await fetch(`${baseUrl}/api/progress`);
     assert.equal(progRes.status, 200);
@@ -162,8 +196,8 @@ test('Beta features: Python save_parser_bridge returns exploredRegions, gangDeta
     'sys.path.insert(0, str(Path(sys.argv[1]).parent))',
     'import save_parser_bridge as spb',
     'sample = json.dumps({"CodeSaveBlocks": [{"Name": "e4fcc5fa", "Data": {"bc515b02": {"keys": ["0x00f01fa2"], "stateFlags": [1], "foundCounts": [1]}}}]}).encode("utf-8")',
-    'items, cl, gd, reg = spb.extract_from_jsav_bytes(sample)',
-    'print(json.dumps({"items": len(items), "hasChecklist": cl is None or isinstance(cl, dict), "hasGangDetails": isinstance(gd, dict), "exploredRegions": reg}))',
+    'items, cl, gd, reg, ext = spb.extract_from_jsav_bytes(sample)',
+    'print(json.dumps({"items": len(items), "hasChecklist": cl is None or isinstance(cl, dict), "hasGangDetails": isinstance(gd, dict), "exploredRegions": reg, "hasExtended": isinstance(ext, dict)}))',
   ].join('\n');
 
   const out = execFileSync('python', ['-c', pyCode, bridgePath], { encoding: 'utf8' });

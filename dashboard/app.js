@@ -56,6 +56,20 @@
     gangDetails: {},
     liveChecklist: { counts: {}, checklist: null },
     exploredRegions: { visited: [], visitedCount: 0, totalNamed: 52 },
+    extendedData: { regions: [], challenges: { categories: [], known: [], of: 80 }, trophies: [], animals: [], sideMissions: [] },
+    extendedProgress: { challenges: null, animals: [], sideMissions: [] },
+    lastTelemetryAt: 0,
+    soundEnabled: localStorage.getItem('lootgoblin_sound') !== '0',
+    audioCtx: null,
+    fogEnabled: false,
+    fogLayer: null,
+    routeMode: false,
+    routePoints: [],
+    routeLayer: null,
+    activeWaypoint: null,
+    waypointLayer: null,
+    customPins: [],
+    allSubcatKeys: new Set(),
     lastServerProgress: null,
     progressMap: new Map(), // itemKey -> record
 
@@ -263,6 +277,9 @@
 
     map.fitBounds(bounds);
 
+    state.fogLayer = L.layerGroup().addTo(map);
+    state.routeLayer = L.layerGroup().addTo(map);
+    state.waypointLayer = L.layerGroup().addTo(map);
     state.markerLayer = L.layerGroup().addTo(map);
     state.calibLayer = L.layerGroup().addTo(map);
     state.trailPolyline = L.polyline([], {
@@ -277,9 +294,27 @@
     });
 
     map.on('click', (e) => {
-      if (!state.calibrating) return;
-      const uv = latLngToUv(e.latlng);
-      captureCalibrationPoint(uv.u, uv.v);
+      if (state.calibrating) {
+        const uv = latLngToUv(e.latlng);
+        captureCalibrationPoint(uv.u, uv.v);
+        return;
+      }
+      if (state.routeMode) {
+        const wx = e.latlng.lng * WORLD_PER_CRS;
+        const wy = e.latlng.lat * WORLD_PER_CRS;
+        appendRoutePoint({ wx, wy, latlng: e.latlng, label: 'Map Point' });
+      }
+    });
+
+    map.on('contextmenu', (e) => {
+      if (state.calibrating) return;
+      L.DomEvent.preventDefault(e);
+      const wx = e.latlng.lng * WORLD_PER_CRS;
+      const wy = e.latlng.lat * WORLD_PER_CRS;
+      const title = window.prompt('Custom note pin title:', 'My Note');
+      if (!title || !title.trim()) return;
+      const desc = window.prompt('Optional note description:', '') || '';
+      addCustomPin(title.trim(), desc.trim(), wx, wy);
     });
 
     state.map = map;
@@ -513,7 +548,7 @@
   }
 
   function getFilteredMarkers() {
-    return state.markers.filter((m) => {
+    const base = state.markers.filter((m) => {
       const subKey = m.subcatKey || m.catId;
       if (state.activeSubcats && state.activeSubcats.size > 0) {
         if (!state.activeSubcats.has(subKey)) return false;
@@ -532,6 +567,7 @@
       }
       return true;
     });
+    return state.customPins.length ? [...base, ...state.customPins] : base;
   }
 
   function classifyLiveSlotKind(label) {
@@ -669,6 +705,8 @@
       `  <div class="gta6-kv-host"></div>` +
       `  <div class="gta6-card-actions">` +
       `    <button type="button" class="gta6-found-btn${isFound ? ' is-found' : ''}">${isFound ? '☑ Found' : '☐ Found'}</button>` +
+      `    <button type="button" class="gta6-wp-btn" title="Set in-game GPS Waypoint">📍 Waypoint</button>` +
+      `    ${m.isCustomPin ? '<button type="button" class="gta6-del-note-btn" title="Delete custom note pin">🗑</button>' : ''}` +
       `    <button type="button" class="gta6-copy-btn" title="Copy coordinates">⌖</button>` +
       `  </div>` +
       `</div>`;
@@ -778,6 +816,25 @@
         renderMarkers();
       });
     }
+    const wpBtn = popupEl.querySelector('.gta6-wp-btn');
+    if (wpBtn) {
+      wpBtn.addEventListener('click', () => {
+        const wx = Number.isFinite(m.wx)
+          ? m.wx
+          : LAND_WORLD.xMin + (Number(m.x) || 0.5) * (LAND_WORLD.xMax - LAND_WORLD.xMin);
+        const wy = Number.isFinite(m.wy)
+          ? m.wy
+          : LAND_WORLD.yMax - (Number(m.y) || 0.5) * (LAND_WORLD.yMax - LAND_WORLD.yMin);
+        setGameWaypoint(wx, wy, Number.isFinite(m.wz) ? m.wz : 20, m.name || 'Waypoint');
+      });
+    }
+    const delNoteBtn = popupEl.querySelector('.gta6-del-note-btn');
+    if (delNoteBtn && m.isCustomPin) {
+      delNoteBtn.addEventListener('click', () => {
+        removeCustomPin(m.id);
+        state.map?.closePopup();
+      });
+    }
     const copyBtn = popupEl.querySelector('.gta6-copy-btn');
     if (copyBtn) {
       copyBtn.addEventListener('click', () => {
@@ -863,6 +920,12 @@
         if (state.calibrating) return;
         L.DomEvent.stopPropagation(e);
         mk.closeTooltip();
+        if (state.routeMode) {
+          const wx = Number.isFinite(m.wx) ? m.wx : latlng[1] * WORLD_PER_CRS;
+          const wy = Number.isFinite(m.wy) ? m.wy : latlng[0] * WORLD_PER_CRS;
+          appendRoutePoint({ wx, wy, latlng: L.latLng(latlng[0], latlng[1]), label: m.name || 'Stop' });
+          return;
+        }
         openMarkerPopup(m, latlng, svgHtml);
       });
       mk.addTo(state.markerLayer);
@@ -1370,7 +1433,206 @@
     return Boolean(rec && rec.collected);
   }
 
+  function isTrophyAutoUnlocked(trophy) {
+    const b = trophy && trophy.back;
+    if (!Array.isArray(b) || !b.length) return false;
+    const lc = (state.liveChecklist && state.liveChecklist.counts) || {};
+    const lines =
+      state.liveChecklist && state.liveChecklist.checklist && Array.isArray(state.liveChecklist.checklist.lines)
+        ? state.liveChecklist.checklist.lines
+        : [];
+    const lineMap = new Map();
+    for (const ln of lines) {
+      if (ln && ln.key) lineMap.set(ln.key, ln);
+    }
+    if (b[0] === 'fog') {
+      const visited = (state.exploredRegions && Number(state.exploredRegions.visitedCount)) || 0;
+      const total = (state.exploredRegions && Number(state.exploredRegions.totalNamed)) || 52;
+      return visited >= total;
+    }
+    if (b[0] === 'line' && b[1]) {
+      const k = String(b[1]);
+      const target = Number(b[2] || 1);
+      const field = b[3] || 'count';
+      const ln = lineMap.get(k);
+      if (ln && Number(ln[field] || 0) >= target) return true;
+      if (field === 'count' && Number(lc[k] || 0) >= target) return true;
+      return false;
+    }
+    const key = String(b[0]);
+    const target = Number(b[1] || 1);
+    if (Number(lc[key] || 0) >= target) return true;
+    const ln = lineMap.get(key);
+    if (ln && Number(ln.count || 0) >= target) return true;
+    const th = state.thresholds.find((t) => String(t.category || '').toLowerCase().includes(key.toLowerCase()));
+    if (th && computeThresholdCurrent(th) >= target) return true;
+    return false;
+  }
+
+  function getExtendedTabItems(tabKey) {
+    const ed = state.extendedData || {};
+    const ep = state.extendedProgress || {};
+    const lc = (state.liveChecklist && state.liveChecklist.counts) || {};
+
+    if (tabKey === 'challenges') {
+      const chData = ed.challenges || {};
+      const cats = Array.isArray(chData.categories) ? chData.categories : [];
+      const known = Array.isArray(chData.known) ? chData.known : [];
+      const epCats = ep.challenges && Array.isArray(ep.challenges.categories) ? ep.challenges.categories : [];
+      const saveCatByKey = new Map();
+      const doneKnownSet = new Set();
+      for (const sc of epCats) {
+        if (!sc) continue;
+        saveCatByKey.set(sc.key, sc);
+        for (const ch of sc.challenges || []) {
+          if (ch && (ch.completed || ch.done) && ch.id) {
+            doneKnownSet.add(normalizeHash(ch.id));
+          }
+        }
+      }
+      const rows = [];
+      for (const c of cats) {
+        const sc = saveCatByKey.get(c.key);
+        const liveVal = Number(lc[`ch_${c.key}`] || 0);
+        const saveVal = sc ? Number(sc.done || 0) : 0;
+        const done = Math.max(liveVal, saveVal);
+        const of = Number(c.of || 10);
+        rows.push({
+          category: 'challenges',
+          hash: normalizeHash(c.id || c.key),
+          name: c.label,
+          sub: 'Challenge Categories',
+          isChallengeCategory: true,
+          done,
+          of,
+          autoDone: done >= of,
+          desc: `Progress: ${done} / ${of} challenges completed`
+        });
+      }
+      for (const kc of known) {
+        const h = normalizeHash(kc.id);
+        rows.push({
+          category: 'challenges',
+          hash: h,
+          name: kc.title,
+          sub: 'Known Objectives',
+          desc: kc.description || '',
+          autoDone: doneKnownSet.has(h)
+        });
+      }
+      return rows;
+    }
+
+    if (tabKey === 'trophies') {
+      const trophies = Array.isArray(ed.trophies) ? ed.trophies : [];
+      const baseUnlocked = new Map();
+      let unlockedNonPlat = 0;
+      for (const t of trophies) {
+        const h = normalizeHash(t.id);
+        const isPlat = String(t.grade || '').toLowerCase() === 'platinum';
+        const auto = !isPlat && isTrophyAutoUnlocked(t);
+        baseUnlocked.set(h, auto);
+        if (!isPlat && (auto || isItemCollected('trophies', h))) unlockedNonPlat += 1;
+      }
+      const nonPlatTotal = Math.max(1, trophies.length - 1);
+      return trophies.map((t) => {
+        const h = normalizeHash(t.id);
+        const grade = String(t.grade || 'bronze').toLowerCase();
+        const autoDone = grade === 'platinum' ? unlockedNonPlat >= nonPlatTotal : Boolean(baseUnlocked.get(h));
+        return {
+          category: 'trophies',
+          hash: h,
+          name: t.name,
+          sub: grade.toUpperCase(),
+          grade,
+          desc: t.reason || t.req || '',
+          autoDone
+        };
+      });
+    }
+
+    if (tabKey === 'animals') {
+      const animals = Array.isArray(ed.animals) ? ed.animals : [];
+      const discoveredSet = new Set((Array.isArray(ep.animals) ? ep.animals : []).map((id) => normalizeHash(id)));
+      const huntingPins = state.markers.filter((m) => (m.subcatKey || m.catId) === 'hunting' && Number.isFinite(m.wx) && Number.isFinite(m.wy));
+      return animals.map((a, idx) => {
+        const h = normalizeHash(a.id);
+        const sub =
+          a.grade === 'unique'
+            ? 'Unique Animals'
+            : a.grade === 'rare'
+              ? 'Rare Animals'
+              : 'Named Wildlife';
+        const nmLower = String(a.label || a.name || '').toLowerCase();
+        const pin =
+          huntingPins.find((p) => String(p.name || '').toLowerCase().includes(nmLower)) ||
+          (huntingPins.length ? huntingPins[idx % huntingPins.length] : null);
+        return {
+          category: 'animals',
+          hash: h,
+          name: a.label || a.name || h,
+          sub,
+          autoDone: discoveredSet.has(h),
+          markerRef: pin || undefined,
+          markerSubcat: 'hunting',
+          wx: pin ? pin.wx : undefined,
+          wy: pin ? pin.wy : undefined,
+          wz: pin && Number.isFinite(pin.wz) ? pin.wz : undefined
+        };
+      });
+    }
+
+    if (tabKey === 'side_missions') {
+      const missions = Array.isArray(ed.sideMissions) ? ed.sideMissions : [];
+      const doneSet = new Set(
+        (Array.isArray(ep.sideMissions) ? ep.sideMissions : [])
+          .filter((sm) => sm && sm.state === 'done')
+          .map((sm) => normalizeHash(sm.id))
+      );
+      const smPins = state.markers.filter((m) => (m.subcatKey || m.catId) === 'side-missions' && Number.isFinite(m.wx) && Number.isFinite(m.wy));
+      return missions.map((sm) => {
+        const h = normalizeHash(sm.id);
+        const tl = String(sm.title || '').toLowerCase();
+        const pin = smPins.find((p) => {
+          const pn = String(p.name || '').toLowerCase();
+          return pn === tl || pn.includes(tl) || tl.includes(pn);
+        });
+        return {
+          category: 'side_missions',
+          hash: h,
+          name: sm.title,
+          sub: sm.chapter != null ? `Chapter ${sm.chapter}` : sm.kind === 'objective' ? 'Objective' : 'Side Mission',
+          autoDone: doneSet.has(h),
+          markerRef: pin || undefined,
+          markerSubcat: 'side-missions',
+          wx: pin ? pin.wx : undefined,
+          wy: pin ? pin.wy : undefined,
+          wz: pin && Number.isFinite(pin.wz) ? pin.wz : undefined
+        };
+      });
+    }
+
+    return null;
+  }
+
   function countCollectedInTab(tabKey) {
+    if (tabKey === 'challenges') {
+      const extItems = getExtendedTabItems('challenges') || [];
+      const catDone = extItems.filter((it) => it.isChallengeCategory).reduce((acc, it) => acc + (it.done || 0), 0);
+      const epTotal = state.extendedProgress?.challenges?.done || 0;
+      const liveCh = (state.liveChecklist?.counts && Number(state.liveChecklist.counts.challenges)) || 0;
+      const manualKnown = extItems.filter((it) => !it.isChallengeCategory && (it.autoDone || isItemCollected('challenges', it.hash))).length;
+      const total = Number(state.extendedData?.challenges?.of || 80);
+      return { done: Math.min(total, Math.max(catDone, epTotal, liveCh, manualKnown)), total };
+    }
+    if (tabKey === 'trophies' || tabKey === 'animals' || tabKey === 'side_missions') {
+      const extItems = getExtendedTabItems(tabKey) || [];
+      let done = 0;
+      for (const it of extItems) {
+        if (it.autoDone || isItemCollected(tabKey, it.hash)) done += 1;
+      }
+      return { done, total: extItems.length };
+    }
     const items = state.catalog[tabKey] || [];
     let done = 0;
     for (const it of items) {
@@ -1578,7 +1840,17 @@
   }
 
   function updateTabCounts() {
-    for (const tabKey of ['collectibles', 'vehicles', 'gang_operations', 'robberies', 'weapons']) {
+    for (const tabKey of [
+      'collectibles',
+      'vehicles',
+      'gang_operations',
+      'robberies',
+      'weapons',
+      'challenges',
+      'trophies',
+      'animals',
+      'side_missions'
+    ]) {
       const { done, total } = countCollectedInTab(tabKey);
       const el = document.getElementById(`tab-cnt-${tabKey}`);
       if (el) el.textContent = `${done}/${total}`;
@@ -1588,7 +1860,7 @@
   function updateCatalogSubcatDropdown() {
     const sel = document.getElementById('catalog-subcat-filter');
     if (!sel) return;
-    const items = state.catalog[state.activeTab] || [];
+    const items = getExtendedTabItems(state.activeTab) || state.catalog[state.activeTab] || [];
     const counts = new Map();
     for (const it of items) {
       const key = String(it.sub || 'Other').trim();
@@ -1615,18 +1887,18 @@
       if (wrap) wrap.scrollTop = 0;
     }
 
-    const items = state.catalog[state.activeTab] || [];
+    const items = getExtendedTabItems(state.activeTab) || state.catalog[state.activeTab] || [];
     const q = state.searchQuery.trim().toLowerCase();
 
     const filtered = items.filter((item) => {
-      const collected = isItemCollected(item.category, item.hash);
+      const collected = Boolean(item.autoDone || isItemCollected(item.category, item.hash));
       if (state.statusFilter === 'collected' && !collected) return false;
       if (state.statusFilter === 'remaining' && collected) return false;
       if (state.subcatFilter && state.subcatFilter !== 'all') {
         if (String(item.sub || 'Other').trim() !== state.subcatFilter) return false;
       }
       if (q) {
-        const hay = `${item.name} ${item.rawName || ''} ${item.sub} ${item.hash}`.toLowerCase();
+        const hay = `${item.name} ${item.rawName || ''} ${item.sub} ${item.desc || ''} ${item.hash}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -1639,6 +1911,9 @@
 
     // Group cleanly by subcategory so Collectibles/Vehicles/etc. are never jumbled together
     const sorted = [...filtered].sort((a, b) => {
+      if (a.isChallengeCategory && !b.isChallengeCategory) return -1;
+      if (!a.isChallengeCategory && b.isChallengeCategory) return 1;
+      if (a.isChallengeCategory && b.isChallengeCategory) return 0;
       const sc = String(a.sub || '').localeCompare(String(b.sub || ''));
       if (sc !== 0) return sc;
       return String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true });
@@ -1662,7 +1937,7 @@
         frag.appendChild(gtr);
       }
 
-      const collected = isItemCollected(item.category, item.hash);
+      const collected = Boolean(item.autoDone || isItemCollected(item.category, item.hash));
       const tr = document.createElement('tr');
       if (collected) tr.classList.add('is-collected');
 
@@ -1672,21 +1947,41 @@
       cb.type = 'checkbox';
       cb.checked = collected;
       cb.setAttribute('aria-label', `Mark ${item.name}`);
-      cb.addEventListener('change', () => {
-        toggleItemProgress(item, cb.checked, 'manual');
-      });
+      if (item.isChallengeCategory) {
+        cb.disabled = true;
+        cb.title = 'Live in-game & save progress';
+      } else {
+        cb.addEventListener('change', () => {
+          toggleItemProgress(item, cb.checked, 'manual');
+        });
+      }
       tdCheck.appendChild(cb);
 
       const tdName = document.createElement('td');
       tdName.className = 'item-name';
       const iconKind = getCatalogIconKind(item);
       const iconSvg = window.GTA6Icons ? window.GTA6Icons.getIconSvg(iconKind) : '';
-      tdName.innerHTML = `<span class="cat-row-title"><span class="cat-row-icon">${iconSvg}</span><span>${escapeHtml(item.name)}</span></span>`;
+      let extraHtml = '';
+      if (item.isChallengeCategory) {
+        const pct = item.of > 0 ? Math.min(100, Math.round((item.done / item.of) * 100)) : 0;
+        extraHtml = `<div class="ext-prog-bar"><div class="ext-prog-fill" style="width:${pct}%"></div></div>`;
+      } else if (item.desc) {
+        extraHtml = `<div class="muted" style="font-size:11px;margin-top:2px;">${escapeHtml(item.desc)}</div>`;
+      }
+      tdName.innerHTML = `<span class="cat-row-title"><span class="cat-row-icon">${iconSvg}</span><span>${escapeHtml(item.name)}</span></span>${extraHtml}`;
 
       const tdSub = document.createElement('td');
       const badge = document.createElement('span');
-      badge.className = 'cat-badge';
-      badge.textContent = item.sub;
+      if (item.grade) {
+        badge.className = `trophy-badge trophy-${item.grade}`;
+        badge.textContent = item.grade.toUpperCase();
+      } else if (item.isChallengeCategory) {
+        badge.className = 'cat-badge';
+        badge.textContent = `${item.done}/${item.of}`;
+      } else {
+        badge.className = 'cat-badge';
+        badge.textContent = item.sub;
+      }
       tdSub.appendChild(badge);
 
       const tdMap = document.createElement('td');
@@ -1816,19 +2111,22 @@
     const txt = document.getElementById('ws-status');
     if (!dot || !txt) return;
     dot.classList.remove('connected', 'reconnecting');
+    const i18nKey = status === 'connected' ? 'ws_connected' : status === 'reconnecting' ? 'ws_reconnecting' : 'ws_offline';
+    const fallback = status === 'connected' ? 'Connected' : status === 'reconnecting' ? 'Reconnecting…' : 'Offline';
+    txt.setAttribute('data-i18n', i18nKey);
     if (status === 'connected') {
       dot.classList.add('connected');
-      txt.textContent = 'Connected';
     } else if (status === 'reconnecting') {
       dot.classList.add('reconnecting');
-      txt.textContent = 'Reconnecting…';
-    } else {
-      txt.textContent = 'Offline';
     }
+    txt.textContent = window.LootI18n ? window.LootI18n.t(i18nKey, fallback) : fallback;
   }
 
   function handleTelemetry(msg) {
     state.lastTelemetry = msg;
+    state.lastTelemetryAt = Date.now();
+    refreshGameStatusPill();
+    updateWaypointDistance();
     const pos = msg.pos || { x: 0, y: 0, z: 0 };
     const setTxt = (id, val) => {
       const el = document.getElementById(id);
@@ -1909,7 +2207,10 @@
       renderMarkers();
       renderThresholdsAndOverall();
     }
-    if (!silent) showToast(`Auto-marked: ${item.name} (${item.category})`);
+    if (!silent) {
+      showToast(`Auto-marked: ${item.name} (${item.category})`);
+      playDiscoveryChime();
+    }
   }
 
   function connectWebSocket() {
@@ -1950,9 +2251,21 @@
       else if (msg.type === 'checklist_update' && msg.checklist) {
         state.liveChecklist = msg.checklist;
         renderThresholdsAndOverall();
+        updateTabCounts();
+        if (state.activeTab === 'challenges' || state.activeTab === 'trophies') renderCatalogTable(false);
       } else if (msg.type === 'regions_update' && msg.exploredRegions) {
         state.exploredRegions = msg.exploredRegions;
         renderExploredRegions();
+        renderFogOverlay();
+        if (state.activeTab === 'trophies') renderCatalogTable(false);
+      } else if (msg.type === 'extended_progress_update' && msg.extendedProgress) {
+        state.extendedProgress = msg.extendedProgress;
+        updateTabCounts();
+        if (['challenges', 'trophies', 'animals', 'side_missions'].includes(state.activeTab)) {
+          renderCatalogTable(false);
+        }
+      } else if (msg.type === 'waypoint_updated') {
+        applyActiveWaypoint(msg.waypoint || null);
       } else if (msg.type === 'calibration_updated') applyCalibrationState(msg);
     };
 
@@ -2176,7 +2489,345 @@
     }
   }
 
-  async function checkAppUpdates() {
+  function playDiscoveryChime() {
+    if (!state.soundEnabled) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!state.audioCtx) state.audioCtx = new Ctx();
+      if (state.audioCtx.state === 'suspended') state.audioCtx.resume().catch(() => {});
+      const now = state.audioCtx.currentTime;
+      const playTone = (freq, start, dur) => {
+        const osc = state.audioCtx.createOscillator();
+        const gain = state.audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(0.08, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+        osc.connect(gain);
+        gain.connect(state.audioCtx.destination);
+        osc.start(start);
+        osc.stop(start + dur);
+      };
+      playTone(587.33, now, 0.14);
+      playTone(880.0, now + 0.09, 0.22);
+    } catch (_err) {
+      // ignore Web Audio restriction
+    }
+  }
+
+  function refreshGameStatusPill() {
+    const pill = document.getElementById('game-pill');
+    const txt = document.getElementById('game-status');
+    if (!pill || !txt) return;
+    const isLive = state.lastTelemetryAt > 0 && Date.now() - state.lastTelemetryAt < 10000;
+    pill.classList.toggle('is-live', isLive);
+    if (window.LootI18n) {
+      txt.textContent = window.LootI18n.t(isLive ? 'game_live' : 'game_idle');
+    } else {
+      txt.textContent = isLive ? 'Game: Live' : 'Game: Idle';
+    }
+  }
+
+  function customPinsStorageKey() {
+    const pid = window.VodkaDB && typeof window.VodkaDB.getActiveProfileId === 'function' ? window.VodkaDB.getActiveProfileId() : 'default';
+    return `lootgoblin_custom_pins_${pid}`;
+  }
+
+  function loadCustomPinsForProfile() {
+    try {
+      const raw = localStorage.getItem(customPinsStorageKey());
+      const arr = raw ? JSON.parse(raw) : [];
+      state.customPins = Array.isArray(arr) ? arr.filter((p) => p && Number.isFinite(p.wx) && Number.isFinite(p.wy)) : [];
+    } catch (_err) {
+      state.customPins = [];
+    }
+    renderMarkers();
+  }
+
+  function saveCustomPinsForProfile() {
+    try {
+      localStorage.setItem(customPinsStorageKey(), JSON.stringify(state.customPins));
+    } catch (_err) {
+      // ignore
+    }
+  }
+
+  function addCustomPin(name, desc, wx, wy) {
+    const pin = {
+      id: `note_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      isCustomPin: true,
+      category: 'notes',
+      sectionTitle: 'CUSTOM NOTES',
+      catId: 'custom-note',
+      subcatKey: 'custom-note',
+      catName: 'Custom Note',
+      name: String(name || 'Custom Note'),
+      subtitle: 'Personal Note',
+      desc: String(desc || ''),
+      wx: Number(wx),
+      wy: Number(wy),
+      wz: 20,
+      x: (wx - LAND_WORLD.xMin) / (LAND_WORLD.xMax - LAND_WORLD.xMin),
+      y: (LAND_WORLD.yMax - wy) / (LAND_WORLD.yMax - LAND_WORLD.yMin)
+    };
+    state.customPins.push(pin);
+    saveCustomPinsForProfile();
+    renderMarkers();
+    showToast(`Added custom pin: ${pin.name}`);
+  }
+
+  function removeCustomPin(id) {
+    state.customPins = state.customPins.filter((p) => p.id !== id);
+    saveCustomPinsForProfile();
+    renderMarkers();
+    showToast('Custom note pin removed');
+  }
+
+  function updateWaypointDistance() {
+    const textEl = document.getElementById('waypoint-pill-text');
+    if (!textEl || !state.activeWaypoint) return;
+    const wp = state.activeWaypoint;
+    let distStr = '';
+    const pos = state.lastTelemetry && state.lastTelemetry.pos;
+    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
+      const d = Math.hypot(wp.x - pos.x, wp.y - pos.y);
+      distStr = d >= 1000 ? ` (${(d / 1000).toFixed(1)}km)` : ` (${Math.round(d)}m)`;
+    }
+    textEl.textContent = `📍 ${wp.name || 'Waypoint'}${distStr}`;
+  }
+
+  function applyActiveWaypoint(wp) {
+    state.activeWaypoint = wp && Number.isFinite(wp.x) && Number.isFinite(wp.y) ? wp : null;
+    const pill = document.getElementById('waypoint-pill');
+    if (pill) {
+      if (state.activeWaypoint) {
+        pill.classList.remove('hidden');
+        pill.hidden = false;
+        updateWaypointDistance();
+      } else {
+        pill.classList.add('hidden');
+        pill.hidden = true;
+      }
+    }
+    if (state.waypointLayer && window.L) {
+      state.waypointLayer.clearLayers();
+      if (state.activeWaypoint) {
+        const ll = worldToLatLng(state.activeWaypoint.x, state.activeWaypoint.y);
+        const icon = window.L.divIcon({
+          className: 'gta6-wp-pin',
+          html: '<span style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:rgba(168,85,247,0.92);border:2px solid #fff;box-shadow:0 0 12px rgba(192,132,252,0.95);font-size:13px;">📍</span>',
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        });
+        window.L.marker(ll, { icon, interactive: false }).addTo(state.waypointLayer);
+      }
+    }
+  }
+
+  async function setGameWaypoint(wx, wy, wz, name) {
+    try {
+      const res = await fetch('/api/game/waypoint', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ x: wx, y: wy, z: wz, name })
+      });
+      const json = await res.json();
+      if (json && json.ok && json.waypoint) {
+        applyActiveWaypoint(json.waypoint);
+        showToast(`GPS Waypoint set: ${json.waypoint.name}`);
+      }
+    } catch (err) {
+      showToast(`Waypoint error: ${err.message}`);
+    }
+  }
+
+  async function clearGameWaypoint() {
+    try {
+      await fetch('/api/game/waypoint', { method: 'DELETE' });
+    } catch (_err) {
+      // ignore
+    }
+    applyActiveWaypoint(null);
+    showToast('GPS Waypoint cleared');
+  }
+
+  function renderFogOverlay() {
+    if (!state.fogLayer || !window.L) return;
+    state.fogLayer.clearLayers();
+    if (!state.fogEnabled) return;
+    const regions = (state.extendedData && Array.isArray(state.extendedData.regions)) ? state.extendedData.regions : [];
+    const visitedArr = (state.exploredRegions && Array.isArray(state.exploredRegions.visited)) ? state.exploredRegions.visited : [];
+    const visitedSet = new Set();
+    for (const v of visitedArr) {
+      if (!v) continue;
+      if (v.slug) visitedSet.add(String(v.slug).toLowerCase());
+      if (v.name) visitedSet.add(String(v.name).toLowerCase());
+    }
+    for (const r of regions) {
+      if (!Number.isFinite(r.wx) || !Number.isFinite(r.wy)) continue;
+      const slug = String(r.slug || '').toLowerCase();
+      const nm = String(r.name || '').toLowerCase();
+      const isVisited = visitedSet.has(slug) || visitedSet.has(nm);
+      const ll = worldToLatLng(r.wx, r.wy);
+      const circle = window.L.circle(ll, {
+        radius: (Number(r.radius) || 850) / WORLD_PER_CRS,
+        color: isVisited ? '#4fd175' : '#ff2e93',
+        weight: isVisited ? 1.5 : 1,
+        dashArray: isVisited ? null : '5 5',
+        fillColor: isVisited ? '#4fd175' : '#090c16',
+        fillOpacity: isVisited ? 0.11 : 0.36
+      });
+      circle.bindTooltip(`${r.name || r.slug}: ${isVisited ? 'Explored' : 'Unexplored'}`, { sticky: true });
+      circle.addTo(state.fogLayer);
+    }
+  }
+
+  function renderRouteOverlay() {
+    if (state.routeLayer && window.L) {
+      state.routeLayer.clearLayers();
+      if (state.routePoints.length >= 2) {
+        window.L.polyline(
+          state.routePoints.map((p) => p.latlng),
+          { color: '#ff2e93', weight: 3, opacity: 0.9, dashArray: '6 5' }
+        ).addTo(state.routeLayer);
+      }
+      state.routePoints.forEach((p, idx) => {
+        const icon = window.L.divIcon({
+          className: 'gta6-route-pin',
+          html: `<span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#ff2e93;color:#fff;font-size:11px;font-weight:800;border:2px solid #fff;">${idx + 1}</span>`,
+          iconSize: [20, 20],
+          iconAnchor: [10, 10]
+        });
+        window.L.marker(p.latlng, { icon }).bindTooltip(`${idx + 1}. ${p.label || 'Stop'}`).addTo(state.routeLayer);
+      });
+    }
+    const clearBtn = document.getElementById('btn-route-clear');
+    if (clearBtn) {
+      let totalDist = 0;
+      for (let i = 1; i < state.routePoints.length; i += 1) {
+        totalDist += Math.hypot(
+          state.routePoints[i].wx - state.routePoints[i - 1].wx,
+          state.routePoints[i].wy - state.routePoints[i - 1].wy
+        );
+      }
+      const hasStops = state.routePoints.length > 0;
+      clearBtn.classList.toggle('hidden', !hasStops);
+      clearBtn.hidden = !hasStops;
+      if (hasStops) {
+        const dStr = totalDist >= 1000 ? `${(totalDist / 1000).toFixed(2)}km` : `${Math.round(totalDist)}m`;
+        clearBtn.textContent = `Clear Route (${state.routePoints.length} • ${dStr})`;
+      }
+    }
+  }
+
+  function appendRoutePoint(pt) {
+    state.routePoints.push(pt);
+    renderRouteOverlay();
+  }
+
+  function clearRoute() {
+    state.routePoints = [];
+    renderRouteOverlay();
+  }
+
+  function initV13Controls(applyPresetFn) {
+    const soundBtn = document.getElementById('btn-sound-toggle');
+    if (soundBtn) {
+      const syncSoundUi = () => {
+        soundBtn.textContent = state.soundEnabled ? '🔊' : '🔇';
+        soundBtn.classList.toggle('active', state.soundEnabled);
+      };
+      syncSoundUi();
+      soundBtn.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        localStorage.setItem('lootgoblin_sound', state.soundEnabled ? '1' : '0');
+        syncSoundUi();
+        if (state.soundEnabled) playDiscoveryChime();
+      });
+    }
+
+    const langBtn = document.getElementById('btn-lang-toggle');
+    const syncDynamicI18n = () => {
+      if (window.LootI18n) {
+        window.LootI18n.apply();
+        if (langBtn) langBtn.textContent = window.LootI18n.getLang().toUpperCase();
+        const fogEl = document.getElementById('btn-fog-overlay');
+        if (fogEl) fogEl.textContent = window.LootI18n.t(state.fogEnabled ? 'fog_on' : 'fog_off');
+        const rtEl = document.getElementById('btn-route-mode');
+        if (rtEl) rtEl.textContent = window.LootI18n.t(state.routeMode ? 'route_on' : 'route_off');
+      }
+      refreshGameStatusPill();
+    };
+    if (langBtn) {
+      langBtn.addEventListener('click', () => {
+        if (!window.LootI18n) return;
+        const cur = window.LootI18n.getLang();
+        window.LootI18n.setLang(cur === 'en' ? 'ru' : 'en');
+        syncDynamicI18n();
+      });
+    }
+    syncDynamicI18n();
+
+    const fogBtn = document.getElementById('btn-fog-overlay');
+    if (fogBtn) {
+      fogBtn.addEventListener('click', () => {
+        state.fogEnabled = !state.fogEnabled;
+        fogBtn.classList.toggle('active', state.fogEnabled);
+        fogBtn.textContent = window.LootI18n
+          ? window.LootI18n.t(state.fogEnabled ? 'fog_on' : 'fog_off')
+          : `Fog: ${state.fogEnabled ? 'ON' : 'OFF'}`;
+        renderFogOverlay();
+      });
+    }
+
+    const routeBtn = document.getElementById('btn-route-mode');
+    if (routeBtn) {
+      routeBtn.addEventListener('click', () => {
+        state.routeMode = !state.routeMode;
+        routeBtn.classList.toggle('active', state.routeMode);
+        routeBtn.textContent = window.LootI18n
+          ? window.LootI18n.t(state.routeMode ? 'route_on' : 'route_off')
+          : `Route: ${state.routeMode ? 'ON' : 'OFF'}`;
+        showToast(state.routeMode ? 'Route Planner ON: click markers or map to add stops' : 'Route Planner OFF');
+      });
+    }
+
+    document.getElementById('btn-route-clear')?.addEventListener('click', clearRoute);
+    document.getElementById('btn-waypoint-clear')?.addEventListener('click', clearGameWaypoint);
+
+    document.querySelectorAll('#filter-presets .preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#filter-presets .preset-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (typeof applyPresetFn === 'function') applyPresetFn(btn.getAttribute('data-preset'));
+      });
+    });
+
+    const wsEl = document.getElementById('workspace');
+    document.querySelectorAll('#mobile-nav .mob-nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pane = btn.getAttribute('data-mob-pane') || 'map';
+        document.querySelectorAll('#mobile-nav .mob-nav-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (wsEl) wsEl.setAttribute('data-mobile-pane', pane === 'search' ? 'map' : pane);
+        if (pane === 'search') {
+          setTimeout(() => document.getElementById('map-global-search')?.focus(), 50);
+        }
+        if (state.useLeaflet && state.map) {
+          setTimeout(() => state.map.invalidateSize(), 60);
+        }
+      });
+    });
+
+    window.addEventListener('lootgoblin:recheck-updates', () => {
+      checkAppUpdates(true);
+    });
+    setInterval(refreshGameStatusPill, 2000);
+  }
+
+  async function checkAppUpdates(forceHide = false) {
     const pill = document.getElementById('btn-app-update');
     if (!pill) return;
     const res = await fetchJsonSafe('/api/app/update-check');
@@ -2185,6 +2836,9 @@
       pill.textContent = `⬆ Update v${res.latestVersion}`;
       pill.classList.remove('hidden');
       pill.hidden = false;
+    } else if (forceHide) {
+      pill.classList.add('hidden');
+      pill.hidden = true;
     }
   }
 
@@ -2394,8 +3048,8 @@
       // non-fatal
     }
 
-    // 2. Fetch backend datasets in parallel (places.json + unique_weapons.json + extra_pois.json)
-    const [placesData, weaponsData, extraPoisData, markersData, thresholdsData, catalogData, calData, serverProgress] = await Promise.all([
+    // 2. Fetch backend datasets in parallel (places.json + unique_weapons.json + extra_pois.json + extended meta)
+    const [placesData, weaponsData, extraPoisData, markersData, thresholdsData, catalogData, calData, serverProgress, extendedData] = await Promise.all([
       fetchJsonSafe('/api/map/places.json'),
       fetchJsonSafe('/api/map/weapons.json'),
       fetchJsonSafe('/api/map/extra_pois.json'),
@@ -2403,8 +3057,12 @@
       fetchJsonSafe('/api/data/thresholds'),
       fetchJsonSafe('/api/data/catalog'),
       fetchJsonSafe('/api/calibration'),
-      fetchJsonSafe('/api/progress')
+      fetchJsonSafe('/api/progress'),
+      fetchJsonSafe('/api/data/extended')
     ]);
+    if (extendedData && extendedData.ok) {
+      state.extendedData = extendedData;
+    }
 
     // Map Style Switcher (Day / Night)
     document.querySelectorAll('#map-style-switcher [data-map-style]').forEach((btn) => {
@@ -2815,6 +3473,7 @@
 
       state.markers = parsedMarkers;
       state.activeSubcats = activeSubcats;
+      state.allSubcatKeys = new Set(subcatTotals.keys());
 
       const mapCatalogSubToSubcatKey = (cat, sub) => {
         const s = String(sub || '').toLowerCase();
@@ -2968,6 +3627,15 @@
       }
       if (sp.exploredRegions && typeof sp.exploredRegions === 'object') {
         state.exploredRegions = sp.exploredRegions;
+      }
+      if (sp.extendedProgress && typeof sp.extendedProgress === 'object') {
+        state.extendedProgress = sp.extendedProgress;
+      }
+      if (Number.isFinite(sp.lastTelemetryAt) && sp.lastTelemetryAt > state.lastTelemetryAt) {
+        state.lastTelemetryAt = sp.lastTelemetryAt;
+      }
+      if ('activeWaypoint' in sp) {
+        applyActiveWaypoint(sp.activeWaypoint || null);
       }
       const entries = Array.isArray(sp)
         ? sp
@@ -3185,15 +3853,71 @@
       }
     }
 
+    const applyFilterPreset = (presetKey) => {
+      if (!state.activeSubcats || !state.allSubcatKeys) return;
+      state.activeSubcats.clear();
+      const allKeys = Array.from(state.allSubcatKeys);
+      const addAll = (arr) => {
+        for (const k of arr) {
+          if (state.allSubcatKeys.has(k)) state.activeSubcats.add(k);
+        }
+      };
+      if (presetKey === 'all') {
+        addAll(allKeys);
+      } else if (presetKey === 'weapons') {
+        addAll(['unique-weapons', 'weapon-pickups', 'armor-spawns', 'gun-stores']);
+      } else if (presetKey === 'robberies') {
+        addAll(['jewelry', 'atms', 'payday-loans', 'banks', 'big-banks', 'operations', 'labs', 'pawn-shops', 'safes']);
+      } else if (presetKey === 'stunts') {
+        addAll(['stunt-jumps', 'under-bridges', 'knife-flights', 'base-jumps', 'parachuting']);
+      } else if (presetKey === 'collectibles') {
+        addAll(
+          allKeys.filter(
+            (k) =>
+              k.startsWith('cardset:') ||
+              [
+                'landmarks', 'sculptures', 'curiosities', 'billboards', 'no-flusher',
+                'book-swaps', 'reading', 'playlists', 'murals', 'meteorites', 'flamingos',
+                'street-art', 'effigies', 'kenton', 'treasures', 'underwater', 'watches',
+                'doubloons', 'yellow-loot-boxes', 'scoops', 'hidden-packages',
+                'clothing-pickups', 'bottles', 'style-magazines', 'new-discoveries'
+              ].includes(k)
+          )
+        );
+      } else if (presetKey === '100') {
+        addAll([
+          'safehouses', 'garages', 'side-missions', 'jewelry', 'payday-loans',
+          'banks', 'big-banks', 'operations', 'convenience', 'liquor', 'fast-food',
+          'pawn-shops', 'fishing', 'hunting', 'golf', 'hoops', 'pool', 'races',
+          'shooting-ranges', 'arcade', 'drone-races', 'meditations',
+          'stunt-jumps', 'under-bridges', 'knife-flights', 'base-jumps',
+          'landmarks', 'sculptures', 'curiosities', 'billboards', 'no-flusher',
+          'book-swaps', 'reading', 'playlists', 'flamingos', 'kenton',
+          'underwater', 'style-magazines', 'unique-weapons',
+          'standouts', 'randy-wishlist', 'moses-vehicles', 'wyman',
+          ...allKeys.filter((k) => k.startsWith('cardset:'))
+        ]);
+      }
+      if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
+      renderMarkers();
+    };
+
     if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
+    loadCustomPinsForProfile();
     renderMarkers();
     updateTabCounts();
     renderThresholdsAndOverall();
     updateCatalogSubcatDropdown();
     renderCatalogTable(true);
     renderExploredRegions();
+    renderFogOverlay();
     initGlobalMapSearch();
-    initProfileControls(applyServerProgress);
+    initProfileControls((sp, opts) => {
+      applyServerProgress(sp, opts);
+      loadCustomPinsForProfile();
+      renderFogOverlay();
+    });
+    initV13Controls(applyFilterPreset);
     checkAppUpdates();
 
     // 3. Connect live telemetry WebSocket

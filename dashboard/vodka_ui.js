@@ -100,6 +100,14 @@
     applyRuntimeModeUI(det.runtimeMode || 'vodka');
     renderBadges(det);
     updateMockButton(Boolean(data.mockRunning));
+    const betaChk = document.getElementById('chk-beta-updates');
+    if (betaChk && data.config) {
+      betaChk.checked = Boolean(data.config.betaChannel);
+    }
+    const obsInput = document.getElementById('obs-overlay-url');
+    if (obsInput) {
+      obsInput.value = `${window.location.origin}/overlay`;
+    }
     return data;
   }
 
@@ -158,7 +166,12 @@
     if (setupBtn && setupModal) {
       setupBtn.addEventListener('click', () => {
         setupModal.classList.remove('hidden');
-        refreshVodkaConfig();
+        const reqMode = currentRuntimeMode;
+        refreshVodkaConfig().then(() => {
+          if (currentRuntimeMode !== reqMode) {
+            applyRuntimeModeUI(currentRuntimeMode);
+          }
+        });
       });
     }
     if (setupClose && setupModal) {
@@ -224,6 +237,7 @@
     document.querySelectorAll('#runtime-mode-switcher [data-runtime-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const nextMode = btn.getAttribute('data-runtime-mode') || 'vodka';
+        currentRuntimeMode = nextMode;
         applyRuntimeModeUI(nextMode);
         refreshVodkaConfigBadgesOnly(nextMode);
       });
@@ -330,6 +344,32 @@
           data.output || data.error || (ok ? 'ViceTrace.log parsed & pickup natives updated!' : 'Parse failed'),
           !ok || !data.ok
         );
+      });
+    }
+
+    const betaChk = document.getElementById('chk-beta-updates');
+    if (betaChk) {
+      betaChk.addEventListener('change', async () => {
+        const { ok } = await apiJson('/api/vodka/config', {
+          method: 'POST',
+          body: JSON.stringify({ betaChannel: Boolean(betaChk.checked) }),
+        });
+        if (ok) {
+          setOutput(`Update channel saved: ${betaChk.checked ? 'Beta + Stable' : 'Stable Only'}`);
+          window.dispatchEvent(new CustomEvent('lootgoblin:recheck-updates'));
+        }
+      });
+    }
+
+    const copyObsBtn = document.getElementById('btn-copy-obs-url');
+    if (copyObsBtn) {
+      copyObsBtn.addEventListener('click', () => {
+        const obsInput = document.getElementById('obs-overlay-url');
+        const val = obsInput ? obsInput.value : `${window.location.origin}/overlay`;
+        navigator.clipboard?.writeText(val).catch(() => {});
+        const prev = copyObsBtn.textContent;
+        copyObsBtn.textContent = 'Copied!';
+        setTimeout(() => { copyObsBtn.textContent = prev; }, 1200);
       });
     }
 

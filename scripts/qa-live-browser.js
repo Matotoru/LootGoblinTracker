@@ -559,6 +559,7 @@ async function run() {
 
     await cdp.eval(`document.getElementById('btn-vodka-setup').click();`);
     await cdp.waitFor(`return !document.getElementById('vodka-modal')?.classList.contains('hidden') && (document.getElementById('vodka-status-pills')?.children?.length || 0) > 0;`, 'Setup modal opened & loaded');
+    await sleep(250);
     await cdp.eval(`document.querySelector('#runtime-mode-switcher [data-runtime-mode="larpcity"]')?.click();`);
     const larpSwitchOk = await cdp.waitFor(`return document.getElementById('btn-vodka-deploy')?.textContent?.includes('LARPCity');`, 'Switch runtime to LARPCity in Setup modal');
     await cdp.eval(`document.querySelector('#runtime-mode-switcher [data-runtime-mode="vodka"]')?.click(); document.getElementById('btn-vodka-close').click();`);
@@ -573,12 +574,12 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-qr-close').click();`);
     record('13. Modals (Calibration, Setup, Phone QR)', `larpSwitch=${larpSwitchOk}, lanUrl="${lanUrl}"`);
 
-    // 14. Update Checker API, Zero Console Errors, Clean Final Screenshot showing Kingpin Bowling KEY VALUABLES
+    // 14. Update Checker API, Zero Console Errors
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.2.0', 'Update API must report 1.2.0');
+    assert.equal(updateApi.currentVersion, '1.3.0-beta.1', 'Update API must report 1.3.0-beta.1');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.2.1';
+       pill.textContent = '⬆ Update v1.3.1';
        pill.classList.remove('hidden');
        pill.hidden = false;
        const r = pill.getBoundingClientRect();
@@ -587,8 +588,148 @@ async function run() {
        return { w: Math.round(r.width), h: Math.round(r.height) };`
     );
     assert.ok(pillRect.w > 40 && pillRect.h > 15, 'Update pill must have visible box when shown');
+    record('14. Update Check API & Update Pill', `version=${updateApi.currentVersion}, betaChannel=${updateApi.betaChannel}`);
 
-    // Open Kingpin Bowling popup for screenshot verification of live KEY VALUABLES
+    // 15. v1.3.0 Interactive UI Features (Game: Live, Sound, EN/RU, Setup Beta+OBS, Filter Presets, Fog, GPS Waypoint, Route Mode, 4 Extended Tabs)
+    const gameLive = await cdp.waitFor(
+      `const gp = document.getElementById('game-pill');
+       const txt = document.getElementById('game-status')?.textContent?.trim();
+       return gp && gp.classList.contains('is-live') && txt === 'Game: Live' ? txt : null;`,
+      'Game: Live pill active after UDP telemetry'
+    );
+
+    await cdp.eval(`document.getElementById('btn-sound-toggle').click();`);
+    const soundOffTxt = await cdp.eval(`return document.getElementById('btn-sound-toggle')?.textContent?.trim();`);
+    assert.equal(soundOffTxt, '🔇');
+    await cdp.eval(`document.getElementById('btn-sound-toggle').click();`);
+
+    await cdp.eval(`document.getElementById('btn-lang-toggle').click();`);
+    const ruSetupTxt = await cdp.waitFor(
+      `const t = document.getElementById('btn-vodka-setup')?.textContent?.trim();
+       return t && t.includes('Настройка') ? t : null;`,
+      'EN/RU language switch applies Russian labels'
+    );
+    await cdp.eval(`document.getElementById('btn-lang-toggle').click();`);
+    await cdp.waitFor(
+      `return document.getElementById('btn-vodka-setup')?.textContent?.includes('Setup');`,
+      'EN/RU language switch restores English labels'
+    );
+
+    await cdp.eval(`document.getElementById('btn-vodka-setup').click();`);
+    const betaObsCheck = await cdp.waitFor(
+      `const modal = document.getElementById('vodka-modal');
+       const chk = document.getElementById('chk-beta-updates');
+       const obs = document.getElementById('obs-overlay-url')?.value || '';
+       return modal && !modal.classList.contains('hidden') && chk && obs.includes('/overlay') ? { obs, checked: chk.checked } : null;`,
+      'Setup modal exposes #chk-beta-updates and OBS overlay URL'
+    );
+    await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
+
+    await cdp.eval(`document.querySelector('#filter-presets .preset-btn[data-preset="weapons"]')?.click();`);
+    const weaponsMc = await cdp.waitFor(
+      `const mc = Number(document.getElementById('marker-count')?.textContent || '0');
+       return mc > 0 && mc < 1000 ? mc : null;`,
+      'Weapons filter preset narrows map markers'
+    );
+    await cdp.eval(`document.querySelector('#filter-presets .preset-btn[data-preset="all"]')?.click();`);
+    const allPresetMc = await cdp.waitFor(
+      `const mc = Number(document.getElementById('marker-count')?.textContent || '0');
+       return mc > 1000 ? mc : null;`,
+      'All filter preset restores full map markers'
+    );
+
+    await cdp.eval(`document.getElementById('btn-fog-overlay').click();`);
+    const fogActive = await cdp.waitFor(
+      `const b = document.getElementById('btn-fog-overlay');
+       return b && b.classList.contains('active') && document.querySelectorAll('.leaflet-overlay-pane path').length >= 10 ? true : null;`,
+      'Fog of War overlay draws region layers'
+    );
+    await cdp.eval(`document.getElementById('btn-fog-overlay').click();`);
+
+    // Waypoint from popup
+    await cdp.eval(`document.querySelector('#catalog-tbody .btn-jump-map')?.click();`);
+    await cdp.waitFor(`return document.querySelector('.gta6-dark-popup .gta6-wp-btn');`, 'Popup Waypoint button present');
+    await cdp.eval(`document.querySelector('.gta6-dark-popup .gta6-wp-btn').click();`);
+    const wpPillTxt = await cdp.waitFor(
+      `const p = document.getElementById('waypoint-pill');
+       const t = document.getElementById('waypoint-pill-text')?.textContent?.trim();
+       return p && !p.classList.contains('hidden') && t && t.startsWith('📍') ? t : null;`,
+      'Waypoint pill displays after popup Waypoint click'
+    );
+    await cdp.eval(`document.getElementById('btn-waypoint-clear').click();`);
+    await cdp.waitFor(`return document.getElementById('waypoint-pill')?.classList.contains('hidden');`, 'Waypoint pill hides after clear');
+
+    // Route planner
+    await cdp.eval(`document.getElementById('btn-route-mode').click();`);
+    await cdp.waitFor(`return document.getElementById('btn-route-mode')?.classList.contains('active');`, 'Route mode ON');
+    await cdp.eval(`
+      document.querySelector('.leaflet-popup-close-button')?.click();
+      document.querySelector('.gta6-map-pin')?.click();
+    `);
+    const routeTxt = await cdp.waitFor(
+      `const b = document.getElementById('btn-route-clear');
+       return b && !b.classList.contains('hidden') && b.textContent.includes('Clear Route') ? b.textContent.trim() : null;`,
+      'Route mode adds stop and reveals Clear Route button'
+    );
+    await cdp.eval(`document.getElementById('btn-route-clear').click(); document.getElementById('btn-route-mode').click();`);
+
+    // 4 Extended Tabs
+    const extTabs = {};
+    for (const t of ['challenges', 'trophies', 'animals', 'side_missions']) {
+      await cdp.eval(`document.querySelector('#catalog-tabs .tab[data-tab="${t}"]')?.click();`);
+      const info = await cdp.waitFor(
+        `const act = document.querySelector('#catalog-tabs .tab[data-tab="${t}"]')?.classList.contains('active');
+         const rows = document.querySelectorAll('#catalog-tbody tr').length;
+         const cnt = document.getElementById('tab-cnt-${t}')?.textContent?.trim() || '';
+         return act && rows >= 8 ? { rows, cnt } : null;`,
+        `Extended tab ${t} populated`
+      );
+      extTabs[t] = info;
+    }
+    await cdp.eval(`document.querySelector('#catalog-tabs .tab[data-tab="collectibles"]')?.click();`);
+    record(
+      '15. v1.3.0 UI Features & 4 Extended Tabs',
+      `game=${gameLive}, ru="${ruSetupTxt}", obs="${betaObsCheck.obs}", wp="${wpPillTxt}", route="${routeTxt}", tabs=${JSON.stringify(extTabs)}`
+    );
+
+    // 16. OBS /overlay + Mobile 390x844 Responsive Layout + Final Screenshots
+    const ovCheck = await cdp.eval(`
+      const r = await fetch('/overlay');
+      const txt = await r.text();
+      return { status: r.status, hasTitle: txt.includes('LOOTGOBLIN 100%') };
+    `);
+    assert.equal(ovCheck.status, 200);
+    assert.equal(ovCheck.hasTitle, true);
+
+    await cdp.call('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 2,
+      mobile: true,
+    });
+    await sleep(250);
+    const mobCheck = await cdp.waitFor(
+      `const nav = document.getElementById('mobile-nav');
+       const navShown = nav && getComputedStyle(nav).display !== 'none';
+       const sw = document.documentElement.scrollWidth;
+       return navShown && sw <= 395 ? { sw } : null;`,
+      'Mobile bottom navigation visible without horizontal overflow'
+    );
+    await cdp.eval(`document.querySelector('#mobile-nav .mob-nav-btn[data-mob-pane="filters"]')?.click();`);
+    await cdp.waitFor(`return getComputedStyle(document.querySelector('.sidebar')).display !== 'none';`, 'Mobile Filters pane opens');
+    await cdp.eval(`document.querySelector('#mobile-nav .mob-nav-btn[data-mob-pane="catalog"]')?.click();`);
+    await cdp.waitFor(`return getComputedStyle(document.querySelector('.catalog-pane')).display !== 'none';`, 'Mobile Checklist pane opens');
+    await cdp.eval(`document.querySelector('#mobile-nav .mob-nav-btn[data-mob-pane="map"]')?.click();`);
+    await sleep(250);
+    const mobileShotPath = path.join(path.dirname(SCREENSHOT_PATH), 'v1.3.0_mobile_qa.png');
+    fs.mkdirSync(path.dirname(mobileShotPath), { recursive: true });
+    const mobShot = await cdp.call('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(mobileShotPath, Buffer.from(mobShot.data, 'base64'));
+
+    await cdp.call('Emulation.clearDeviceMetricsOverride');
+    await sleep(250);
+
+    // Open Kingpin Bowling popup for desktop screenshot verification of live KEY VALUABLES
     await cdp.eval(
       `const inp = document.getElementById('map-global-search');
        inp.value = 'Kingpin Bowling';
@@ -610,9 +751,9 @@ async function run() {
     fs.mkdirSync(path.dirname(SCREENSHOT_PATH), { recursive: true });
     const shot = await cdp.call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(SCREENSHOT_PATH, Buffer.from(shot.data, 'base64'));
-    record('14. Update Check, Console & Final Screenshot', `version=${updateApi.currentVersion}, consoleErrors=0, exceptions=0, screenshot=${SCREENSHOT_PATH}`);
+    record('16. OBS Overlay, Mobile Responsive & Final Screenshots', `overlay=${ovCheck.status}, mobWidth=${mobCheck.sw}, mobileShot=${mobileShotPath}, desktopShot=${SCREENSHOT_PATH}`);
 
-    console.log(`\nALL ${results.length}/14 LIVE BROWSER QA CHECKS PASSED!`);
+    console.log(`\nALL ${results.length}/16 LIVE BROWSER QA CHECKS PASSED!`);
   } finally {
     if (cdp) cdp.close();
     try {
