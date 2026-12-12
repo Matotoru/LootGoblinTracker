@@ -833,6 +833,20 @@ body {
   max-width: 680px;
   width: 94vw;
 }
+.runtime-switcher {
+  display: inline-flex;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+.runtime-switcher .btn.active {
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.22), rgba(255, 46, 147, 0.22));
+  border-color: rgba(0, 240, 255, 0.65);
+  color: #ffffff;
+}
 .status-pills {
   display: flex;
   flex-wrap: wrap;

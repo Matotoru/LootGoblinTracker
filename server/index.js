@@ -615,12 +615,14 @@ function createServer(options = {}) {
         const body = await readJsonBody(req);
         const env = detectVodkaEnvironment();
         const vodkaDir = body.vodkaDir || env.detected.vodkaDir;
+        const runtimeMode = body.runtimeMode || env.detected.runtimeMode || 'vodka';
         if (!vodkaDir) {
-          sendJson(res, 400, { ok: false, error: 'VODKA folder is not set. Pick your VODKA folder first.' });
+          sendJson(res, 400, { ok: false, error: 'VODKA / LARPCity folder is not set. Pick your folder first.' });
           return;
         }
         const result = await runDeploy({
           vodkaDir,
+          runtimeMode,
           mode: body.mode || 'all',
           dryRun: Boolean(body.dryRun),
         });
@@ -638,6 +640,8 @@ function createServer(options = {}) {
         const result = await runDiagnose({
           vodkaDir: body.vodkaDir || env.detected.vodkaDir || '',
           gameDir: body.gameDir || env.detected.gameDir || '',
+          runtimeMode: body.runtimeMode || env.detected.runtimeMode || 'vodka',
+          saveDir: body.saveDir || env.detected.saveDir || '',
         });
         sendJson(res, 200, result);
       } catch (err) {

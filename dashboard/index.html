@@ -58,7 +58,7 @@
 
         <button class="btn btn-sm" id="btn-mock-toggle" title="Test live telemetry without launching GTA VI">▶ Demo</button>
         <button class="btn btn-sm" id="btn-phone-qr" title="Open live map on phone or tablet over Wi-Fi">📱 Phone</button>
-        <button class="btn btn-sm btn-accent" id="btn-vodka-setup" title="VODKA Setup, Plugin Installer &amp; Diagnostics">⚙ VODKA Setup</button>
+        <button class="btn btn-sm btn-accent" id="btn-vodka-setup" title="VODKA &amp; LARPCity Setup, Plugin Installer &amp; Diagnostics">⚙ Setup</button>
         <button class="btn btn-sm" id="btn-export" title="Export progress &amp; settings as JSON">Export JSON</button>
         <label class="btn btn-sm" for="file-import" title="Import progress from JSON">
           Import JSON
@@ -224,22 +224,27 @@
   <div class="modal-backdrop hidden" id="vodka-modal" role="dialog" aria-modal="true" aria-labelledby="vodka-modal-title">
     <div class="modal-card modal-card-lg">
       <div class="modal-header">
-        <h3 id="vodka-modal-title">⚙ VODKA Setup, Plugin Installer &amp; Diagnostics</h3>
+        <h3 id="vodka-modal-title">⚙ VODKA / LARPCity Setup, Plugin Installer &amp; Diagnostics</h3>
         <button class="btn-icon" id="btn-vodka-close" aria-label="Close">×</button>
       </div>
       <div class="modal-body">
         <p class="modal-desc">
-          Manage your <strong>VODKA</strong> installation without PowerShell or CMD. Pick your folders, install the telemetry plugin in one click, run preflight/crash diagnostics, or bind a fresh <code>ViceTrace.log</code>.
+          Manage your <strong>VODKA</strong> or <strong>LARPCity</strong> installation without PowerShell or CMD. Choose your runtime below, pick your folders, install the telemetry plugin in one click, or run diagnostics.
         </p>
+
+        <div class="runtime-switcher" role="group" aria-label="Runtime Mode" id="runtime-mode-switcher">
+          <button type="button" class="btn btn-sm active" data-runtime-mode="vodka">VODKA (mods\)</button>
+          <button type="button" class="btn btn-sm" data-runtime-mode="larpcity">LARPCity (Larp\bin\)</button>
+        </div>
 
         <div class="status-pills" id="vodka-status-pills"></div>
 
         <div class="setup-grid">
           <label class="setup-field">
-            <span>VODKA Folder (contains <code>vodka.exe</code> &amp; <code>mods\</code>)</span>
+            <span id="label-runtime-dir">VODKA Folder (contains <code>vodka.exe</code> &amp; <code>mods\</code>)</span>
             <div class="setup-input-row">
               <input type="text" id="input-vodka-dir" placeholder="C:\Games\VODKA" />
-              <button class="btn btn-sm" type="button" data-browse-target="input-vodka-dir" data-browse-title="Select VODKA folder">Browse…</button>
+              <button class="btn btn-sm" type="button" data-browse-target="input-vodka-dir" data-browse-title="Select VODKA / LARPCity folder">Browse…</button>
             </div>
           </label>
 

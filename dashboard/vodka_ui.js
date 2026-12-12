@@ -2,6 +2,8 @@
 (() => {
   'use strict';
 
+  let currentRuntimeMode = 'vodka';
+
   async function apiJson(url, opts = {}) {
     const res = await fetch(url, {
       headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
@@ -22,16 +24,47 @@
     el.classList.remove('hidden');
   }
 
+  function applyRuntimeModeUI(mode) {
+    currentRuntimeMode = mode === 'larpcity' ? 'larpcity' : 'vodka';
+    document.querySelectorAll('#runtime-mode-switcher [data-runtime-mode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-runtime-mode') === currentRuntimeMode);
+    });
+    const labelEl = document.getElementById('label-runtime-dir');
+    const vodkaInput = document.getElementById('input-vodka-dir');
+    const saveInput = document.getElementById('input-save-dir');
+    const deployBtn = document.getElementById('btn-vodka-deploy');
+
+    if (currentRuntimeMode === 'larpcity') {
+      if (labelEl) labelEl.innerHTML = 'LARPCity Folder (<code>Larp\\</code> or <code>Larp\\bin\\</code> with <code>larp.exe</code>)';
+      if (vodkaInput) vodkaInput.placeholder = 'C:\\Games\\Larp (or Larp\\bin)';
+      if (saveInput) saveInput.placeholder = '%LOCALAPPDATA%\\larp\\data\\7952987A';
+      if (deployBtn) deployBtn.textContent = 'Install Plugin to LARPCity';
+    } else {
+      if (labelEl) labelEl.innerHTML = 'VODKA Folder (contains <code>vodka.exe</code> &amp; <code>mods\\</code>)';
+      if (vodkaInput) vodkaInput.placeholder = 'C:\\Games\\VODKA';
+      if (saveInput) saveInput.placeholder = 'C:\\Games\\VODKA\\data\\7952987A';
+      if (deployBtn) deployBtn.textContent = 'Install Plugin to VODKA';
+    }
+  }
+
   function renderBadges(detected) {
     const host = document.getElementById('vodka-status-pills');
     if (!host || !detected) return;
-    const pills = [
-      { label: 'vodka.exe', ok: detected.vodkaExeExists },
-      { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
-      { label: 'auto_tracker.asi', ok: detected.asiInstalled },
-      { label: 'VISE .luau', ok: detected.viseInstalled },
-      { label: 'LARP_NO_MODS', ok: !detected.larpNoMods, warnText: detected.larpNoMods ? 'BLOCKED (=1)' : 'OK' },
-    ];
+    const isLarp = (detected.runtimeMode || currentRuntimeMode) === 'larpcity';
+    const pills = isLarp
+      ? [
+          { label: 'larp.exe', ok: detected.larpExeExists },
+          { label: 'xinput1_4.dll', ok: detected.proxyDllInstalled },
+          { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
+          { label: 'auto_tracker.asi', ok: detected.asiInstalled },
+        ]
+      : [
+          { label: 'vodka.exe', ok: detected.vodkaExeExists },
+          { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
+          { label: 'auto_tracker.asi', ok: detected.asiInstalled },
+          { label: 'VISE .luau', ok: detected.viseInstalled },
+          { label: 'LARP_NO_MODS', ok: !detected.larpNoMods, warnText: detected.larpNoMods ? 'BLOCKED (=1)' : 'OK' },
+        ];
     host.innerHTML = pills
       .map(
         (p) =>
@@ -66,6 +99,7 @@
     if (saveInput && !saveInput.value) saveInput.value = det.saveDir || '';
     if (extPath) extPath.textContent = det.extensionDir || 'extension-mv3/';
 
+    applyRuntimeModeUI(det.runtimeMode || 'vodka');
     renderBadges(det);
     updateMockButton(Boolean(data.mockRunning));
     return data;
@@ -188,6 +222,26 @@
       });
     });
 
+    // Runtime mode switcher (VODKA vs LARPCity)
+    document.querySelectorAll('#runtime-mode-switcher [data-runtime-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextMode = btn.getAttribute('data-runtime-mode') || 'vodka';
+        applyRuntimeModeUI(nextMode);
+        refreshVodkaConfigBadgesOnly(nextMode);
+      });
+    });
+
+    async function refreshVodkaConfigBadgesOnly(mode) {
+      const vodkaDir = document.getElementById('input-vodka-dir')?.value || '';
+      const gameDir = document.getElementById('input-game-dir')?.value || '';
+      const saveDir = document.getElementById('input-save-dir')?.value || '';
+      const { ok, data } = await apiJson('/api/vodka/config', {
+        method: 'POST',
+        body: JSON.stringify({ runtimeMode: mode, vodkaDir, gameDir, saveDir }),
+      });
+      if (ok && data && data.detected) renderBadges(data.detected);
+    }
+
     // Save paths
     const saveBtn = document.getElementById('btn-vodka-save');
     if (saveBtn) {
@@ -197,27 +251,27 @@
         const saveDir = document.getElementById('input-save-dir')?.value || '';
         const { ok, data } = await apiJson('/api/vodka/config', {
           method: 'POST',
-          body: JSON.stringify({ vodkaDir, gameDir, saveDir }),
+          body: JSON.stringify({ runtimeMode: currentRuntimeMode, vodkaDir, gameDir, saveDir }),
         });
         if (ok) {
           renderBadges(data.detected);
-          setOutput('Configuration saved. VODKA save watcher updated.');
+          setOutput(`Configuration saved (${currentRuntimeMode.toUpperCase()}). Save watcher updated.`);
         } else {
           setOutput(`Failed to save config: ${data.error || 'Unknown error'}`, true);
         }
       });
     }
 
-    // One-click Install Plugin to VODKA
+    // One-click Install Plugin to VODKA or LARPCity
     const deployBtn = document.getElementById('btn-vodka-deploy');
     if (deployBtn) {
       deployBtn.addEventListener('click', async () => {
         const vodkaDir = document.getElementById('input-vodka-dir')?.value || '';
         deployBtn.disabled = true;
-        setOutput('Installing auto_tracker.asi & VISE script to VODKA…');
+        setOutput(`Installing auto_tracker.asi & ScriptHook VI runtime (${currentRuntimeMode.toUpperCase()})…`);
         const { ok, data } = await apiJson('/api/vodka/deploy', {
           method: 'POST',
-          body: JSON.stringify({ vodkaDir, mode: 'all' }),
+          body: JSON.stringify({ vodkaDir, runtimeMode: currentRuntimeMode, mode: 'all' }),
         });
         deployBtn.disabled = false;
         if (data && data.env && data.env.detected) {
@@ -233,11 +287,12 @@
       diagBtn.addEventListener('click', async () => {
         const vodkaDir = document.getElementById('input-vodka-dir')?.value || '';
         const gameDir = document.getElementById('input-game-dir')?.value || '';
+        const saveDir = document.getElementById('input-save-dir')?.value || '';
         diagBtn.disabled = true;
-        setOutput('Running VODKA preflight & crash-log diagnostics…');
+        setOutput(`Running ${currentRuntimeMode.toUpperCase()} preflight & crash-log diagnostics…`);
         const { ok, data } = await apiJson('/api/vodka/diagnose', {
           method: 'POST',
-          body: JSON.stringify({ vodkaDir, gameDir }),
+          body: JSON.stringify({ vodkaDir, gameDir, saveDir, runtimeMode: currentRuntimeMode }),
         });
         diagBtn.disabled = false;
         setOutput(data.output || data.error || 'Diagnostics complete.', !ok);

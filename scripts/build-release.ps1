@@ -79,27 +79,28 @@ if ($IncludeNode) {
 
 # Generate clean Russian user guide
 $readmeText = @"
-GTA VI (VODKA) 100% Auto-Tracker — Инструкция по запуску
-========================================================
+LootGoblin Tracker (VODKA & LARPCity) — Инструкция по запуску
+=============================================================
 
 Node.js устанавливать НЕ нужно (он уже встроен в архив).
 
 1. Распакуйте ВСЮ папку из архива куда угодно (например, на рабочий стол или D:\Games\LootGoblinTracker).
    Не запускайте .exe прямо изнутри ZIP!
 2. Запустите LootGoblinTracker.exe.
-   - Автоматически откроется карта в браузере (http://127.0.0.1:8080/) и появится значок в трее возле часов.
-3. В окне карты нажмите кнопку "⚙ VODKA Setup" (справа сверху):
-   - Напротив VODKA Folder нажмите "Browse…" и укажите вашу папку с VODKA (где лежит vodka.exe).
-   - Напротив Save Folder укажите папку сейвов VODKA (обычно внутри папки VODKA -> data\7952987A).
-   - Нажмите "Save Paths" -> "Install Plugin to VODKA".
-4. Запустите GTA VI через VODKA.
+   - Автоматически откроется карта в браузере (http://127.0.0.1:8080/), а иконка фиолетового гоблина появится в трее и на панели задач.
+3. В окне карты нажмите кнопку "⚙ Setup" (справа сверху):
+   - Выберите ваш рантайм: VODKA (mods\) или LARPCity (Larp\bin\).
+   - Через "Browse…" укажите папку с VODKA (где лежит vodka.exe) или папку Larp / Larp\bin (где лежит larp.exe).
+   - Напротив Saves укажите папку сейвов (data\7952987A или %LOCALAPPDATA%\larp\data\7952987A).
+   - Нажмите "Save Paths" -> "Install Plugin to VODKA / LARPCity".
+4. Запустите игру через VODKA или LARPCity (series-x.cmd / series-s.cmd).
    - После входа в мир позиция игрока, найденные коллектиблсы, карточки, уникальное оружие,
-     банды, машины и рандомные ивенты начнут синхронизироваться автоматически.
+     логова с KEY VALUABLES, машины и рандомные ивенты начнут синхронизироваться автоматически.
 
 По желанию:
-- В "⚙ VODKA Setup" кнопка "↻ Update Map Data" обновляет точки карты напрямую с GitHub.
+- В "⚙ Setup" кнопка "↻ Update Map Data" обновляет точки карты напрямую с GitHub.
 - Если что-то не работает, там же нажмите "Run Diagnostics" и скиньте текст отчёта.
-- В браузере Chrome расширение из папки extension-mv3\ можно загрузить поверх gta6map.io.
+- В браузере Chrome расширение из папки extension-mv3\ можно загрузить как оверлей поверх карты.
 "@
 [System.IO.File]::WriteAllText((Join-Path $stageDir "README-Инструкция.txt"), $readmeText, [System.Text.UTF8Encoding]::new($true))
 
@@ -123,10 +124,11 @@ Copy-ItemExact "plugin\cpp\pickup_natives.json"
 Copy-ItemExact "plugin\vise\auto_tracker.luau"
 Copy-ItemExact "plugin\tools\parse_vicetrace.py"
 
-# 5. Bundled ScriptHook VI v0.4.0 runtime + full native table
+# 5. Bundled ScriptHook VI v0.4.0 runtime (VODKA mods-folder + LARPCity runner proxy) + full native table
 Copy-ItemExact "runtime\scripthook-vi\mods-folder\mods\ScriptHookVI.dll"
 Copy-ItemExact "runtime\scripthook-vi\mods-folder\mods\shvi\shvi_crash.exe"
 Copy-ItemExact "runtime\scripthook-vi\mods-folder\extras\native_table_full.json"
+Copy-ItemExact "runtime\scripthook-vi\runner\runner\xinput1_4.dll"
 
 # 6. Minimal vendor runtime datasets (zero .git or source repos)
 $vendorFiles = @(

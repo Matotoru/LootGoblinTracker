@@ -9,6 +9,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_CONFIG_PATH = path.join(__dirname, 'config.json');
 
 const DEFAULT_CONFIG = {
+  runtimeMode: 'vodka', // 'vodka' | 'larpcity'
   vodkaDir: '',
   gameDir: '',
   saveDir: '',
@@ -32,6 +33,7 @@ function saveConfig(patch, configPath = DEFAULT_CONFIG_PATH) {
   const current = loadConfig(configPath);
   const next = {
     ...current,
+    ...(patch.runtimeMode === 'larpcity' || patch.runtimeMode === 'vodka' ? { runtimeMode: patch.runtimeMode } : {}),
     ...(typeof patch.vodkaDir === 'string' ? { vodkaDir: patch.vodkaDir.trim() } : {}),
     ...(typeof patch.gameDir === 'string' ? { gameDir: patch.gameDir.trim() } : {}),
     ...(typeof patch.saveDir === 'string' ? { saveDir: patch.saveDir.trim() } : {}),
@@ -55,41 +57,94 @@ function readJsonSafe(filePath) {
   return null;
 }
 
+function resolveLarpBinDir(baseDir) {
+  if (!baseDir) return '';
+  if (fs.existsSync(path.join(baseDir, 'larp.exe'))) {
+    return baseDir;
+  }
+  const subBin = path.join(baseDir, 'bin');
+  if (fs.existsSync(path.join(subBin, 'larp.exe')) || fs.existsSync(subBin)) {
+    return subBin;
+  }
+  return baseDir;
+}
+
 function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH) {
   // Explicit user-chosen paths only (no brittle auto-detection across random drives)
   const saved = loadConfig(configPath);
+  const runtimeMode = saved.runtimeMode === 'larpcity' ? 'larpcity' : 'vodka';
   const vodkaDir = saved.vodkaDir || '';
   const gameDir = saved.gameDir || '';
   const saveDir = saved.saveDir || '';
 
   const vodkaExeExists = Boolean(vodkaDir && fs.existsSync(path.join(vodkaDir, 'vodka.exe')));
   const modsDir = vodkaDir ? path.join(vodkaDir, 'mods') : '';
-  const shviDllInstalled = Boolean(modsDir && fs.existsSync(path.join(modsDir, 'ScriptHookVI.dll')));
-  const asiInstalled = Boolean(
-    modsDir &&
-      shviDllInstalled &&
-      fs.existsSync(path.join(modsDir, 'shvi', 'plugins', 'auto_tracker.asi'))
+  const larpBinDir = runtimeMode === 'larpcity' ? resolveLarpBinDir(vodkaDir) : '';
+  const larpExeExists = Boolean(
+    larpBinDir &&
+      (fs.existsSync(path.join(larpBinDir, 'larp.exe')) ||
+        fs.existsSync(path.join(vodkaDir, 'series-x.cmd')) ||
+        fs.existsSync(path.join(vodkaDir, 'series-s.cmd')) ||
+        fs.existsSync(path.join(path.dirname(larpBinDir), 'series-x.cmd')) ||
+        fs.existsSync(path.join(path.dirname(larpBinDir), 'series-s.cmd')))
   );
+  const proxyDllInstalled = Boolean(larpBinDir && fs.existsSync(path.join(larpBinDir, 'xinput1_4.dll')));
+
+  const shviDllInstalled =
+    runtimeMode === 'larpcity'
+      ? Boolean(larpBinDir && fs.existsSync(path.join(larpBinDir, 'shvi', 'ScriptHookVI.dll')))
+      : Boolean(modsDir && fs.existsSync(path.join(modsDir, 'ScriptHookVI.dll')));
+
+  const asiInstalled =
+    runtimeMode === 'larpcity'
+      ? Boolean(
+          proxyDllInstalled &&
+            shviDllInstalled &&
+            fs.existsSync(path.join(larpBinDir, 'shvi', 'plugins', 'auto_tracker.asi'))
+        )
+      : Boolean(
+          modsDir &&
+            shviDllInstalled &&
+            fs.existsSync(path.join(modsDir, 'shvi', 'plugins', 'auto_tracker.asi'))
+        );
+
   const viseInstalled = Boolean(vodkaDir && fs.existsSync(path.join(vodkaDir, 'scripts', 'auto_tracker.luau')));
   const builtAsiExists = fs.existsSync(path.join(REPO_ROOT, 'plugin', 'build', 'auto_tracker.asi'));
   const runtimeBundled = fs.existsSync(
     path.join(REPO_ROOT, 'runtime', 'scripthook-vi', 'mods-folder', 'mods', 'ScriptHookVI.dll')
   );
+  const runnerRuntimeBundled =
+    runtimeBundled &&
+    fs.existsSync(path.join(REPO_ROOT, 'runtime', 'scripthook-vi', 'runner', 'runner', 'xinput1_4.dll'));
+  const shviLogPath =
+    runtimeMode === 'larpcity'
+      ? larpBinDir
+        ? path.join(larpBinDir, 'shvi', 'shvi.log')
+        : ''
+      : modsDir
+        ? path.join(modsDir, 'shvi', 'shvi.log')
+        : '';
   const extensionDir = path.join(REPO_ROOT, 'extension-mv3');
 
   return {
     config: saved,
     detected: {
+      runtimeMode,
       vodkaDir,
+      larpBinDir,
       gameDir,
       saveDir,
       vodkaExeExists,
+      larpExeExists,
+      proxyDllInstalled,
       modsDir,
       shviDllInstalled,
       asiInstalled,
       viseInstalled,
       builtAsiExists,
       runtimeBundled,
+      runnerRuntimeBundled,
+      shviLogPath,
       larpNoMods: process.env.LARP_NO_MODS === '1',
       extensionDir,
     },
@@ -134,25 +189,41 @@ function runPowerShellFile(scriptPath, args = [], timeoutMs = 45000) {
   });
 }
 
-async function runDeploy({ vodkaDir, mode = 'all', dryRun = false }) {
+function firstExisting(candidates) {
+  for (const p of candidates) {
+    if (p && fs.existsSync(p)) return p;
+  }
+  return candidates[0] || '';
+}
+
+async function runDeploy({
+  vodkaDir,
+  runtimeMode,
+  mode = 'all',
+  dryRun = false,
+  configPath = DEFAULT_CONFIG_PATH,
+  repoRoot = REPO_ROOT,
+}) {
+  const effectiveRuntime =
+    runtimeMode === 'larpcity' || runtimeMode === 'vodka'
+      ? runtimeMode
+      : loadConfig(configPath).runtimeMode || 'vodka';
+
   if (!vodkaDir || !fs.existsSync(vodkaDir)) {
     return {
       ok: false,
       exitCode: 1,
-      output: 'Укажите существующую папку VODKA (с vodka.exe) через кнопку Browse…',
-      env: detectVodkaEnvironment(),
+      output:
+        effectiveRuntime === 'larpcity'
+          ? 'Укажите существующую папку LARPCity (Larp или Larp\\bin с larp.exe) через кнопку Browse…'
+          : 'Укажите существующую папку VODKA (с vodka.exe) через кнопку Browse…',
+      env: detectVodkaEnvironment(configPath),
     };
   }
 
   const logs = [];
-  const modsRoot = path.join(vodkaDir, 'mods');
-  const shviRoot = path.join(modsRoot, 'shvi');
-  const nativesDir = path.join(shviRoot, 'natives');
-  const pluginsDir = path.join(shviRoot, 'plugins');
-  const scriptsDir = path.join(vodkaDir, 'scripts');
-
   const copyFileStep = (src, dst) => {
-    if (!fs.existsSync(src)) {
+    if (!src || !fs.existsSync(src)) {
       logs.push(`[WARN] Missing source: ${src}`);
       return false;
     }
@@ -167,6 +238,54 @@ async function runDeploy({ vodkaDir, mode = 'all', dryRun = false }) {
   };
 
   try {
+    const rtRunner = path.join(repoRoot, 'runtime', 'scripthook-vi', 'runner');
+    const rtMods = path.join(repoRoot, 'runtime', 'scripthook-vi', 'mods-folder');
+    const shviDllSrc = firstExisting([
+      path.join(rtRunner, 'runner', 'shvi', 'ScriptHookVI.dll'),
+      path.join(rtMods, 'mods', 'ScriptHookVI.dll'),
+    ]);
+    const crashExeSrc = firstExisting([
+      path.join(rtRunner, 'runner', 'shvi', 'shvi_crash.exe'),
+      path.join(rtMods, 'mods', 'shvi', 'shvi_crash.exe'),
+    ]);
+    const nativesSrc = firstExisting([
+      path.join(rtMods, 'extras', 'native_table_full.json'),
+      path.join(rtRunner, 'extras', 'native_table_full.json'),
+    ]);
+
+    if (effectiveRuntime === 'larpcity') {
+      const larpBinDir = resolveLarpBinDir(vodkaDir);
+      const shviRoot = path.join(larpBinDir, 'shvi');
+      const nativesDir = path.join(shviRoot, 'natives');
+      const pluginsDir = path.join(shviRoot, 'plugins');
+      const xinputSrc = path.join(rtRunner, 'runner', 'xinput1_4.dll');
+
+      copyFileStep(xinputSrc, path.join(larpBinDir, 'xinput1_4.dll'));
+      copyFileStep(shviDllSrc, path.join(shviRoot, 'ScriptHookVI.dll'));
+      copyFileStep(crashExeSrc, path.join(shviRoot, 'shvi_crash.exe'));
+      copyFileStep(nativesSrc, path.join(nativesDir, '1794606036.json'));
+      copyFileStep(path.join(repoRoot, 'plugin', 'build', 'auto_tracker.asi'), path.join(pluginsDir, 'auto_tracker.asi'));
+      copyFileStep(path.join(repoRoot, 'plugin', 'cpp', 'pickup_natives.ini'), path.join(pluginsDir, 'pickup_natives.ini'));
+      copyFileStep(path.join(repoRoot, 'plugin', 'cpp', 'pickup_natives.json'), path.join(pluginsDir, 'pickup_natives.json'));
+
+      logs.push('');
+      logs.push(
+        `Готово! Запустите игру через series-x.cmd / series-s.cmd (LARPCity). Лог появится в ${path.join(shviRoot, 'shvi.log')} (строка "(runner start)").`
+      );
+      return {
+        ok: true,
+        exitCode: 0,
+        output: logs.join('\n'),
+        env: detectVodkaEnvironment(configPath),
+      };
+    }
+
+    const modsRoot = path.join(vodkaDir, 'mods');
+    const shviRoot = path.join(modsRoot, 'shvi');
+    const nativesDir = path.join(shviRoot, 'natives');
+    const pluginsDir = path.join(shviRoot, 'plugins');
+    const scriptsDir = path.join(vodkaDir, 'scripts');
+
     // 1. Clean legacy root mods\auto_tracker.asi so VODKA doesn't double-load it
     const legacyRootAsi = path.join(modsRoot, 'auto_tracker.asi');
     if (fs.existsSync(legacyRootAsi) && !dryRun) {
@@ -174,26 +293,25 @@ async function runDeploy({ vodkaDir, mode = 'all', dryRun = false }) {
         fs.unlinkSync(legacyRootAsi);
         logs.push(`[OK] Removed legacy root ${legacyRootAsi}`);
       } catch {
-        logs.push(`[WARN] Could not remove ${legacyRootAsi} (close GTA VI / VODKA first)`);
+        logs.push(`[WARN] Could not remove ${legacyRootAsi} (close game / VODKA first)`);
       }
     }
 
     // 2. Install bundled ScriptHook VI v0.4.0 runtime + full 1.0.2.1 native table
     if (mode === 'all' || mode === 'asi') {
-      const rtBase = path.join(REPO_ROOT, 'runtime', 'scripthook-vi', 'mods-folder');
-      copyFileStep(path.join(rtBase, 'mods', 'ScriptHookVI.dll'), path.join(modsRoot, 'ScriptHookVI.dll'));
-      copyFileStep(path.join(rtBase, 'mods', 'shvi', 'shvi_crash.exe'), path.join(shviRoot, 'shvi_crash.exe'));
-      copyFileStep(path.join(rtBase, 'extras', 'native_table_full.json'), path.join(nativesDir, '1794606036.json'));
+      copyFileStep(shviDllSrc, path.join(modsRoot, 'ScriptHookVI.dll'));
+      copyFileStep(crashExeSrc, path.join(shviRoot, 'shvi_crash.exe'));
+      copyFileStep(nativesSrc, path.join(nativesDir, '1794606036.json'));
 
       // 3. Install auto_tracker.asi + pickup native configs into mods\shvi\plugins\
-      copyFileStep(path.join(REPO_ROOT, 'plugin', 'build', 'auto_tracker.asi'), path.join(pluginsDir, 'auto_tracker.asi'));
-      copyFileStep(path.join(REPO_ROOT, 'plugin', 'cpp', 'pickup_natives.ini'), path.join(pluginsDir, 'pickup_natives.ini'));
-      copyFileStep(path.join(REPO_ROOT, 'plugin', 'cpp', 'pickup_natives.json'), path.join(pluginsDir, 'pickup_natives.json'));
+      copyFileStep(path.join(repoRoot, 'plugin', 'build', 'auto_tracker.asi'), path.join(pluginsDir, 'auto_tracker.asi'));
+      copyFileStep(path.join(repoRoot, 'plugin', 'cpp', 'pickup_natives.ini'), path.join(pluginsDir, 'pickup_natives.ini'));
+      copyFileStep(path.join(repoRoot, 'plugin', 'cpp', 'pickup_natives.json'), path.join(pluginsDir, 'pickup_natives.json'));
     }
 
     // 4. Install VISE Luau script
     if (mode === 'all' || mode === 'vise') {
-      copyFileStep(path.join(REPO_ROOT, 'plugin', 'vise', 'auto_tracker.luau'), path.join(scriptsDir, 'auto_tracker.luau'));
+      copyFileStep(path.join(repoRoot, 'plugin', 'vise', 'auto_tracker.luau'), path.join(scriptsDir, 'auto_tracker.luau'));
     }
 
     if (process.env.LARP_NO_MODS === '1') {
@@ -201,24 +319,70 @@ async function runDeploy({ vodkaDir, mode = 'all', dryRun = false }) {
     }
 
     logs.push('');
-    logs.push('Готово! Перезапустите GTA VI через VODKA. Лог загрузки появится в mods\\shvi\\shvi.log.');
+    logs.push('Готово! Перезапустите игру через VODKA. Лог загрузки появится в mods\\shvi\\shvi.log.');
     return {
       ok: true,
       exitCode: 0,
       output: logs.join('\n'),
-      env: detectVodkaEnvironment(),
+      env: detectVodkaEnvironment(configPath),
     };
   } catch (err) {
     return {
       ok: false,
       exitCode: 1,
       output: `${logs.join('\n')}\n[ERROR] ${err.message}`,
-      env: detectVodkaEnvironment(),
+      env: detectVodkaEnvironment(configPath),
     };
   }
 }
 
-async function runDiagnose({ vodkaDir, gameDir }) {
+async function runDiagnose({
+  vodkaDir,
+  gameDir,
+  runtimeMode,
+  saveDir,
+  configPath = DEFAULT_CONFIG_PATH,
+}) {
+  const saved = loadConfig(configPath);
+  const effectiveRuntime =
+    runtimeMode === 'larpcity' || runtimeMode === 'vodka'
+      ? runtimeMode
+      : saved.runtimeMode || 'vodka';
+
+  if (effectiveRuntime === 'larpcity') {
+    const baseDir = vodkaDir || saved.vodkaDir || '';
+    const effectiveSaveDir = saveDir || saved.saveDir || '';
+    const binDir = resolveLarpBinDir(baseDir);
+    const lines = ['=== LARPCity Diagnostics ==='];
+    const mark = (ok, label, detail) => lines.push(`[${ok ? 'OK' : 'MISSING'}] ${label}: ${detail}`);
+
+    mark(Boolean(binDir && fs.existsSync(binDir)), 'LARPCity bin folder', binDir || '(not set)');
+    if (binDir) {
+      const larpExe = path.join(binDir, 'larp.exe');
+      const xinput = path.join(binDir, 'xinput1_4.dll');
+      const shviDll = path.join(binDir, 'shvi', 'ScriptHookVI.dll');
+      const natives = path.join(binDir, 'shvi', 'natives', '1794606036.json');
+      const plugin = path.join(binDir, 'shvi', 'plugins', 'auto_tracker.asi');
+      const logFile = path.join(binDir, 'shvi', 'shvi.log');
+      mark(fs.existsSync(larpExe), 'larp.exe', larpExe);
+      mark(fs.existsSync(xinput), 'xinput1_4.dll (proxy)', xinput);
+      mark(fs.existsSync(shviDll), 'ScriptHookVI.dll', shviDll);
+      mark(fs.existsSync(natives), 'Natives 1794606036.json', natives);
+      mark(fs.existsSync(plugin), 'auto_tracker.asi', plugin);
+      mark(Boolean(effectiveSaveDir && fs.existsSync(effectiveSaveDir)), 'Save folder (7952987A)', effectiveSaveDir || '(not set)');
+      if (fs.existsSync(logFile)) {
+        const logLines = fs.readFileSync(logFile, 'utf8').trim().split(/\r?\n/);
+        lines.push('', `--- Last ${Math.min(25, logLines.length)} lines of shvi.log ---`, ...logLines.slice(-25));
+      } else {
+        lines.push('', `shvi.log not found yet (${logFile}). Launch the game once via series-x.cmd / series-s.cmd.`);
+      }
+    }
+    if (gameDir) {
+      lines.push(`Game folder: ${gameDir} (${fs.existsSync(gameDir) ? 'exists' : 'missing'})`);
+    }
+    return { ok: true, exitCode: 0, output: lines.join('\n') };
+  }
+
   const scriptPath = path.join(REPO_ROOT, 'scripts', 'diagnose.ps1');
   const args = [];
   if (vodkaDir) args.push('-VodkaDir', vodkaDir);
@@ -323,6 +487,7 @@ module.exports = {
   DEFAULT_CONFIG_PATH,
   loadConfig,
   saveConfig,
+  resolveLarpBinDir,
   detectVodkaEnvironment,
   getLanUrls,
   runDeploy,

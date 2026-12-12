@@ -2,7 +2,7 @@
   <img src="dashboard/goblin-icon.png" alt="LootGoblin Tracker" width="96" height="96" />
 </p>
 
-<h1 align="center">LootGoblin Tracker — 100% Auto-Tracker &amp; Interactive Map for VODKA</h1>
+<h1 align="center">LootGoblin Tracker — 100% Auto-Tracker &amp; Interactive Map for VODKA &amp; LARPCity</h1>
 
 <p align="center">
   <a href="#english">English</a> • <a href="#русский">Русский</a> • <a href="https://github.com/Matotoru/LootGoblinTracker/releases/latest">Download Latest Release</a>
@@ -14,7 +14,7 @@
 
 ## English
 
-Local **100% completion auto-tracker** and interactive **HiDPI Leonida map** for **VODKA** — zero CLI required.
+Local **100% completion auto-tracker** and interactive **HiDPI Leonida map** for **VODKA** &amp; **LARPCity** — zero CLI required.
 
 ### Quick Start
 
@@ -22,10 +22,11 @@ Local **100% completion auto-tracker** and interactive **HiDPI Leonida map** for
 2. Launch **`LootGoblinTracker.exe`**:
    - The map opens automatically in your browser (`http://127.0.0.1:8080/`).
    - A purple goblin icon appears in both the Windows system tray and taskbar.
-3. Click **`⚙ VODKA Setup`** in the top-right corner of the map:
-   - Use **`Browse…`** to select your **VODKA** folder (where `vodka.exe` is located) and your **Save** folder (`data\7952987A`).
-   - Click **`Save Paths`** → **`Install Plugin to VODKA`**.
-4. Launch the game through VODKA — once you load into the world, your player position and found items sync automatically.
+3. Click **`⚙ Setup`** in the top-right corner of the map:
+   - Choose your runtime: **`VODKA (mods\)`** or **`LARPCity (Larp\bin\)`**.
+   - Use **`Browse…`** to select your **VODKA** (`vodka.exe`) or **LARPCity** (`Larp\` / `Larp\bin\`) folder and your **Saves** folder (`data\7952987A` or `%LOCALAPPDATA%\larp\data\7952987A`).
+   - Click **`Save Paths`** → **`Install Plugin`**.
+4. Launch the game through VODKA or LARPCity (`series-x.cmd` / `series-s.cmd`) — once you load into the world, your player position and found items sync automatically.
 
 ### Key Features
 
@@ -90,7 +91,7 @@ Contributions, bug reports, missing hashes/coordinates, and PRs are welcome!
 
 ## Русский
 
-Локальный автотрекер прогресса на **100%** и интерактивная **HiDPI-карта Леониды** для **VODKA** без командной строки.
+Локальный автотрекер прогресса на **100%** и интерактивная **HiDPI-карта Леониды** для **VODKA** и **LARPCity** без командной строки.
 
 ### Быстрый старт
 
@@ -98,10 +99,11 @@ Contributions, bug reports, missing hashes/coordinates, and PRs are welcome!
 2. Запустите **`LootGoblinTracker.exe`**:
    - Карта автоматически откроется в браузере (`http://127.0.0.1:8080/`).
    - Значок фиолетового гоблина появится в системном трее и на панели задач Windows.
-3. Нажмите **`⚙ VODKA Setup`** в правом верхнем углу карты:
-   - Через **`Browse…`** укажите папку с **VODKA** (где находится `vodka.exe`) и папку сейвов (`data\7952987A`).
-   - Нажмите **`Save Paths`** → **`Install Plugin to VODKA`**.
-4. Запустите игру через VODKA — после входа в мир позиция игрока и найденные предметы начнут отмечаться автоматически.
+3. Нажмите **`⚙ Setup`** в правом верхнем углу карты:
+   - Выберите нужный рантайм: **`VODKA (mods\)`** или **`LARPCity (Larp\bin\)`**.
+   - Через **`Browse…`** укажите папку с **VODKA** (`vodka.exe`) или **LARPCity** (`Larp\` / `Larp\bin\`) и папку сейвов (`data\7952987A` или `%LOCALAPPDATA%\larp\data\7952987A`).
+   - Нажмите **`Save Paths`** → **`Install Plugin`**.
+4. Запустите игру через VODKA или LARPCity (`series-x.cmd` / `series-s.cmd`) — после входа в мир позиция игрока и найденные предметы начнут отмечаться автоматически.
 
 ### Основные возможности
 
