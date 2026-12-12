@@ -1856,21 +1856,7 @@
       return;
     }
 
-    // Random event detector (script thread finished near the player): mark nearest Random event pin
     if (msg.category === 'encounters' || msg.source === 'random_event') {
-      if (msg.pos && Number.isFinite(msg.pos.x) && Number.isFinite(msg.pos.y)) {
-        let best = null;
-        let bestD = 110;
-        for (const m of state.markers) {
-          if (m.subcatKey !== 'encounters' || !Number.isFinite(m.wx)) continue;
-          if (isMarkerFound(m)) continue;
-          const d = Math.hypot(m.wx - msg.pos.x, m.wy - msg.pos.y);
-          if (d < bestD) { bestD = d; best = m; }
-        }
-        if (best && markMapPinCollected(best, 'random_event')) {
-          if (!silent) showToast(`Random event completed: ${best.name} (${Math.round(bestD)} m)`);
-        }
-      }
       return;
     }
     const rawHash = msg.item_hash || msg.hash || msg.item_name || msg.name;
@@ -2133,8 +2119,17 @@
     const reloadActiveProfile = async () => {
       state.progressMap.clear();
       const records = await window.VodkaDB.getAllProgress();
+      let hadLegacyRandomEvents = false;
       for (const r of records) {
-        if (r && r.itemKey) state.progressMap.set(r.itemKey, r);
+        if (!r || !r.itemKey) continue;
+        if (r.source === 'random_event') {
+          hadLegacyRandomEvents = true;
+          continue;
+        }
+        state.progressMap.set(r.itemKey, r);
+      }
+      if (hadLegacyRandomEvents && typeof window.VodkaDB.clearProgressBySource === 'function') {
+        window.VodkaDB.clearProgressBySource('random_event').catch(() => {});
       }
       const latestServer = (await fetchJsonSafe('/api/progress')) || state.lastServerProgress;
       if (typeof applyServerProgressFn === 'function' && latestServer) {
@@ -2381,8 +2376,17 @@
     // 1. Load persisted IndexedDB state
     try {
       const savedRecords = await window.VodkaDB.getAllProgress();
+      let hadLegacyRandomEvents = false;
       for (const r of savedRecords) {
+        if (!r || !r.itemKey) continue;
+        if (r.source === 'random_event') {
+          hadLegacyRandomEvents = true;
+          continue;
+        }
         state.progressMap.set(r.itemKey, r);
+      }
+      if (hadLegacyRandomEvents && typeof window.VodkaDB.clearProgressBySource === 'function') {
+        window.VodkaDB.clearProgressBySource('random_event').catch(() => {});
       }
       const savedCal = await window.VodkaDB.getMeta('calibration');
       if (savedCal) applyCalibrationState(savedCal);

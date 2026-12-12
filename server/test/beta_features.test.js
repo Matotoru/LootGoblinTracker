@@ -116,10 +116,31 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     assert.ok(regMsg.exploredRegions.visitedCount >= 1);
     assert.ok(regMsg.exploredRegions.visited.some((r) => r.slug === 'vicecity'));
 
-    // 5. GET /api/progress exposes merged live state
+    // 5. Random event / encounter proximity packets must be ignored completely
+    let receivedRandomEvent = false;
+    const onRandomMsg = (raw) => {
+      try {
+        const m = JSON.parse(raw.toString('utf8'));
+        if (m.source === 'random_event' || m.category === 'encounters') receivedRandomEvent = true;
+      } catch {}
+    };
+    ws.on('message', onRandomMsg);
+    await sendUdpJson(info.udpPort, '127.0.0.1', {
+      type: 'progress_update',
+      source: 'random_event',
+      category: 'encounters',
+      item_hash: '0xdeadbeef',
+      pos: { x: 100, y: 200, z: 10 },
+    });
+    await new Promise((r) => setTimeout(r, 150));
+    ws.off('message', onRandomMsg);
+    assert.equal(receivedRandomEvent, false, 'Must NOT broadcast random_event proximity progress');
+
+    // 6. GET /api/progress exposes merged live state (without random_event)
     const progRes = await fetch(`${baseUrl}/api/progress`);
     assert.equal(progRes.status, 200);
     const prog = await progRes.json();
+    assert.equal(prog.totalTracked, 0);
     assert.equal(prog.gangDetails['1234abcd'].items[0].item, 'Office Safe');
     assert.equal(prog.checklist.counts.stunts, 5);
     assert.equal(prog.checklist.counts.hoops, 3);

@@ -428,8 +428,7 @@ function createServer(options = {}) {
     } else if (msg.type === 'progress_update') {
       const source = msg.source || 'runtime_hook';
       if (source === 'random_event' || msg.category === 'encounters') {
-        // Not hash-deduplicated: the same encounter script can complete at many different spots
-        broadcast({ ...msg, type: 'progress_update', source: 'random_event', category: 'encounters', ts: Date.now() });
+        // Proximity-based encounter auto-marking disabled per user request
         return;
       }
       if (Array.isArray(msg.items)) {

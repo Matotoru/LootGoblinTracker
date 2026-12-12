@@ -268,29 +268,33 @@
     });
   }
 
-  async function clearManualProgress() {
+  async function clearProgressBySource(sourceName) {
     const pid = getActiveProfileId();
     const all = await getAllProgress();
-    const manualKeys = all.filter((r) => r && r.source === 'manual').map((r) => toStoredKey(r.itemKey, pid));
-    if (manualKeys.length === 0) return 0;
+    const matchingKeys = all.filter((r) => r && r.source === sourceName).map((r) => toStoredKey(r.itemKey, pid));
+    if (matchingKeys.length === 0) return 0;
 
     const db = await openDb();
     if (!db) {
       const state = loadFallbackState();
-      for (const k of manualKeys) delete state.progress[k];
+      for (const k of matchingKeys) delete state.progress[k];
       saveFallbackState(state);
-      return manualKeys.length;
+      return matchingKeys.length;
     }
 
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_PROGRESS, 'readwrite');
       const store = tx.objectStore(STORE_PROGRESS);
-      for (const k of manualKeys) {
+      for (const k of matchingKeys) {
         store.delete(k);
       }
-      tx.oncomplete = () => resolve(manualKeys.length);
+      tx.oncomplete = () => resolve(matchingKeys.length);
       tx.onerror = () => reject(tx.error);
     });
+  }
+
+  async function clearManualProgress() {
+    return clearProgressBySource('manual');
   }
 
   async function getMeta(key) {
@@ -362,6 +366,7 @@
     getAllProgress,
     setProgressItem,
     bulkSetProgress,
+    clearProgressBySource,
     clearManualProgress,
     getMeta,
     setMeta,

@@ -84,9 +84,6 @@ uint64_t g_last_stats_resync_ms = 20000;
 uint64_t g_last_ext_resync_ms = 15000;
 uint64_t g_unlock_native = ~0ULL;
 uint64_t g_visible_native = ~0ULL;
-uint64_t g_thread_reset_native = ~0ULL;
-uint64_t g_thread_next_native = 0ULL;
-uint64_t g_thread_hash_native = 0ULL;
 
 void send_progress_locked(const ProgressUpdateEvent& ev) {
     std::lock_guard<std::mutex> lock(g_udp_mutex);
@@ -400,104 +397,6 @@ bool query_unlock(uint32_t item_hash) {
         if (!rv || ((*rv) & 0xFFULL) == 0ULL) return false;
     }
     return true;
-}
-
-// ---------------------------------------------------------------------------
-// Random events: ambient encounter scripts (dumpsterped, nervousclerk, ...) run as their own script
-// threads. After a 12-second in-world warmup (recording persistent script hashes so UI/system scripts
-// are ignored even across restarts), transient scripts lasting 10 s .. 15 min emit a random_event
-// candidate at their start position; the dashboard marks the nearest Random event pin within 110 m.
-// ---------------------------------------------------------------------------
-struct ThreadSeen { int32_t id; uint32_t hash; uint64_t start_ms; Vec3 start_pos; };
-constexpr uint64_t kBaselineWarmupMs = 12000;
-std::unordered_set<uint32_t> g_baseline_hashes;
-std::vector<ThreadSeen> g_live_threads;
-uint64_t g_warmup_start_ms = 0;
-bool g_threads_baselined = false;
-
-void scan_random_events(const Vec3& player_pos) {
-    if (g_thread_reset_native == ~0ULL) {
-        const uint64_t a = shvi_engine_hash("SCRIPT_THREAD_ITERATOR_RESET");
-        const uint64_t b = shvi_engine_hash("SCRIPT_THREAD_ITERATOR_GET_NEXT_THREAD_ID");
-        const uint64_t c = shvi_engine_hash("_GET_HASH_OF_THREAD");
-        if (host_has_native(a) && host_has_native(b) && host_has_native(c)) {
-            g_thread_reset_native = a; g_thread_next_native = b; g_thread_hash_native = c;
-            log_info("auto_tracker: random event detector armed (script thread iterator, 12s warmup)");
-        } else {
-            g_thread_reset_native = 0;
-            log_info("auto_tracker: script thread iterator natives missing - random event detector off");
-        }
-    }
-    if (g_thread_reset_native == 0ULL) return;
-
-    std::unordered_set<int32_t> now_ids;
-    g_api->native_init(g_thread_reset_native);
-    g_api->native_call();
-    for (int guard = 0; guard < 512; ++guard) {
-        g_api->native_init(g_thread_next_native);
-        const uint64_t* r = g_api->native_call();
-        const int32_t id = r ? static_cast<int32_t>((*r) & 0xFFFFFFFFULL) : 0;
-        if (id == 0) break;
-        now_ids.insert(id);
-    }
-
-    const uint64_t now_ms = now_epoch_ms();
-    if (g_warmup_start_ms == 0) g_warmup_start_ms = now_ms;
-
-    if (!g_threads_baselined) {
-        for (int32_t id : now_ids) {
-            g_api->native_init(g_thread_hash_native);
-            g_api->native_push64(static_cast<uint64_t>(static_cast<uint32_t>(id)));
-            const uint64_t* r = g_api->native_call();
-            const uint32_t h = r ? static_cast<uint32_t>((*r) & 0xFFFFFFFFULL) : 0u;
-            if (h != 0u) g_baseline_hashes.insert(h);
-        }
-        if ((now_ms - g_warmup_start_ms) >= kBaselineWarmupMs) {
-            g_threads_baselined = true;
-            char msg[128];
-            std::snprintf(msg, sizeof(msg), "auto_tracker: random event baseline locked (%zu persistent script hashes)",
-                          g_baseline_hashes.size());
-            log_info(msg);
-        }
-        return;
-    }
-
-    for (int32_t id : now_ids) {
-        bool known = false;
-        for (const auto& t : g_live_threads) if (t.id == id) { known = true; break; }
-        if (known) continue;
-        g_api->native_init(g_thread_hash_native);
-        g_api->native_push64(static_cast<uint64_t>(static_cast<uint32_t>(id)));
-        const uint64_t* r = g_api->native_call();
-        const uint32_t h = r ? static_cast<uint32_t>((*r) & 0xFFFFFFFFULL) : 0u;
-        if (h == 0u || g_baseline_hashes.count(h)) continue;
-        if (g_live_threads.size() < 256) {
-            g_live_threads.push_back({id, h, now_ms, player_pos});
-        }
-    }
-
-    for (size_t i = 0; i < g_live_threads.size();) {
-        const ThreadSeen t = g_live_threads[i];
-        if (now_ids.count(t.id)) { ++i; continue; }
-        const uint64_t ran_ms = now_ms - t.start_ms;
-        // Encounters last from ~10 s to ~15 min; longer threads are missions/systems, not random events.
-        if (ran_ms >= 10000 && ran_ms <= 15ULL * 60ULL * 1000ULL) {
-            ProgressUpdateEvent ev{};
-            ev.ts_ms = now_ms;
-            ev.native_id = 0;
-            ev.source = "random_event";
-            ev.category = "encounters";
-            ev.item_hash = static_cast<uint64_t>(t.hash);
-            ev.pos = t.start_pos;
-            ev.zone_hash = g_last_zone_hash;
-            send_progress_locked(ev);
-            char msg[128];
-            std::snprintf(msg, sizeof(msg), "auto_tracker: script 0x%08X finished after %llus near player -> random event candidate",
-                          t.hash, static_cast<unsigned long long>(ran_ms / 1000ULL));
-            log_info(msg);
-        }
-        g_live_threads.erase(g_live_threads.begin() + static_cast<std::ptrdiff_t>(i));
-    }
 }
 
 void scan_found_collectibles(const Vec3& player_pos) {
@@ -1089,10 +988,6 @@ void reset_plugin_state() {
     g_reported_regions.clear();
     g_reported_gang_slots.clear();
     g_last_checklist_counts.clear();
-    g_baseline_hashes.clear();
-    g_live_threads.clear();
-    g_threads_baselined = false;
-    g_warmup_start_ms = 0;
     g_logged_initial_scan = false;
     g_logged_initial_weapon_scan = false;
     g_logged_initial_stats_scan = false;
@@ -1101,9 +996,6 @@ void reset_plugin_state() {
     g_layout_n = 0;
     g_unlock_native = ~0ULL;
     g_visible_native = ~0ULL;
-    g_thread_reset_native = ~0ULL;
-    g_thread_next_native = 0ULL;
-    g_thread_hash_native = 0ULL;
     // Stagger resync epochs so 100% saves never burst all categories on the same tick
     const uint64_t now_ms = now_epoch_ms();
     g_last_resync_ms = now_ms;
@@ -1131,7 +1023,6 @@ void script_main(void* /*user*/) {
 
     TelemetryCadence cadence(kTelemetryIntervalMs);
     uint64_t last_collectible_scan_ms = 0;
-    uint64_t last_event_scan_ms = 0;
 
     while (!g_stopping.load(std::memory_order_relaxed)) {
         if (g_api->is_blocked && g_api->is_blocked()) {
@@ -1166,10 +1057,6 @@ void script_main(void* /*user*/) {
                 }
 
                 scan_category_deltas(sample.pos);
-                if ((ts / 1000ULL) != (last_event_scan_ms / 1000ULL)) {
-                    last_event_scan_ms = ts;
-                    scan_random_events(sample.pos);
-                }
             }
         }
 

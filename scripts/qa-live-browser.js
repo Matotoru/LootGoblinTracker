@@ -338,6 +338,14 @@ async function run() {
         ...item,
       });
     }
+    // Verify legacy random_event proximity packet right on an encounter pin is ignored
+    await sendUdpJson(UDP_PORT, '127.0.0.1', {
+      type: 'progress_update',
+      source: 'random_event',
+      category: 'encounters',
+      item_hash: '0xdeadbeef',
+      pos: { x: -6388, y: 3216, z: 6 },
+    });
 
     // 7. Verify Live Region, Thresholds, KEY VALUABLES, and ALL 6 exact-hash pin counters
     const liveRegion = await cdp.waitFor(
@@ -361,10 +369,11 @@ async function run() {
          hoops: getCnt('Basketball hoops'),
          doubloons: getCnt('Doubloons'),
          watches: getCnt('Luxury watches'),
+         encounters: getCnt('Random events'),
        };
        window.__qaDiag = s;
-       return s.stunts === '1/130' && s.bridges === '1/202' && s.knife === '1/40' && s.hoops === '1/100' && s.doubloons === '1/99' && s.watches === '1/39' ? s : null;`,
-      'All 6 exact-hash categories updated in sidebar (1/130, 1/202, 1/40, 1/100, 1/99, 1/39)'
+       return s.stunts === '1/130' && s.bridges === '1/202' && s.knife === '1/40' && s.hoops === '1/100' && s.doubloons === '1/99' && s.watches === '1/39' && s.encounters === '0/883' ? s : null;`,
+      'All 6 exact-hash categories updated and Random events stays 0/883'
     );
     record('6-7. All 6 Exact-Hash Syncs + Thresholds + Regions', `region="${liveRegion.txt}", counts=${JSON.stringify(all6Counters)}`);
 
