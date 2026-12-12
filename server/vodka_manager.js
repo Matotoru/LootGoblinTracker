@@ -72,7 +72,7 @@ function resolveLarpBinDir(baseDir) {
   return baseDir;
 }
 
-function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH) {
+function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH, repoRoot = REPO_ROOT) {
   // Explicit user-chosen paths only (no brittle auto-detection across random drives)
   const saved = loadConfig(configPath);
   const runtimeMode = saved.runtimeMode === 'larpcity' ? 'larpcity' : 'vodka';
@@ -112,7 +112,7 @@ function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH) {
         );
 
   const viseInstalled = Boolean(vodkaDir && fs.existsSync(path.join(vodkaDir, 'scripts', 'auto_tracker.luau')));
-  const builtAsiPath = path.join(REPO_ROOT, 'plugin', 'build', 'auto_tracker.asi');
+  const builtAsiPath = path.join(repoRoot, 'plugin', 'build', 'auto_tracker.asi');
   const builtAsiExists = fs.existsSync(builtAsiPath);
   const installedAsiPath =
     runtimeMode === 'larpcity'
@@ -125,26 +125,14 @@ function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH) {
 
   let pluginOutdated = false;
   if (asiInstalled && builtAsiExists && installedAsiPath && fs.existsSync(installedAsiPath)) {
-    try {
-      const s1 = fs.statSync(installedAsiPath);
-      const s2 = fs.statSync(builtAsiPath);
-      if (s1.size !== s2.size) {
-        pluginOutdated = true;
-      } else {
-        const h1 = crypto.createHash('sha256').update(fs.readFileSync(installedAsiPath)).digest('hex');
-        const h2 = crypto.createHash('sha256').update(fs.readFileSync(builtAsiPath)).digest('hex');
-        pluginOutdated = h1 !== h2;
-      }
-    } catch {
-      pluginOutdated = false;
-    }
+    pluginOutdated = filesDiffer(builtAsiPath, installedAsiPath);
   }
   const runtimeBundled = fs.existsSync(
-    path.join(REPO_ROOT, 'runtime', 'scripthook-vi', 'mods-folder', 'mods', 'ScriptHookVI.dll')
+    path.join(repoRoot, 'runtime', 'scripthook-vi', 'mods-folder', 'mods', 'ScriptHookVI.dll')
   );
   const runnerRuntimeBundled =
     runtimeBundled &&
-    fs.existsSync(path.join(REPO_ROOT, 'runtime', 'scripthook-vi', 'runner', 'runner', 'xinput1_4.dll'));
+    fs.existsSync(path.join(repoRoot, 'runtime', 'scripthook-vi', 'runner', 'runner', 'xinput1_4.dll'));
   const shviLogPath =
     runtimeMode === 'larpcity'
       ? larpBinDir
@@ -640,12 +628,98 @@ function openBrowser(url) {
   }
 }
 
+function filesDiffer(srcPath, dstPath) {
+  if (!dstPath || !fs.existsSync(dstPath)) return true;
+  try {
+    const s1 = fs.statSync(srcPath);
+    const s2 = fs.statSync(dstPath);
+    if (s1.size !== s2.size) return true;
+    const h1 = crypto.createHash('sha256').update(fs.readFileSync(srcPath)).digest('hex');
+    const h2 = crypto.createHash('sha256').update(fs.readFileSync(dstPath)).digest('hex');
+    return h1 !== h2;
+  } catch {
+    return true;
+  }
+}
+
+function autoSyncInstalledPlugin({ configPath = DEFAULT_CONFIG_PATH, repoRoot = REPO_ROOT } = {}) {
+  const { detected } = detectVodkaEnvironment(configPath, repoRoot);
+  if (!detected.vodkaDir || !detected.asiInstalled) {
+    return {
+      ok: true,
+      status: 'not_installed',
+      updatedFiles: [],
+      lockedFiles: [],
+      runtimeMode: detected.runtimeMode,
+      ts: Date.now(),
+    };
+  }
+
+  const shviRoot =
+    detected.runtimeMode === 'larpcity'
+      ? path.join(detected.larpBinDir, 'shvi')
+      : path.join(detected.vodkaDir, 'mods', 'shvi');
+
+  const rtRunner = path.join(repoRoot, 'runtime', 'scripthook-vi', 'runner');
+  const rtMods = path.join(repoRoot, 'runtime', 'scripthook-vi', 'mods-folder');
+  const nativesSrc = firstExisting([
+    path.join(rtMods, 'extras', 'native_table_full.json'),
+    path.join(rtRunner, 'extras', 'native_table_full.json'),
+  ]);
+
+  const pairs = [
+    [path.join(repoRoot, 'plugin', 'build', 'auto_tracker.asi'), path.join(shviRoot, 'plugins', 'auto_tracker.asi')],
+    [path.join(repoRoot, 'plugin', 'cpp', 'pickup_natives.ini'), path.join(shviRoot, 'plugins', 'pickup_natives.ini')],
+    [path.join(repoRoot, 'plugin', 'cpp', 'pickup_natives.json'), path.join(shviRoot, 'plugins', 'pickup_natives.json')],
+    [nativesSrc, path.join(shviRoot, 'natives', '1794606036.json')],
+  ];
+
+  if (detected.runtimeMode === 'vodka') {
+    const installedLuau = path.join(detected.vodkaDir, 'scripts', 'auto_tracker.luau');
+    if (fs.existsSync(installedLuau)) {
+      pairs.push([path.join(repoRoot, 'plugin', 'vise', 'auto_tracker.luau'), installedLuau]);
+    }
+  }
+
+  const updatedFiles = [];
+  const lockedFiles = [];
+  for (const [src, dst] of pairs) {
+    if (!src || !fs.existsSync(src)) continue;
+    if (!filesDiffer(src, dst)) continue;
+    try {
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(src, dst);
+      updatedFiles.push(path.basename(dst));
+    } catch (err) {
+      lockedFiles.push({
+        file: path.basename(dst),
+        code: (err && err.code) || 'ERR',
+        message: err && err.message ? err.message : String(err),
+      });
+    }
+  }
+
+  let status = 'up_to_date';
+  if (lockedFiles.length > 0) status = 'locked';
+  else if (updatedFiles.length > 0) status = 'updated';
+
+  return {
+    ok: lockedFiles.length === 0,
+    status,
+    updatedFiles,
+    lockedFiles,
+    runtimeMode: detected.runtimeMode,
+    ts: Date.now(),
+  };
+}
+
 module.exports = {
   DEFAULT_CONFIG_PATH,
   loadConfig,
   saveConfig,
   resolveLarpBinDir,
   detectVodkaEnvironment,
+  autoSyncInstalledPlugin,
   getLanUrls,
   runDeploy,
   runDiagnose,

@@ -47,21 +47,25 @@
     }
   }
 
-  function renderBadges(detected) {
+  function renderBadges(detected, pluginSync = null) {
     const host = document.getElementById('vodka-status-pills');
     if (!host || !detected) return;
     const isLarp = (detected.runtimeMode || currentRuntimeMode) === 'larpcity';
+    const lockedPending = Boolean(pluginSync && pluginSync.status === 'locked');
+    const asiWarnText = detected.asiInstalled && detected.pluginOutdated
+      ? (lockedPending ? 'Auto-update pending (close game)' : 'Outdated — click Install Plugin!')
+      : undefined;
     const pills = isLarp
       ? [
           { label: 'larp.exe', ok: detected.larpExeExists },
           { label: 'xinput1_4.dll', ok: detected.proxyDllInstalled },
           { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
-          { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: detected.asiInstalled && detected.pluginOutdated ? 'Outdated — click Install Plugin!' : undefined },
+          { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: asiWarnText },
         ]
       : [
           { label: 'vodka.exe', ok: detected.vodkaExeExists },
           { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
-          { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: detected.asiInstalled && detected.pluginOutdated ? 'Outdated — click Install Plugin!' : undefined },
+          { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: asiWarnText },
           { label: 'VISE .luau', ok: detected.viseInstalled },
           { label: 'LARP_NO_MODS', ok: !detected.larpNoMods, warnText: detected.larpNoMods ? 'BLOCKED (=1)' : 'OK' },
         ];
@@ -98,7 +102,7 @@
     if (saveInput && !saveInput.value) saveInput.value = det.saveDir || '';
 
     applyRuntimeModeUI(det.runtimeMode || 'vodka');
-    renderBadges(det);
+    renderBadges(det, data.pluginSync || null);
     updateMockButton(Boolean(data.mockRunning));
     const betaChk = document.getElementById('chk-beta-updates');
     if (betaChk && data.config) {
@@ -397,8 +401,13 @@
           body: JSON.stringify({ runtimeMode: currentRuntimeMode, vodkaDir, gameDir, saveDir }),
         });
         if (ok) {
-          renderBadges(data.detected);
-          setOutput(`Configuration saved (${currentRuntimeMode.toUpperCase()}). Save watcher updated.`);
+          renderBadges(data.detected, data.pluginSync || null);
+          const syncNote = data.pluginSync && data.pluginSync.status === 'updated'
+            ? ` Auto-updated: ${data.pluginSync.updatedFiles.join(', ')}.`
+            : data.pluginSync && data.pluginSync.status === 'locked'
+              ? ' Close the game to auto-update auto_tracker.asi.'
+              : '';
+          setOutput(`Configuration saved (${currentRuntimeMode.toUpperCase()}). Save watcher updated.${syncNote}`);
         } else {
           setOutput(`Failed to save config: ${data.error || 'Unknown error'}`, true);
         }

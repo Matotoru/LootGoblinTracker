@@ -283,6 +283,7 @@
     state.canvasMarkerLayer = createCanvasMarkerLayer(L).addTo(map);
     state.calibLayer = L.layerGroup().addTo(map);
     state.latestUpdateInfo = null;
+    state.lastNotifiedPluginSync = '';
     state.trailPolyline = L.polyline([], {
       color: '#00f0ff',
       weight: 2.5,
@@ -2656,6 +2657,8 @@
         if (msg.action === 'set' && (msg.waypoint_active || msg.blip)) {
           showToast(`📍 In-game GPS confirmed (${msg.waypoint_active ? 'Waypoint' : 'Blip'})!`);
         }
+      } else if (msg.type === 'plugin_sync') {
+        handlePluginSyncStatus(msg);
       } else if (msg.type === 'calibration_updated') applyCalibrationState(msg);
     };
 
@@ -3013,6 +3016,19 @@
         });
         window.L.marker(ll, { icon, interactive: false }).addTo(state.waypointLayer);
       }
+    }
+  }
+
+  function handlePluginSyncStatus(ps) {
+    if (!ps || !ps.status) return;
+    const key = `${ps.status}:${Array.isArray(ps.updatedFiles) ? ps.updatedFiles.join(',') : ''}`;
+    if (key === state.lastNotifiedPluginSync) return;
+    if (ps.status === 'updated' && Array.isArray(ps.updatedFiles) && ps.updatedFiles.length > 0) {
+      state.lastNotifiedPluginSync = key;
+      showToast(`✓ In-game plugin auto-updated (${ps.updatedFiles.join(', ')})`);
+    } else if (ps.status === 'locked') {
+      state.lastNotifiedPluginSync = key;
+      showToast('⏳ Close the game to finish auto-updating auto_tracker.asi');
     }
   }
 
@@ -4319,6 +4335,9 @@
       }
       if ('activeWaypoint' in sp) {
         applyActiveWaypoint(sp.activeWaypoint || null);
+      }
+      if (sp.pluginSync) {
+        handlePluginSyncStatus(sp.pluginSync);
       }
       const entries = Array.isArray(sp)
         ? sp

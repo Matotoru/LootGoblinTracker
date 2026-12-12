@@ -22,6 +22,7 @@ const {
   loadConfig,
   saveConfig,
   detectVodkaEnvironment,
+  autoSyncInstalledPlugin,
   getLanUrls,
   runDeploy,
   runDiagnose,
@@ -40,7 +41,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.3.0-beta.7';
+const APP_VERSION = '1.3.0-beta.8';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -190,6 +191,10 @@ function createServer(options = {}) {
   const calibrationPath = options.calibrationPath || DEFAULT_CALIBRATION_PATH;
   const dashboardDir = path.resolve(options.dashboardDir || DEFAULT_DASHBOARD_DIR);
   const enableSaveWatcher = options.enableSaveWatcher !== false;
+  const enableAutoPluginSync =
+    options.enableAutoPluginSync !== undefined
+      ? options.enableAutoPluginSync !== false
+      : process.env.AUTO_PLUGIN_SYNC !== '0';
 
   let dataCatalog = options.dataCatalog || loadDataCatalog();
   let calibration = loadCalibration(calibrationPath);
@@ -200,6 +205,8 @@ function createServer(options = {}) {
   let telemetryCount = 0;
   let mockRunner = null;
   let mockRunning = false;
+  let pluginSyncState = { status: 'idle', updatedFiles: [], lockedFiles: [], ts: 0 };
+  let pluginSyncRetryTimer = null;
   const updateCheckCache = {};
   const selfUpdater = createSelfUpdater({
     rootDir: options.rootDir || ROOT_DIR,
@@ -427,7 +434,37 @@ function createServer(options = {}) {
       exploredRegions: getMergedExploredRegions(),
       extendedProgress: saveWatcher.lastExtendedProgress || null,
       saveWatcher: saveWatcher.getStatus(),
+      pluginSync: pluginSyncState,
     };
+  }
+
+  function runAutoPluginSync(notify = true) {
+    if (!enableAutoPluginSync) return pluginSyncState;
+    let res;
+    try {
+      res = autoSyncInstalledPlugin({
+        configPath: options.configPath,
+        repoRoot: options.rootDir || ROOT_DIR,
+      });
+    } catch (err) {
+      res = { status: 'error', updatedFiles: [], lockedFiles: [], error: err?.message || String(err), ts: Date.now() };
+    }
+    const prevKey = `${pluginSyncState.status}:${(pluginSyncState.updatedFiles || []).join(',')}`;
+    const nextKey = `${res.status}:${(res.updatedFiles || []).join(',')}`;
+    pluginSyncState = res;
+
+    if (res.status === 'locked' && !pluginSyncRetryTimer) {
+      pluginSyncRetryTimer = setInterval(() => runAutoPluginSync(true), 15000);
+      if (typeof pluginSyncRetryTimer.unref === 'function') pluginSyncRetryTimer.unref();
+    } else if (res.status !== 'locked' && pluginSyncRetryTimer) {
+      clearInterval(pluginSyncRetryTimer);
+      pluginSyncRetryTimer = null;
+    }
+
+    if (notify && nextKey !== prevKey && (res.status === 'updated' || res.status === 'locked')) {
+      broadcast({ type: 'plugin_sync', ...res });
+    }
+    return res;
   }
 
   wss.on('connection', (ws) => {
@@ -650,6 +687,7 @@ function createServer(options = {}) {
         telemetryCount,
         trackedCount: progressByHash.size,
         saveWatcher: saveWatcher.getStatus(),
+        pluginSync: pluginSyncState,
       });
       return;
     }
@@ -823,8 +861,9 @@ function createServer(options = {}) {
       const httpAddr = httpServer.address();
       const wsAddr = wss.address();
       sendJson(res, 200, {
-        ...detectVodkaEnvironment(),
+        ...detectVodkaEnvironment(options.configPath, options.rootDir || ROOT_DIR),
         mockRunning,
+        pluginSync: pluginSyncState,
         network: getLanUrls(httpAddr ? httpAddr.port : httpPort, wsAddr ? wsAddr.port : wsPort),
       });
       return;
@@ -833,10 +872,11 @@ function createServer(options = {}) {
     if (req.method === 'POST' && pathname === '/api/vodka/config') {
       try {
         const body = await readJsonBody(req);
-        saveConfig(body);
+        saveConfig(body, options.configPath);
         delete updateCheckCache.stable;
         delete updateCheckCache.beta;
-        const env = detectVodkaEnvironment();
+        const syncRes = enableAutoPluginSync ? runAutoPluginSync(true) : pluginSyncState;
+        const env = detectVodkaEnvironment(options.configPath, options.rootDir || ROOT_DIR);
         if (
           env.detected.saveDir &&
           Array.isArray(saveWatcher.saveDirs) &&
@@ -847,7 +887,7 @@ function createServer(options = {}) {
             saveWatcher.scanNow().catch(() => {});
           }
         }
-        sendJson(res, 200, { ok: true, ...env });
+        sendJson(res, 200, { ok: true, ...env, pluginSync: syncRes });
       } catch (err) {
         sendJson(res, 400, { ok: false, error: err.message });
       }
@@ -1175,6 +1215,14 @@ function createServer(options = {}) {
           if (enableSaveWatcher) {
             saveWatcher.start();
           }
+          if (enableAutoPluginSync) {
+            const syncRes = runAutoPluginSync(false);
+            if (syncRes.status === 'updated' && syncRes.updatedFiles.length > 0) {
+              console.log(`[plugin-sync] Auto-updated (${syncRes.runtimeMode}): ${syncRes.updatedFiles.join(', ')}`);
+            } else if (syncRes.status === 'locked' && syncRes.lockedFiles.length > 0) {
+              console.log(`[plugin-sync] Pending game close to update: ${syncRes.lockedFiles.map((f) => f.file).join(', ')}`);
+            }
+          }
           resolve({
             host,
             httpPort: httpServer.address().port,
@@ -1199,6 +1247,10 @@ function createServer(options = {}) {
   }
 
   function stop() {
+    if (pluginSyncRetryTimer) {
+      clearInterval(pluginSyncRetryTimer);
+      pluginSyncRetryTimer = null;
+    }
     if (mockRunner) {
       mockRunner.stop();
       mockRunner = null;
