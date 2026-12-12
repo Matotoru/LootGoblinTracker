@@ -58,6 +58,7 @@
 
         <button class="btn btn-sm" id="btn-mock-toggle" title="Test live telemetry without launching GTA VI">▶ Demo</button>
         <button class="btn btn-sm" id="btn-phone-qr" title="Open live map on phone or tablet over Wi-Fi">📱 Phone</button>
+        <a class="btn btn-sm btn-update-pill hidden" id="btn-app-update" href="https://github.com/Matotoru/LootGoblinTracker/releases/latest" target="_blank" rel="noopener">⬆ Update</a>
         <button class="btn btn-sm btn-accent" id="btn-vodka-setup" title="VODKA &amp; LARPCity Setup, Plugin Installer &amp; Diagnostics">⚙ Setup</button>
         <button class="btn btn-sm" id="btn-export" title="Export progress &amp; settings as JSON">Export JSON</button>
         <label class="btn btn-sm" for="file-import" title="Import progress from JSON">
@@ -74,7 +75,10 @@
         <section class="panel-section">
           <h2 class="section-title">Map Filters</h2>
           <div class="filter-group">
-            <div class="filter-label">Regions</div>
+            <div class="filter-label filter-label-row">
+              <span>Regions</span>
+              <span class="regions-explored-badge" id="regions-explored-badge" title="Named regions visited in-game (Fog of War)">0 / 52 explored</span>
+            </div>
             <div class="chip-grid" id="region-chips">
               <button class="chip active" data-region="all">All</button>
               <button class="chip" data-region="vice-city">Vice City</button>
@@ -108,6 +112,10 @@
       <!-- Map Pane -->
       <main class="map-pane" id="map-pane">
         <div class="map-toolbar">
+          <div class="map-search-wrap">
+            <input type="search" id="map-global-search" class="map-search-input" placeholder="Search map pins…" autocomplete="off" />
+            <div id="map-search-results" class="map-search-results hidden"></div>
+          </div>
           <button class="btn btn-sm" id="btn-follow">Follow Player: OFF</button>
           <button class="btn btn-sm" id="btn-hide-found" title="Hide collected one-time items while keeping shops, garages &amp; services visible">Hide Found: OFF</button>
           <button class="btn btn-sm btn-accent" id="btn-calibrate">3-Point Calibration</button>
@@ -137,6 +145,12 @@
       <!-- Right Pane: Searchable 100% Progress Catalog -->
       <section class="catalog-pane" id="catalog-pane">
         <div class="catalog-header">
+          <div class="profile-bar">
+            <span class="profile-label">Profile</span>
+            <select id="profile-select" class="select-input select-sm" aria-label="Playthrough profile"></select>
+            <button type="button" class="btn btn-sm" id="btn-profile-new" title="Create new playthrough profile">+ New</button>
+            <button type="button" class="btn btn-sm" id="btn-reset-manual" title="Reset manual checkboxes only (keeps auto-tracked &amp; save progress)">Reset Manual</button>
+          </div>
           <div class="tabs" id="catalog-tabs" role="tablist">
             <button class="tab active" data-tab="collectibles">
               Collectibles <span class="tab-count" id="tab-cnt-collectibles">0/0</span>

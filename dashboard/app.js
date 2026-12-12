@@ -45,6 +45,9 @@
       weapons: []
     },
     gangDetails: {},
+    liveChecklist: { counts: {}, checklist: null },
+    exploredRegions: { visited: [], visitedCount: 0, totalNamed: 52 },
+    lastServerProgress: null,
     progressMap: new Map(), // itemKey -> record
 
     activeRegion: 'all',
@@ -94,6 +97,21 @@
 
   function makeItemKey(category, hashOrId) {
     return `${category}:${normalizeHash(hashOrId)}`;
+  }
+
+  function joaat32Hex(str) {
+    let h = 0;
+    const s = String(str || '').toLowerCase();
+    for (let i = 0; i < s.length; i += 1) {
+      const b = s.charCodeAt(i) & 0xff;
+      h = (h + b) >>> 0;
+      h = (h + (h << 10)) >>> 0;
+      h = (h ^ (h >>> 6)) >>> 0;
+    }
+    h = (h + (h << 3)) >>> 0;
+    h = (h ^ (h >>> 11)) >>> 0;
+    h = (h + (h << 15)) >>> 0;
+    return (h >>> 0).toString(16).padStart(8, '0');
   }
 
   function showToast(message) {
@@ -422,7 +440,31 @@
   function getPinCatalogCategory(m) {
     if (m.catId === 'cards') return 'collectibles';
     if (m.subcatKey === 'operations') return 'gang_operations';
+    if (['stunt-jumps', 'under-bridges', 'knife-flights', 'base-jumps'].includes(m.subcatKey)) return 'stunts';
+    if (m.subcatKey === 'meditations') return 'meditations';
+    if (['hoops', 'doubloons', 'watches', 'wyman', 'street-art', 'book-swaps', 'style-magazines', 'reading'].includes(m.subcatKey)) {
+      return 'collectibles';
+    }
     return m.category || 'landmarks';
+  }
+
+  function jumpToMapMarker(m, zoomFloor = 3.25) {
+    if (!m) return;
+    const sk = m.subcatKey || m.catId;
+    if (sk && state.activeSubcats && !state.activeSubcats.has(sk)) {
+      state.activeSubcats.add(sk);
+      if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
+      renderMarkers();
+    }
+    if (state.map) {
+      const targetLatLng = Number.isFinite(m.wx) && Number.isFinite(m.wy)
+        ? worldToLatLng(m.wx, m.wy)
+        : uvToLatLng(m.x, m.y);
+      const nextZoom = Math.max(state.map.getZoom(), zoomFloor);
+      state.map.setView(targetLatLng, nextZoom, { animate: false });
+      const svgHtml = window.GTA6Icons ? window.GTA6Icons.getMarkerSvg(m) : '';
+      openMarkerPopup(m, targetLatLng, svgHtml);
+    }
   }
 
   function isMarkerFound(m) {
@@ -1345,78 +1387,127 @@
 
   function computeThresholdCurrent(threshold) {
     const name = String(threshold.category || '').toLowerCase();
+    const lc = (state.liveChecklist && state.liveChecklist.counts) || {};
+    const live = (k) => (typeof lc[k] === 'number' && Number.isFinite(lc[k]) ? lc[k] : 0);
+
+    if (name.includes('optional task') || name.includes('side mission')) {
+      return Math.max(live('optionaltasks'), countFoundPinsBySubcats(['side-missions']));
+    }
     if (name.includes('gang operation')) {
-      return Math.max(countCollectedInTab('gang_operations').done, countFoundPinsBySubcats(['operations']));
+      return Math.max(live('gangs'), countCollectedInTab('gang_operations').done, countFoundPinsBySubcats(['operations']));
     }
     if (name.includes('vehicle')) {
-      return countCollectedInTab('vehicles').done;
+      return Math.max(live('vehicles'), countCollectedInTab('vehicles').done);
+    }
+    if (name.includes('weapon')) {
+      return Math.max(live('weapons'), countCollectedInTab('weapons').done);
+    }
+    if (name.includes('animal')) {
+      return live('animals');
+    }
+    if (name.includes('vault')) {
+      return live('vaults');
     }
     if (name.includes('bank')) {
       const cat = state.catalog.robberies.filter(
         (r) => /fleeca|lombank|shorefront|bank/i.test(r.sub) && isItemCollected('robberies', r.hash)
       ).length;
-      return Math.max(cat, countFoundPinsBySubcats(['banks', 'big-banks']));
+      return Math.max(live('bankjobs'), cat, countFoundPinsBySubcats(['banks', 'big-banks']));
     }
     if (name.includes('payday')) {
       const cat = state.catalog.robberies.filter(
         (r) => /payday/i.test(r.sub) && isItemCollected('robberies', r.hash)
       ).length;
-      return Math.max(cat, countFoundPinsBySubcats(['payday-loans']));
+      return Math.max(live('paydayloans'), cat, countFoundPinsBySubcats(['payday-loans']));
     }
     if (name.includes('convenience') || name.includes('stick up')) {
       const cat = state.catalog.robberies.filter(
         (r) => /convenience|liquor|fast food|deli/i.test(r.sub) && isItemCollected('robberies', r.hash)
       ).length;
-      return Math.max(cat, countFoundPinsBySubcats(['convenience', 'liquor', 'fast-food']));
+      return Math.max(live('stickups'), cat, countFoundPinsBySubcats(['convenience', 'liquor', 'fast-food']));
     }
     if (name.includes('smash')) {
       const cat = state.catalog.robberies.filter(
         (r) => /jewelry|pawn/i.test(r.sub) && isItemCollected('robberies', r.hash)
       ).length;
-      return Math.max(cat, countFoundPinsBySubcats(['jewelry', 'pawn-shops']));
+      return Math.max(live('smashngrabs'), cat, countFoundPinsBySubcats(['jewelry', 'pawn-shops']));
     }
     if (name.includes('flamingo')) {
       const cat = state.catalog.collectibles.filter(
         (c) => /flamingo/i.test(c.sub) && isItemCollected('collectibles', c.hash)
       ).length;
-      return Math.max(cat, countFoundPinsBySubcats(['flamingos']));
+      return Math.max(live('cat_flamingos'), cat, countFoundPinsBySubcats(['flamingos']));
+    }
+    if (name.includes('playlist')) {
+      return Math.max(live('cat_playlists'), countFoundPinsBySubcats(['playlists']));
+    }
+    if (name.includes('kenton')) {
+      return Math.max(live('kenton'), countFoundPinsBySubcats(['kenton']));
     }
     if (name.includes('card')) {
       // Threshold asks for 15 completed card sets (18 sets total), not individual cards!
-      return countCompletedCardSets();
+      return Math.max(live('cardsets'), countCompletedCardSets());
     }
     if (name.includes('waink')) {
-      return countFoundPinsBySubcats(['landmarks', 'sculptures', 'curiosities', 'billboards', 'no-flusher']);
+      return Math.max(live('cat_landmarks'), countFoundPinsBySubcats(['landmarks', 'sculptures', 'curiosities', 'billboards', 'no-flusher']));
     }
     if (name.includes('stunt')) {
-      return countFoundPinsBySubcats(['stunt-jumps', 'base-jumps', 'knife-flights', 'under-bridges']);
+      const catStunts = live('cat_stunt-jumps') + live('cat_under-bridges') + live('cat_knife-flights') + live('cat_base-jumps');
+      return Math.max(live('stunts'), catStunts, countFoundPinsBySubcats(['stunt-jumps', 'base-jumps', 'knife-flights', 'under-bridges']));
     }
     if (name.includes('hoop')) {
       const cat = state.catalog.collectibles.filter(
         (c) => /hoop/i.test(c.sub) && isItemCollected('collectibles', c.hash)
       ).length;
-      return Math.max(cat, countFoundPinsBySubcats(['hoops']));
+      return Math.max(live('hoops'), cat, countFoundPinsBySubcats(['hoops']));
     }
     if (name.includes('drone')) {
-      return countFoundPinsBySubcats(['drone-races']);
+      return Math.max(live('drones'), countFoundPinsBySubcats(['drone-races']));
+    }
+    if (name.includes('race challenge')) {
+      return live('racechallenges');
+    }
+    if (name.includes('race')) {
+      return Math.max(live('races'), countFoundPinsBySubcats(['races']));
+    }
+    if (name.includes('shooting')) {
+      return Math.max(live('shootingranges'), countFoundPinsBySubcats(['shooting-ranges']));
+    }
+    if (name.includes('video game') || name.includes('arcade')) {
+      return Math.max(live('videogames'), countFoundPinsBySubcats(['arcade']));
+    }
+    if (name.includes('pool')) {
+      return Math.max(live('pool'), countFoundPinsBySubcats(['pool']));
+    }
+    if (name.includes('golf')) {
+      return Math.max(live('minigolf'), countFoundPinsBySubcats(['golf']));
+    }
+    if (name.includes('challenge')) {
+      return live('challenges');
+    }
+    if (name.includes('bret')) {
+      return live('bret');
     }
     if (name.includes('underwater')) {
       const cat = state.catalog.collectibles.filter(
         (c) => /underwater|treasure|dive/i.test(c.sub) && isItemCollected('collectibles', c.hash)
       ).length;
-      return Math.max(cat, countFoundPinsBySubcats(['underwater']));
+      return Math.max(live('underwater'), live('cat_underwater'), cat, countFoundPinsBySubcats(['underwater']));
+    }
+    if (name.includes('style')) {
+      return Math.max(live('styles'), countFoundPinsBySubcats(['style-magazines']));
     }
     if (name.includes('magazine') || name.includes('book') || name.includes('comic')) {
       const cat = state.catalog.collectibles.filter(
         (c) => /magazine|book|comic/i.test(c.sub) && isItemCollected('collectibles', c.hash)
       ).length;
-      return Math.max(cat, countFoundPinsBySubcats(['reading', 'book-swaps', 'style-magazines']));
+      return Math.max(live('magazines'), cat, countFoundPinsBySubcats(['reading', 'book-swaps', 'style-magazines']));
     }
     if (name.includes('meditation')) {
       const cat = state.catalog.collectibles.filter(
         (c) => /meditation/i.test(c.sub) && isItemCollected('collectibles', c.hash)
       ).length;
-      return Math.max(cat, countFoundPinsBySubcats(['meditations']));
+      return Math.max(live('meditation'), cat, countFoundPinsBySubcats(['meditations']));
     }
     return 0;
   }
@@ -1581,13 +1672,21 @@
         jumpBtn.title = 'Show on map';
         jumpBtn.textContent = '⌖';
         jumpBtn.addEventListener('click', () => {
-          if (item.markerSubcat && state.activeSubcats && !state.activeSubcats.has(item.markerSubcat)) {
-            state.activeSubcats.add(item.markerSubcat);
-            if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
-            renderMarkers();
-          }
-          if (state.map) {
-            state.map.setView(worldToLatLng(item.wx, item.wy), 3.5, { animate: true });
+          const targetMarker = state.markers.find((m) =>
+            (item.placeId && m.id === item.placeId) ||
+            (Number.isFinite(m.wx) && Math.abs(m.wx - item.wx) < 0.05 && Math.abs(m.wy - item.wy) < 0.05 && (!item.markerSubcat || (m.subcatKey || m.catId) === item.markerSubcat))
+          );
+          if (targetMarker) {
+            jumpToMapMarker(targetMarker, 3.5);
+          } else {
+            if (item.markerSubcat && state.activeSubcats && !state.activeSubcats.has(item.markerSubcat)) {
+              state.activeSubcats.add(item.markerSubcat);
+              if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
+              renderMarkers();
+            }
+            if (state.map) {
+              state.map.setView(worldToLatLng(item.wx, item.wy), 3.5, { animate: true });
+            }
           }
         });
         tdMap.appendChild(jumpBtn);
@@ -1825,7 +1924,13 @@
       if (msg.type === 'telemetry') handleTelemetry(msg);
       else if (msg.type === 'progress_update') handleProgressUpdate(msg);
       else if (msg.type === 'gang_details' && msg.gangDetails) state.gangDetails = msg.gangDetails;
-      else if (msg.type === 'calibration_updated') applyCalibrationState(msg);
+      else if (msg.type === 'checklist_update' && msg.checklist) {
+        state.liveChecklist = msg.checklist;
+        renderThresholdsAndOverall();
+      } else if (msg.type === 'regions_update' && msg.exploredRegions) {
+        state.exploredRegions = msg.exploredRegions;
+        renderExploredRegions();
+      } else if (msg.type === 'calibration_updated') applyCalibrationState(msg);
     };
 
     state.ws.onerror = () => {
@@ -1840,6 +1945,216 @@
       state.ws = null;
       scheduleWsReconnect();
     };
+  }
+
+  const HIDEOUT_WATCH_BY_KEYWORD = [
+    ['kingpin bowling', 'crowex013'],
+    ['palmer fishing warehouse', 'crowex009'],
+    ['leonida carrier warehouse', 'crowex011'],
+    ['saber shipping facility', 'blancgiroux011'],
+    ['casa guardia', 'crowex005'],
+    ['kamar devon', 'novak006'],
+    ['southside trap house', 'blancgiroux010'],
+    ['watson bay safehouse', 'blancgiroux012']
+  ];
+
+  const REGION_CHIP_MATCHERS = {
+    'vice-city': /vice|beach|ocean|starfish|prawn|washington|littlecuba|southside|wynwood|venetian|biscayne/,
+    'port-gellhorn': /gellhorn|watson|saber|grayson|harrison|port/,
+    'leonida-keys': /key|gator|quays|kenton/,
+    'mount-kalaga': /kalaga|richardbarebone|valdemar/,
+    'ambrosia': /ambrosia/,
+    'grassrivers': /grassrivers|buckskin|swamp/
+  };
+
+  function renderExploredRegions() {
+    const reg = state.exploredRegions || {};
+    const visitedList = Array.isArray(reg.visited) ? reg.visited : [];
+    const visitedCount = Number.isFinite(Number(reg.visitedCount)) ? Number(reg.visitedCount) : visitedList.length;
+    const totalNamed = Number.isFinite(Number(reg.totalNamed)) && Number(reg.totalNamed) > 0 ? Number(reg.totalNamed) : 52;
+
+    const badge = document.getElementById('regions-explored-badge');
+    if (badge) {
+      badge.textContent = `${visitedCount} / ${totalNamed} explored`;
+      badge.classList.toggle('has-progress', visitedCount > 0);
+      if (visitedList.length) {
+        const preview = visitedList.slice(0, 10).map((r) => r.name || r.slug).join(', ');
+        badge.title = `${visitedCount}/${totalNamed} regions explored: ${preview}${visitedList.length > 10 ? ' ...' : ''}`;
+      }
+    }
+
+    const slugs = visitedList.map((r) => String(r && (r.slug || r.name) || '').toLowerCase());
+    document.querySelectorAll('.chip[data-region]').forEach((chip) => {
+      const key = chip.getAttribute('data-region');
+      if (!key || key === 'all') {
+        chip.classList.toggle('is-visited', visitedCount > 0);
+        return;
+      }
+      const rx = REGION_CHIP_MATCHERS[key];
+      const matched = rx ? slugs.some((s) => rx.test(s)) : false;
+      chip.classList.toggle('is-visited', matched);
+    });
+  }
+
+  function initGlobalMapSearch() {
+    const input = document.getElementById('map-global-search');
+    const resultsEl = document.getElementById('map-search-results');
+    if (!input || !resultsEl) return;
+
+    let currentMatches = [];
+
+    const closeResults = () => {
+      resultsEl.hidden = true;
+      resultsEl.innerHTML = '';
+    };
+
+    const renderMatches = (query) => {
+      const q = String(query || '').trim().toLowerCase();
+      if (q.length < 2) {
+        closeResults();
+        currentMatches = [];
+        return;
+      }
+      const prefixHits = [];
+      const subHits = [];
+      for (const m of state.markers) {
+        const name = String(m.name || '').toLowerCase();
+        const sub = String(m.subtitle || '').toLowerCase();
+        const cat = String(m.catName || '').toLowerCase();
+        const reg = String(m.region || '').toLowerCase();
+        const gh = String(m.gameHash || '').toLowerCase();
+        if (name.startsWith(q)) prefixHits.push(m);
+        else if (name.includes(q) || sub.includes(q) || cat.includes(q) || reg.includes(q) || gh.includes(q)) {
+          subHits.push(m);
+        }
+        if (prefixHits.length >= 18 && subHits.length >= 18) break;
+      }
+      currentMatches = [...prefixHits, ...subHits].slice(0, 18);
+      resultsEl.innerHTML = '';
+      if (!currentMatches.length) {
+        resultsEl.innerHTML = '<div class="map-search-empty">No matching markers</div>';
+        resultsEl.hidden = false;
+        return;
+      }
+      for (const m of currentMatches) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'map-search-item';
+        const svgHtml = window.GTA6Icons ? window.GTA6Icons.getMarkerSvg(m) : '';
+        const foundBadge = isMarkerFound(m) ? '<span class="map-search-found">✓</span>' : '';
+        btn.innerHTML = `
+          <span class="map-search-ico">${svgHtml}</span>
+          <span class="map-search-text">
+            <span class="map-search-title">${escapeHtml(m.name || m.id)}${foundBadge}</span>
+            <span class="map-search-sub">${escapeHtml([m.catName, m.subtitle].filter(Boolean).join(' • '))}</span>
+          </span>
+        `;
+        btn.addEventListener('click', () => {
+          jumpToMapMarker(m, 3.25);
+          closeResults();
+        });
+        resultsEl.appendChild(btn);
+      }
+      resultsEl.hidden = false;
+    };
+
+    input.addEventListener('input', () => renderMatches(input.value));
+    input.addEventListener('focus', () => {
+      if (input.value.trim().length >= 2) renderMatches(input.value);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeResults();
+        input.blur();
+      } else if (e.key === 'Enter' && currentMatches.length > 0) {
+        e.preventDefault();
+        jumpToMapMarker(currentMatches[0], 3.25);
+        closeResults();
+      }
+    });
+    document.addEventListener('click', (e) => {
+      if (!resultsEl.contains(e.target) && e.target !== input) closeResults();
+    });
+  }
+
+  function initProfileControls(applyServerProgressFn) {
+    const select = document.getElementById('profile-select');
+    const newBtn = document.getElementById('btn-profile-new');
+    const resetBtn = document.getElementById('btn-reset-manual');
+    if (!select) return;
+
+    const refreshDropdown = () => {
+      const profiles = window.VodkaDB.getProfiles();
+      const activeId = window.VodkaDB.getActiveProfileId();
+      select.innerHTML = '';
+      for (const p of profiles) {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name;
+        if (p.id === activeId) opt.selected = true;
+        select.appendChild(opt);
+      }
+    };
+
+    const reloadActiveProfile = async () => {
+      state.progressMap.clear();
+      const records = await window.VodkaDB.getAllProgress();
+      for (const r of records) {
+        if (r && r.itemKey) state.progressMap.set(r.itemKey, r);
+      }
+      if (typeof applyServerProgressFn === 'function' && state.lastServerProgress) {
+        applyServerProgressFn(state.lastServerProgress, { persist: false });
+      }
+      if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
+      renderMarkers();
+      updateTabCounts();
+      renderThresholdsAndOverall();
+      renderCatalogTable(true);
+      renderExploredRegions();
+    };
+
+    refreshDropdown();
+
+    select.addEventListener('change', async () => {
+      window.VodkaDB.setActiveProfile(select.value);
+      await reloadActiveProfile();
+      const chosen = select.options[select.selectedIndex];
+      showToast(`Profile switched: ${chosen ? chosen.textContent : select.value}`);
+    });
+
+    if (newBtn) {
+      newBtn.addEventListener('click', async () => {
+        const name = window.prompt('New playthrough profile name:', `Playthrough ${window.VodkaDB.getProfiles().length + 1}`);
+        if (!name || !name.trim()) return;
+        const created = window.VodkaDB.createProfile(name.trim());
+        window.VodkaDB.setActiveProfile(created.id);
+        refreshDropdown();
+        await reloadActiveProfile();
+        showToast(`Created profile: ${created.name}`);
+      });
+    }
+
+    if (resetBtn) {
+      resetBtn.addEventListener('click', async () => {
+        if (!window.confirm('Reset all manual checkmarks for the active profile? Auto-detected game and save progress will be kept.')) {
+          return;
+        }
+        await window.VodkaDB.clearManualProgress();
+        await reloadActiveProfile();
+        showToast('Manual marks cleared (auto-detected progress preserved)');
+      });
+    }
+  }
+
+  async function checkAppUpdates() {
+    const pill = document.getElementById('btn-app-update');
+    if (!pill) return;
+    const res = await fetchJsonSafe('/api/app/update-check');
+    if (res && res.updateAvailable && res.releaseUrl) {
+      pill.href = res.releaseUrl;
+      pill.textContent = `⬆ Update v${res.latestVersion}`;
+      pill.hidden = false;
+    }
   }
 
   function scheduleWsReconnect() {
@@ -2285,6 +2600,7 @@
         const titles = bucket.t || null;
         const subs = bucket.s || null;
         const hashes = bucket.h || null;
+        const keys = bucket.k || null;
         const count = Math.floor(coords.length / 3);
 
         for (let i = 0; i < count; i += 1) {
@@ -2296,6 +2612,7 @@
           const rawTitle = getAt(titles, i);
           const rawSub = getAt(subs, i);
           const rawHash = getAt(hashes, i);
+          const rawKey = getAt(keys, i);
 
           let subcatKey = catId;
           let sectionTitle = (meta.group || 'COLLECTIBLES').toUpperCase();
@@ -2320,12 +2637,25 @@
           const title = rawTitle || rawSub || `${catLabel} #${i + 1}`;
           const subtitle = rawTitle && rawSub ? rawSub : '';
 
+          let gameHash = '';
+          if ((catId === 'stunt-jumps' || catId === 'under-bridges' || catId === 'knife-flights') && rawKey !== '') {
+            gameHash = normalizeHash(rawKey);
+          } else if (catId === 'hoops' && rawKey !== '') {
+            gameHash = joaat32Hex(`basketballhoop${rawKey}`);
+          } else if (catId === 'doubloons' && rawKey !== '') {
+            gameHash = joaat32Hex(`golddoubloonlocation${rawKey.padStart(3, '0')}`);
+          } else if (catId === 'watches' && title) {
+            const lowerTitle = title.toLowerCase();
+            const match = HIDEOUT_WATCH_BY_KEYWORD.find(([kw]) => lowerTitle.includes(kw));
+            if (match) gameHash = joaat32Hex(`watch${match[1]}`);
+          }
+
           parsedMarkers.push({
             id: rawId || `${catId}_${i}`,
             name: title,
             subtitle,
             desc: rawHash || meta.desc || '',
-            gameHash: '',
+            gameHash,
             category: meta.group || 'collectibles',
             sectionTitle,
             catId,
@@ -2560,16 +2890,23 @@
       normalizeCatalogResponse(catalogData);
     }
 
-    // Merge server progress
-    if (serverProgress) {
-      if (serverProgress.gangDetails && typeof serverProgress.gangDetails === 'object') {
-        state.gangDetails = serverProgress.gangDetails;
+    const applyServerProgress = (sp, opts = { persist: true }) => {
+      if (!sp) return;
+      state.lastServerProgress = sp;
+      if (sp.gangDetails && typeof sp.gangDetails === 'object') {
+        state.gangDetails = sp.gangDetails;
       }
-      const entries = Array.isArray(serverProgress)
-        ? serverProgress
-        : Array.isArray(serverProgress.items)
-          ? serverProgress.items
-          : Object.values(serverProgress);
+      if (sp.checklist && typeof sp.checklist === 'object') {
+        state.liveChecklist = sp.checklist;
+      }
+      if (sp.exploredRegions && typeof sp.exploredRegions === 'object') {
+        state.exploredRegions = sp.exploredRegions;
+      }
+      const entries = Array.isArray(sp)
+        ? sp
+        : Array.isArray(sp.items)
+          ? sp.items
+          : Object.values(sp);
       const toSave = [];
       for (const p of entries) {
         if (!p || typeof p !== 'object') continue;
@@ -2592,7 +2929,7 @@
           toSave.push(rec);
         }
       }
-      if (toSave.length) {
+      if (toSave.length && opts.persist !== false) {
         window.VodkaDB.bulkSetProgress(toSave).catch(() => {});
       }
 
@@ -2623,7 +2960,10 @@
           }
         }
       }
-    }
+    };
+
+    // Merge server progress
+    applyServerProgress(serverProgress, { persist: true });
 
     // Hide Found toggle button
     const hideFoundBtn = document.getElementById('btn-hide-found');
@@ -2674,16 +3014,22 @@
     };
     const allCardMarkers = state.markers.filter((m) => m.catId === 'cards' && Number.isFinite(m.wx));
 
+    const NUMBERED_EXACT_SUBCATS = new Set(['watches', 'wyman', 'street-art', 'book-swaps', 'reading', 'style-magazines']);
+
     for (const tabKey of ['collectibles', 'vehicles', 'gang_operations', 'robberies']) {
       for (const it of state.catalog[tabKey] || []) {
         let hit = it.placeId ? markersById.get(it.placeId) || null : null;
+        let exactMatch = Boolean(hit);
         if (!hit && Number.isFinite(it.wx) && Number.isFinite(it.wy)) {
           if (!it.markerSubcat && it.cardSet) it.markerSubcat = `cardset:${it.cardSet}`;
           continue;
         }
         const n1 = String(it.name || '').trim().toLowerCase();
         const n2 = String(it.rawName || '').trim().toLowerCase();
-        if (!hit) hit = markersByName.get(n1) || markersByName.get(n2) || null;
+        if (!hit) {
+          hit = markersByName.get(n1) || markersByName.get(n2) || null;
+          if (hit) exactMatch = true;
+        }
 
         if (!hit && tabKey === 'gang_operations') {
           const ops = [...(markersBySubcat.get('operations') || []), ...(markersBySubcat.get('labs') || [])];
@@ -2724,6 +3070,9 @@
               : (subcatCursor.get(sk) || 0) % pool.length;
             subcatCursor.set(sk, (subcatCursor.get(sk) || 0) + 1);
             hit = pool[idx];
+            if (hit && numMatch && NUMBERED_EXACT_SUBCATS.has(sk)) {
+              exactMatch = true;
+            }
           }
         }
 
@@ -2731,8 +3080,8 @@
           it.wx = hit.wx;
           it.wy = hit.wy;
           it.markerSubcat = hit.subcatKey || hit.catId;
-          // Bind exact hash for cards, gang ops, and robberies (never bind positional fallback for non-cards without exact match)
-          if (it.placeId || tabKey === 'gang_operations' || tabKey === 'robberies') {
+          // Bind exact hash for cards, exact/numbered collectibles, gang ops, and robberies
+          if (exactMatch || it.placeId || tabKey === 'gang_operations' || tabKey === 'robberies') {
             if (!hit.gameHash) hit.gameHash = it.hash;
           }
           // Upgrade generic "Collectible Card #N" to real card name + set
@@ -2768,6 +3117,10 @@
     renderThresholdsAndOverall();
     updateCatalogSubcatDropdown();
     renderCatalogTable(true);
+    renderExploredRegions();
+    initGlobalMapSearch();
+    initProfileControls(applyServerProgress);
+    checkAppUpdates();
 
     // 3. Connect live telemetry WebSocket
     connectWebSocket();

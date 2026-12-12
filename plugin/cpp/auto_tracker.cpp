@@ -22,6 +22,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -67,12 +68,20 @@ std::unordered_set<uint32_t> g_reported_weapons;
 std::unordered_set<uint32_t> g_reported_gang_ops;
 std::unordered_set<uint32_t> g_reported_robberies;
 std::unordered_set<uint32_t> g_reported_vehicles;
+std::unordered_set<uint32_t> g_reported_stunts;
+std::unordered_set<uint32_t> g_reported_hoops;
+std::unordered_set<uint32_t> g_reported_meditations;
+std::unordered_set<uint32_t> g_reported_regions;
+std::unordered_map<uint64_t, uint64_t> g_reported_gang_slots;
+std::unordered_map<std::string, int32_t> g_last_checklist_counts;
 bool g_logged_initial_scan = false;
 bool g_logged_initial_weapon_scan = false;
 bool g_logged_initial_stats_scan = false;
+bool g_logged_initial_ext_scan = false;
 uint64_t g_last_resync_ms = 0;
 uint64_t g_last_weapon_resync_ms = 10000;
 uint64_t g_last_stats_resync_ms = 20000;
+uint64_t g_last_ext_resync_ms = 15000;
 uint64_t g_unlock_native = ~0ULL;
 uint64_t g_visible_native = ~0ULL;
 uint64_t g_thread_reset_native = ~0ULL;
@@ -82,6 +91,11 @@ uint64_t g_thread_hash_native = 0ULL;
 void send_progress_locked(const ProgressUpdateEvent& ev) {
     std::lock_guard<std::mutex> lock(g_udp_mutex);
     g_udp.send_progress_update(ev);
+}
+
+void send_raw_json_locked(const std::string& payload) {
+    std::lock_guard<std::mutex> lock(g_udp_mutex);
+    g_udp.send(payload);
 }
 
 struct CategoryWatch {
@@ -302,12 +316,12 @@ bool stat_valid(const uint64_t sid[4]) {
 }
 
 struct LayoutCache { uint32_t base; int layout; };  // layout -1 = unknown, -2 = none valid
-LayoutCache g_layouts[16] = {};
+LayoutCache g_layouts[64] = {};
 size_t g_layout_n = 0;
 
 int& layout_slot(uint32_t base) {
     for (size_t i = 0; i < g_layout_n; ++i) if (g_layouts[i].base == base) return g_layouts[i].layout;
-    if (g_layout_n < 16) { g_layouts[g_layout_n] = {base, -1}; return g_layouts[g_layout_n++].layout; }
+    if (g_layout_n < 64) { g_layouts[g_layout_n] = {base, -1}; return g_layouts[g_layout_n++].layout; }
     static int dummy = -2; return dummy;
 }
 
@@ -836,6 +850,196 @@ void scan_found_stats(const Vec3& player_pos) {
     }
 }
 
+void scan_extended_progress(const Vec3& player_pos) {
+    if (!g_api) return;
+    init_stat_targets();
+    if (g_stat.t_bool == 0ULL && g_stat.t_int == 0ULL) return;
+
+    const uint64_t now_ms = now_epoch_ms();
+    const bool do_resync = (now_ms - g_last_ext_resync_ms) >= kCollectibleResyncIntervalMs;
+    if (do_resync) {
+        g_last_ext_resync_ms = now_ms;
+    }
+
+    auto emit_item = [&](const char* category, uint64_t native_id, uint32_t hash) {
+        ProgressUpdateEvent ev{};
+        ev.ts_ms = now_ms;
+        ev.native_id = native_id;
+        ev.source = "runtime_hook";
+        ev.category = category;
+        ev.item_hash = static_cast<uint64_t>(hash);
+        ev.pos = player_pos;
+        ev.zone_hash = g_last_zone_hash;
+        send_progress_locked(ev);
+    };
+
+    // 1. Gang Operation 4 Key Valuable slots (Safe, Crowex/Blanc&Giroux/Novak Watch, Custom Weapon/Vehicle)
+    size_t gang_slots_active = 0;
+    for (size_t i = 0; i < kGangOpHashCount; ++i) {
+        const uint32_t owner = kGangOpHashes[i].hash;
+        for (uint32_t slot : kGangSlotQuals) {
+            uint64_t taken_val = 0;
+            uint64_t item_val = 0;
+            const bool has_taken = read_stat_raw(kStatBaseGangSlotTaken, slot, owner, true, taken_val);
+            const bool has_item = read_stat_raw(kStatBaseGangSlotItem, slot, owner, false, item_val);
+            const bool taken = has_taken && ((taken_val & 0xFFFFFFFFULL) != 0ULL);
+            const uint32_t item_hash = has_item ? static_cast<uint32_t>(item_val & 0xFFFFFFFFULL) : 0u;
+            if (!taken && item_hash == 0u) continue;
+            ++gang_slots_active;
+            const uint64_t map_key = (static_cast<uint64_t>(owner) << 32) | static_cast<uint64_t>(slot);
+            const uint64_t state_val = (static_cast<uint64_t>(taken ? 1u : 0u) << 32) | static_cast<uint64_t>(item_hash);
+            auto it = g_reported_gang_slots.find(map_key);
+            if (it == g_reported_gang_slots.end() || it->second != state_val || do_resync) {
+                g_reported_gang_slots[map_key] = state_val;
+                char buf[220];
+                std::snprintf(
+                    buf,
+                    sizeof(buf),
+                    "{\"type\":\"gang_slot_update\",\"ts\":%llu,\"owner_hash\":\"0x%08X\",\"slot\":\"0x%08X\",\"item_hash\":\"0x%08X\",\"taken\":%s}",
+                    static_cast<unsigned long long>(now_ms),
+                    owner,
+                    slot,
+                    item_hash,
+                    taken ? "true" : "false");
+                send_raw_json_locked(buf);
+            }
+        }
+    }
+    finalize_stat_layout(kStatBaseGangSlotTaken);
+    finalize_stat_layout(kStatBaseGangSlotItem);
+
+    // 2. Individual Stunts (397)
+    size_t new_stunts = 0;
+    if (g_stat.t_int != 0ULL) {
+        for (size_t i = 0; i < kStuntHashCount; ++i) {
+            const uint32_t h = kStuntHashes[i];
+            if (g_reported_stunts.count(h)) {
+                if (do_resync) emit_item("stunts", kStatIdGetInt, h);
+                continue;
+            }
+            uint64_t st_val = 0;
+            if (read_stat_raw(kStatBaseCompletionState, h, kStatOwnerStory000, false, st_val) && (st_val & 0xFFFFFFFFULL) > 0ULL) {
+                g_reported_stunts.insert(h);
+                ++new_stunts;
+                emit_item("stunts", kStatIdGetInt, h);
+            }
+        }
+    }
+    finalize_stat_layout(kStatBaseCompletionState);
+
+    // 3. Individual Basketball Hoops (100)
+    size_t new_hoops = 0;
+    if (g_stat.t_bool != 0ULL) {
+        for (size_t i = 0; i < kHoopHashCount; ++i) {
+            const uint32_t h = kHoopHashes[i];
+            if (g_reported_hoops.count(h)) {
+                if (do_resync) emit_item("collectibles", kStatIdGetBool, h);
+                continue;
+            }
+            if (stat_says_true(kStatBaseHoopScored, h)) {
+                g_reported_hoops.insert(h);
+                ++new_hoops;
+                emit_item("collectibles", kStatIdGetBool, h);
+            }
+        }
+    }
+    finalize_stat_layout(kStatBaseHoopScored);
+
+    // 4. Individual Meditation Spots (18)
+    size_t new_meditations = 0;
+    if (g_stat.t_bool != 0ULL) {
+        for (size_t i = 0; i < kMeditationHashCount; ++i) {
+            const uint32_t h = kMeditationHashes[i];
+            if (g_reported_meditations.count(h)) {
+                if (do_resync) emit_item("meditations", kStatIdGetBool, h);
+                continue;
+            }
+            if (stat_says_true(kStatBaseMeditation, h)) {
+                g_reported_meditations.insert(h);
+                ++new_meditations;
+                emit_item("meditations", kStatIdGetBool, h);
+            }
+        }
+    }
+    finalize_stat_layout(kStatBaseMeditation);
+
+    // 5. Named Regions Visited (Fog of War, 52)
+    size_t new_regions = 0;
+    if (g_stat.t_bool != 0ULL) {
+        for (size_t i = 0; i < kRegionHashCount; ++i) {
+            const auto& reg = kRegionHashes[i];
+            if (g_reported_regions.count(reg.hash)) {
+                if (!do_resync) continue;
+            } else if (!stat_says_true(kStatBaseRegionVisited, reg.hash)) {
+                continue;
+            } else {
+                g_reported_regions.insert(reg.hash);
+                ++new_regions;
+            }
+            std::string json = "{\"type\":\"region_update\",\"ts\":" + std::to_string(now_ms) +
+                               ",\"slug\":\"" + json_escape(reg.slug) +
+                               "\",\"name\":\"" + json_escape(reg.name) + "\"}";
+            send_raw_json_locked(json);
+        }
+    }
+    finalize_stat_layout(kStatBaseRegionVisited);
+
+    // 6. Live 100% Checklist Counters (activities, robberies, vaults, optional tasks, vehicles, weapons, animals, categories)
+    std::string counts_json;
+    bool counts_changed = false;
+    auto push_count = [&](const std::string& key, int32_t cur) {
+        if (cur < 0) return;
+        auto it = g_last_checklist_counts.find(key);
+        if (it == g_last_checklist_counts.end() || it->second != cur || do_resync) {
+            if (it == g_last_checklist_counts.end() || it->second != cur) counts_changed = true;
+            g_last_checklist_counts[key] = cur;
+            if (!counts_json.empty()) counts_json += ',';
+            counts_json += "\"" + json_escape(key) + "\":" + std::to_string(cur);
+        }
+    };
+    if (g_stat.t_int != 0ULL) {
+        for (size_t i = 0; i < kChecklistStatSpecCount; ++i) {
+            const auto& sp = kChecklistStatSpecs[i];
+            uint64_t val = 0;
+            if (read_stat_raw(sp.base, sp.qual, sp.owner, false, val)) {
+                push_count(sp.key, static_cast<int32_t>(val & 0xFFFFFFFFULL));
+            }
+        }
+        for (size_t i = 0; i < kChecklistStatSpecCount; ++i) {
+            finalize_stat_layout(kChecklistStatSpecs[i].base);
+        }
+    }
+    for (const auto& cw : g_category_watches) {
+        if (cw.initialized && cw.last_count > 0) {
+            push_count(std::string("cat_") + cw.subcat, cw.last_count);
+        }
+    }
+    if ((counts_changed || do_resync) && !counts_json.empty()) {
+        std::string payload = "{\"type\":\"checklist_update\",\"ts\":" + std::to_string(now_ms) +
+                              ",\"counts\":{" + counts_json + "}}";
+        send_raw_json_locked(payload);
+    }
+
+    if (!g_logged_initial_ext_scan || new_stunts > 0 || new_hoops > 0 || new_meditations > 0 || new_regions > 0) {
+        g_logged_initial_ext_scan = true;
+        char msg[240];
+        std::snprintf(
+            msg,
+            sizeof(msg),
+            "auto_tracker: extended stats stunts=%zu/%zu hoops=%zu/%zu meditations=%zu/%zu regions=%zu/%zu gang_slots=%zu",
+            g_reported_stunts.size(),
+            kStuntHashCount,
+            g_reported_hoops.size(),
+            kHoopHashCount,
+            g_reported_meditations.size(),
+            kMeditationHashCount,
+            g_reported_regions.size(),
+            kRegionHashCount,
+            gang_slots_active);
+        log_info(msg);
+    }
+}
+
 void scan_category_deltas(const Vec3& player_pos) {
     if (!g_api) return;
     const uint64_t h_eng = shvi_engine_hash("_COLLECTABLE_CATEGORY_GET_NUM_FOUND");
@@ -879,6 +1083,12 @@ void reset_plugin_state() {
     g_reported_gang_ops.clear();
     g_reported_robberies.clear();
     g_reported_vehicles.clear();
+    g_reported_stunts.clear();
+    g_reported_hoops.clear();
+    g_reported_meditations.clear();
+    g_reported_regions.clear();
+    g_reported_gang_slots.clear();
+    g_last_checklist_counts.clear();
     g_baseline_hashes.clear();
     g_live_threads.clear();
     g_threads_baselined = false;
@@ -886,6 +1096,7 @@ void reset_plugin_state() {
     g_logged_initial_scan = false;
     g_logged_initial_weapon_scan = false;
     g_logged_initial_stats_scan = false;
+    g_logged_initial_ext_scan = false;
     g_stat = {};
     g_layout_n = 0;
     g_unlock_native = ~0ULL;
@@ -893,11 +1104,12 @@ void reset_plugin_state() {
     g_thread_reset_native = ~0ULL;
     g_thread_next_native = 0ULL;
     g_thread_hash_native = 0ULL;
-    // Stagger resync epochs (0s, 10s, 20s) so 100% saves never burst all categories on the same tick
+    // Stagger resync epochs so 100% saves never burst all categories on the same tick
     const uint64_t now_ms = now_epoch_ms();
     g_last_resync_ms = now_ms;
     g_last_weapon_resync_ms = now_ms + 10000ULL;
     g_last_stats_resync_ms = now_ms + 20000ULL;
+    g_last_ext_resync_ms = now_ms + 15000ULL;
     for (auto& cw : g_category_watches) {
         cw.initialized = false;
         cw.last_count = 0;
@@ -950,6 +1162,7 @@ void script_main(void* /*user*/) {
                     scan_found_collectibles(sample.pos);
                     scan_found_weapons(ped, sample.pos);
                     scan_found_stats(sample.pos);
+                    scan_extended_progress(sample.pos);
                 }
 
                 scan_category_deltas(sample.pos);

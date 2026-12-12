@@ -1512,3 +1512,157 @@ body {
 .gta6-kv-link:disabled {
   cursor: default;
 }
+
+/* Topbar Update Pill */
+.btn-update-pill {
+  border-color: rgba(79, 209, 117, 0.55) !important;
+  background: rgba(79, 209, 117, 0.14) !important;
+  color: #6df296 !important;
+  text-decoration: none;
+  font-weight: 700;
+}
+.btn-update-pill:hover {
+  background: rgba(79, 209, 117, 0.25) !important;
+  color: #ffffff !important;
+}
+
+/* Global Map Pin Search */
+.map-search-wrap {
+  position: relative;
+  min-width: 175px;
+  max-width: 240px;
+  flex: 1 1 175px;
+}
+.map-search-input {
+  width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(12, 16, 26, 0.92);
+  color: #eef2ff;
+  font-size: 12px;
+  outline: none;
+}
+.map-search-input:focus {
+  border-color: rgba(0, 240, 255, 0.65);
+  box-shadow: 0 0 0 2px rgba(0, 240, 255, 0.14);
+}
+.map-search-results {
+  position: absolute;
+  top: 32px;
+  left: 0;
+  width: 310px;
+  max-height: 300px;
+  overflow-y: auto;
+  background: rgba(14, 17, 26, 0.98);
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+  z-index: 1200;
+  padding: 4px;
+}
+.map-search-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #e6ecff;
+  text-align: left;
+  cursor: pointer;
+  font-size: 12px;
+}
+.map-search-item:hover {
+  background: rgba(0, 240, 255, 0.14);
+}
+.map-search-item-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.map-search-item-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.map-search-item-text {
+  flex: 1;
+  min-width: 0;
+}
+.map-search-item-title {
+  display: block;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.map-search-item-sub {
+  display: block;
+  font-size: 10px;
+  color: #93a1be;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Playthrough Profiles Bar & Explored Regions Badge */
+.profile-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  flex-wrap: wrap;
+}
+.profile-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #97a3bc;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.select-sm {
+  height: 26px;
+  padding: 2px 8px;
+  font-size: 12px;
+  flex: 1;
+  min-width: 120px;
+}
+.filter-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.regions-explored-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: #7df6ff;
+  background: rgba(0, 240, 255, 0.1);
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  border-radius: 999px;
+  padding: 1px 7px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.chip.is-visited {
+  position: relative;
+  border-color: rgba(79, 209, 117, 0.48);
+}
+.chip.is-visited::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4fd175;
+  margin-left: 5px;
+  vertical-align: middle;
+}

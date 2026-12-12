@@ -35,6 +35,63 @@ const DEFAULT_HTTP_PORT = 8080;
 const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
+const APP_VERSION = '1.2.0-beta.1';
+const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
+
+// Item slot label hashes from game text (Save Garage gangs.py ITEM_LABELS)
+const GANG_ITEM_LABELS = {
+  '6a3946ae': 'Crowex Watch',
+  '0368ccbe': 'Crowex Watch',
+  'b0f0574a': 'Crowex Watch',
+  '9654ebf3': 'Crowex Watch',
+  'f68c21a0': 'Crowex Watch',
+  'cf04c5b9': 'Blanc & Giroux Watch',
+  '415c4713': 'Blanc & Giroux Watch',
+  'ee789964': 'Blanc & Giroux Watch',
+  'b92fdddb': 'Novak Watch',
+  '7966aa6a': 'Novak Watch',
+  '15c91700': 'Custom weapon',
+  '06986915': 'Custom vehicle',
+  'f9b9ccb4': 'Custom vehicle',
+  '214f74f7': 'Unique Truck',
+  'e5b9646b': 'Unique Variant',
+  '883fe265': 'Unique Variant',
+  'c8134591': 'Office Safe',
+  '39929752': 'Office Safe',
+  '691bceb2': 'Office Safe',
+  '81ea3213': 'Office Safe',
+  'f01ba75c': 'Office Safe',
+  '14992ded': 'Office Safe',
+  '6cec4ead': 'Office Safe',
+  '3825210a': 'Safe',
+  '15475845': 'Safe',
+  '4397cd0d': 'Safe',
+  '83e256d7': 'Locked Safe',
+  '4f219949': 'Locked Safe',
+  '216552c8': 'Locked Safe',
+  '5a21ff87': 'Closet Safe',
+  '128d726e': 'Upstairs Safe',
+  'af92fd7c': 'Dock Warehouse Safe',
+  'a39646d3': 'Lieutenant Room Safe',
+  '03e1b604': 'Warehouse Safe',
+  'b394172f': 'Garage Safe',
+};
+
+function compareSemver(remoteTag, localTag) {
+  const parse = (v) => {
+    const cleaned = String(v || '').trim().replace(/^v/i, '');
+    const [core, pre] = cleaned.split('-');
+    const parts = core.split('.').map((n) => parseInt(n, 10) || 0);
+    return { major: parts[0] || 0, minor: parts[1] || 0, patch: parts[2] || 0, pre: Boolean(pre) };
+  };
+  const r = parse(remoteTag);
+  const l = parse(localTag);
+  if (r.major !== l.major) return r.major > l.major ? 1 : -1;
+  if (r.minor !== l.minor) return r.minor > l.minor ? 1 : -1;
+  if (r.patch !== l.patch) return r.patch > l.patch ? 1 : -1;
+  if (r.pre !== l.pre) return r.pre ? -1 : 1; // stable release > pre-release on same core version
+  return 0;
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -118,6 +175,76 @@ function createServer(options = {}) {
   let telemetryCount = 0;
   let mockRunner = null;
   let mockRunning = false;
+  let updateCheckCache = null;
+  const liveGangDetails = {};
+  const liveChecklistCounts = {};
+  const liveExploredRegionsMap = new Map();
+
+  function normHex8(h) {
+    if (!h) return '';
+    let s = String(h).trim().toLowerCase().replace(/^0x/, '');
+    if (/^[0-9a-f]{1,8}$/.test(s)) return s.padStart(8, '0');
+    return s;
+  }
+
+  function getMergedGangDetails() {
+    const out = {};
+    const sw = saveWatcher.lastGangDetails || {};
+    for (const [k, v] of Object.entries(sw)) {
+      out[k] = { ...v, items: Array.isArray(v.items) ? v.items.map((x) => ({ ...x })) : [] };
+    }
+    for (const [k, v] of Object.entries(liveGangDetails)) {
+      if (!out[k]) {
+        out[k] = { ...v, items: [...v.items] };
+      } else {
+        const mergedItems = [...out[k].items];
+        for (const liveSl of v.items || []) {
+          const existing = mergedItems.find((m) => normHex8(m.slot) === normHex8(liveSl.slot));
+          if (existing) {
+            if (liveSl.taken) existing.taken = true;
+            if (!existing.item && liveSl.item) existing.item = liveSl.item;
+          } else {
+            mergedItems.push({ ...liveSl });
+          }
+        }
+        out[k] = { ...out[k], items: mergedItems };
+      }
+    }
+    return out;
+  }
+
+  function getMergedChecklist() {
+    const counts = { ...liveChecklistCounts };
+    const swCl = saveWatcher.lastChecklist;
+    if (swCl && Array.isArray(swCl.lines)) {
+      for (const ln of swCl.lines) {
+        if (ln && ln.key && typeof ln.count === 'number') {
+          counts[ln.key] = Math.max(counts[ln.key] || 0, ln.count);
+        }
+      }
+    }
+    return { counts, checklist: swCl || null };
+  }
+
+  function getMergedExploredRegions() {
+    const map = new Map();
+    const swReg = saveWatcher.lastExploredRegions;
+    if (swReg && Array.isArray(swReg.visited)) {
+      for (const r of swReg.visited) {
+        if (r && r.slug) map.set(r.slug, r);
+      }
+    }
+    for (const [slug, r] of liveExploredRegionsMap.entries()) {
+      map.set(slug, r);
+    }
+    return {
+      visited: Array.from(map.values()),
+      visitedCount: Math.max(swReg?.visitedCount || 0, map.size),
+      totalNamed: swReg?.totalNamed || 52,
+      revealedCells: swReg?.revealedCells || 0,
+      totalCells: swReg?.totalCells || 889,
+    };
+  }
 
   // Progress store keyed by normalized hash (or fallback item id)
   const progressByHash = new Map();
@@ -218,7 +345,9 @@ function createServer(options = {}) {
       bySource,
       items,
       lastTelemetry,
-      gangDetails: saveWatcher.lastGangDetails || {},
+      gangDetails: getMergedGangDetails(),
+      checklist: getMergedChecklist(),
+      exploredRegions: getMergedExploredRegions(),
       saveWatcher: saveWatcher.getStatus(),
     };
   }
@@ -308,6 +437,40 @@ function createServer(options = {}) {
       } else {
         recordProgressItems([msg], source);
       }
+    } else if (msg.type === 'gang_slot_update') {
+      const ownerHash = normHex8(msg.owner_hash || msg.owner);
+      const slotHash = normHex8(msg.slot);
+      const itemHash = normHex8(msg.item_hash);
+      if (!ownerHash || !slotHash) return;
+      const itemLabel = (itemHash && GANG_ITEM_LABELS[itemHash]) || (itemHash && itemHash !== '00000000' ? `0x${itemHash}` : 'Valuable');
+      if (!liveGangDetails[ownerHash]) {
+        liveGangDetails[ownerHash] = { id: ownerHash, discovered: true, cleared: false, items: [] };
+      }
+      const list = liveGangDetails[ownerHash].items;
+      const idx = list.findIndex((x) => normHex8(x.slot) === slotHash);
+      const nextSlot = { slot: slotHash, item: itemLabel, taken: Boolean(msg.taken) };
+      if (idx >= 0) list[idx] = nextSlot;
+      else list.push(nextSlot);
+      broadcast({ type: 'gang_details', gangDetails: getMergedGangDetails(), ts: Date.now() });
+    } else if (msg.type === 'checklist_update' && msg.counts && typeof msg.counts === 'object') {
+      let changed = false;
+      for (const [k, v] of Object.entries(msg.counts)) {
+        const num = Number(v);
+        if (!Number.isFinite(num) || num < 0) continue;
+        if ((liveChecklistCounts[k] || -1) < num) {
+          liveChecklistCounts[k] = num;
+          changed = true;
+        }
+      }
+      if (changed) {
+        broadcast({ type: 'checklist_update', checklist: getMergedChecklist(), ts: Date.now() });
+      }
+    } else if (msg.type === 'region_update' && msg.slug) {
+      const slug = String(msg.slug).trim().toLowerCase();
+      if (slug && !liveExploredRegionsMap.has(slug)) {
+        liveExploredRegionsMap.set(slug, { slug, name: msg.name || slug });
+        broadcast({ type: 'regions_update', exploredRegions: getMergedExploredRegions(), ts: Date.now() });
+      }
     }
   });
 
@@ -327,7 +490,13 @@ function createServer(options = {}) {
     },
     onSaveParsed: (info) => {
       if (info && info.gangDetails && Object.keys(info.gangDetails).length > 0) {
-        broadcast({ type: 'gang_details', gangDetails: info.gangDetails, ts: Date.now() });
+        broadcast({ type: 'gang_details', gangDetails: getMergedGangDetails(), ts: Date.now() });
+      }
+      if (info && info.checklist) {
+        broadcast({ type: 'checklist_update', checklist: getMergedChecklist(), ts: Date.now() });
+      }
+      if (info && info.exploredRegions) {
+        broadcast({ type: 'regions_update', exploredRegions: getMergedExploredRegions(), ts: Date.now() });
       }
     },
   });
@@ -661,6 +830,43 @@ function createServer(options = {}) {
         sendJson(res, 200, result);
       } catch (err) {
         sendJson(res, 400, { ok: false, error: err.message });
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/app/update-check') {
+      const now = Date.now();
+      if (updateCheckCache && now - updateCheckCache.ts < 3600 * 1000) {
+        sendJson(res, 200, updateCheckCache.data);
+        return;
+      }
+      try {
+        const ac = new AbortController();
+        const timer = setTimeout(() => ac.abort(), 5000);
+        const ghRes = await fetch(GITHUB_RELEASE_LATEST_URL, {
+          headers: { 'User-Agent': 'LootGoblinTracker/' + APP_VERSION, Accept: 'application/vnd.github+json' },
+          signal: ac.signal,
+        });
+        clearTimeout(timer);
+        if (!ghRes.ok) throw new Error(`HTTP ${ghRes.status}`);
+        const rel = await ghRes.json();
+        const latestVersion = String(rel.tag_name || '').replace(/^v/i, '');
+        const updateAvailable = Boolean(latestVersion && compareSemver(latestVersion, APP_VERSION) > 0);
+        const payload = {
+          currentVersion: APP_VERSION,
+          latestVersion: latestVersion || APP_VERSION,
+          updateAvailable,
+          releaseUrl: rel.html_url || 'https://github.com/Matotoru/LootGoblinTracker/releases/latest',
+        };
+        updateCheckCache = { ts: now, data: payload };
+        sendJson(res, 200, payload);
+      } catch (_err) {
+        sendJson(res, 200, {
+          currentVersion: APP_VERSION,
+          latestVersion: APP_VERSION,
+          updateAvailable: false,
+          releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/latest',
+        });
       }
       return;
     }

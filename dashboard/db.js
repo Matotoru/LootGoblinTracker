@@ -1,4 +1,4 @@
-/* GTA VI (VODKA) 100% Auto-Tracker — IndexedDB Persistence Layer */
+/* LootGoblin Tracker — IndexedDB Persistence & Playthrough Profiles Layer */
 (function (global) {
   'use strict';
 
@@ -7,10 +7,106 @@
   const STORE_PROGRESS = 'progress';
   const STORE_META = 'meta';
   const FALLBACK_STORAGE_KEY = 'vodka_tracker_fallback_v1';
+  const PROFILES_KEY = 'lg_profiles_v1';
+  const ACTIVE_PROFILE_KEY = 'lg_active_profile_v1';
 
   let dbInstance = null;
   let dbPromise = null;
   let useLocalStorageFallback = false;
+
+  function sanitizeProfileId(raw) {
+    const clean = String(raw || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    return clean || `run-${Date.now()}`;
+  }
+
+  function getProfiles() {
+    let list = null;
+    try {
+      const raw = global.localStorage.getItem(PROFILES_KEY);
+      if (raw) list = JSON.parse(raw);
+    } catch (_err) {
+      // ignore
+    }
+    if (!Array.isArray(list) || list.length === 0) {
+      list = [{ id: 'default', name: 'Main Save' }];
+    } else if (!list.some((p) => p && p.id === 'default')) {
+      list.unshift({ id: 'default', name: 'Main Save' });
+    }
+    return list;
+  }
+
+  function saveProfiles(list) {
+    try {
+      global.localStorage.setItem(PROFILES_KEY, JSON.stringify(list));
+    } catch (_err) {
+      // ignore
+    }
+  }
+
+  function getActiveProfileId() {
+    try {
+      const cur = global.localStorage.getItem(ACTIVE_PROFILE_KEY);
+      if (cur && getProfiles().some((p) => p.id === cur)) {
+        return cur;
+      }
+    } catch (_err) {
+      // ignore
+    }
+    return 'default';
+  }
+
+  function setActiveProfile(profileId) {
+    const valid = getProfiles().some((p) => p.id === profileId) ? profileId : 'default';
+    try {
+      global.localStorage.setItem(ACTIVE_PROFILE_KEY, valid);
+    } catch (_err) {
+      // ignore
+    }
+    return valid;
+  }
+
+  function createProfile(name) {
+    const list = getProfiles();
+    const label = String(name || '').trim() || `Playthrough ${list.length + 1}`;
+    let id = sanitizeProfileId(label);
+    let n = 2;
+    while (list.some((p) => p.id === id)) {
+      id = `${sanitizeProfileId(label)}-${n++}`;
+    }
+    const next = { id, name: label, createdAt: Date.now() };
+    list.push(next);
+    saveProfiles(list);
+    setActiveProfile(id);
+    return next;
+  }
+
+  function activePrefix() {
+    const pid = getActiveProfileId();
+    return pid === 'default' ? '' : `p:${pid}::`;
+  }
+
+  function toStoredKey(plainItemKey, pid = getActiveProfileId()) {
+    if (!plainItemKey) return '';
+    if (pid === 'default') return plainItemKey;
+    const prefix = `p:${pid}::`;
+    return plainItemKey.startsWith(prefix) ? plainItemKey : `${prefix}${plainItemKey}`;
+  }
+
+  function belongsToProfile(storedKey, pid = getActiveProfileId()) {
+    if (!storedKey) return false;
+    if (pid === 'default') return !storedKey.startsWith('p:');
+    return storedKey.startsWith(`p:${pid}::`);
+  }
+
+  function stripProfilePrefix(storedKey, pid = getActiveProfileId()) {
+    if (pid === 'default') return storedKey;
+    const prefix = `p:${pid}::`;
+    return storedKey.startsWith(prefix) ? storedKey.slice(prefix.length) : storedKey;
+  }
 
   function loadFallbackState() {
     try {
@@ -76,21 +172,31 @@
   }
 
   async function getAllProgress() {
+    const pid = getActiveProfileId();
     const db = await openDb();
     if (!db) {
-      return Object.values(loadFallbackState().progress);
+      return Object.values(loadFallbackState().progress)
+        .filter((r) => r && belongsToProfile(r.itemKey, pid))
+        .map((r) => ({ ...r, itemKey: stripProfilePrefix(r.itemKey, pid) }));
     }
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_PROGRESS, 'readonly');
       const req = tx.objectStore(STORE_PROGRESS).getAll();
-      req.onsuccess = () => resolve(req.result || []);
+      req.onsuccess = () => {
+        const rows = (req.result || [])
+          .filter((r) => r && belongsToProfile(r.itemKey, pid))
+          .map((r) => ({ ...r, itemKey: stripProfilePrefix(r.itemKey, pid) }));
+        resolve(rows);
+      };
       req.onerror = () => reject(req.error);
     });
   }
 
   async function setProgressItem(record) {
+    const pid = getActiveProfileId();
+    const storedKey = toStoredKey(record.itemKey, pid);
     const item = {
-      itemKey: record.itemKey,
+      itemKey: storedKey,
       category: record.category || 'collectibles',
       item_hash: record.item_hash || '',
       item_name: record.item_name || '',
@@ -103,28 +209,30 @@
     const db = await openDb();
     if (!db) {
       const state = loadFallbackState();
-      state.progress[item.itemKey] = item;
+      state.progress[storedKey] = item;
       saveFallbackState(state);
-      return item;
+      return { ...item, itemKey: record.itemKey };
     }
 
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_PROGRESS, 'readwrite');
       tx.objectStore(STORE_PROGRESS).put(item);
-      tx.oncomplete = () => resolve(item);
+      tx.oncomplete = () => resolve({ ...item, itemKey: record.itemKey });
       tx.onerror = () => reject(tx.error);
     });
   }
 
   async function bulkSetProgress(records) {
     if (!Array.isArray(records) || records.length === 0) return;
+    const pid = getActiveProfileId();
     const db = await openDb();
     if (!db) {
       const state = loadFallbackState();
       for (const r of records) {
         if (!r || !r.itemKey) continue;
-        state.progress[r.itemKey] = {
-          itemKey: r.itemKey,
+        const storedKey = toStoredKey(r.itemKey, pid);
+        state.progress[storedKey] = {
+          itemKey: storedKey,
           category: r.category || 'collectibles',
           item_hash: r.item_hash || '',
           item_name: r.item_name || '',
@@ -143,8 +251,9 @@
       const store = tx.objectStore(STORE_PROGRESS);
       for (const r of records) {
         if (!r || !r.itemKey) continue;
+        const storedKey = toStoredKey(r.itemKey, pid);
         store.put({
-          itemKey: r.itemKey,
+          itemKey: storedKey,
           category: r.category || 'collectibles',
           item_hash: r.item_hash || '',
           item_name: r.item_name || '',
@@ -155,6 +264,31 @@
         });
       }
       tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function clearManualProgress() {
+    const pid = getActiveProfileId();
+    const all = await getAllProgress();
+    const manualKeys = all.filter((r) => r && r.source === 'manual').map((r) => toStoredKey(r.itemKey, pid));
+    if (manualKeys.length === 0) return 0;
+
+    const db = await openDb();
+    if (!db) {
+      const state = loadFallbackState();
+      for (const k of manualKeys) delete state.progress[k];
+      saveFallbackState(state);
+      return manualKeys.length;
+    }
+
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_PROGRESS, 'readwrite');
+      const store = tx.objectStore(STORE_PROGRESS);
+      for (const k of manualKeys) {
+        store.delete(k);
+      }
+      tx.oncomplete = () => resolve(manualKeys.length);
       tx.onerror = () => reject(tx.error);
     });
   }
@@ -194,6 +328,7 @@
     const settings = await getMeta('settings');
     return {
       schema: 'vodka-gta6-tracker-v1',
+      profileId: getActiveProfileId(),
       exportedAt: new Date().toISOString(),
       progress,
       calibration,
@@ -219,9 +354,15 @@
 
   global.VodkaDB = {
     openDb,
+    getProfiles,
+    getActiveProfileId,
+    setActiveProfile,
+    createProfile,
+    activePrefix,
     getAllProgress,
     setProgressItem,
     bulkSetProgress,
+    clearManualProgress,
     getMeta,
     setMeta,
     exportAllData,

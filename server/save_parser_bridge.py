@@ -41,6 +41,7 @@ def extract_from_jsav_bytes(jsav_bytes):
     items = []
     seen = set()
     gang_details = {}
+    explored_regions = {"visited": [], "visitedCount": 0, "totalNamed": 52, "revealedCells": 0, "totalCells": 889}
 
     def add_item(raw_hash, category, name=None, extra=None):
         h = norm_hash(raw_hash)
@@ -200,7 +201,51 @@ def extract_from_jsav_bytes(jsav_bytes):
     except Exception:
         pass
 
-    return items, checklist_summary, gang_details
+    try:
+        import fog
+
+        f_res = fog.read(jsav_bytes)
+        if isinstance(f_res, dict):
+            visited_list = [
+                {"slug": nr.get("key"), "name": nr.get("name")}
+                for nr in (f_res.get("namedRegions") or [])
+                if isinstance(nr, dict) and (nr.get("visited") or nr.get("revealed"))
+            ]
+            explored_regions = {
+                "visited": visited_list,
+                "visitedCount": int(f_res.get("visited") or sum(1 for nr in (f_res.get("namedRegions") or []) if isinstance(nr, dict) and nr.get("visited"))),
+                "totalNamed": int(f_res.get("knownNamed") or 52),
+                "revealedCells": int(f_res.get("regions") or 0),
+                "totalCells": int(f_res.get("mapTotal") or 889),
+            }
+    except Exception:
+        pass
+
+    try:
+        import featurelib as fl
+        import savedit
+
+        st_res = savedit.stunts(fl.Save(jsav_bytes).text(fl.STATS))
+        if isinstance(st_res, dict):
+            for grp in st_res.get("groups", []):
+                for key_hex in (grp.get("doneKeys") or []):
+                    add_item(key_hex, "stunts")
+    except Exception:
+        pass
+
+    try:
+        import activities
+
+        a_res = activities.read(jsav_bytes)
+        med = a_res.get("meditation") if isinstance(a_res, dict) else None
+        if isinstance(med, dict):
+            for sp in (med.get("spots") or []):
+                if isinstance(sp, dict) and sp.get("done"):
+                    add_item(sp.get("id"), "meditations", name=sp.get("label"))
+    except Exception:
+        pass
+
+    return items, checklist_summary, gang_details, explored_regions
 
 
 def parse_save_file(file_path, keys_path=None):
@@ -209,7 +254,7 @@ def parse_save_file(file_path, keys_path=None):
     # Plaintext JSAV JSON
     stripped = raw.lstrip()
     if stripped.startswith(b"{"):
-        items, checklist_summary, gang_details = extract_from_jsav_bytes(raw)
+        items, checklist_summary, gang_details, explored_regions = extract_from_jsav_bytes(raw)
         return {
             "ok": True,
             "format": "jsav",
@@ -218,6 +263,7 @@ def parse_save_file(file_path, keys_path=None):
             "items": items,
             "checklist": checklist_summary,
             "gangDetails": gang_details,
+            "exploredRegions": explored_regions,
         }
 
     # ASAV container
@@ -239,7 +285,7 @@ def parse_save_file(file_path, keys_path=None):
                 decoded_len = hdr.decoded_end - xboxsave.HDR
                 lz4_payload = raw[xboxsave.HDR : xboxsave.HDR + clear_len]
                 jsav_bytes = xboxsave.lz4_decompress(lz4_payload, decoded_len)
-                items, checklist_summary, gang_details = extract_from_jsav_bytes(jsav_bytes)
+                items, checklist_summary, gang_details, explored_regions = extract_from_jsav_bytes(jsav_bytes)
                 return {
                     "ok": True,
                     "format": "asav_unencrypted",
@@ -248,6 +294,7 @@ def parse_save_file(file_path, keys_path=None):
                     "items": items,
                     "checklist": checklist_summary,
                     "gangDetails": gang_details,
+                    "exploredRegions": explored_regions,
                 }
             except Exception as exc:
                 return {
@@ -258,6 +305,7 @@ def parse_save_file(file_path, keys_path=None):
                     "items": [],
                     "checklist": None,
                     "gangDetails": {},
+                    "exploredRegions": None,
                     "note": f"ASAV header parsed; payload decode failed: {exc}",
                 }
 
@@ -267,7 +315,7 @@ def parse_save_file(file_path, keys_path=None):
             try:
                 keys = xboxsave.parse_keys(Path(effective_keys_path).read_text(encoding="utf-8"))
                 jsav_bytes, _ = xboxsave.decode(raw, keys)
-                items, checklist_summary, gang_details = extract_from_jsav_bytes(jsav_bytes)
+                items, checklist_summary, gang_details, explored_regions = extract_from_jsav_bytes(jsav_bytes)
                 return {
                     "ok": True,
                     "format": "asav_decrypted",
@@ -276,6 +324,7 @@ def parse_save_file(file_path, keys_path=None):
                     "items": items,
                     "checklist": checklist_summary,
                     "gangDetails": gang_details,
+                    "exploredRegions": explored_regions,
                 }
             except Exception as exc:
                 return {
@@ -286,6 +335,7 @@ def parse_save_file(file_path, keys_path=None):
                     "items": [],
                     "checklist": None,
                     "gangDetails": {},
+                    "exploredRegions": None,
                     "note": f"ASAV header parsed; decryption unavailable: {exc}",
                 }
 
@@ -297,6 +347,7 @@ def parse_save_file(file_path, keys_path=None):
             "items": [],
             "checklist": None,
             "gangDetails": {},
+            "exploredRegions": None,
             "note": "ASAV header parsed (set GTA6_SAVE_KEYS to decrypt full JSAV payload).",
         }
 
@@ -306,6 +357,7 @@ def parse_save_file(file_path, keys_path=None):
         "error": "Unrecognized save blob format (expected ASAV container or JSAV JSON).",
         "items": [],
         "gangDetails": {},
+        "exploredRegions": None,
     }
 
 
