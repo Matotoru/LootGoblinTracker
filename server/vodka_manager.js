@@ -124,7 +124,6 @@ function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH) {
       : modsDir
         ? path.join(modsDir, 'shvi', 'shvi.log')
         : '';
-  const extensionDir = path.join(REPO_ROOT, 'extension-mv3');
 
   return {
     config: saved,
@@ -146,7 +145,6 @@ function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH) {
       runnerRuntimeBundled,
       shviLogPath,
       larpNoMods: process.env.LARP_NO_MODS === '1',
-      extensionDir,
     },
   };
 }

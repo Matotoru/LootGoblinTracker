@@ -100,13 +100,11 @@ Node.js устанавливать НЕ нужно (он уже встроен �
 По желанию:
 - В "⚙ Setup" кнопка "↻ Update Map Data" обновляет точки карты напрямую с GitHub.
 - Если что-то не работает, там же нажмите "Run Diagnostics" и скиньте текст отчёта.
-- В браузере Chrome расширение из папки extension-mv3\ можно загрузить как оверлей поверх карты.
 "@
 [System.IO.File]::WriteAllText((Join-Path $stageDir "README-Инструкция.txt"), $readmeText, [System.Text.UTF8Encoding]::new($true))
 
-# 2. Frontend, MV3 extension, scripts
+# 2. Frontend, scripts
 Copy-DirRecursive "dashboard"
-Copy-DirRecursive "extension-mv3"
 Copy-ItemExact "scripts\diagnose.ps1"
 Copy-ItemExact "scripts\deploy.ps1"
 

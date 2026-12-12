@@ -37,7 +37,6 @@ Local **100% completion auto-tracker** and interactive **HiDPI Leonida map** for
   - **Illegal Operations (`40/40`)** with a hybrid **`KEY VALUABLES`** HUD inside each hideout card: previews safes, luxury watches, standout vehicles, and unique/legendary weapons, syncs live with save slots, and lets you toggle or jump straight to each valuable.
   - **Robberies, Standout Vehicles, Random Events** (transient script thread detector), plus separate **`Kitty Litter Labs`** and **`Skunk Ape Effigies (Kirk's)`** filters.
 - **One-Click Map Data Updater:** **`↻ Update Map Data`** button in Setup pulls upstream map updates directly from GitHub.
-- **Optional Chrome MV3 Overlay (`extension-mv3/`):** can be loaded as a browser map overlay.
 
 ### Building from Source
 
@@ -118,7 +117,6 @@ Contributions, bug reports, missing hashes/coordinates, and PRs are welcome!
   - **Illegal Operations (`40/40`)** с гибридным HUD-блоком **`KEY VALUABLES`** прямо в карточке логова: предпросмотр всех ключевых ценностей (сейфы, люксовые часы, уникальные авто и оружие), живая синхронизация со слотами сейва, быстрая отметка и переход к самой ценности.
   - **Ограбления, стендаут-автомобили, рандомные ивенты** (детектор транзиентных скриптов), а также раздельные категории **`Kitty Litter Labs`** и **`Skunk Ape Effigies (Kirk's)`**.
 - **Обновление базы карты в 1 клик:** кнопка **`↻ Update Map Data`** в окне настройки.
-- **Опциональное расширение для Chrome (`extension-mv3/`):** можно загрузить как браузерный оверлей поверх интерактивной карты.
 
 ### Сборка из исходников
 

@@ -92,12 +92,10 @@
     const vodkaInput = document.getElementById('input-vodka-dir');
     const gameInput = document.getElementById('input-game-dir');
     const saveInput = document.getElementById('input-save-dir');
-    const extPath = document.getElementById('vodka-ext-path');
 
     if (vodkaInput && !vodkaInput.value) vodkaInput.value = det.vodkaDir || '';
     if (gameInput && !gameInput.value) gameInput.value = det.gameDir || '';
     if (saveInput && !saveInput.value) saveInput.value = det.saveDir || '';
-    if (extPath) extPath.textContent = det.extensionDir || 'extension-mv3/';
 
     applyRuntimeModeUI(det.runtimeMode || 'vodka');
     renderBadges(det);
