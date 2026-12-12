@@ -450,11 +450,27 @@
 
   function jumpToMapMarker(m, zoomFloor = 3.25) {
     if (!m) return;
+    const ws = document.getElementById('workspace');
+    if (ws && ws.getAttribute('data-view') === 'progress') {
+      ws.setAttribute('data-view', 'split');
+      document.querySelectorAll('.view-switcher button').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-view') === 'split');
+      });
+      if (state.map) state.map.invalidateSize(false);
+    }
+    if (state.regionFilter && state.regionFilter !== 'all') {
+      const mRegion = String(m.region || '').toLowerCase();
+      if (!mRegion || mRegion !== state.regionFilter) {
+        state.regionFilter = 'all';
+        document.querySelectorAll('.chip[data-region]').forEach((chip) => {
+          chip.classList.toggle('active', chip.getAttribute('data-region') === 'all');
+        });
+      }
+    }
     const sk = m.subcatKey || m.catId;
     if (sk && state.activeSubcats && !state.activeSubcats.has(sk)) {
       state.activeSubcats.add(sk);
       if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
-      renderMarkers();
     }
     if (state.map) {
       const targetLatLng = Number.isFinite(m.wx) && Number.isFinite(m.wy)
@@ -462,8 +478,11 @@
         : uvToLatLng(m.x, m.y);
       const nextZoom = Math.max(state.map.getZoom(), zoomFloor);
       state.map.setView(targetLatLng, nextZoom, { animate: false });
+      renderMarkers();
       const svgHtml = window.GTA6Icons ? window.GTA6Icons.getMarkerSvg(m) : '';
       openMarkerPopup(m, targetLatLng, svgHtml);
+    } else {
+      renderMarkers();
     }
   }
 
@@ -713,18 +732,7 @@
           linkBtn.title = 'Show item on map';
           linkBtn.addEventListener('click', (ev) => {
             ev.stopPropagation();
-            const pin = item.pin;
-            const sk = pin.subcatKey || pin.catId;
-            if (sk && state.activeSubcats && !state.activeSubcats.has(sk)) {
-              state.activeSubcats.add(sk);
-              if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
-              renderMarkers();
-            }
-            const targetLatLng = Number.isFinite(pin.wx) && Number.isFinite(pin.wy)
-              ? worldToLatLng(pin.wx, pin.wy)
-              : uvToLatLng(pin.x, pin.y);
-            const pinSvg = window.GTA6Icons ? window.GTA6Icons.getMarkerSvg(pin) : '';
-            openMarkerPopup(pin, targetLatLng, pinSvg);
+            jumpToMapMarker(item.pin, 3.5);
           });
         } else {
           linkBtn.disabled = true;
@@ -1672,22 +1680,32 @@
         jumpBtn.title = 'Show on map';
         jumpBtn.textContent = '⌖';
         jumpBtn.addEventListener('click', () => {
-          const targetMarker = state.markers.find((m) =>
+          const itemHash = item.hash ? normalizeHash(item.hash) : '';
+          let targetMarker = item.markerRef || state.markers.find((m) =>
             (item.placeId && m.id === item.placeId) ||
+            (itemHash && m.gameHash && normalizeHash(m.gameHash) === itemHash) ||
             (Number.isFinite(m.wx) && Math.abs(m.wx - item.wx) < 0.05 && Math.abs(m.wy - item.wy) < 0.05 && (!item.markerSubcat || (m.subcatKey || m.catId) === item.markerSubcat))
           );
-          if (targetMarker) {
-            jumpToMapMarker(targetMarker, 3.5);
-          } else {
-            if (item.markerSubcat && state.activeSubcats && !state.activeSubcats.has(item.markerSubcat)) {
-              state.activeSubcats.add(item.markerSubcat);
-              if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
-              renderMarkers();
-            }
-            if (state.map) {
-              state.map.setView(worldToLatLng(item.wx, item.wy), 3.5, { animate: true });
-            }
+          if (!targetMarker) {
+            targetMarker = {
+              id: item.placeId || item.hash || `${state.activeTab}_${item.name}`,
+              name: item.name || item.rawName || 'Location',
+              subtitle: item.sub || '',
+              desc: '',
+              gameHash: item.hash || '',
+              category: state.activeTab || 'collectibles',
+              sectionTitle: String(state.activeTab || 'collectibles').toUpperCase(),
+              catId: item.markerSubcat || '',
+              subcatKey: item.markerSubcat || '',
+              catName: item.sub || state.activeTab || 'Item',
+              wx: item.wx,
+              wy: item.wy,
+              wz: Number.isFinite(item.wz) ? item.wz : null,
+              x: (item.wx - LAND_WORLD.xMin) / (LAND_WORLD.xMax - LAND_WORLD.xMin),
+              y: (LAND_WORLD.yMax - item.wy) / (LAND_WORLD.yMax - LAND_WORLD.yMin)
+            };
           }
+          jumpToMapMarker(targetMarker, 3.5);
         });
         tdMap.appendChild(jumpBtn);
       } else {
@@ -2678,7 +2696,7 @@
           const subKey = w.isUnique ? 'unique-weapons' : 'weapon-pickups';
           const catLabel = w.isUnique ? 'Unique weapons' : 'Weapon pickups';
           subcatTotals.set(subKey, (subcatTotals.get(subKey) || 0) + 1);
-          parsedMarkers.push({
+          const weaponMarker = {
             id: w.id || `${subKey}_${parsedMarkers.length}`,
             name: w.name || catLabel,
             subtitle: w.region || '',
@@ -2696,7 +2714,8 @@
             wz: null,
             x: (w.wx - LAND_WORLD.xMin) / (LAND_WORLD.xMax - LAND_WORLD.xMin),
             y: (LAND_WORLD.yMax - w.wy) / (LAND_WORLD.yMax - LAND_WORLD.yMin)
-          });
+          };
+          parsedMarkers.push(weaponMarker);
           if (w.isUnique) {
             weaponCatalog.push({
               category: 'weapons',
@@ -2707,6 +2726,7 @@
               wx: w.wx,
               wy: w.wy,
               markerSubcat: 'unique-weapons',
+              markerRef: weaponMarker,
               countsFor100: true
             });
           }
@@ -3080,6 +3100,7 @@
           it.wx = hit.wx;
           it.wy = hit.wy;
           it.markerSubcat = hit.subcatKey || hit.catId;
+          it.markerRef = hit;
           // Bind exact hash for cards, exact/numbered collectibles, gang ops, and robberies
           if (exactMatch || it.placeId || tabKey === 'gang_operations' || tabKey === 'robberies') {
             if (!hit.gameHash) hit.gameHash = it.hash;
