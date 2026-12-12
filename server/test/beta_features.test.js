@@ -10,6 +10,12 @@ const { execFileSync } = require('node:child_process');
 const { WebSocket } = require('ws');
 
 const { createServer } = require('../index');
+const {
+  parseSha256Sums,
+  sha256File,
+  isAllowedReleaseUrl,
+  buildUpdaterScript,
+} = require('../self_updater');
 
 function waitForWsMessage(ws, predicate, timeoutMs = 5000) {
   return new Promise((resolve, reject) => {
@@ -66,15 +72,27 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const info = await server.start();
     const baseUrl = `http://127.0.0.1:${info.httpPort}`;
 
-    // 1. GET /api/app/update-check returns valid JSON with beta version & betaChannel flag
+    // 1. GET /api/app/update-check returns valid JSON with beta version & betaChannel flag + health/self-update status
+    const healthRes = await fetch(`${baseUrl}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const health = await healthRes.json();
+    assert.equal(health.version, '1.3.0-beta.6');
+
     const updRes = await fetch(`${baseUrl}/api/app/update-check?force=1`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.3.0-beta.5');
+    assert.equal(upd.currentVersion, '1.3.0-beta.6');
     assert.equal(typeof upd.updateAvailable, 'boolean');
     assert.equal(typeof upd.betaChannel, 'boolean');
+    assert.equal(typeof upd.canSelfUpdate, 'boolean');
     assert.equal(typeof upd.checkedAt, 'number');
     assert.ok(typeof upd.releaseUrl === 'string' && upd.releaseUrl.length > 0);
+
+    const selfUpdStatusRes = await fetch(`${baseUrl}/api/app/self-update/status`);
+    assert.equal(selfUpdStatusRes.status, 200);
+    const selfUpdStatus = await selfUpdStatusRes.json();
+    assert.equal(selfUpdStatus.state, 'idle');
+    assert.equal(selfUpdStatus.currentVersion, '1.3.0-beta.6');
 
     // 1c. GET /api/vodka/list-dirs returns pure-Node drives & directories without hanging
     const repoRoot = path.resolve(__dirname, '..', '..');
@@ -230,4 +248,47 @@ test('Beta features: Python save_parser_bridge returns exploredRegions, gangDeta
   assert.equal(parsed.hasGangDetails, true);
   assert.equal(typeof parsed.exploredRegions.visitedCount, 'number');
   assert.equal(parsed.exploredRegions.totalNamed, 52);
+});
+
+test('Beta features: self_updater helpers validate URLs, SHA256SUMS, sha256File & preserve configs', async () => {
+  assert.equal(
+    isAllowedReleaseUrl('https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.3.0-beta.6/LootGoblinTracker-Portable.zip'),
+    true
+  );
+  assert.equal(isAllowedReleaseUrl('https://evil.example.com/payload.zip'), false);
+  assert.equal(isAllowedReleaseUrl('http://github.com/Matotoru/LootGoblinTracker/releases/download/v1/a.zip'), false);
+
+  const sampleSums = [
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  other-file.exe',
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef *dist/LootGoblinTracker-Portable.zip',
+  ].join('\n');
+  assert.equal(
+    parseSha256Sums(sampleSums, 'LootGoblinTracker-Portable.zip'),
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+  );
+  assert.equal(parseSha256Sums('invalid text', 'LootGoblinTracker-Portable.zip'), null);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'self-upd-unit-'));
+  try {
+    const f = path.join(tmpDir, 'test.bin');
+    fs.writeFileSync(f, 'abc');
+    const digest = await sha256File(f);
+    assert.equal(digest, 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  const ps = buildUpdaterScript({
+    serverPid: 12345,
+    stageContentDir: 'C:\\Temp\\Stage\\LootGoblinTracker-Portable',
+    targetDir: 'C:\\Games\\LootGoblinTracker',
+    launcherExePath: 'C:\\Games\\LootGoblinTracker\\LootGoblinTracker.exe',
+    nodeExePath: 'C:\\Games\\LootGoblinTracker\\node.exe',
+    shouldRelaunchLauncher: true,
+    logPath: 'C:\\Temp\\apply.log',
+  });
+  assert.ok(ps.includes('server\\config.json'));
+  assert.ok(ps.includes('server\\calibration.json'));
+  assert.ok(ps.includes('server\\update_state.json'));
+  assert.ok(ps.includes('LootGoblinTracker.exe'));
 });

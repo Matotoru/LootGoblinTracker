@@ -4,6 +4,18 @@ import { paint, prepareRoads, MM_PAL, MM_PAL_NIGHT } from '/api/map3d/paint.js';
 
 const WORLD_PER_CRS = 64; // 1 Leaflet CRS unit = 64 world metres
 const LAND_FALLBACK = { xMin: -11344, xMax: 4072, yMin: -9680, yMax: 11216 };
+const MAX_TILE_CACHE = 180;
+
+const tileCache = new Map();
+const cacheStats = { hits: 0, misses: 0, lastDpr: 1 };
+
+function clearTileCache() {
+  for (const c of tileCache.values()) {
+    c.width = 0;
+    c.height = 0;
+  }
+  tileCache.clear();
+}
 
 const engine = {
   WORLD_PER_CRS,
@@ -12,6 +24,15 @@ const engine = {
   style: 'map', // 'map' | 'night'
   layer: null,
   readyPromise: null,
+
+  getStats() {
+    return {
+      cacheSize: tileCache.size,
+      cacheHits: cacheStats.hits,
+      cacheMisses: cacheStats.misses,
+      dpr: cacheStats.lastDpr,
+    };
+  },
 
   worldToLatLng(x, y) {
     return [y / WORLD_PER_CRS, x / WORLD_PER_CRS];
@@ -72,6 +93,7 @@ const engine = {
         const L = (metaRes && metaRes.land) || LAND_FALLBACK;
         this.P.land = { img: landImg, xMin: L.xMin, xMax: L.xMax, yMin: L.yMin, yMax: L.yMax };
       }
+      clearTileCache();
       if (this.layer) {
         this.layer.redraw();
       }
@@ -88,13 +110,26 @@ const engine = {
       createTile(coords) {
         const tile = document.createElement('canvas');
         const size = this.getTileSize();
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        cacheStats.lastDpr = dpr;
         tile.width = Math.round(size.x * dpr);
         tile.height = Math.round(size.y * dpr);
         tile.style.width = `${size.x}px`;
         tile.style.height = `${size.y}px`;
 
         const ctx = tile.getContext('2d');
+        const hasData = Boolean(self.P.mm || self.P.land);
+        const cacheKey = `${self.style}:${dpr}:${coords.z}:${coords.x}:${coords.y}`;
+
+        if (hasData && tileCache.has(cacheKey)) {
+          const cached = tileCache.get(cacheKey);
+          tileCache.delete(cacheKey);
+          tileCache.set(cacheKey, cached);
+          cacheStats.hits += 1;
+          ctx.drawImage(cached, 0, 0);
+          return tile;
+        }
+
         const look = self.getLook();
         const scale = Math.pow(2, coords.z);
         const worldSpan = (size.x / scale) * WORLD_PER_CRS;
@@ -102,8 +137,26 @@ const engine = {
         const y1 = -coords.y * worldSpan;
         const mpp = worldSpan / tile.width;
 
-        if (self.P.mm || self.P.land) {
+        if (hasData) {
+          cacheStats.misses += 1;
           paint(ctx, self.P, x0, y1, mpp, tile.width, tile.height, dpr, look);
+          const off = document.createElement('canvas');
+          off.width = tile.width;
+          off.height = tile.height;
+          const offCtx = off.getContext('2d');
+          if (offCtx) {
+            offCtx.drawImage(tile, 0, 0);
+            tileCache.set(cacheKey, off);
+            if (tileCache.size > MAX_TILE_CACHE) {
+              const oldestKey = tileCache.keys().next().value;
+              const oldestCanvas = tileCache.get(oldestKey);
+              tileCache.delete(oldestKey);
+              if (oldestCanvas) {
+                oldestCanvas.width = 0;
+                oldestCanvas.height = 0;
+              }
+            }
+          }
         } else {
           ctx.fillStyle = self.getOceanColor();
           ctx.fillRect(0, 0, tile.width, tile.height);
@@ -117,8 +170,9 @@ const engine = {
       minZoom: -1,
       maxZoom: 6,
       noWrap: true,
-      updateWhenIdle: false,
-      keepBuffer: 2,
+      updateWhenIdle: true,
+      updateWhenZooming: false,
+      keepBuffer: 5,
     });
     this.layer.on('tileunload', (e) => {
       if (e.tile) {
@@ -132,6 +186,9 @@ const engine = {
 
   setStyle(nextStyle, mapContainer) {
     const normalized = nextStyle === 'night' ? 'night' : 'map';
+    if (this.style !== normalized) {
+      clearTileCache();
+    }
     this.style = normalized;
     if (mapContainer) {
       mapContainer.style.background = this.getOceanColor(normalized);

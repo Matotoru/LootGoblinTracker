@@ -31,14 +31,16 @@ const {
   openBrowser,
 } = require('./vodka_manager');
 const { loadUpdateState, checkAndUpdateMapData } = require('./data_updater');
+const { createSelfUpdater } = require('./self_updater');
 
+const ROOT_DIR = path.resolve(__dirname, '..');
 const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_HTTP_PORT = 8080;
 const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.3.0-beta.5';
+const APP_VERSION = '1.3.0-beta.6';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -199,6 +201,18 @@ function createServer(options = {}) {
   let mockRunner = null;
   let mockRunning = false;
   const updateCheckCache = {};
+  const selfUpdater = createSelfUpdater({
+    rootDir: options.rootDir || ROOT_DIR,
+    currentVersion: APP_VERSION,
+    onBeforeExit: async () => {
+      try {
+        await stop();
+      } catch {
+        // ignore close errors during restart
+      }
+      process.exit(42);
+    },
+  });
   let extendedCatalogCache = null;
   let activeWaypoint = null;
   const liveGangDetails = {};
@@ -622,6 +636,7 @@ function createServer(options = {}) {
       const udpAddr = udpSocket.address();
       sendJson(res, 200, {
         status: 'ok',
+        version: APP_VERSION,
         uptimeSec: Math.round((Date.now() - startedAt) / 1000),
         ports: {
           http: httpAddr ? httpAddr.port : httpPort,
@@ -954,47 +969,57 @@ function createServer(options = {}) {
       return;
     }
 
-    if (req.method === 'GET' && pathname === '/api/app/update-check') {
-      const cfg = loadConfig();
-      const chParam = parsedUrl.searchParams.get('channel');
-      const force = parsedUrl.searchParams.get('force') === '1';
-      const betaChannel = Boolean(chParam === 'beta' || (chParam !== 'stable' && (cfg.betaChannel || APP_VERSION.includes('-beta'))));
+    async function fetchUpdateMetadata({ betaChannel, force = false }) {
       const cacheKey = betaChannel ? 'beta' : 'stable';
       const now = Date.now();
       if (!force && updateCheckCache[cacheKey] && now - updateCheckCache[cacheKey].ts < 5 * 60 * 1000) {
-        sendJson(res, 200, updateCheckCache[cacheKey].data);
-        return;
+        return updateCheckCache[cacheKey].data;
       }
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), 10000);
       try {
-        const ac = new AbortController();
-        const timer = setTimeout(() => ac.abort(), 10000);
         const targetUrl = betaChannel ? GITHUB_RELEASES_LIST_URL : GITHUB_RELEASE_LATEST_URL;
         const ghRes = await fetch(targetUrl, {
           headers: { 'User-Agent': 'LootGoblinTracker/' + APP_VERSION, Accept: 'application/vnd.github+json' },
           signal: ac.signal,
         });
-        clearTimeout(timer);
         if (!ghRes.ok) throw new Error(`HTTP ${ghRes.status}`);
         const rawJson = await ghRes.json();
+
+        const pickReleaseInfo = (rel) => {
+          if (!rel) return null;
+          const tag = String(rel.tag_name || '').replace(/^v/i, '');
+          const assets = Array.isArray(rel.assets) ? rel.assets : [];
+          const zipAsset = assets.find((a) => /LootGoblinTracker-Portable\.zip$/i.test(String(a?.name || '')))
+            || assets.find((a) => /\.zip$/i.test(String(a?.name || '')));
+          const sumAsset = assets.find((a) => /^SHA256SUMS\.txt$/i.test(String(a?.name || '')));
+          return {
+            tag,
+            url: rel.html_url,
+            prerelease: Boolean(rel.prerelease),
+            downloadUrl: zipAsset ? zipAsset.browser_download_url : null,
+            downloadSize: zipAsset ? Number(zipAsset.size) || 0 : 0,
+            checksumUrl: sumAsset ? sumAsset.browser_download_url : null,
+          };
+        };
+
         let bestRel = null;
         if (Array.isArray(rawJson)) {
           for (const rel of rawJson) {
             if (!rel || rel.draft) continue;
-            const tag = String(rel.tag_name || '').replace(/^v/i, '');
-            if (!tag) continue;
-            if (!bestRel || compareSemver(tag, bestRel.tag) > 0) {
-              bestRel = { tag, url: rel.html_url, prerelease: Boolean(rel.prerelease) };
+            const info = pickReleaseInfo(rel);
+            if (!info || !info.tag) continue;
+            if (!bestRel || compareSemver(info.tag, bestRel.tag) > 0) {
+              bestRel = info;
             }
           }
         } else if (rawJson && typeof rawJson === 'object') {
-          bestRel = {
-            tag: String(rawJson.tag_name || '').replace(/^v/i, ''),
-            url: rawJson.html_url,
-            prerelease: Boolean(rawJson.prerelease),
-          };
+          bestRel = pickReleaseInfo(rawJson);
         }
+
         const latestVersion = (bestRel && bestRel.tag) || APP_VERSION;
         const updateAvailable = Boolean(latestVersion && compareSemver(latestVersion, APP_VERSION) > 0);
+        const downloadUrl = (bestRel && bestRel.downloadUrl) || null;
         const payload = {
           currentVersion: APP_VERSION,
           latestVersion,
@@ -1004,8 +1029,25 @@ function createServer(options = {}) {
           checkedAt: now,
           error: null,
           releaseUrl: (bestRel && bestRel.url) || 'https://github.com/Matotoru/LootGoblinTracker/releases/latest',
+          downloadUrl,
+          downloadSize: (bestRel && bestRel.downloadSize) || 0,
+          checksumUrl: (bestRel && bestRel.checksumUrl) || null,
+          canSelfUpdate: Boolean(downloadUrl),
         };
         updateCheckCache[cacheKey] = { ts: now, data: payload };
+        return payload;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    if (req.method === 'GET' && pathname === '/api/app/update-check') {
+      const cfg = loadConfig();
+      const chParam = parsedUrl.searchParams.get('channel');
+      const force = parsedUrl.searchParams.get('force') === '1';
+      const betaChannel = Boolean(chParam === 'beta' || (chParam !== 'stable' && (cfg.betaChannel || APP_VERSION.includes('-beta'))));
+      try {
+        const payload = await fetchUpdateMetadata({ betaChannel, force });
         sendJson(res, 200, payload);
       } catch (err) {
         sendJson(res, 200, {
@@ -1017,7 +1059,55 @@ function createServer(options = {}) {
           checkedAt: Date.now(),
           error: err && err.message ? err.message : 'GitHub unreachable',
           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/latest',
+          downloadUrl: null,
+          downloadSize: 0,
+          checksumUrl: null,
+          canSelfUpdate: false,
         });
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/app/self-update/status') {
+      sendJson(res, 200, selfUpdater.getStatus());
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/app/self-update') {
+      try {
+        const body = await readJsonBody(req);
+        let downloadUrl = body.downloadUrl || '';
+        let checksumUrl = body.checksumUrl || '';
+        let targetVersion = body.targetVersion || '';
+        const dryRun = Boolean(body.dryRun);
+
+        if (!downloadUrl) {
+          const cfg = loadConfig();
+          const betaChannel = Boolean(cfg.betaChannel || APP_VERSION.includes('-beta'));
+          const meta = await fetchUpdateMetadata({ betaChannel, force: true });
+          downloadUrl = meta.downloadUrl || '';
+          checksumUrl = checksumUrl || meta.checksumUrl || '';
+          targetVersion = targetVersion || meta.latestVersion || '';
+        }
+
+        if (!downloadUrl) {
+          sendJson(res, 400, { ok: false, error: 'No portable ZIP download URL found for release.' });
+          return;
+        }
+
+        const cur = selfUpdater.getStatus();
+        if (cur.state !== 'idle' && cur.state !== 'error') {
+          sendJson(res, 409, { ok: false, error: 'Update is already in progress.', status: cur });
+          return;
+        }
+
+        selfUpdater.startUpdate({ downloadUrl, checksumUrl, targetVersion, dryRun }).catch((err) => {
+          console.error('[self-updater] Update failed:', err && err.message ? err.message : err);
+        });
+
+        sendJson(res, 202, { ok: true, status: selfUpdater.getStatus() });
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err && err.message ? err.message : 'Failed to start self-update' });
       }
       return;
     }

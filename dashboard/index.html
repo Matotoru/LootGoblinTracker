@@ -64,7 +64,7 @@
         <button class="btn btn-sm" id="btn-lang-toggle" title="Switch language EN / RU">EN</button>
         <button class="btn btn-sm" id="btn-mock-toggle" data-i18n="btn_demo" title="Test live telemetry without launching GTA VI">▶ Demo</button>
         <button class="btn btn-sm" id="btn-phone-qr" data-i18n="btn_phone" title="Open live map on phone or tablet over Wi-Fi">📱 Phone</button>
-        <a class="btn btn-sm btn-update-pill hidden" id="btn-app-update" href="https://github.com/Matotoru/LootGoblinTracker/releases/latest" target="_blank" rel="noopener">⬆ Update</a>
+        <button type="button" class="btn btn-sm btn-update-pill hidden" id="btn-app-update" hidden>⬆ Update</button>
         <button class="btn btn-sm btn-accent" id="btn-vodka-setup" data-i18n="btn_setup" title="VODKA &amp; LARPCity Setup, Plugin Installer &amp; Diagnostics">⚙ Setup</button>
         <button class="btn btn-sm" id="btn-export" data-i18n="btn_export" title="Export progress &amp; settings as JSON">Export JSON</button>
         <label class="btn btn-sm" for="file-import" title="Import progress from JSON">
@@ -407,6 +407,50 @@
         <div class="fp-footer-right">
           <button type="button" class="btn btn-sm" id="btn-fp-cancel">Cancel</button>
           <button type="button" class="btn btn-sm btn-accent" id="btn-fp-select">✓ Select This Folder</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Local In-App Self-Updater Modal -->
+  <div class="modal-backdrop hidden" id="app-update-modal" role="dialog" aria-modal="true" aria-labelledby="upd-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="upd-modal-title" data-i18n="upd_title">⬆ LootGoblin Tracker Update</h3>
+        <button class="btn-icon" id="btn-upd-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="upd-meta-grid">
+          <div class="upd-meta-row">
+            <span class="muted" data-i18n="upd_current_ver">Installed version</span>
+            <strong id="upd-current-version">—</strong>
+          </div>
+          <div class="upd-meta-row">
+            <span class="muted" data-i18n="upd_latest_ver">Available release</span>
+            <strong id="upd-latest-version" class="upd-new-ver">—</strong>
+          </div>
+          <div class="upd-meta-row">
+            <span class="muted" data-i18n="upd_package_size">Package size</span>
+            <span id="upd-package-size">—</span>
+          </div>
+        </div>
+        <div class="upd-verify-note">
+          <span>🔒</span>
+          <span data-i18n="upd_sha_note">SHA-256 checksum verified locally. Your configs &amp; progress are preserved.</span>
+        </div>
+        <div class="upd-progress-wrap hidden" id="upd-progress-wrap">
+          <div class="upd-progress-track">
+            <div class="upd-progress-fill" id="upd-progress-bar" style="width: 0%"></div>
+          </div>
+          <div class="upd-status-text" id="upd-status-text">Preparing…</div>
+        </div>
+        <div class="upd-error-box hidden" id="upd-error-box"></div>
+      </div>
+      <div class="modal-footer fp-footer">
+        <a class="btn btn-sm" id="upd-github-link" href="https://github.com/Matotoru/LootGoblinTracker/releases/latest" target="_blank" rel="noopener" data-i18n="upd_open_github">View on GitHub</a>
+        <div class="fp-footer-right">
+          <button type="button" class="btn btn-sm" id="btn-upd-cancel" data-i18n="upd_later">Later</button>
+          <button type="button" class="btn btn-sm btn-accent" id="btn-upd-install" data-i18n="upd_install_btn">Install &amp; Restart</button>
         </div>
       </div>
     </div>

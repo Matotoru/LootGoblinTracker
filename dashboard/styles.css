@@ -1952,6 +1952,91 @@ body {
   gap: 8px;
 }
 
+/* Single-Canvas Map Marker Layer & Tooltip */
+.gta6-marker-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  z-index: 420;
+}
+.gta6-canvas-tooltip {
+  position: fixed;
+  z-index: 1650;
+  pointer-events: none;
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(0, 240, 255, 0.35);
+  background: rgba(11, 14, 24, 0.94);
+  color: #f0f4ff;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  transform: translate(-50%, -100%);
+  margin-top: -14px;
+}
+
+/* Local Self-Updater Modal */
+.upd-meta-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(10, 14, 24, 0.85);
+  margin-bottom: 10px;
+}
+.upd-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+}
+.upd-new-ver {
+  color: #6df296;
+}
+.upd-verify-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #a9b8d8;
+  margin-bottom: 12px;
+}
+.upd-progress-wrap {
+  margin-top: 8px;
+}
+.upd-progress-track {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.upd-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #00f0ff, #4fd175);
+  transition: width 0.25s ease;
+}
+.upd-status-text {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #c8d6f5;
+}
+.upd-error-box {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 84, 112, 0.45);
+  background: rgba(255, 84, 112, 0.12);
+  color: #ff9eb0;
+  font-size: 12px;
+}
+
 @media (max-width: 900px) {
   .topbar {
     height: auto;

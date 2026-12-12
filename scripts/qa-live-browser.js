@@ -587,21 +587,39 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-qr-close').click();`);
     record('13. Modals (Calibration, Setup, Phone QR)', `larpSwitch=${larpSwitchOk}, lanUrl="${lanUrl}"`);
 
-    // 14. Update Checker API, Zero Console Errors
+    // 14. Update Checker API, Local Self-Update Modal & Zero Console Errors
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.3.0-beta.5', 'Update API must report 1.3.0-beta.5');
+    assert.equal(updateApi.currentVersion, '1.3.0-beta.6', 'Update API must report 1.3.0-beta.6');
+    assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
        pill.textContent = '⬆ Update v1.3.1';
        pill.classList.remove('hidden');
        pill.hidden = false;
+       if (typeof window.openAppUpdateModal === 'function') {
+         window.openAppUpdateModal({
+           currentVersion: '1.3.0-beta.6',
+           latestVersion: '1.3.1',
+           downloadSize: 28 * 1024 * 1024,
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.3.1/LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.1',
+           canSelfUpdate: true
+         });
+       }
        const r = pill.getBoundingClientRect();
+       const m = document.getElementById('app-update-modal');
+       const cardRect = m?.querySelector('.modal-card')?.getBoundingClientRect();
+       const instBtn = document.getElementById('btn-upd-install');
+       const ghLink = document.getElementById('upd-github-link');
+       const okModal = Boolean(m && !m.classList.contains('hidden') && cardRect && cardRect.width > 200 && instBtn && !instBtn.disabled && ghLink);
+       document.getElementById('btn-upd-close')?.click();
        pill.classList.add('hidden');
        pill.hidden = true;
-       return { w: Math.round(r.width), h: Math.round(r.height) };`
+       return { w: Math.round(r.width), h: Math.round(r.height), okModal };`
     );
     assert.ok(pillRect.w > 40 && pillRect.h > 15, 'Update pill must have visible box when shown');
-    record('14. Update Check API & Update Pill', `version=${updateApi.currentVersion}, betaChannel=${updateApi.betaChannel}`);
+    assert.equal(pillRect.okModal, true, 'Self-update modal must open visibly with Install button & GitHub link');
+    record('14. Update Check API & Self-Update Modal', `version=${updateApi.currentVersion}, betaChannel=${updateApi.betaChannel}, modalOk=${pillRect.okModal}`);
 
     // 15. v1.3.0 Interactive UI Features (Game: Live, Sound, EN/RU, Setup Beta+OBS, Filter Presets, Fog, GPS Waypoint, Route Mode, 4 Extended Tabs)
     const gameLive = await cdp.waitFor(
@@ -640,7 +658,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.3.0-beta.5') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.3.0-beta.6') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -679,19 +697,46 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-waypoint-clear').click();`);
     await cdp.waitFor(`return document.getElementById('waypoint-pill')?.classList.contains('hidden');`, 'Waypoint pill hides after clear');
 
-    // Route planner
+    // Route planner + Single-Canvas Marker Hit-Testing + Map Tile LRU Cache QA
+    await cdp.eval(`document.querySelectorAll('.leaflet-popup-close-button').forEach((b) => b.click());`);
+    await cdp.waitFor(`return !document.querySelector('.gta6-dark-popup');`, 'Close popup before canvas pin QA');
+
+    const canvasPinState = await cdp.waitFor(
+      `const domPins = document.querySelectorAll('.gta6-map-pin').length;
+       const cvs = document.querySelector('canvas.gta6-marker-canvas');
+       const stats = typeof window.__markerLayerStats === 'function' ? window.__markerLayerStats() : null;
+       return domPins === 0 && cvs && cvs.width > 100 && stats && stats.firstPinClientPos ? { domPins, cw: cvs.width, ch: cvs.height, stats } : null;`,
+      'Single-canvas marker layer active with zero DOM SVG pins and rendered hit pin'
+    );
+    const pinPt = canvasPinState.stats.firstPinClientPos;
+    await cdp.call('Input.dispatchMouseEvent', { type: 'mousePressed', x: pinPt.x, y: pinPt.y, button: 'left', clickCount: 1 });
+    await cdp.call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pinPt.x, y: pinPt.y, button: 'left', clickCount: 1 });
+    await cdp.waitFor(`return Boolean(document.querySelector('.gta6-dark-popup .gta6-popup-title'));`, 'Clicking canvas pin opens popup cleanly');
+    await cdp.eval(`document.querySelectorAll('.leaflet-popup-close-button').forEach((b) => b.click());`);
+    await cdp.waitFor(`return !document.querySelector('.gta6-dark-popup');`, 'Close canvas pin popup');
+
+    // Verify Route Planner works by clicking rendered canvas pin
     await cdp.eval(`document.getElementById('btn-route-mode').click();`);
     await cdp.waitFor(`return document.getElementById('btn-route-mode')?.classList.contains('active');`, 'Route mode ON');
-    await cdp.eval(`
-      document.querySelector('.leaflet-popup-close-button')?.click();
-      document.querySelector('.gta6-map-pin')?.click();
-    `);
+    const routePinPt = await cdp.eval(`return window.__markerLayerStats()?.firstPinClientPos;`);
+    assert.ok(routePinPt && Number.isFinite(routePinPt.x), 'Canvas marker pos available for route click');
+    await cdp.call('Input.dispatchMouseEvent', { type: 'mousePressed', x: routePinPt.x, y: routePinPt.y, button: 'left', clickCount: 1 });
+    await cdp.call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: routePinPt.x, y: routePinPt.y, button: 'left', clickCount: 1 });
     const routeTxt = await cdp.waitFor(
       `const b = document.getElementById('btn-route-clear');
        return b && !b.classList.contains('hidden') && b.textContent.includes('Clear Route') ? b.textContent.trim() : null;`,
       'Route mode adds stop and reveals Clear Route button'
     );
     await cdp.eval(`document.getElementById('btn-route-clear').click(); document.getElementById('btn-route-mode').click();`);
+
+    // Verify Tile LRU Cache hits after zoom-out + zoom-back-in via real UI buttons
+    await cdp.eval(`document.querySelector('.leaflet-control-zoom-out')?.click();`);
+    await sleep(400);
+    await cdp.eval(`document.querySelector('.leaflet-control-zoom-in')?.click();`);
+    await sleep(400);
+    const tileStatsAfterPan = await cdp.eval(`return window.LeonidaHDMap ? window.LeonidaHDMap.getStats() : null;`);
+    assert.ok(tileStatsAfterPan && tileStatsAfterPan.cacheSize > 0, `Tile cache must be populated, got ${JSON.stringify(tileStatsAfterPan)}`);
+    assert.ok(tileStatsAfterPan.cacheHits > 0, `Tile LRU cache must have cache hits on zoom/pan back, got ${JSON.stringify(tileStatsAfterPan)}`);
 
     // 4 Extended Tabs
     const extTabs = {};

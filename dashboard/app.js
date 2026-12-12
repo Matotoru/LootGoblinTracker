@@ -93,7 +93,7 @@
     useLeaflet: false,
     map: null,
     tileLayer: null,
-    markerLayer: null,
+    canvasMarkerLayer: null,
     playerMarker: null,
     trailPolyline: null,
     calibLayer: null,
@@ -280,8 +280,9 @@
     state.fogLayer = L.layerGroup().addTo(map);
     state.routeLayer = L.layerGroup().addTo(map);
     state.waypointLayer = L.layerGroup().addTo(map);
-    state.markerLayer = L.layerGroup().addTo(map);
+    state.canvasMarkerLayer = createCanvasMarkerLayer(L).addTo(map);
     state.calibLayer = L.layerGroup().addTo(map);
+    state.latestUpdateInfo = null;
     state.trailPolyline = L.polyline([], {
       color: '#00f0ff',
       weight: 2.5,
@@ -290,7 +291,9 @@
     }).addTo(map);
 
     map.on('moveend zoomend', () => {
-      renderMarkers();
+      if (state.canvasMarkerLayer) {
+        state.canvasMarkerLayer.redrawNow();
+      }
     });
 
     map.on('click', (e) => {
@@ -298,6 +301,30 @@
         const uv = latLngToUv(e.latlng);
         captureCalibrationPoint(uv.u, uv.v);
         return;
+      }
+      if (state.canvasMarkerLayer) {
+        const hit = state.canvasMarkerLayer.hitTestContainerPoint(e.containerPoint);
+        if (hit) {
+          state.canvasMarkerLayer.hideTooltip();
+          if (hit.type === 'cluster') {
+            const nextZoom = Math.min(map.getMaxZoom(), map.getZoom() + 1.5);
+            map.setView(hit.latlng, nextZoom, { animate: true });
+            return;
+          }
+          if (hit.type === 'pin') {
+            if (state.routeMode) {
+              const wx = Number.isFinite(hit.m.wx) ? hit.m.wx : hit.latlng[1] * WORLD_PER_CRS;
+              const wy = Number.isFinite(hit.m.wy) ? hit.m.wy : hit.latlng[0] * WORLD_PER_CRS;
+              appendRoutePoint({ wx, wy, latlng: L.latLng(hit.latlng[0], hit.latlng[1]), label: hit.m.name || 'Stop' });
+              return;
+            }
+            const svgHtml = window.GTA6Icons
+              ? window.GTA6Icons.getMarkerSvg(hit.m)
+              : `<span style="display:block;width:10px;height:10px;border-radius:50%;background:${CATEGORY_COLORS[hit.m.category] || '#00f0ff'}"></span>`;
+            openMarkerPopup(hit.m, hit.latlng, svgHtml);
+            return;
+          }
+        }
       }
       if (state.routeMode) {
         const wx = e.latlng.lng * WORLD_PER_CRS;
@@ -862,6 +889,425 @@
     state.map.panTo(targetLatLng, { animate: true, duration: 0.3 });
   }
 
+  function createSpriteAtlas(onReadyCallback) {
+    const cache = new Map(); // kind -> { normal, found, ready }
+    const ICON_SIZE = 24;
+    const CANVAS_PX = 56; // 2x Retina (24*2 + padding for baked drop-shadow)
+    const DRAW_OFFSET = 4;
+    const DRAW_SIZE = 48;
+    let rafPending = false;
+
+    const scheduleReady = () => {
+      if (rafPending || typeof onReadyCallback !== 'function') return;
+      rafPending = true;
+      requestAnimationFrame(() => {
+        rafPending = false;
+        onReadyCallback();
+      });
+    };
+
+    const loadKind = (kind) => {
+      if (cache.has(kind)) return cache.get(kind);
+      const entry = { normal: null, found: null, ready: false };
+      cache.set(kind, entry);
+      const svg = window.GTA6Icons ? window.GTA6Icons.getIconSvg(kind) : '';
+      if (!svg) return entry;
+
+      const img = new Image();
+      img.onload = () => {
+        const norm = document.createElement('canvas');
+        norm.width = CANVAS_PX;
+        norm.height = CANVAS_PX;
+        const nctx = norm.getContext('2d');
+        if (nctx) {
+          nctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+          nctx.shadowBlur = 4;
+          nctx.shadowOffsetX = 0;
+          nctx.shadowOffsetY = 2;
+          nctx.drawImage(img, DRAW_OFFSET, DRAW_OFFSET, DRAW_SIZE, DRAW_SIZE);
+        }
+
+        const fnd = document.createElement('canvas');
+        fnd.width = CANVAS_PX;
+        fnd.height = CANVAS_PX;
+        const fctx = fnd.getContext('2d');
+        if (fctx) {
+          fctx.globalAlpha = 0.36;
+          fctx.filter = 'grayscale(50%)';
+          fctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+          fctx.shadowBlur = 2;
+          fctx.shadowOffsetY = 1;
+          fctx.drawImage(img, DRAW_OFFSET, DRAW_OFFSET, DRAW_SIZE, DRAW_SIZE);
+        }
+
+        entry.normal = norm;
+        entry.found = fnd;
+        entry.ready = true;
+        scheduleReady();
+      };
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      return entry;
+    };
+
+    if (window.GTA6Icons && window.GTA6Icons.ICON_SVGS) {
+      for (const k of Object.keys(window.GTA6Icons.ICON_SVGS)) {
+        loadKind(k);
+      }
+    }
+
+    return {
+      get(kind) {
+        return loadKind(kind || 'landmark');
+      },
+      size() {
+        return cache.size;
+      },
+      drawSizeCss: ICON_SIZE + 4,
+    };
+  }
+
+  function createCanvasMarkerLayer(L) {
+    const HIT_CELL_PX = 28;
+    const CANVAS_PAD = 0.5; // Renders 2x viewport width/height so panning never pops in markers
+
+    const LayerClass = L.Layer.extend({
+      initialize() {
+        this._markers = [];
+        this._canvas = null;
+        this._ctx = null;
+        this._tooltip = null;
+        this._hitGrid = new Map();
+        this._visiblePinsForStats = [];
+        this._stats = { drawnPins: 0, drawnClusters: 0, spriteCount: 0 };
+        this._topLeftLatLng = null;
+        this._drawZoom = 0;
+        this._rafDraw = false;
+        this._rafHover = false;
+        this._lastMouseEvt = null;
+        this._atlas = createSpriteAtlas(() => {
+          if (this._map) this._scheduleDraw();
+        });
+      },
+
+      onAdd(map) {
+        this._map = map;
+        const canvas = document.createElement('canvas');
+        canvas.className = 'gta6-marker-canvas leaflet-zoom-animated';
+        this._canvas = canvas;
+        this._ctx = canvas.getContext('2d');
+        map.getPanes().overlayPane.appendChild(canvas);
+
+        if (!this._tooltip) {
+          const tip = document.createElement('div');
+          tip.className = 'gta6-canvas-tooltip hidden';
+          document.body.appendChild(tip);
+          this._tooltip = tip;
+        }
+
+        this._boundRedraw = () => this._scheduleDraw();
+        this._boundZoomAnim = (e) => this._onZoomAnim(e);
+        this._boundMouseMove = (e) => this._onMouseMove(e);
+        this._boundHideTip = () => this.hideTooltip();
+
+        map.on('viewreset resize', this._boundRedraw);
+        if (map._zoomAnimated) {
+          map.on('zoomanim', this._boundZoomAnim);
+        }
+        map.on('mousemove', this._boundMouseMove);
+        map.on('mouseout movestart zoomstart', this._boundHideTip);
+
+        this.redrawNow();
+      },
+
+      onRemove(map) {
+        this.hideTooltip();
+        if (this._canvas && this._canvas.parentNode) {
+          this._canvas.parentNode.removeChild(this._canvas);
+        }
+        if (this._tooltip && this._tooltip.parentNode) {
+          this._tooltip.parentNode.removeChild(this._tooltip);
+        }
+        map.off('viewreset resize', this._boundRedraw);
+        map.off('zoomanim', this._boundZoomAnim);
+        map.off('mousemove', this._boundMouseMove);
+        map.off('mouseout movestart zoomstart', this._boundHideTip);
+        this._canvas = null;
+        this._ctx = null;
+        this._tooltip = null;
+        this._map = null;
+      },
+
+      setMarkers(markers) {
+        this._markers = Array.isArray(markers) ? markers : [];
+        this.redrawNow();
+      },
+
+      redrawNow() {
+        if (!this._map || !this._canvas) return;
+        this._draw();
+      },
+
+      _scheduleDraw() {
+        if (this._rafDraw || !this._map) return;
+        this._rafDraw = true;
+        requestAnimationFrame(() => {
+          this._rafDraw = false;
+          if (this._map) this._draw();
+        });
+      },
+
+      _onZoomAnim(e) {
+        if (!this._map || !this._canvas || !this._topLeftLatLng) return;
+        const scale = this._map.getZoomScale(e.zoom, this._drawZoom);
+        const offset = this._map._latLngToNewLayerPoint(this._topLeftLatLng, e.zoom, e.center);
+        L.DomUtil.setTransform(this._canvas, offset, scale);
+      },
+
+      _draw() {
+        const map = this._map;
+        const canvas = this._canvas;
+        const ctx = this._ctx;
+        if (!map || !canvas || !ctx) return;
+
+        const size = map.getSize();
+        if (!size || size.x <= 0 || size.y <= 0) return;
+
+        const padW = Math.round(size.x * CANVAS_PAD);
+        const padH = Math.round(size.y * CANVAS_PAD);
+        const cssW = size.x + padW * 2;
+        const cssH = size.y + padH * 2;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        const targetW = Math.max(1, Math.round(cssW * dpr));
+        const targetH = Math.max(1, Math.round(cssH * dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+        canvas.style.width = `${cssW}px`;
+        canvas.style.height = `${cssH}px`;
+
+        const originContainer = L.point(-padW, -padH);
+        const topLeftLayerPt = map.containerPointToLayerPoint(originContainer);
+        this._topLeftLatLng = map.layerPointToLatLng(topLeftLayerPt);
+        this._drawZoom = map.getZoom();
+        L.DomUtil.setTransform(canvas, topLeftLayerPt, 1);
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssW, cssH);
+
+        this._hitGrid.clear();
+        this._visiblePinsForStats = [];
+        let drawnPins = 0;
+        let drawnClusters = 0;
+
+        const viewBounds = map.getBounds();
+        const drawBounds = viewBounds.pad(0.55);
+        const candidates = [];
+        let inViewCount = 0;
+
+        for (const m of this._markers) {
+          const latlng = Number.isFinite(m.wx) && Number.isFinite(m.wy)
+            ? worldToLatLng(m.wx, m.wy)
+            : uvToLatLng(m.x, m.y);
+          if (!drawBounds.contains(latlng)) continue;
+          if (viewBounds.contains(latlng)) inViewCount += 1;
+          candidates.push({ m, latlng });
+        }
+
+        const addHit = (entry) => {
+          const gx = Math.floor(entry.cx / HIT_CELL_PX);
+          const gy = Math.floor(entry.cy / HIT_CELL_PX);
+          for (let dx = -1; dx <= 1; dx += 1) {
+            for (let dy = -1; dy <= 1; dy += 1) {
+              const key = `${gx + dx},${gy + dy}`;
+              let bucket = this._hitGrid.get(key);
+              if (!bucket) {
+                bucket = [];
+                this._hitGrid.set(key, bucket);
+              }
+              bucket.push(entry);
+            }
+          }
+        };
+
+        const drawPin = (m, latlng) => {
+          const cp = map.latLngToContainerPoint(latlng);
+          const drawX = cp.x - originContainer.x;
+          const drawY = cp.y - originContainer.y;
+          const isFound = isMarkerFound(m);
+          const kind = window.GTA6Icons ? window.GTA6Icons.classifyMarker(m) : 'landmark';
+          const sprite = this._atlas.get(kind);
+          const imgCanvas = sprite && sprite.ready ? (isFound ? sprite.found : sprite.normal) : null;
+
+          if (imgCanvas) {
+            const s = this._atlas.drawSizeCss;
+            ctx.drawImage(imgCanvas, drawX - s * 0.5, drawY - s * 0.5, s, s);
+          } else {
+            ctx.save();
+            ctx.globalAlpha = isFound ? 0.36 : 1;
+            ctx.fillStyle = CATEGORY_COLORS[m.category] || '#00f0ff';
+            ctx.strokeStyle = '#080a0f';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(drawX, drawY, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          drawnPins += 1;
+          addHit({ type: 'pin', cx: cp.x, cy: cp.y, r: 14, m, latlng });
+          if (cp.x >= 20 && cp.x <= size.x - 20 && cp.y >= 20 && cp.y <= size.y - 20) {
+            this._visiblePinsForStats.push({ m, latlng });
+          }
+        };
+
+        const drawCluster = (center, count) => {
+          const cp = map.latLngToContainerPoint(center);
+          const drawX = cp.x - originContainer.x;
+          const drawY = cp.y - originContainer.y;
+
+          ctx.save();
+          ctx.fillStyle = 'rgba(13, 16, 26, 0.94)';
+          ctx.strokeStyle = '#00f0ff';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(drawX, drawY, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '700 11px Inter, system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(count), drawX, drawY + 0.5);
+          ctx.restore();
+
+          drawnClusters += 1;
+          addHit({ type: 'cluster', cx: cp.x, cy: cp.y, r: 16, latlng: center, count });
+        };
+
+        const zoom = map.getZoom();
+        if (inViewCount > CLUSTER_THRESHOLD && zoom < 2.25) {
+          const cells = new Map();
+          for (const item of candidates) {
+            const pt = map.latLngToLayerPoint(item.latlng);
+            const cellKey = `${Math.floor(pt.x / CLUSTER_CELL_PX)},${Math.floor(pt.y / CLUSTER_CELL_PX)}`;
+            let bucket = cells.get(cellKey);
+            if (!bucket) {
+              bucket = [];
+              cells.set(cellKey, bucket);
+            }
+            bucket.push(item);
+          }
+          for (const bucket of cells.values()) {
+            if (bucket.length === 1) {
+              drawPin(bucket[0].m, bucket[0].latlng);
+            } else {
+              let sumLat = 0;
+              let sumLng = 0;
+              for (const it of bucket) {
+                sumLat += it.latlng[0];
+                sumLng += it.latlng[1];
+              }
+              drawCluster([sumLat / bucket.length, sumLng / bucket.length], bucket.length);
+            }
+          }
+        } else {
+          for (const item of candidates) {
+            drawPin(item.m, item.latlng);
+          }
+        }
+
+        this._stats = {
+          drawnPins,
+          drawnClusters,
+          spriteCount: this._atlas.size(),
+        };
+      },
+
+      hitTestContainerPoint(cp) {
+        if (!cp) return null;
+        const key = `${Math.floor(cp.x / HIT_CELL_PX)},${Math.floor(cp.y / HIT_CELL_PX)}`;
+        const bucket = this._hitGrid.get(key);
+        if (!bucket || !bucket.length) return null;
+        // Iterate reverse so topmost drawn marker wins
+        let best = null;
+        let bestDist = Infinity;
+        for (let i = bucket.length - 1; i >= 0; i -= 1) {
+          const entry = bucket[i];
+          const curCp = this._map ? this._map.latLngToContainerPoint(entry.latlng) : { x: entry.cx, y: entry.cy };
+          const dist = Math.hypot(cp.x - curCp.x, cp.y - curCp.y);
+          if (dist <= entry.r && dist < bestDist) {
+            best = entry;
+            bestDist = dist;
+          }
+        }
+        return best;
+      },
+
+      _onMouseMove(e) {
+        this._lastMouseEvt = e;
+        if (this._rafHover) return;
+        this._rafHover = true;
+        requestAnimationFrame(() => {
+          this._rafHover = false;
+          const ev = this._lastMouseEvt;
+          if (!ev || !this._map) return;
+          const hit = this.hitTestContainerPoint(ev.containerPoint);
+          const container = this._map.getContainer();
+          if (!hit) {
+            if (container) container.style.cursor = '';
+            this.hideTooltip();
+            return;
+          }
+          if (container) container.style.cursor = 'pointer';
+          if (this._tooltip) {
+            this._tooltip.textContent = hit.type === 'cluster'
+              ? `${hit.count} markers (click to zoom)`
+              : (hit.m?.name || 'Marker');
+            const oe = ev.originalEvent;
+            if (oe && Number.isFinite(oe.clientX) && Number.isFinite(oe.clientY)) {
+              this._tooltip.style.left = `${oe.clientX}px`;
+              this._tooltip.style.top = `${oe.clientY}px`;
+            }
+            this._tooltip.classList.remove('hidden');
+          }
+        });
+      },
+
+      hideTooltip() {
+        if (this._tooltip) {
+          this._tooltip.classList.add('hidden');
+        }
+      },
+
+      getStats() {
+        let firstPinClientPos = null;
+        if (this._map && this._visiblePinsForStats.length > 0) {
+          const first = this._visiblePinsForStats[0];
+          const rect = this._map.getContainer().getBoundingClientRect();
+          const cp = this._map.latLngToContainerPoint(first.latlng);
+          firstPinClientPos = {
+            x: Math.round(rect.left + cp.x),
+            y: Math.round(rect.top + cp.y),
+            name: first.m?.name || '',
+            id: first.m?.id || '',
+          };
+        }
+        return {
+          ...this._stats,
+          firstPinClientPos,
+        };
+      },
+    });
+
+    return new LayerClass();
+  }
+
+  window.__markerLayerStats = () => (state.canvasMarkerLayer ? state.canvasMarkerLayer.getStats() : null);
+
   function renderMarkers() {
     const filtered = getFilteredMarkers();
     const countEl = document.getElementById('marker-count');
@@ -871,12 +1317,8 @@
       renderCanvasMap();
       return;
     }
-    if (!state.markerLayer) return;
 
-    const L = window.L;
-    state.markerLayer.clearLayers();
-
-    // Populate sidebar legend SVG icons
+    // Populate sidebar legend SVG icons once
     if (window.GTA6Icons) {
       document.querySelectorAll('.legend-svg[data-icon-kind]').forEach((el) => {
         if (!el.innerHTML) {
@@ -885,97 +1327,8 @@
       });
     }
 
-    // Collect all markers in viewport (never drop collectibles!)
-    const viewBounds = state.map ? state.map.getBounds().pad(0.25) : null;
-    const inView = [];
-    for (const m of filtered) {
-      const latlng = Number.isFinite(m.wx) && Number.isFinite(m.wy)
-        ? worldToLatLng(m.wx, m.wy)
-        : uvToLatLng(m.x, m.y);
-      if (viewBounds && !viewBounds.contains(latlng)) continue;
-      inView.push({ m, latlng });
-    }
-
-    const addSinglePin = (m, latlng) => {
-      const isFound = isMarkerFound(m);
-      const svgHtml = window.GTA6Icons
-        ? window.GTA6Icons.getMarkerSvg(m)
-        : `<span style="display:block;width:10px;height:10px;border-radius:50%;background:${CATEGORY_COLORS[m.category] || '#00f0ff'}"></span>`;
-
-      const icon = L.divIcon({
-        className: `gta6-map-pin${isFound ? ' is-found' : ''}`,
-        html: svgHtml,
-        iconSize: [22, 22],
-        iconAnchor: [11, 11],
-        popupAnchor: [0, -12]
-      });
-
-      const mk = L.marker(latlng, { icon, keyboard: false });
-      mk.bindTooltip(escapeHtml(m.name), {
-        direction: 'top',
-        offset: [0, -12],
-        className: 'gta6-pin-tooltip'
-      });
-      mk.on('click', (e) => {
-        if (state.calibrating) return;
-        L.DomEvent.stopPropagation(e);
-        mk.closeTooltip();
-        if (state.routeMode) {
-          const wx = Number.isFinite(m.wx) ? m.wx : latlng[1] * WORLD_PER_CRS;
-          const wy = Number.isFinite(m.wy) ? m.wy : latlng[0] * WORLD_PER_CRS;
-          appendRoutePoint({ wx, wy, latlng: L.latLng(latlng[0], latlng[1]), label: m.name || 'Stop' });
-          return;
-        }
-        openMarkerPopup(m, latlng, svgHtml);
-      });
-      mk.addTo(state.markerLayer);
-    };
-
-    // When zoomed out with many pins, cluster into gta6map.io-style black circular count badges so 100% of pins are shown smoothly
-    const zoom = state.map ? state.map.getZoom() : 2;
-    if (state.map && inView.length > CLUSTER_THRESHOLD && zoom < 2.25) {
-      const cells = new Map();
-      for (const item of inView) {
-        const pt = state.map.latLngToLayerPoint(item.latlng);
-        const cx = Math.floor(pt.x / CLUSTER_CELL_PX);
-        const cy = Math.floor(pt.y / CLUSTER_CELL_PX);
-        const key = `${cx},${cy}`;
-        let bucket = cells.get(key);
-        if (!bucket) {
-          bucket = [];
-          cells.set(key, bucket);
-        }
-        bucket.push(item);
-      }
-
-      for (const bucket of cells.values()) {
-        if (bucket.length === 1) {
-          addSinglePin(bucket[0].m, bucket[0].latlng);
-        } else {
-          let sumLat = 0;
-          let sumLng = 0;
-          for (const it of bucket) {
-            sumLat += it.latlng[0];
-            sumLng += it.latlng[1];
-          }
-          const center = [sumLat / bucket.length, sumLng / bucket.length];
-          const clusterIcon = L.divIcon({
-            className: 'gta6-cluster-badge',
-            html: `<span>${bucket.length}</span>`,
-            iconSize: [28, 28],
-            iconAnchor: [14, 14]
-          });
-          const cm = L.marker(center, { icon: clusterIcon, keyboard: false });
-          cm.on('click', () => {
-            state.map.setView(center, Math.min(state.map.getMaxZoom(), zoom + 1.5), { animate: true });
-          });
-          cm.addTo(state.markerLayer);
-        }
-      }
-    } else {
-      for (const item of inView) {
-        addSinglePin(item.m, item.latlng);
-      }
+    if (state.canvasMarkerLayer) {
+      state.canvasMarkerLayer.setMarkers(filtered);
     }
   }
 
@@ -2858,17 +3211,204 @@
       const detail = e && e.detail && typeof e.detail === 'object' ? e.detail : null;
       checkAppUpdates(true, detail, !detail);
     });
+    initAppUpdaterModal();
     setInterval(refreshGameStatusPill, 2000);
     setInterval(() => checkAppUpdates(false), 10 * 60 * 1000);
+  }
+
+  function formatBytesMb(bytes) {
+    const n = Number(bytes) || 0;
+    if (!n) return '—';
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function populateAppUpdateModal(info) {
+    const curEl = document.getElementById('upd-current-version');
+    const latEl = document.getElementById('upd-latest-version');
+    const sizeEl = document.getElementById('upd-package-size');
+    const ghEl = document.getElementById('upd-github-link');
+    const installBtn = document.getElementById('btn-upd-install');
+    const errEl = document.getElementById('upd-error-box');
+    const progWrap = document.getElementById('upd-progress-wrap');
+    const progBar = document.getElementById('upd-progress-bar');
+    const statusTxt = document.getElementById('upd-status-text');
+
+    if (curEl) curEl.textContent = info?.currentVersion ? `v${info.currentVersion}` : '—';
+    if (latEl) latEl.textContent = info?.latestVersion ? `v${info.latestVersion}` : '—';
+    if (sizeEl) sizeEl.textContent = formatBytesMb(info?.downloadSize);
+    if (ghEl && info?.releaseUrl) ghEl.href = info.releaseUrl;
+    if (errEl) {
+      errEl.textContent = '';
+      errEl.classList.add('hidden');
+    }
+    if (progWrap) progWrap.classList.add('hidden');
+    if (progBar) progBar.style.width = '0%';
+    if (statusTxt) statusTxt.textContent = 'Preparing…';
+    if (installBtn) {
+      installBtn.disabled = !(info && (info.downloadUrl || info.canSelfUpdate));
+    }
+  }
+
+  function openAppUpdateModal(customInfo = null) {
+    const modal = document.getElementById('app-update-modal');
+    if (!modal) return;
+    const info = customInfo || state.latestUpdateInfo || {};
+    if (customInfo) state.latestUpdateInfo = customInfo;
+    populateAppUpdateModal(info);
+    modal.classList.remove('hidden');
+  }
+  window.openAppUpdateModal = openAppUpdateModal;
+
+  function initAppUpdaterModal() {
+    const pill = document.getElementById('btn-app-update');
+    const modal = document.getElementById('app-update-modal');
+    const closeBtn = document.getElementById('btn-upd-close');
+    const cancelBtn = document.getElementById('btn-upd-cancel');
+    const installBtn = document.getElementById('btn-upd-install');
+    const progWrap = document.getElementById('upd-progress-wrap');
+    const progBar = document.getElementById('upd-progress-bar');
+    const statusTxt = document.getElementById('upd-status-text');
+    const errEl = document.getElementById('upd-error-box');
+
+    let statusTimer = null;
+    let healthTimer = null;
+
+    const closeModal = () => {
+      if (modal) modal.classList.add('hidden');
+    };
+
+    if (pill) {
+      pill.addEventListener('click', () => openAppUpdateModal(state.latestUpdateInfo));
+    }
+    closeBtn?.addEventListener('click', closeModal);
+    cancelBtn?.addEventListener('click', closeModal);
+    if (modal) {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+      });
+    }
+
+    const waitForServerRestart = () => {
+      if (statusTimer) {
+        clearInterval(statusTimer);
+        statusTimer = null;
+      }
+      if (healthTimer) return;
+      if (progBar) progBar.style.width = '100%';
+      if (statusTxt) statusTxt.textContent = 'Restarting LootGoblin Tracker… waiting for backend…';
+
+      const started = Date.now();
+      let sawDown = false;
+      healthTimer = setInterval(async () => {
+        if (Date.now() - started > 90000) {
+          clearInterval(healthTimer);
+          healthTimer = null;
+          if (errEl) {
+            errEl.textContent = 'Server took too long to restart. Launch LootGoblinTracker.exe if needed and refresh this tab.';
+            errEl.classList.remove('hidden');
+          }
+          return;
+        }
+        try {
+          const res = await fetch('/api/health', { cache: 'no-store' });
+          if (res.ok) {
+            const h = await res.json().catch(() => null);
+            const curTarget = state.latestUpdateInfo?.latestVersion;
+            if (sawDown || (h && curTarget && h.version === curTarget) || Date.now() - started > 4000) {
+              clearInterval(healthTimer);
+              healthTimer = null;
+              if (statusTxt) statusTxt.textContent = 'Updated! Reloading dashboard…';
+              window.location.reload();
+            }
+          } else {
+            sawDown = true;
+          }
+        } catch {
+          sawDown = true;
+        }
+      }, 800);
+    };
+
+    installBtn?.addEventListener('click', async () => {
+      const info = state.latestUpdateInfo || {};
+      if (errEl) {
+        errEl.textContent = '';
+        errEl.classList.add('hidden');
+      }
+      if (progWrap) progWrap.classList.remove('hidden');
+      if (progBar) progBar.style.width = '5%';
+      if (statusTxt) statusTxt.textContent = 'Starting local self-update…';
+      installBtn.disabled = true;
+
+      try {
+        const res = await fetch('/api/app/self-update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            targetVersion: info.latestVersion || '',
+            downloadUrl: info.downloadUrl || '',
+            checksumUrl: info.checksumUrl || '',
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+      } catch (err) {
+        installBtn.disabled = false;
+        if (errEl) {
+          errEl.textContent = err && err.message ? err.message : 'Failed to start update.';
+          errEl.classList.remove('hidden');
+        }
+        return;
+      }
+
+      if (statusTimer) clearInterval(statusTimer);
+      statusTimer = setInterval(async () => {
+        try {
+          const stRes = await fetch('/api/app/self-update/status', { cache: 'no-store' });
+          if (!stRes.ok) {
+            waitForServerRestart();
+            return;
+          }
+          const st = await stRes.json();
+          if (progBar && typeof st.percent === 'number') {
+            progBar.style.width = `${Math.max(4, Math.min(100, st.percent))}%`;
+          }
+          if (statusTxt) {
+            const mbNote = st.totalBytes > 0
+              ? ` (${formatBytesMb(st.downloadedBytes)} / ${formatBytesMb(st.totalBytes)})`
+              : '';
+            statusTxt.textContent = `${st.step || st.state}${st.state === 'downloading' ? mbNote : ''}`;
+          }
+          if (st.state === 'restarting') {
+            waitForServerRestart();
+          } else if (st.state === 'error') {
+            clearInterval(statusTimer);
+            statusTimer = null;
+            installBtn.disabled = false;
+            if (errEl) {
+              errEl.textContent = st.error || 'Self-update failed.';
+              errEl.classList.remove('hidden');
+            }
+          }
+        } catch {
+          waitForServerRestart();
+        }
+      }, 350);
+    });
   }
 
   async function checkAppUpdates(forceHide = false, prefetched = null, forceFresh = false) {
     const pill = document.getElementById('btn-app-update');
     if (!pill) return;
     const res = prefetched || (await fetchJsonSafe(`/api/app/update-check${forceFresh ? '?force=1' : ''}`));
+    if (res) {
+      state.latestUpdateInfo = res;
+    }
     if (res && res.updateAvailable && res.releaseUrl) {
-      pill.href = res.releaseUrl;
       pill.textContent = `⬆ Update v${res.latestVersion}`;
+      pill.title = `v${res.currentVersion} → v${res.latestVersion} (${res.canSelfUpdate ? 'Local In-App Update' : 'GitHub Release'})`;
       pill.classList.remove('hidden');
       pill.hidden = false;
     } else if (forceHide) {

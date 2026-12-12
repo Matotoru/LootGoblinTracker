@@ -498,8 +498,11 @@
           );
         } else if (data.updateAvailable) {
           setOutput(
-            `Update available: v${data.latestVersion} (current: v${data.currentVersion}, channel: ${ch})\nDownload: ${data.releaseUrl}`
+            `Update available: v${data.latestVersion} (current: v${data.currentVersion}, channel: ${ch})\nClick "⬆ Update" in the top bar to download & install locally.\nRelease: ${data.releaseUrl}`
           );
+          if (typeof window.openAppUpdateModal === 'function') {
+            window.openAppUpdateModal(data);
+          }
         } else {
           setOutput(`Up to date! Installed: v${data.currentVersion} (latest on GitHub: v${data.latestVersion}, channel: ${ch}).`);
         }

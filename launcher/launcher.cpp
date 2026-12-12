@@ -98,7 +98,7 @@ bool StartBackendServer(const std::wstring& rootDir) {
     g_jobObject = CreateJobObjectW(nullptr, nullptr);
     if (g_jobObject) {
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli{};
-        jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
         SetInformationJobObject(g_jobObject, JobObjectExtendedLimitInformation, &jeli, sizeof(jeli));
     }
 
@@ -294,16 +294,16 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     wc.lpszClassName = kClassName;
     RegisterClassExW(&wc);
 
-    // Minimized top-level window so the purple goblin icon appears in both bottom taskbar and system tray
+    // Hidden tool window so the purple goblin icon lives ONLY in the system tray (not on taskbar or Alt+Tab)
     HWND hwnd = CreateWindowExW(
-        WS_EX_APPWINDOW,
+        WS_EX_TOOLWINDOW,
         kClassName,
         L"LootGoblin Tracker",
-        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT,
-        CW_USEDEFAULT,
-        320,
-        120,
+        WS_POPUP,
+        0,
+        0,
+        0,
+        0,
         nullptr,
         nullptr,
         hInstance,
@@ -315,13 +315,28 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     if (g_iconSmall) {
         SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(g_iconSmall));
     }
-    ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
     AddTrayIcon(hwnd);
 
     MSG msg{};
-    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-        TranslateMessage(&msg);
-        DispatchMessageW(&msg);
+    bool running = true;
+    while (running) {
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            if (msg.message == WM_QUIT) {
+                running = false;
+                break;
+            }
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        if (!running) break;
+
+        DWORD handleCount = g_serverProcess ? 1 : 0;
+        HANDLE waitHandles[1] = { g_serverProcess };
+        DWORD waitRes = MsgWaitForMultipleObjects(handleCount, waitHandles, FALSE, INFINITE, QS_ALLINPUT);
+        if (handleCount == 1 && waitRes == WAIT_OBJECT_0) {
+            // Backend exited (e.g., code 42 during self-update or unexpected stop): clean up tray icon & exit
+            DestroyWindow(hwnd);
+        }
     }
 
     if (mutex) CloseHandle(mutex);
