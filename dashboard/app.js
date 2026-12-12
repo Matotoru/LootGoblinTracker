@@ -29,6 +29,15 @@
     activities: '#ffb703'
   };
 
+  const REGION_CHIP_MATCHERS = {
+    'vice-city': /vice|beach|ocean|starfish|prawn|washington|littlecuba|southside|wynwood|venetian|biscayne|hamlet/,
+    'port-gellhorn': /gellhorn|watson|saber|grayson|harrison|port/,
+    'leonida-keys': /key|gator|quays|kenton|lento|waning|capri|gloriana/,
+    'mount-kalaga': /kalaga|richardbarebone|valdemar|lummox|kelly|mariana/,
+    'ambrosia': /ambrosia|leonard|redhill/,
+    'grassrivers': /grassrivers|buckskin|swamp/
+  };
+
   const state = {
     ws: null,
     wsReconnectAttempt: 0,
@@ -458,10 +467,12 @@
       });
       if (state.map) state.map.invalidateSize(false);
     }
-    if (state.regionFilter && state.regionFilter !== 'all') {
+    if (state.activeRegion && state.activeRegion !== 'all') {
       const mRegion = String(m.region || '').toLowerCase();
-      if (!mRegion || mRegion !== state.regionFilter) {
-        state.regionFilter = 'all';
+      const rx = REGION_CHIP_MATCHERS[state.activeRegion];
+      const matchesActive = mRegion && (rx ? rx.test(mRegion) : mRegion === state.activeRegion);
+      if (!matchesActive) {
+        state.activeRegion = 'all';
         document.querySelectorAll('.chip[data-region]').forEach((chip) => {
           chip.classList.toggle('active', chip.getAttribute('data-region') === 'all');
         });
@@ -514,7 +525,11 @@
       if (state.hideFound && !PERMANENT_SUBCATS.has(subKey)) {
         if (isMarkerFound(m)) return false;
       }
-      if (state.activeRegion !== 'all' && m.region && m.region !== state.activeRegion) return false;
+      if (state.activeRegion !== 'all' && m.region) {
+        const mReg = String(m.region).toLowerCase();
+        const rx = REGION_CHIP_MATCHERS[state.activeRegion];
+        if (rx ? !rx.test(mReg) : mReg !== state.activeRegion) return false;
+      }
       return true;
     });
   }
@@ -1398,6 +1413,9 @@
     const lc = (state.liveChecklist && state.liveChecklist.counts) || {};
     const live = (k) => (typeof lc[k] === 'number' && Number.isFinite(lc[k]) ? lc[k] : 0);
 
+    if (name.includes('story')) {
+      return live('story');
+    }
     if (name.includes('optional task') || name.includes('side mission')) {
       return Math.max(live('optionaltasks'), countFoundPinsBySubcats(['side-missions']));
     }
@@ -1976,15 +1994,6 @@
     ['southside trap house', 'blancgiroux010'],
     ['watson bay safehouse', 'blancgiroux012']
   ];
-
-  const REGION_CHIP_MATCHERS = {
-    'vice-city': /vice|beach|ocean|starfish|prawn|washington|littlecuba|southside|wynwood|venetian|biscayne/,
-    'port-gellhorn': /gellhorn|watson|saber|grayson|harrison|port/,
-    'leonida-keys': /key|gator|quays|kenton/,
-    'mount-kalaga': /kalaga|richardbarebone|valdemar/,
-    'ambrosia': /ambrosia/,
-    'grassrivers': /grassrivers|buckskin|swamp/
-  };
 
   function renderExploredRegions() {
     const reg = state.exploredRegions || {};
@@ -3038,8 +3047,13 @@
     const markersBySubcat = new Map();
     const markersByName = new Map();
     const markersById = new Map();
+    const markersByGameHash = new Map();
     for (const m of state.markers) {
       if (m.id) markersById.set(m.id, m);
+      if (m.gameHash) {
+        const gh = normalizeHash(m.gameHash);
+        if (gh && !markersByGameHash.has(gh)) markersByGameHash.set(gh, m);
+      }
       if (!Number.isFinite(m.wx) || !Number.isFinite(m.wy)) continue;
       const sk = m.subcatKey || m.catId;
       if (!markersBySubcat.has(sk)) markersBySubcat.set(sk, []);
@@ -3068,11 +3082,12 @@
     };
     const allCardMarkers = state.markers.filter((m) => m.catId === 'cards' && Number.isFinite(m.wx));
 
-    const NUMBERED_EXACT_SUBCATS = new Set(['watches', 'wyman', 'street-art', 'book-swaps', 'reading', 'style-magazines']);
+    const NUMBERED_EXACT_SUBCATS = new Set(['wyman', 'street-art', 'book-swaps', 'reading', 'style-magazines']);
 
     for (const tabKey of ['collectibles', 'vehicles', 'gang_operations', 'robberies']) {
       for (const it of state.catalog[tabKey] || []) {
-        let hit = it.placeId ? markersById.get(it.placeId) || null : null;
+        const itHash = it.hash ? normalizeHash(it.hash) : '';
+        let hit = (it.placeId ? markersById.get(it.placeId) : null) || (itHash ? markersByGameHash.get(itHash) : null) || null;
         let exactMatch = Boolean(hit);
         if (!hit && Number.isFinite(it.wx) && Number.isFinite(it.wy)) {
           if (!it.markerSubcat && it.cardSet) it.markerSubcat = `cardset:${it.cardSet}`;
