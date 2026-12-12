@@ -612,14 +612,18 @@ static constexpr RegionHashEntry kRegionHashes[52] = {
 };
 static constexpr size_t kRegionHashCount = 52;
 
-static constexpr ChecklistStatSpec kChecklistStatSpecs[24] = {
+static constexpr ChecklistStatSpec kChecklistStatSpecs[28] = {
     {"optionaltasks", 0x2494118Au, 0x00000000u, 0x5B5EEFFEu},
     {"gangs", 0x66C83505u, 0x336165A1u, 0x5B5EEFFEu},
     {"bankjobs", 0x85209C63u, 0xFF8E60ABu, 0x5B5EEFFEu},
     {"paydayloans", 0x85209C63u, 0x394A10CCu, 0x5B5EEFFEu},
     {"smashngrabs", 0x85209C63u, 0x03DB1CA3u, 0x5B5EEFFEu},
     {"stickups", 0x85209C63u, 0x9FD5C77Fu, 0x5B5EEFFEu},
+    {"narcotics", 0xD5188146u, 0x986F9D9Bu, 0x5B5EEFFEu},
+    {"jewelry", 0xD5188146u, 0x830D57D1u, 0x5B5EEFFEu},
+    {"markedbills", 0xD5188146u, 0xF2100F6Eu, 0x5B5EEFFEu},
     {"vaults", 0x06907D0Cu, 0x00000000u, 0x5B5EEFFEu},
+    {"vehiclesfenced", 0xD5188146u, 0x45D2D4C4u, 0x5B5EEFFEu},
     {"kenton", 0x845ACAE3u, 0xDC34099Eu, 0x5B5EEFFEu},
     {"cardsets", 0x845ACAE3u, 0x3207163Fu, 0x5B5EEFFEu},
     {"meditation", 0xE07DDDC2u, 0x00000000u, 0x5B5EEFFEu},
@@ -638,7 +642,7 @@ static constexpr ChecklistStatSpec kChecklistStatSpecs[24] = {
     {"weapons", 0x7AFE7032u, 0x8DC8C123u, 0x5B5EEFFEu},
     {"animals", 0x7AFE7032u, 0x75FA4D0Cu, 0x5B5EEFFEu},
 };
-static constexpr size_t kChecklistStatSpecCount = 24;
+static constexpr size_t kChecklistStatSpecCount = 28;
 
 static constexpr ChecklistStatSpec kChallengeCategorySpecs[8] = {
     {"challenge_combat", 0xA1A4B648u, 0xF5D004CFu, 0x5B5EEFFEu},

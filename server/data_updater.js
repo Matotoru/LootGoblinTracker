@@ -115,7 +115,12 @@ function classifyExtra(l) {
   }
   if (kind === 'vehicle' && type === 'Standout vehicle') {
     if (!String(l.id || '').startsWith('standout-vehicle')) return null;
-    return { subcat: 'standouts', section: 'VEHICLES', catName: 'Standout vehicles' };
+    return {
+      subcat: 'standouts',
+      section: 'VEHICLES',
+      catName: 'Standout vehicles',
+      vehicleClass: classifyStandoutVehicle(name, l.description || ''),
+    };
   }
   if (kind === 'other' && type === 'Armor Spawn') return { subcat: 'armor-spawns', section: 'WEAPONS', catName: 'Body armor' };
   if (kind === 'shop' && type === 'Shoe shop') return { subcat: 'footwear', section: 'STYLE', catName: 'Footwear' };
@@ -250,6 +255,78 @@ function hasNearby(pts, wx, wy, radiusMeters) {
     if (dx * dx + dy * dy < r2) return true;
   }
   return false;
+}
+
+function loadStandoutModelClassMap() {
+  const map = {};
+  try {
+    const py = fs.readFileSync(path.join(REPO_ROOT, 'vendor', 'save-garage', 'engine', 'vehicles_compendium.py'), 'utf8');
+    const blocks = [];
+    const m1 = py.match(/PAGES\s*=\s*\(([\s\S]*?)\n\)/);
+    if (m1) blocks.push(m1[1]);
+    const m2 = py.match(/EXTRA_PAGES\s*=\s*\(([\s\S]*?)\n\)/);
+    if (m2) blocks.push(m2[1]);
+    for (const blk of blocks) {
+      const catRx = /\(\s*'([^']+)'\s*,\s*0x[0-9a-f]+\s*,(?:\s*\d+\s*,)?\s*\(([\s\S]*?)\)\s*\)/gi;
+      let match;
+      while ((match = catRx.exec(blk)) !== null) {
+        const cls = match[1];
+        const modelRx = /'([a-z0-9_]+)'/gi;
+        let mm;
+        while ((mm = modelRx.exec(match[2])) !== null) {
+          const model = mm[1].toLowerCase();
+          map[model] = cls;
+          const stripped = model.replace(/(classic|retro|buggy|hotrod|4x4|1500|1800|3800|900|3600lx|700gt|500|2350|107|1000|210|_4dr|\d+)$/, '');
+          if (stripped.length >= 4 && !map[stripped]) map[stripped] = cls;
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return map;
+}
+
+const STANDOUT_MODEL_TO_CLASS = loadStandoutModelClassMap();
+
+const STANDOUT_CLASS_KEYWORDS = [
+  ['Supercars', ['zentorno', 'adder', 'entity', 'osiris', 't20', 'turismo', 'banshee 900r', 'xa-21', 'vagner', 'krieger', 'deveste', 'nero', 'itali', 'tezeract', 'tyrus', 'reaper', 'pfister 811', 'vacca', 'voltic', 'bullet', 'supercar', 'hypercar']],
+  ['Sports', ['comet', 'jester', 'elegy', 'feltzer', 'massacro', 'sultan', 'kuruma', 'penumbra', 'futo', 'schwartzer', 'alpha', 'surano', 'verlierer', 'seven-70', 'specter', 'lynx', 'pariah', 'flash gt', 'gb200', 'hotring', 'issisport', 'locust', 'neo', 'imorgon', 'komoda', 'v-str', 'calico', 'euros', 'remus', 'rt3000', 'zr350', 'vectre', 'growler', 'cypher', 'corsita', 'panthere', 'omaggio', 'niobe', 'envisage', 'coquette d1', 'stinger', 'cheetah', 'infernus', 'torero', 'monroe', 'z-type', 'btype', 'casco', 'mamba', 'gt500', 'savestra', 'viseris', 'swinger', 'nebula', 'zion classic', 'peyote', 'tornado', 'manana', 'racing car', 'kit car', 'apoc']],
+  ['Muscle Cars', ['dominator', 'gauntlet', 'sabre', 'vigero', 'ruiner', 'phoenix', 'dukes', 'stallion', 'blade', 'chino', 'buccaneer', 'voodoo', 'faction', 'virgo', 'tampa', 'nightshade', 'ellie', 'hustler', 'hermes', 'yosemite', 'vamos', 'tulip', 'deviant', 'impaler', 'clique', 'peyote gasser', 'beater', 'greenwood', 'tahoma', 'eudora', 'broadway', 'brigham', 'hotknife', 'rat-loader', 'rat-truck', 'slamvan', 'picador', 'moonbeam', 'lurcher', 'lowrider', 'muscle', 'golfer']],
+  ['Coupes', ['sentinel', 'zion', 'felon', 'jackal', 'oracle', 'f620', 'exemplar', 'cogcabrio', 'windsor', 'previon', 'kanjosj', 'postlude', 'fr36', 'coupe', 'blista', 'boomazoom', 'hatchback']],
+  ['Sedans', ['tailgater', 'schafter', 'premier', 'stanier', 'washington', 'primo', 'intruder', 'emperor', 'ingot', 'regina', 'stratum', 'surge', 'fugitive', 'asterope', 'asea', 'super diamond', 'cognoscenti', 'glendale', 'warrener', 'stafford', 'deity', 'cinquemila', 'rhinehart', 'chavos', 'dorado', 'impaler lx', 'impaler sz', 'sedan', 'limo', 'taxi', 'stretch']],
+  ['SUVs', ['baller', 'cavalcade', 'granger', 'dubsta', 'gresley', 'huntley', 'landstalker', 'mesa', 'patriot', 'radi', 'rocoto', 'seminole', 'serrano', 'xls', 'contender', 'toros', 'novak', 'rebla', 'squaddie', 'jubilee', 'astron', 'iwagen', 'aleutian', 'vivant', 'castigator', 'hellion', 'crawler', 'montagne', 'allander', 'suv']],
+  ['Pickups', ['bison', 'bobcat', 'sadler', 'sandking', 'rebel', 'caracara', 'kamacho', 'riata', 'walton', 'l35', 'everon', 'bodhi', 'rancher', 'pickup']],
+  ['Off-Road Vehicles', ['bifta', 'blazer', 'brawler', 'dune', 'injection', 'kalahari', 'marshall', 'monster', 'vagrant', 'outlaw', 'verus', 'winky', 'draugur', 'boor', 'monstrociti', 'ratel', 'terminus', 'buggy', 'atv', 'quad', 'swamp', 'off-road', 'offroad', 'desert raid', 'trophy truck']],
+  ['Bikes', ['bati', 'akuma', 'double-t', 'hakuchou', 'pcj', 'ruffian', 'sanchez', 'vader', 'nemesis', 'faggio', 'hexer', 'daemon', 'bagger', 'sovereign', 'innovation', 'lectro', 'vindicator', 'enduro', 'thrust', 'carbon rs', 'bf400', 'cliffhanger', 'gargoyle', 'avarus', 'chimera', 'defiler', 'esskey', 'fcr', 'manchez', 'nightblade', 'rat bike', 'sanctus', 'shotaro', 'vortex', 'wolfsbane', 'zombie', 'diabolus', 'stryder', 'reever', 'shinobi', 'powersurge', 'bmx', 'cruiser', 'scorcher', 'tribike', 'whippet', 'endurex', 'erode', 'alvino', 'lombike', 'ragno', 'dirtbike', 'motorcycle', 'chopper', 'bicycle', 'bike', 'scooter']],
+  ['Vans', ['burrito', 'camper', 'gburrito', 'journey', 'minivan', 'paradise', 'pony', 'rumpo', 'speedo', 'surfer', 'taco', 'youga', 'boxville', 'benson', 'mule', 'vivanite', 'van', 'rv']],
+  ['Watercraft', ['dinghy', 'jetmax', 'marquis', 'seashark', 'speeder', 'squalo', 'suntrap', 'toro', 'tropic', 'tug', 'longfin', 'kurtz', 'patrol boat', 'submersible', 'kraken', 'avisa', 'airboat', 'airgator', 'kayak', 'pontoon', 'yacht', 'boat', 'skiff', 'catamaran', 'watercraft', 'jetski', 'l20s', 'cb69']],
+  ['Aircraft', ['maverick', 'frogger', 'buzzard', 'annihilator', 'cargobob', 'swift', 'valkyrie', 'savage', 'supervolito', 'volatus', 'havok', 'akula', 'hunter', 'seasparrow', 'sparrow', 'conada', 'dodo', 'duster', 'mallard', 'mammatus', 'shamal', 'luxor', 'velum', 'vestra', 'besra', 'miljet', 'hydra', 'lazer', 'titan', 'cuban', 'nimbus', 'alphaz1', 'howard', 'mogul', 'molotok', 'nokota', 'pyro', 'rogue', 'seabreeze', 'starling', 'tula', 'ultralight', 'bombushka', 'volatol', 'strikeforce', 'alkonost', 'raiju', 'streamer', 'helicopter', 'plane', 'jet', 'biplane', 'seaplane']],
+  ['Emergency', ['police', 'sheriff', 'fbi', 'fib', 'ambulance', 'fire', 'riot', 'pranger', 'lifeguard', 'coastguard', 'paramedic', 'cruiser', 'interceptor', 'pursuit']],
+  ['Military', ['rhino', 'barracks', 'crusader', 'insurgent', 'apc', 'half-track', 'barrage', 'chernobog', 'khanjali', 'scarab', 'vetir', 'patriot mil', 'military', 'tank']],
+  ['Trucks', ['hauler', 'packer', 'phantom', 'biff', 'flatbed', 'mixer', 'rubble', 'tiptruck', 'pounder', 'terbyte', 'moc', 'brickade', 'guardian', 'wastelander', 'stockade', 'trashmaster', 'bus', 'coach', 'shuttle', 'tourbus', 'truck', 'semi']],
+  ['Industrial', ['bulldozer', 'cutter', 'dockhandler', 'dump', 'forklift', 'crane', 'digger', 'excavator', 'telehandler', 'skidsteer']],
+  ['Utility', ['airtug', 'caddy', 'docktug', 'fieldmaster', 'mower', 'ripley', 'scrap', 'towtruck', 'tractor', 'utility', 'golf cart']],
+];
+
+function classifyStandoutVehicle(name, desc = '') {
+  const words = String(name || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+  for (let i = words.length - 1; i >= 0; i -= 1) {
+    if (STANDOUT_MODEL_TO_CLASS[words[i]]) return STANDOUT_MODEL_TO_CLASS[words[i]];
+  }
+  if (words.length >= 2) {
+    const joined = words[words.length - 2] + words[words.length - 1];
+    if (STANDOUT_MODEL_TO_CLASS[joined]) return STANDOUT_MODEL_TO_CLASS[joined];
+  }
+  const hay = `${name || ''} ${desc || ''}`.toLowerCase();
+  for (const [cls, kws] of STANDOUT_CLASS_KEYWORDS) {
+    for (const kw of kws) {
+      if (new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(hay)) {
+        return cls;
+      }
+    }
+  }
+  return 'Other Standouts';
 }
 
 function placesHasCard(p, setName, cardNameLower) {
@@ -443,7 +520,7 @@ function rebuildDerivedFromLocations(locationsPath = LOCS_PATH) {
 
     const cls = classifyExtra(l);
     if (cls) {
-      extras.push({
+      const extraObj = {
         id: l.id || `${cls.subcat}_${extras.length}`,
         name: l.name || cls.catName,
         subcat: cls.subcat,
@@ -454,7 +531,9 @@ function rebuildDerivedFromLocations(locationsPath = LOCS_PATH) {
         screenshotUrl: shot,
         wx,
         wy,
-      });
+      };
+      if (cls.vehicleClass) extraObj.vehicleClass = cls.vehicleClass;
+      extras.push(extraObj);
     } else if (l.kind !== 'card' && l.kind !== 'vehicle' && !PLACES_ONLY_KINDS.has(`${l.kind}|${l.type}`)) {
       // Auto-catchall: any brand-new upstream category added to fbritoferreira/gta6 appears automatically
       extras.push({

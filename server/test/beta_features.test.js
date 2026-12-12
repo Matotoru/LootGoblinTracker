@@ -70,12 +70,12 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const updRes = await fetch(`${baseUrl}/api/app/update-check`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.3.0-beta.2');
+    assert.equal(upd.currentVersion, '1.3.0-beta.3');
     assert.equal(typeof upd.updateAvailable, 'boolean');
     assert.equal(typeof upd.betaChannel, 'boolean');
     assert.ok(typeof upd.releaseUrl === 'string' && upd.releaseUrl.length > 0);
 
-    // 1b. GET /api/data/extended, /api/data/catalog (40 gang ops), & GET /overlay return valid v1.3.0 payloads
+    // 1b. GET /api/data/extended, /api/data/thresholds (35 rows), /api/data/catalog (40 gang ops), & GET /overlay return valid v1.3.0 payloads
     const extRes = await fetch(`${baseUrl}/api/data/extended`);
     assert.equal(extRes.status, 200);
     const ext = await extRes.json();
@@ -85,6 +85,14 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     assert.equal(ext.regions.length, 52);
     assert.ok(ext.animals.length > 100);
     assert.ok(ext.sideMissions.length > 20);
+    assert.ok(Array.isArray(ext.vehicles) && ext.vehicles.length >= 271);
+    assert.equal(ext.weapons.unique.length, 130);
+    assert.ok(ext.weapons.standard.length >= 66);
+
+    const thrRes = await fetch(`${baseUrl}/api/data/thresholds`);
+    assert.equal(thrRes.status, 200);
+    const thrJson = await thrRes.json();
+    assert.equal(thrJson.thresholds.length, 35);
 
     const catRes = await fetch(`${baseUrl}/api/data/catalog`);
     assert.equal(catRes.status, 200);

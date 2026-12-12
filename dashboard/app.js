@@ -1330,9 +1330,13 @@
 
   function getCatalogIconKind(item) {
     const sub = String(item.sub || '').toLowerCase();
-    if (item.category === 'weapons') return 'unique_weapon';
+    if (item.category === 'weapons') return item.isStandardWeapon ? 'weapon' : 'unique_weapon';
     if (item.category === 'vehicles') return 'standout_car';
     if (item.category === 'gang_operations') return 'gang_operation';
+    if (item.category === 'challenges') return 'stunt_jump';
+    if (item.category === 'trophies') return 'kenton';
+    if (item.category === 'animals') return 'hunting';
+    if (item.category === 'side_missions') return 'side_mission';
     if (item.category === 'robberies') return sub.includes('bank') ? 'bank' : 'robbery';
     if (sub.includes('flamingo')) return 'flamingo';
     if (sub.includes('street art')) return 'street_art';
@@ -1377,14 +1381,16 @@
     };
 
     const mapVehicle = (r) => {
-      const sub = r.page || 'Vehicle';
+      const cls = r.page || 'Other';
+      const sub = `Base • ${cls}`;
       const rawName = r.display_name || r.game_name || r.model || r.name || '';
       return {
         category: 'vehicles',
         hash: normalizeHash(r.compendium_key || r.hash || r.model),
         rawName: r.model || rawName,
-        name: humanizeItemName(rawName, 'vehicles', sub, nextIdx(sub)),
+        name: humanizeItemName(rawName, 'vehicles', cls, nextIdx(sub)),
         sub,
+        isBaseVehicle: true,
         countsFor100: true
       };
     };
@@ -1671,133 +1677,150 @@
   }
 
   function computeThresholdCurrent(threshold) {
+    const tKey = String(threshold.key || '').toLowerCase();
     const name = String(threshold.category || '').toLowerCase();
     const lc = (state.liveChecklist && state.liveChecklist.counts) || {};
     const live = (k) => (typeof lc[k] === 'number' && Number.isFinite(lc[k]) ? lc[k] : 0);
 
-    if (name.includes('story')) {
+    if (tKey === 'narcotics' || tKey === 'jewelry' || tKey === 'markedbills' || tKey === 'vehiclesfenced') {
+      return live(tKey);
+    }
+    if (tKey === 'story' || (!tKey && name.includes('story'))) {
       return live('story');
     }
-    if (name.includes('optional task') || name.includes('side mission')) {
+    if (tKey === 'optionaltasks' || name.includes('optional task') || name.includes('side mission')) {
       return Math.max(live('optionaltasks'), countFoundPinsBySubcats(['side-missions']));
     }
-    if (name.includes('gang operation')) {
+    if (tKey === 'gangs' || name.includes('gang operation')) {
       return Math.max(live('gangs'), countCollectedInTab('gang_operations').done, countFoundPinsBySubcats(['operations']));
     }
-    if (name.includes('vehicle')) {
-      return Math.max(live('vehicles'), countCollectedInTab('vehicles').done);
+    if (tKey === 'vehicles' || (!tKey && name.includes('vehicle'))) {
+      const baseDone = state.catalog.vehicles.filter((v) => v.isBaseVehicle && isItemCollected('vehicles', v.hash)).length;
+      return Math.max(live('vehicles'), baseDone || countCollectedInTab('vehicles').done);
     }
-    if (name.includes('weapon')) {
-      return Math.max(live('weapons'), countCollectedInTab('weapons').done);
+    if (tKey === 'weapons' || (!tKey && name.includes('weapon'))) {
+      const stdDone = state.catalog.weapons.filter((w) => w.isStandardWeapon && isItemCollected('weapons', w.hash)).length;
+      return Math.max(live('weapons'), stdDone);
     }
-    if (name.includes('animal')) {
-      return live('animals');
+    if (tKey === 'animals' || name.includes('animal')) {
+      return Math.max(live('animals'), countCollectedInTab('animals').done);
     }
-    if (name.includes('vault')) {
+    if (tKey === 'vaults' || name.includes('vault')) {
       return live('vaults');
     }
-    if (name.includes('bank')) {
+    if (tKey === 'bankjobs' || name.includes('bank')) {
       const cat = state.catalog.robberies.filter(
         (r) => /fleeca|lombank|shorefront|bank/i.test(r.sub) && isItemCollected('robberies', r.hash)
       ).length;
       return Math.max(live('bankjobs'), cat, countFoundPinsBySubcats(['banks', 'big-banks']));
     }
-    if (name.includes('payday')) {
+    if (tKey === 'paydayloans' || name.includes('payday')) {
       const cat = state.catalog.robberies.filter(
         (r) => /payday/i.test(r.sub) && isItemCollected('robberies', r.hash)
       ).length;
       return Math.max(live('paydayloans'), cat, countFoundPinsBySubcats(['payday-loans']));
     }
-    if (name.includes('convenience') || name.includes('stick up')) {
+    if (tKey === 'stickups' || name.includes('convenience') || name.includes('stick up')) {
       const cat = state.catalog.robberies.filter(
         (r) => /convenience|liquor|fast food|deli/i.test(r.sub) && isItemCollected('robberies', r.hash)
       ).length;
       return Math.max(live('stickups'), cat, countFoundPinsBySubcats(['convenience', 'liquor', 'fast-food']));
     }
-    if (name.includes('smash')) {
+    if (tKey === 'smashngrabs' || name.includes('smash')) {
       const cat = state.catalog.robberies.filter(
         (r) => /jewelry|pawn/i.test(r.sub) && isItemCollected('robberies', r.hash)
       ).length;
       return Math.max(live('smashngrabs'), cat, countFoundPinsBySubcats(['jewelry', 'pawn-shops']));
     }
-    if (name.includes('flamingo')) {
+    if (tKey === 'flamingos' || name.includes('flamingo')) {
       const cat = state.catalog.collectibles.filter(
         (c) => /flamingo/i.test(c.sub) && isItemCollected('collectibles', c.hash)
       ).length;
       return Math.max(live('cat_flamingos'), cat, countFoundPinsBySubcats(['flamingos']));
     }
-    if (name.includes('playlist')) {
-      return Math.max(live('cat_playlists'), countFoundPinsBySubcats(['playlists']));
+    if (tKey === 'playlists' || name.includes('playlist')) {
+      return Math.max(live('cat_playlists'), live('playlists'), countFoundPinsBySubcats(['playlists']));
     }
-    if (name.includes('kenton')) {
+    if (tKey === 'kenton' || name.includes('kenton')) {
       return Math.max(live('kenton'), countFoundPinsBySubcats(['kenton']));
     }
-    if (name.includes('card')) {
+    if (tKey === 'cardsets' || name.includes('card')) {
       // Threshold asks for 15 completed card sets (18 sets total), not individual cards!
       return Math.max(live('cardsets'), countCompletedCardSets());
     }
-    if (name.includes('waink')) {
-      return Math.max(live('cat_landmarks'), countFoundPinsBySubcats(['landmarks', 'sculptures', 'curiosities', 'billboards', 'no-flusher']));
+    if (tKey === 'waink' || name.includes('waink')) {
+      return Math.max(live('cat_landmarks'), live('waink'), countFoundPinsBySubcats(['landmarks', 'sculptures', 'curiosities', 'billboards', 'no-flusher']));
     }
-    if (name.includes('stunt')) {
+    if (tKey === 'stunts' || name.includes('stunt')) {
       const catStunts = live('cat_stunt-jumps') + live('cat_under-bridges') + live('cat_knife-flights') + live('cat_base-jumps');
       return Math.max(live('stunts'), catStunts, countFoundPinsBySubcats(['stunt-jumps', 'base-jumps', 'knife-flights', 'under-bridges']));
     }
-    if (name.includes('hoop')) {
+    if (tKey === 'hoops' || name.includes('hoop')) {
       const cat = state.catalog.collectibles.filter(
         (c) => /hoop/i.test(c.sub) && isItemCollected('collectibles', c.hash)
       ).length;
       return Math.max(live('hoops'), cat, countFoundPinsBySubcats(['hoops']));
     }
-    if (name.includes('drone')) {
+    if (tKey === 'drones' || name.includes('drone')) {
       return Math.max(live('drones'), countFoundPinsBySubcats(['drone-races']));
     }
-    if (name.includes('race challenge')) {
+    if (tKey === 'racechallenges' || name.includes('race challenge')) {
       return live('racechallenges');
     }
-    if (name.includes('race')) {
+    if (tKey === 'races' || name.includes('race')) {
       return Math.max(live('races'), countFoundPinsBySubcats(['races']));
     }
-    if (name.includes('shooting')) {
+    if (tKey === 'shootingranges' || name.includes('shooting')) {
       return Math.max(live('shootingranges'), countFoundPinsBySubcats(['shooting-ranges']));
     }
-    if (name.includes('video game') || name.includes('arcade')) {
+    if (tKey === 'videogames' || name.includes('video game') || name.includes('arcade')) {
       return Math.max(live('videogames'), countFoundPinsBySubcats(['arcade']));
     }
-    if (name.includes('pool')) {
+    if (tKey === 'pool' || name.includes('pool')) {
       return Math.max(live('pool'), countFoundPinsBySubcats(['pool']));
     }
-    if (name.includes('golf')) {
+    if (tKey === 'minigolf' || name.includes('golf')) {
       return Math.max(live('minigolf'), countFoundPinsBySubcats(['golf']));
     }
-    if (name.includes('challenge')) {
-      return live('challenges');
+    if (tKey === 'challenges' || name.includes('challenge')) {
+      return Math.max(live('challenges'), countCollectedInTab('challenges').done);
     }
-    if (name.includes('bret')) {
+    if (tKey === 'bret' || name.includes('bret')) {
       return live('bret');
     }
-    if (name.includes('underwater')) {
+    if (tKey === 'underwater' || name.includes('underwater')) {
       const cat = state.catalog.collectibles.filter(
         (c) => /underwater|treasure|dive/i.test(c.sub) && isItemCollected('collectibles', c.hash)
       ).length;
       return Math.max(live('underwater'), live('cat_underwater'), cat, countFoundPinsBySubcats(['underwater']));
     }
-    if (name.includes('style')) {
+    if (tKey === 'styles' || name.includes('style')) {
       return Math.max(live('styles'), countFoundPinsBySubcats(['style-magazines']));
     }
-    if (name.includes('magazine') || name.includes('book') || name.includes('comic')) {
+    if (tKey === 'magazines' || name.includes('magazine') || name.includes('book') || name.includes('comic')) {
       const cat = state.catalog.collectibles.filter(
         (c) => /magazine|book|comic/i.test(c.sub) && isItemCollected('collectibles', c.hash)
       ).length;
       return Math.max(live('magazines'), cat, countFoundPinsBySubcats(['reading', 'book-swaps', 'style-magazines']));
     }
-    if (name.includes('meditation')) {
+    if (tKey === 'meditation' || name.includes('meditation')) {
       const cat = state.catalog.collectibles.filter(
         (c) => /meditation/i.test(c.sub) && isItemCollected('collectibles', c.hash)
       ).length;
       return Math.max(live('meditation'), cat, countFoundPinsBySubcats(['meditations']));
     }
     return 0;
+  }
+
+  function formatThresholdValue(val, unit) {
+    const n = Math.round(Number(val || 0));
+    if (unit === 'dollars') {
+      return n >= 1000 ? `$${Math.round(n / 1000)}k` : `$${n}`;
+    }
+    if (unit === 'percent') {
+      return `${n}%`;
+    }
+    return String(n);
   }
 
   function renderThresholdsAndOverall() {
@@ -1810,20 +1833,26 @@
     }
 
     list.innerHTML = '';
-    let pctSum = 0;
+    let weightedSum = 0;
+    let weightTotal = 0;
 
     for (const t of state.thresholds) {
       const req = Math.max(1, Number(t.required_for_100 || 1));
       const cur = computeThresholdCurrent(t);
       const ratio = Math.min(1, cur / req);
-      pctSum += ratio;
+      const w = Number(t.weight) > 0 ? Number(t.weight) : 1;
+      weightedSum += ratio * w;
+      weightTotal += w;
+
+      const curTxt = formatThresholdValue(cur, t.unit);
+      const reqTxt = formatThresholdValue(req, t.unit);
 
       const item = document.createElement('div');
       item.className = 'threshold-item';
       item.innerHTML = `
         <div class="threshold-top">
           <span class="threshold-name" title="${escapeHtml(t.category)}">${escapeHtml(t.category)}</span>
-          <span class="threshold-nums ${ratio >= 1 ? 'done' : ''}">${cur}/${req}</span>
+          <span class="threshold-nums ${ratio >= 1 ? 'done' : ''}">${curTxt}/${reqTxt}</span>
         </div>
         <div class="progress-track">
           <div class="progress-fill" style="width: ${(ratio * 100).toFixed(1)}%"></div>
@@ -1832,7 +1861,7 @@
       list.appendChild(item);
     }
 
-    const overallPct = (pctSum / state.thresholds.length) * 100;
+    const overallPct = weightTotal > 0 ? (weightedSum / weightTotal) * 100 : 0;
     const pctEl = document.getElementById('overall-pct');
     const barEl = document.getElementById('overall-bar');
     if (pctEl) pctEl.textContent = `${overallPct.toFixed(1)}%`;
@@ -2260,8 +2289,12 @@
         if (state.activeTab === 'trophies') renderCatalogTable(false);
       } else if (msg.type === 'extended_progress_update' && msg.extendedProgress) {
         state.extendedProgress = msg.extendedProgress;
+        if (typeof state.syncExtendedCompendiumProgress === 'function') {
+          state.syncExtendedCompendiumProgress(msg.extendedProgress);
+        }
         updateTabCounts();
-        if (['challenges', 'trophies', 'animals', 'side_missions'].includes(state.activeTab)) {
+        renderThresholdsAndOverall();
+        if (['weapons', 'vehicles', 'challenges', 'trophies', 'animals', 'side_missions'].includes(state.activeTab)) {
           renderCatalogTable(false);
         }
       } else if (msg.type === 'waypoint_updated') {
@@ -3189,10 +3222,15 @@
           items: []
         },
         {
+          id: 'standout-vehicles',
+          title: 'STANDOUT VEHICLES',
+          dynamicStandoutClasses: true,
+          items: []
+        },
+        {
           id: 'vehicles',
           title: 'VEHICLES',
           items: [
-            { key: 'standouts', label: 'Standout vehicles', catIds: ['standouts'], icon: 'standout_car', defaultOn: true },
             { key: 'randy-wishlist', label: "Randy's Wish List", catIds: ['randy-wishlist'], icon: 'randy_car', defaultOn: true },
             { key: 'moses-vehicles', label: 'Vehicles for Moses', catIds: ['moses-vehicles'], icon: 'moses_car', defaultOn: true },
             { key: 'wyman', label: 'Find cars for Wyman', catIds: ['wyman'], icon: 'wyman_car', defaultOn: true },
@@ -3273,6 +3311,7 @@
       const parsedMarkers = [];
       const subcatTotals = new Map();
       const cardSetsSeen = new Map();
+      const standoutClassesSeen = new Map();
       const activeSubcats = new Set();
 
       for (const sec of GTA6MAP_SECTIONS) {
@@ -3369,8 +3408,21 @@
         }
       }
 
+      const extUniqueWeaps = (state.extendedData && state.extendedData.weapons && Array.isArray(state.extendedData.weapons.unique))
+        ? state.extendedData.weapons.unique
+        : [];
+      const extStdWeaps = (state.extendedData && state.extendedData.weapons && Array.isArray(state.extendedData.weapons.standard))
+        ? state.extendedData.weapons.standard
+        : [];
+      const extUniqueByHash = new Map();
+      for (const uw of extUniqueWeaps) {
+        const h = normalizeHash(uw.id);
+        if (h) extUniqueByHash.set(h, uw);
+      }
+
       if (Array.isArray(weaponsData)) {
         const weaponCatalog = [];
+        const seenWeaponKeys = new Set();
         for (const w of weaponsData) {
           if (!Number.isFinite(w.wx) || !Number.isFinite(w.wy)) continue;
           const subKey = w.isUnique ? 'unique-weapons' : 'weapon-pickups';
@@ -3397,19 +3449,54 @@
           };
           parsedMarkers.push(weaponMarker);
           if (w.isUnique) {
+            const hNorm = normalizeHash(w.kitHash || '') || normalizeHash(w.id || w.name) || `uw_${w.id}`;
+            const extMatch = extUniqueByHash.get(hNorm);
+            const wCls = (extMatch && extMatch.weaponClass) || 'Unique Variants';
+            seenWeaponKeys.add(hNorm);
+            if (w.name) seenWeaponKeys.add(w.name.toLowerCase());
             weaponCatalog.push({
               category: 'weapons',
-              hash: normalizeHash(w.kitHash || '') || normalizeHash(w.id || w.name) || `uw_${w.id}`,
+              hash: hNorm,
               rawName: w.name,
               name: w.name || 'Unique Weapon',
-              sub: w.region ? `Unique • ${w.region}` : 'Unique Weapon',
+              sub: `Unique • ${wCls}`,
               wx: w.wx,
               wy: w.wy,
               markerSubcat: 'unique-weapons',
               markerRef: weaponMarker,
-              countsFor100: true
+              countsFor100: false
             });
           }
+        }
+        // Complete all 130 unique weapon variants (including mission/gang rewards without map coords)
+        for (const uw of extUniqueWeaps) {
+          const hNorm = normalizeHash(uw.id);
+          const lblLower = String(uw.label || uw.name || '').toLowerCase();
+          if ((hNorm && seenWeaponKeys.has(hNorm)) || (lblLower && seenWeaponKeys.has(lblLower))) continue;
+          if (hNorm) seenWeaponKeys.add(hNorm);
+          weaponCatalog.push({
+            category: 'weapons',
+            hash: hNorm || uw.id,
+            rawName: uw.name,
+            name: uw.label || uw.name,
+            sub: `Unique • ${uw.weaponClass || 'Unique Variants'}`,
+            countsFor100: false
+          });
+        }
+        // Include Standard Issue weapons (counted toward 50/66 in 100% completion)
+        for (const sw of extStdWeaps) {
+          const hNorm = normalizeHash(sw.id);
+          if (!hNorm || seenWeaponKeys.has(hNorm)) continue;
+          seenWeaponKeys.add(hNorm);
+          weaponCatalog.push({
+            category: 'weapons',
+            hash: hNorm,
+            rawName: sw.name,
+            name: sw.label || sw.name,
+            sub: `Standard • ${sw.weaponClass || 'Standard Issue'}`,
+            isStandardWeapon: true,
+            countsFor100: true
+          });
         }
         state.catalog.weapons = weaponCatalog;
       }
@@ -3417,20 +3504,31 @@
       if (Array.isArray(extraPoisData)) {
         for (const ep of extraPoisData) {
           if (!Number.isFinite(ep.wx) || !Number.isFinite(ep.wy)) continue;
-          const subKey = ep.subcat;
+          let subKey = ep.subcat;
+          let catLabel = ep.catName || subKey;
+          if (ep.subcat === 'standouts') {
+            const vCls = ep.vehicleClass || 'Other Standouts';
+            subKey = `standout:${vCls}`;
+            catLabel = `Standout • ${vCls}`;
+            if (!standoutClassesSeen.has(subKey)) {
+              standoutClassesSeen.set(subKey, { key: subKey, label: vCls, icon: 'standout_car' });
+              activeSubcats.add(subKey);
+            }
+          }
           subcatTotals.set(subKey, (subcatTotals.get(subKey) || 0) + 1);
           parsedMarkers.push({
             id: ep.id || `${subKey}_${parsedMarkers.length}`,
-            name: ep.name || ep.catName,
+            name: ep.name || catLabel,
             subtitle: ep.region || '',
             desc: ep.desc || '',
             screenshotUrl: ep.screenshotUrl || '',
             gameHash: '',
             category: ep.subcat && ep.subcat.startsWith('cardset:') ? 'collectibles' : ep.section.toLowerCase(),
             sectionTitle: ep.section,
-            catId: subKey,
+            catId: ep.subcat || subKey,
             subcatKey: subKey,
-            catName: ep.catName || subKey,
+            catName: catLabel,
+            vehicleClass: ep.vehicleClass || '',
             region: ep.region || '',
             wx: ep.wx,
             wy: ep.wy,
@@ -3470,6 +3568,10 @@
       if (cardsSection) {
         cardsSection.items = Array.from(cardSetsSeen.values()).sort((a, b) => a.label.localeCompare(b.label));
       }
+      const standoutSection = GTA6MAP_SECTIONS.find((s) => s.dynamicStandoutClasses);
+      if (standoutSection) {
+        standoutSection.items = Array.from(standoutClassesSeen.values()).sort((a, b) => a.label.localeCompare(b.label));
+      }
 
       state.markers = parsedMarkers;
       state.activeSubcats = activeSubcats;
@@ -3480,7 +3582,11 @@
         if (/^card:\s*/i.test(String(sub || ''))) {
           return `cardset:${String(sub).replace(/^card:\s*/i, '').trim()}`;
         }
-        if (cat === 'weapons') return 'unique-weapons';
+        if (cat === 'vehicles') {
+          const m = String(sub || '').match(/^Standout\s*•\s*(.+)/i);
+          return m ? `standout:${m[1].trim()}` : '';
+        }
+        if (cat === 'weapons') return /^Unique\s*•/i.test(String(sub || '')) ? 'unique-weapons' : '';
         if (cat === 'gang_operations') return 'operations';
         if (cat === 'robberies') {
           if (s.includes('jewelry') || s.includes('smash')) return 'jewelry';
@@ -3516,9 +3622,9 @@
             foundBySubcat.set(m.subcatKey, (foundBySubcat.get(m.subcatKey) || 0) + 1);
           }
         }
-        // Also merge live synced catalog counts (collectibles, weapons, gang_operations, robberies)
+        // Also merge live synced catalog counts (collectibles, vehicles, weapons, gang_operations, robberies)
         const catalogFoundBySubcat = new Map();
-        for (const tabKey of ['collectibles', 'weapons', 'gang_operations', 'robberies']) {
+        for (const tabKey of ['collectibles', 'vehicles', 'weapons', 'gang_operations', 'robberies']) {
           for (const it of state.catalog[tabKey] || []) {
             if (!isItemCollected(it.category, it.hash)) continue;
             const sk = mapCatalogSubToSubcatKey(it.category, it.sub);
@@ -3616,6 +3722,33 @@
       normalizeCatalogResponse(catalogData);
     }
 
+    const syncExtendedCompendiumProgress = (ep) => {
+      if (!ep || typeof ep !== 'object') return;
+      for (const [arrKey, catName] of [
+        ['weapons', 'weapons'],
+        ['vehicles', 'vehicles']
+      ]) {
+        const list = Array.isArray(ep[arrKey]) ? ep[arrKey] : [];
+        for (const rawId of list) {
+          const h = normalizeHash(rawId);
+          if (!h) continue;
+          const ik = makeItemKey(catName, h);
+          if (!state.progressMap.get(ik)?.collected) {
+            state.progressMap.set(ik, {
+              itemKey: ik,
+              category: catName,
+              item_hash: h,
+              item_name: rawId,
+              collected: true,
+              source: 'save_parser',
+              updatedAt: Date.now()
+            });
+          }
+        }
+      }
+    };
+    state.syncExtendedCompendiumProgress = syncExtendedCompendiumProgress;
+
     const applyServerProgress = (sp, opts = { persist: true }) => {
       if (!sp) return;
       state.lastServerProgress = sp;
@@ -3630,6 +3763,7 @@
       }
       if (sp.extendedProgress && typeof sp.extendedProgress === 'object') {
         state.extendedProgress = sp.extendedProgress;
+        syncExtendedCompendiumProgress(sp.extendedProgress);
       }
       if (Number.isFinite(sp.lastTelemetryAt) && sp.lastTelemetryAt > state.lastTelemetryAt) {
         state.lastTelemetryAt = sp.lastTelemetryAt;
@@ -3713,6 +3847,41 @@
 
     if (calData && (calData.matrix || calData.points)) {
       applyCalibrationState(calData);
+    }
+
+    // Merge full Base Vehicle Compendium (271+ models) + Standout Vehicles (316) by Class into right-hand Vehicles tab
+    const existingVehHashes = new Set((state.catalog.vehicles || []).map((v) => normalizeHash(v.hash)).filter(Boolean));
+    const extVehicles = (state.extendedData && Array.isArray(state.extendedData.vehicles)) ? state.extendedData.vehicles : [];
+    for (const ev of extVehicles) {
+      const hNorm = normalizeHash(ev.id);
+      if (!hNorm || existingVehHashes.has(hNorm)) continue;
+      existingVehHashes.add(hNorm);
+      state.catalog.vehicles.push({
+        category: 'vehicles',
+        hash: hNorm,
+        rawName: ev.name || ev.label,
+        name: ev.label || ev.name || hNorm,
+        sub: `Base • ${ev.vehicleClass || 'Other'}`,
+        isBaseVehicle: true,
+        countsFor100: true
+      });
+    }
+    for (const sm of state.markers) {
+      if (sm.catId !== 'standouts') continue;
+      const hNorm = normalizeHash(sm.id || sm.name);
+      state.catalog.vehicles.push({
+        category: 'vehicles',
+        hash: hNorm,
+        rawName: sm.name,
+        name: sm.name,
+        sub: `Standout • ${sm.vehicleClass || 'Other Standouts'}`,
+        markerSubcat: sm.subcatKey,
+        markerRef: sm,
+        wx: sm.wx,
+        wy: sm.wy,
+        isStandoutVehicle: true,
+        countsFor100: false
+      });
     }
 
     // Link right-hand catalog items to real map coordinates & pin gameHash for bidirectional sync
@@ -3894,8 +4063,8 @@
           'landmarks', 'sculptures', 'curiosities', 'billboards', 'no-flusher',
           'book-swaps', 'reading', 'playlists', 'flamingos', 'kenton',
           'underwater', 'style-magazines', 'unique-weapons',
-          'standouts', 'randy-wishlist', 'moses-vehicles', 'wyman',
-          ...allKeys.filter((k) => k.startsWith('cardset:'))
+          'randy-wishlist', 'moses-vehicles', 'wyman',
+          ...allKeys.filter((k) => k.startsWith('cardset:') || k.startsWith('standout:'))
         ]);
       }
       if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();

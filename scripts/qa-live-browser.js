@@ -576,7 +576,7 @@ async function run() {
 
     // 14. Update Checker API, Zero Console Errors
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.3.0-beta.2', 'Update API must report 1.3.0-beta.2');
+    assert.equal(updateApi.currentVersion, '1.3.0-beta.3', 'Update API must report 1.3.0-beta.3');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
        pill.textContent = '⬆ Update v1.3.1';
@@ -702,7 +702,12 @@ async function run() {
         kenton: totalOf("Kenton's treasures"),
         banks: totalOf('Banks'),
         golf: totalOf('Golf'),
-        gangTab: document.getElementById('tab-cnt-gang_operations')?.textContent?.trim() || ''
+        gangTab: document.getElementById('tab-cnt-gang_operations')?.textContent?.trim() || '',
+        vehTabTotal: Number((document.getElementById('tab-cnt-vehicles')?.textContent?.split('/')[1]) || 0),
+        weapTabTotal: Number((document.getElementById('tab-cnt-weapons')?.textContent?.split('/')[1]) || 0),
+        thresholdsCount: document.querySelectorAll('#thresholds-list .threshold-item').length,
+        standoutClassPills: document.querySelectorAll('.g6-section[data-sec="standout-vehicles"] .g6-subcat-pill').length,
+        standoutSecHasMuscle: Boolean(Array.from(document.querySelectorAll('.g6-section[data-sec="standout-vehicles"] .g6-subcat-label')).some((el) => el.textContent.trim() === 'Muscle Cars'))
       };
     `);
     assert.equal(countParities.styleMagazines, 45, 'Style magazines must be 45');
@@ -713,6 +718,10 @@ async function run() {
     assert.ok(countParities.banks >= 14, `Banks >= 14, got ${countParities.banks}`);
     assert.ok(countParities.golf >= 6, `Golf >= 6, got ${countParities.golf}`);
     assert.equal(countParities.gangTab, '0/40', 'Gang Ops catalog must be 40');
+    assert.equal(countParities.thresholdsCount, 35, 'Official 100% thresholds must have all 35 rows');
+    assert.ok(countParities.standoutClassPills >= 10 && countParities.standoutSecHasMuscle, 'Standout Vehicles sidebar section must be split by class');
+    assert.ok(countParities.vehTabTotal > 550, `Vehicles tab total > 550 (Base + Standout), got ${countParities.vehTabTotal}`);
+    assert.ok(countParities.weapTabTotal >= 196, `Weapons tab total >= 196 (130 Unique + Standard), got ${countParities.weapTabTotal}`);
 
     record(
       '15. v1.3.0 UI Features & 4 Extended Tabs',

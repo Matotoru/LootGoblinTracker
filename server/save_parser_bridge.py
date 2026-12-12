@@ -245,7 +245,7 @@ def extract_from_jsav_bytes(jsav_bytes):
     except Exception:
         pass
 
-    extended_progress = {"challenges": None, "animals": [], "sideMissions": []}
+    extended_progress = {"challenges": None, "animals": [], "weapons": [], "vehicles": [], "sideMissions": []}
     try:
         import challenges
 
@@ -276,11 +276,13 @@ def extract_from_jsav_bytes(jsav_bytes):
         comp_res = compendium.read(jsav_bytes)
         if isinstance(comp_res, dict):
             for grp in comp_res.get("types") or []:
-                if isinstance(grp, dict) and grp.get("group") == "animals":
-                    extended_progress["animals"] = [
+                if not isinstance(grp, dict):
+                    continue
+                gname = grp.get("group")
+                if gname in ("animals", "weapons", "vehicles"):
+                    extended_progress[gname] = [
                         e.get("id") for e in (grp.get("entries") or []) if isinstance(e, dict) and e.get("discovered") and e.get("id")
                     ]
-                    break
     except Exception:
         pass
 
@@ -564,12 +566,96 @@ def build_catalog_meta():
     ]
     side_missions_out.sort(key=lambda x: (x["chapter"] if isinstance(x["chapter"], int) else 99, x["title"].lower()))
 
+    import vehicles_compendium as vc
+
+    def classify_weapon_class(raw_name):
+        s = str(raw_name or "").lower()
+        if "_pistol_" in s or "revolver" in s:
+            return "Pistols"
+        if "_smg_" in s or "_pdw_" in s:
+            return "SMGs & PDWs"
+        if "_shotgun_" in s or "_sbs_" in s:
+            return "Shotguns"
+        if "_autorifle_" in s or "_rifle_" in s or "_tacrifle_" in s:
+            return "Rifles & Carbines"
+        if "_sniper_" in s or "_marksman_" in s:
+            return "Sniper & Marksman"
+        if "_heavy_" in s or "_launched_" in s or "mg" in s:
+            return "Heavy & Launchers"
+        if "_melee_" in s:
+            return "Melee"
+        return "Throwables & Special"
+
+    def humanize_internal_name(raw_name, fallback_prefix=""):
+        s = str(raw_name or "")
+        for pfx in ("weaponspec_", "weaponkit_", "weapon_"):
+            if s.startswith(pfx):
+                s = s[len(pfx) :]
+                break
+        parts = [p for p in s.replace("_default", "").replace("_01a", "").replace("_02a", "").replace("_01", "").split("_") if p]
+        if len(parts) >= 2 and parts[0] in ("melee", "pistol", "smg", "shotgun", "autorifle", "tacrifle", "heavy", "launched", "special", "proximity", "thrown"):
+            parts = parts[1:]
+        txt = " ".join(p.capitalize() for p in parts).strip()
+        return txt or (fallback_prefix + str(raw_name or ""))
+
+    seen_veh_hashes = set()
+    vehicles_out = []
+    vc_cands = compendium.CANDIDATES.get(compendium.T_VEHICLES) or []
+    vc_by_name = {str(c.get("name") or "").lower(): c for c in vc_cands if isinstance(c, dict)}
+    for model_key, info in vc.PAGE_OF.items():
+        v_cls = info[0] if isinstance(info, (list, tuple)) and info else "Utility"
+        cand = vc_by_name.get(model_key.lower())
+        if cand:
+            hid = f"0x{cand['hash']:08x}"
+            seen_veh_hashes.add(hid)
+            lbl = cand.get("label") or humanize_internal_name(cand.get("name"))
+            vehicles_out.append({"id": hid, "name": cand.get("name") or model_key, "label": lbl, "vehicleClass": v_cls, "isBase": True})
+        else:
+            hv = compendium.joaat(model_key) if hasattr(compendium, "joaat") else None
+            if hv is not None:
+                hid = f"0x{hv:08x}"
+                seen_veh_hashes.add(hid)
+                vehicles_out.append({"id": hid, "name": model_key, "label": model_key.upper(), "vehicleClass": v_cls, "isBase": True})
+    for c in vc_cands:
+        if not isinstance(c, dict):
+            continue
+        hid = f"0x{c['hash']:08x}"
+        if hid in seen_veh_hashes:
+            continue
+        seen_veh_hashes.add(hid)
+        nm = str(c.get("name") or "").lower()
+        v_cls = vc.PAGE_OF[nm][0] if nm in vc.PAGE_OF else "Utility"
+        vehicles_out.append({
+            "id": hid,
+            "name": c.get("name") or hid,
+            "label": c.get("label") or humanize_internal_name(c.get("name")),
+            "vehicleClass": v_cls,
+            "isBase": True,
+        })
+
+    w_cands = compendium.CANDIDATES.get(compendium.T_WEAPONS) or []
+    unique_weapons_out = []
+    standard_weapons_out = []
+    for c in w_cands:
+        if not isinstance(c, dict):
+            continue
+        nm = str(c.get("name") or "")
+        hid = f"0x{c['hash']:08x}"
+        w_cls = classify_weapon_class(nm)
+        lbl = c.get("label") or humanize_internal_name(nm)
+        if "weaponkit" in nm.lower():
+            unique_weapons_out.append({"id": hid, "name": nm, "label": lbl, "weaponClass": w_cls})
+        elif "standard" in (c.get("counts") or ()):
+            standard_weapons_out.append({"id": hid, "name": nm, "label": lbl, "weaponClass": w_cls})
+
     return {
         "ok": True,
         "regions": regions_out,
         "challenges": {"categories": challenge_cats, "known": known_challenges, "of": 80},
         "trophies": trophies_out,
         "animals": animals_out,
+        "vehicles": vehicles_out,
+        "weapons": {"unique": unique_weapons_out, "standard": standard_weapons_out},
         "sideMissions": side_missions_out,
     }
 
