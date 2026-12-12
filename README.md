@@ -60,6 +60,10 @@ node --test test/*.test.js
 
 Huge thanks to the authors and contributors of the open-source projects, databases, and tools that made this tracker possible (each third-party component retains its original license):
 
+#### Contributors
+- **[Matotoru](https://github.com/Matotoru)** — Project creator, direction, testing, and release maintainer.
+- **Antigravity** *(Google DeepMind)* — AI co-author & engineering assistant (architecture, C++ plugin, backend, UI, and testing).
+
 #### Runtime & Modding Infrastructure
 - **[skuza-oss/vodka](https://github.com/skuza-oss/vodka)** — Xbox-to-PC runtime launcher & environment (`vodka.exe`, XGameSave container format).
 - **[modpapi/scripthook-vi](https://github.com/modpapi/scripthook-vi)** — ScriptHook VI native plugin host (`shvi`, `.asi` loading, `native_call` runtime API).
@@ -136,6 +140,10 @@ node --test test/*.test.js
 ### Использованные ресурсы и благодарности
 
 Огромная благодарность авторам и контрибьюторам открытых проектов, баз данных и инструментов, без которых этот трекер был бы невозможен (все сторонние компоненты сохраняют свои оригинальные лицензии):
+
+#### Авторы и контрибьюторы
+- **[Matotoru](https://github.com/Matotoru)** — создатель проекта, идеи, тестирование и публикация релизов.
+- **Antigravity** *(Google DeepMind)* — AI-соавтор разработки (архитектура, C++-плагин, бэкенд, интерфейс и тестирование).
 
 #### Среда запуска и моддинг-инфраструктура
 - **[skuza-oss/vodka](https://github.com/skuza-oss/vodka)** — лаунчер и среда запуска (`vodka.exe`, формат контейнеров сохранений XGameSave).
