@@ -451,7 +451,7 @@
   function jumpToMapMarker(m, zoomFloor = 3.25) {
     if (!m) return;
     const ws = document.getElementById('workspace');
-    if (ws && ws.getAttribute('data-view') === 'progress') {
+    if (ws && ws.getAttribute('data-view') === 'catalog') {
       ws.setAttribute('data-view', 'split');
       document.querySelectorAll('.view-switcher button').forEach((b) => {
         b.classList.toggle('active', b.getAttribute('data-view') === 'split');
@@ -1903,6 +1903,7 @@
     if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
     if (pinMatched) {
       renderMarkers();
+      renderThresholdsAndOverall();
     }
     if (!silent) showToast(`Auto-marked: ${item.name} (${item.category})`);
   }
@@ -2022,8 +2023,14 @@
     let currentMatches = [];
 
     const closeResults = () => {
+      resultsEl.classList.add('hidden');
       resultsEl.hidden = true;
       resultsEl.innerHTML = '';
+    };
+
+    const showResults = () => {
+      resultsEl.classList.remove('hidden');
+      resultsEl.hidden = false;
     };
 
     const renderMatches = (query) => {
@@ -2051,7 +2058,7 @@
       resultsEl.innerHTML = '';
       if (!currentMatches.length) {
         resultsEl.innerHTML = '<div class="map-search-empty">No matching markers</div>';
-        resultsEl.hidden = false;
+        showResults();
         return;
       }
       for (const m of currentMatches) {
@@ -2061,10 +2068,10 @@
         const svgHtml = window.GTA6Icons ? window.GTA6Icons.getMarkerSvg(m) : '';
         const foundBadge = isMarkerFound(m) ? '<span class="map-search-found">✓</span>' : '';
         btn.innerHTML = `
-          <span class="map-search-ico">${svgHtml}</span>
-          <span class="map-search-text">
-            <span class="map-search-title">${escapeHtml(m.name || m.id)}${foundBadge}</span>
-            <span class="map-search-sub">${escapeHtml([m.catName, m.subtitle].filter(Boolean).join(' • '))}</span>
+          <span class="map-search-item-icon">${svgHtml}</span>
+          <span class="map-search-item-text">
+            <span class="map-search-item-title">${escapeHtml(m.name || m.id)}${foundBadge}</span>
+            <span class="map-search-item-sub">${escapeHtml([m.catName, m.subtitle].filter(Boolean).join(' • '))}</span>
           </span>
         `;
         btn.addEventListener('click', () => {
@@ -2073,7 +2080,7 @@
         });
         resultsEl.appendChild(btn);
       }
-      resultsEl.hidden = false;
+      showResults();
     };
 
     input.addEventListener('input', () => renderMatches(input.value));
@@ -2120,8 +2127,9 @@
       for (const r of records) {
         if (r && r.itemKey) state.progressMap.set(r.itemKey, r);
       }
-      if (typeof applyServerProgressFn === 'function' && state.lastServerProgress) {
-        applyServerProgressFn(state.lastServerProgress, { persist: false });
+      const latestServer = (await fetchJsonSafe('/api/progress')) || state.lastServerProgress;
+      if (typeof applyServerProgressFn === 'function' && latestServer) {
+        applyServerProgressFn(latestServer, { persist: false });
       }
       if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
       renderMarkers();
@@ -2171,6 +2179,7 @@
     if (res && res.updateAvailable && res.releaseUrl) {
       pill.href = res.releaseUrl;
       pill.textContent = `⬆ Update v${res.latestVersion}`;
+      pill.classList.remove('hidden');
       pill.hidden = false;
     }
   }
@@ -2758,6 +2767,31 @@
             x: (ep.wx - LAND_WORLD.xMin) / (LAND_WORLD.xMax - LAND_WORLD.xMin),
             y: (LAND_WORLD.yMax - ep.wy) / (LAND_WORLD.yMax - LAND_WORLD.yMin)
           });
+        }
+      }
+
+      // Attach mapped basketballhoopN hashes from placesData.pts.hoops onto extra_pois hoops by nearest coordinates
+      if (placesData && placesData.pts && placesData.pts.hoops && placesData.pts.hoops.k && Array.isArray(placesData.pts.hoops.p)) {
+        const hp = placesData.pts.hoops;
+        const hoopMarkers = parsedMarkers.filter((m) => m.subcatKey === 'hoops' && Number.isFinite(m.wx) && Number.isFinite(m.wy));
+        for (const [idxStr, rawKey] of Object.entries(hp.k)) {
+          const i = Number(idxStr);
+          if (!Number.isInteger(i) || i * 3 + 1 >= hp.p.length) continue;
+          const px = hp.p[i * 3];
+          const py = hp.p[i * 3 + 1];
+          let best = null;
+          let bestD = 60;
+          for (const hm of hoopMarkers) {
+            if (hm.gameHash) continue;
+            const d = Math.hypot(hm.wx - px, hm.wy - py);
+            if (d < bestD) {
+              bestD = d;
+              best = hm;
+            }
+          }
+          if (best) {
+            best.gameHash = joaat32Hex(`basketballhoop${String(rawKey)}`);
+          }
         }
       }
 
