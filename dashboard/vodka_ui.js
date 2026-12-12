@@ -56,12 +56,12 @@
           { label: 'larp.exe', ok: detected.larpExeExists },
           { label: 'xinput1_4.dll', ok: detected.proxyDllInstalled },
           { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
-          { label: 'auto_tracker.asi', ok: detected.asiInstalled },
+          { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: detected.asiInstalled && detected.pluginOutdated ? 'Outdated — click Install Plugin!' : undefined },
         ]
       : [
           { label: 'vodka.exe', ok: detected.vodkaExeExists },
           { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
-          { label: 'auto_tracker.asi', ok: detected.asiInstalled },
+          { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: detected.asiInstalled && detected.pluginOutdated ? 'Outdated — click Install Plugin!' : undefined },
           { label: 'VISE .luau', ok: detected.viseInstalled },
           { label: 'LARP_NO_MODS', ok: !detected.larpNoMods, warnText: detected.larpNoMods ? 'BLOCKED (=1)' : 'OK' },
         ];

@@ -40,7 +40,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.3.0-beta.6';
+const APP_VERSION = '1.3.0-beta.7';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -549,6 +549,8 @@ function createServer(options = {}) {
         liveExploredRegionsMap.set(slug, { slug, name: msg.name || slug });
         broadcast({ type: 'regions_update', exploredRegions: getMergedExploredRegions(), ts: Date.now() });
       }
+    } else if (msg.type === 'waypoint_ack') {
+      broadcast({ type: 'waypoint_ack', ...msg, ts: Date.now() });
     }
   });
 
@@ -954,7 +956,9 @@ function createServer(options = {}) {
         };
         await sendCommandToPlugin({ cmd: 'set_waypoint', x: wx, y: wy, z: wz });
         broadcast({ type: 'waypoint_updated', waypoint: activeWaypoint, ts: Date.now() });
-        sendJson(res, 200, { ok: true, waypoint: activeWaypoint });
+        const gameLive = Boolean(lastTelemetryAt && Date.now() - lastTelemetryAt < 10000);
+        const pluginOutdated = Boolean(detectVodkaEnvironment().detected.pluginOutdated);
+        sendJson(res, 200, { ok: true, waypoint: activeWaypoint, gameLive, pluginOutdated });
       } catch (err) {
         sendJson(res, 400, { ok: false, error: err.message });
       }

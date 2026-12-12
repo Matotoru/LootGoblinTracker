@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -111,7 +112,33 @@ function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH) {
         );
 
   const viseInstalled = Boolean(vodkaDir && fs.existsSync(path.join(vodkaDir, 'scripts', 'auto_tracker.luau')));
-  const builtAsiExists = fs.existsSync(path.join(REPO_ROOT, 'plugin', 'build', 'auto_tracker.asi'));
+  const builtAsiPath = path.join(REPO_ROOT, 'plugin', 'build', 'auto_tracker.asi');
+  const builtAsiExists = fs.existsSync(builtAsiPath);
+  const installedAsiPath =
+    runtimeMode === 'larpcity'
+      ? larpBinDir
+        ? path.join(larpBinDir, 'shvi', 'plugins', 'auto_tracker.asi')
+        : ''
+      : modsDir
+        ? path.join(modsDir, 'shvi', 'plugins', 'auto_tracker.asi')
+        : '';
+
+  let pluginOutdated = false;
+  if (asiInstalled && builtAsiExists && installedAsiPath && fs.existsSync(installedAsiPath)) {
+    try {
+      const s1 = fs.statSync(installedAsiPath);
+      const s2 = fs.statSync(builtAsiPath);
+      if (s1.size !== s2.size) {
+        pluginOutdated = true;
+      } else {
+        const h1 = crypto.createHash('sha256').update(fs.readFileSync(installedAsiPath)).digest('hex');
+        const h2 = crypto.createHash('sha256').update(fs.readFileSync(builtAsiPath)).digest('hex');
+        pluginOutdated = h1 !== h2;
+      }
+    } catch {
+      pluginOutdated = false;
+    }
+  }
   const runtimeBundled = fs.existsSync(
     path.join(REPO_ROOT, 'runtime', 'scripthook-vi', 'mods-folder', 'mods', 'ScriptHookVI.dll')
   );
@@ -141,6 +168,8 @@ function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH) {
       modsDir,
       shviDllInstalled,
       asiInstalled,
+      pluginOutdated,
+      installedAsiPath,
       viseInstalled,
       builtAsiExists,
       runtimeBundled,

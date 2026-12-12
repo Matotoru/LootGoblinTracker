@@ -2652,6 +2652,10 @@
         }
       } else if (msg.type === 'waypoint_updated') {
         applyActiveWaypoint(msg.waypoint || null);
+      } else if (msg.type === 'waypoint_ack') {
+        if (msg.action === 'set' && (msg.waypoint_active || msg.blip)) {
+          showToast(`📍 In-game GPS confirmed (${msg.waypoint_active ? 'Waypoint' : 'Blip'})!`);
+        }
       } else if (msg.type === 'calibration_updated') applyCalibrationState(msg);
     };
 
@@ -3023,6 +3027,9 @@
       if (json && json.ok && json.waypoint) {
         applyActiveWaypoint(json.waypoint);
         showToast(`GPS Waypoint set: ${json.waypoint.name}`);
+        if (json.pluginOutdated) {
+          showToast('⚠ Installed auto_tracker.asi is outdated! Open ⚙ Setup → Install Plugin & restart game.');
+        }
       }
     } catch (err) {
       showToast(`Waypoint error: ${err.message}`);

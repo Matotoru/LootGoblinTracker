@@ -61,6 +61,8 @@ const shvi_api* g_api = nullptr;
 std::atomic<bool> g_stopping{false};
 
 constexpr uint16_t kCommandUdpPort = 8767;
+constexpr uint64_t kBlipStyleObjective = 0x1857A152ULL;  // blip_style_objective (38/61 game script call sites)
+constexpr uint64_t kBlipModifierPulse = 0xD34253F0ULL;   // blip_modifier_pulse_forever
 std::mutex g_udp_mutex;
 UdpTelemetrySender g_udp;
 PickupHookManager g_hooks{500};
@@ -69,6 +71,15 @@ SOCKET g_cmd_sock = INVALID_SOCKET;
 bool g_cmd_wsa_ready = false;
 #endif
 int32_t g_tracker_blip = 0;
+struct PendingWaypointCmd {
+    enum class Kind { None, Set, Clear };
+    Kind kind = Kind::None;
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 20.0f;
+    uint32_t wait_ticks = 0;
+};
+PendingWaypointCmd g_pending_waypoint{};
 Vec3 g_last_pos{};
 uint32_t g_last_zone_hash = 0;
 std::unordered_set<uint32_t> g_reported_collectibles;
@@ -1015,6 +1026,7 @@ void reset_plugin_state() {
     g_unlock_native = ~0ULL;
     g_visible_native = ~0ULL;
     g_tracker_blip = 0;
+    g_pending_waypoint = {};
     // Stagger resync epochs so 100% saves never burst all categories on the same tick
     const uint64_t now_ms = now_epoch_ms();
     g_last_resync_ms = now_ms;
@@ -1069,7 +1081,7 @@ bool open_command_socket() noexcept {
 #endif
 }
 
-uint32_t joaat_ascii(const char* s) noexcept {
+[[maybe_unused]] uint32_t joaat_ascii(const char* s) noexcept {
     uint32_t h = 0;
     if (!s) return 0;
     for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p; ++p) {
@@ -1098,7 +1110,16 @@ bool extract_json_float(const std::string& json, const char* key, float& out_val
     return true;
 }
 
-void clear_tracker_waypoint() {
+bool query_is_waypoint_active() {
+    if (!g_api) return false;
+    const uint64_t h_active = shvi_engine_hash("IS_WAYPOINT_ACTIVE");
+    if (!host_has_native(h_active)) return false;
+    g_api->native_init(h_active);
+    const uint64_t* r = g_api->native_call();
+    return r && ((*r) & 0xFFULL) != 0;
+}
+
+void clear_tracker_waypoint(bool emit_ack = true) {
     if (!g_api) {
         g_tracker_blip = 0;
         return;
@@ -1123,40 +1144,148 @@ void clear_tracker_waypoint() {
         g_api->native_init(h_off);
         g_api->native_call();
     }
+    const uint64_t h_clear_gps = shvi_engine_hash("_0xACE77ABDA781F87A");
+    if (host_has_native(h_clear_gps)) {
+        g_api->native_init(h_clear_gps);
+        g_api->native_call();
+    }
+    if (emit_ack) {
+        const bool wp_active = query_is_waypoint_active();
+        char ackbuf[192];
+        std::snprintf(
+            ackbuf,
+            sizeof(ackbuf),
+            "{\"type\":\"waypoint_ack\",\"action\":\"clear\",\"ok\":true,\"waypoint_active\":%s,\"blip\":0}",
+            wp_active ? "true" : "false");
+        send_raw_json_locked(ackbuf);
+        log_info("auto_tracker: cleared GPS waypoint via dashboard");
+    }
 }
 
 void set_tracker_waypoint(float x, float y, float z) {
     if (!g_api) return;
-    clear_tracker_waypoint();
+    clear_tracker_waypoint(false);
 
-    const uint64_t h_set_wp = shvi_engine_hash("SET_NEW_WAYPOINT");
-    if (host_has_native(h_set_wp)) {
-        g_api->native_init(h_set_wp);
-        g_api->native_push64(static_cast<uint64_t>(float_to_bits(x)));
-        g_api->native_push64(static_cast<uint64_t>(float_to_bits(y)));
-        g_api->native_call();
+    // GTA VI 1.0.2.1 _SET_NEW_WAYPOINT_AT_COORD (0x43D5F41AED047FF0, RVA 0x44C3730):
+    // 4 scalar slots (float x, float y, float z, int flags). Fall back to named variants if mapped later.
+    const uint64_t h_wp_at_coord = shvi_engine_hash("_0x43D5F41AED047FF0");
+    const uint64_t h_wp_named = shvi_engine_hash("_SET_NEW_WAYPOINT_AT_COORD");
+    const uint64_t h_wp_legacy = shvi_engine_hash("SET_NEW_WAYPOINT");
+    const uint64_t h_set_wp = host_has_native(h_wp_at_coord)
+        ? h_wp_at_coord
+        : (host_has_native(h_wp_named) ? h_wp_named : (host_has_native(h_wp_legacy) ? h_wp_legacy : 0));
+
+    bool has_wp_native = false;
+    if (h_set_wp != 0) {
+        has_wp_native = true;
+        if (h_set_wp == h_wp_legacy) {
+            g_api->native_init(h_set_wp);
+            g_api->native_push64(static_cast<uint64_t>(float_to_bits(x)));
+            g_api->native_push64(static_cast<uint64_t>(float_to_bits(y)));
+            g_api->native_call();
+        } else {
+            g_api->native_init(h_set_wp);
+            g_api->native_push64(static_cast<uint64_t>(float_to_bits(x)));
+            g_api->native_push64(static_cast<uint64_t>(float_to_bits(y)));
+            g_api->native_push64(static_cast<uint64_t>(float_to_bits(z)));
+            g_api->native_push64(0ULL);
+            g_api->native_call();
+            if (!query_is_waypoint_active()) {
+                g_api->native_init(h_set_wp);
+                g_api->native_push64(static_cast<uint64_t>(float_to_bits(x)));
+                g_api->native_push64(static_cast<uint64_t>(float_to_bits(y)));
+                g_api->native_push64(static_cast<uint64_t>(float_to_bits(z)));
+                g_api->native_push64(1ULL);
+                g_api->native_call();
+            }
+        }
     }
 
+    bool has_blip_native = false;
+    int32_t blip = 0;
     const uint64_t h_blip = shvi_engine_hash("BLIP_ADD_FOR_COORDS");
     if (host_has_native(h_blip)) {
+        has_blip_native = true;
         const Vec3 target{x, y, z, 0.0f};
         const Vec3Slots packed = pack_vec3_slots(target);
         g_api->native_init(h_blip);
-        g_api->native_push64(0x63351D54ULL);  // tracker coord blip style
+        g_api->native_push64(kBlipStyleObjective);
         g_api->native_push64(packed.xy);
         g_api->native_push64(packed.zw);
         const uint64_t* r = g_api->native_call();
-        const int32_t blip = r ? static_cast<int32_t>((*r) & 0xFFFFFFFFULL) : 0;
+        blip = r ? static_cast<int32_t>((*r) & 0xFFFFFFFFULL) : 0;
         if (blip != 0) {
             g_tracker_blip = blip;
             const uint64_t h_mod = shvi_engine_hash("BLIP_ADD_MODIFIER");
             if (host_has_native(h_mod)) {
                 g_api->native_init(h_mod);
                 g_api->native_push64(static_cast<uint64_t>(static_cast<int64_t>(blip)));
-                g_api->native_push64(static_cast<uint64_t>(joaat_ascii("BLIP_MODIFIER_GPS")));
+                g_api->native_push64(kBlipModifierPulse);
+                g_api->native_call();
+            }
+            const uint64_t h_scale = shvi_engine_hash("SET_BLIP_SCALE");
+            if (host_has_native(h_scale)) {
+                g_api->native_init(h_scale);
+                g_api->native_push64(static_cast<uint64_t>(static_cast<int64_t>(blip)));
+                g_api->native_push64(static_cast<uint64_t>(float_to_bits(1.15f)));
                 g_api->native_call();
             }
         }
+    }
+
+    const bool wp_active = query_is_waypoint_active();
+    const bool ok = wp_active || blip != 0;
+    if (SHVI_API_HAS(g_api, notify) && g_api->notify && ok) {
+        g_api->notify("LootGoblin: GPS Waypoint set", 2500);
+    }
+
+    char logbuf[224];
+    std::snprintf(
+        logbuf,
+        sizeof(logbuf),
+        "auto_tracker: GPS waypoint (%.1f, %.1f, %.1f) set_wp_bound=%d blip_bound=%d wp_active=%d blip=%d",
+        x,
+        y,
+        z,
+        has_wp_native ? 1 : 0,
+        has_blip_native ? 1 : 0,
+        wp_active ? 1 : 0,
+        blip);
+    log_info(logbuf);
+
+    char ackbuf[256];
+    std::snprintf(
+        ackbuf,
+        sizeof(ackbuf),
+        "{\"type\":\"waypoint_ack\",\"action\":\"set\",\"ok\":%s,\"waypoint_active\":%s,\"blip\":%d,\"has_wp_native\":%s,\"has_blip_native\":%s,\"x\":%.2f,\"y\":%.2f,\"z\":%.2f}",
+        ok ? "true" : "false",
+        wp_active ? "true" : "false",
+        blip,
+        has_wp_native ? "true" : "false",
+        has_blip_native ? "true" : "false",
+        x,
+        y,
+        z);
+    send_raw_json_locked(ackbuf);
+}
+
+void process_pending_waypoint_cmd() {
+    if (!g_api || g_pending_waypoint.kind == PendingWaypointCmd::Kind::None) return;
+    bool owner_ready = true;
+    if (SHVI_API_HAS(g_api, script_owner_tick) && g_api->script_owner_tick) {
+        if (g_api->script_owner_tick() != SHVI_OK && g_pending_waypoint.wait_ticks < 15) {
+            ++g_pending_waypoint.wait_ticks;
+            owner_ready = false;
+        }
+    }
+    if (!owner_ready) return;
+
+    const PendingWaypointCmd cmd = g_pending_waypoint;
+    g_pending_waypoint = {};
+    if (cmd.kind == PendingWaypointCmd::Kind::Clear) {
+        clear_tracker_waypoint(true);
+    } else if (cmd.kind == PendingWaypointCmd::Kind::Set) {
+        set_tracker_waypoint(cmd.x, cmd.y, cmd.z);
     }
 }
 
@@ -1170,18 +1299,14 @@ void poll_command_socket() {
         buf[n] = '\0';
         const std::string msg(buf, static_cast<size_t>(n));
         if (msg.find("\"clear_waypoint\"") != std::string::npos) {
-            clear_tracker_waypoint();
-            log_info("auto_tracker: cleared GPS waypoint via dashboard");
+            g_pending_waypoint = {PendingWaypointCmd::Kind::Clear, 0.0f, 0.0f, 20.0f, 0};
         } else if (msg.find("\"set_waypoint\"") != std::string::npos) {
             float wx = 0.0f;
             float wy = 0.0f;
             float wz = 20.0f;
             if (extract_json_float(msg, "x", wx) && extract_json_float(msg, "y", wy)) {
                 extract_json_float(msg, "z", wz);
-                set_tracker_waypoint(wx, wy, wz);
-                char logbuf[128];
-                std::snprintf(logbuf, sizeof(logbuf), "auto_tracker: GPS waypoint set -> (%.1f, %.1f, %.1f)", wx, wy, wz);
-                log_info(logbuf);
+                g_pending_waypoint = {PendingWaypointCmd::Kind::Set, wx, wy, wz, 0};
             }
         }
     }
@@ -1240,6 +1365,7 @@ void script_main(void* /*user*/) {
             }
             poll_command_socket();
         }
+        process_pending_waypoint_cmd();
 
         g_api->script_wait(kTelemetryIntervalMs);
     }

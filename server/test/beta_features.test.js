@@ -76,12 +76,12 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
-    assert.equal(health.version, '1.3.0-beta.6');
+    assert.equal(health.version, '1.3.0-beta.7');
 
     const updRes = await fetch(`${baseUrl}/api/app/update-check?force=1`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.3.0-beta.6');
+    assert.equal(upd.currentVersion, '1.3.0-beta.7');
     assert.equal(typeof upd.updateAvailable, 'boolean');
     assert.equal(typeof upd.betaChannel, 'boolean');
     assert.equal(typeof upd.canSelfUpdate, 'boolean');
@@ -92,7 +92,7 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     assert.equal(selfUpdStatusRes.status, 200);
     const selfUpdStatus = await selfUpdStatusRes.json();
     assert.equal(selfUpdStatus.state, 'idle');
-    assert.equal(selfUpdStatus.currentVersion, '1.3.0-beta.6');
+    assert.equal(selfUpdStatus.currentVersion, '1.3.0-beta.7');
 
     // 1c. GET /api/vodka/list-dirs returns pure-Node drives & directories without hanging
     const repoRoot = path.resolve(__dirname, '..', '..');
@@ -202,9 +202,30 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
       body: JSON.stringify({ x: -100, y: 200, z: 25, name: 'Test Waypoint' }),
     });
     assert.equal(wpSetRes.status, 200);
+    const wpSetJson = await wpSetRes.json();
+    assert.equal(typeof wpSetJson.gameLive, 'boolean');
+    assert.equal(typeof wpSetJson.pluginOutdated, 'boolean');
     const wpSetMsg = await wpSetPromise;
     assert.equal(wpSetMsg.waypoint.x, -100);
     assert.equal(wpSetMsg.waypoint.y, 200);
+
+    // 5c. UDP waypoint_ack from ASI broadcasts waypoint_ack WS event
+    const wpAckPromise = waitForWsMessage(ws, (m) => m.type === 'waypoint_ack' && m.action === 'set');
+    await sendUdpJson(info.udpPort, '127.0.0.1', {
+      type: 'waypoint_ack',
+      action: 'set',
+      ok: true,
+      waypoint_active: true,
+      blip: 77,
+      has_wp_native: true,
+      has_blip_native: true,
+      x: -100,
+      y: 200,
+      z: 25,
+    });
+    const wpAckMsg = await wpAckPromise;
+    assert.equal(wpAckMsg.waypoint_active, true);
+    assert.equal(wpAckMsg.blip, 77);
 
     const wpDelPromise = waitForWsMessage(ws, (m) => m.type === 'waypoint_updated' && m.waypoint === null);
     const wpDelRes = await fetch(`${baseUrl}/api/game/waypoint`, { method: 'DELETE' });
