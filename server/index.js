@@ -35,7 +35,7 @@ const DEFAULT_HTTP_PORT = 8080;
 const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.2.0-beta.1';
+const APP_VERSION = '1.2.0';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 
 // Item slot label hashes from game text (Save Garage gangs.py ITEM_LABELS)

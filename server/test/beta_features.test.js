@@ -70,7 +70,7 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const updRes = await fetch(`${baseUrl}/api/app/update-check`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.2.0-beta.1');
+    assert.equal(upd.currentVersion, '1.2.0');
     assert.equal(typeof upd.updateAvailable, 'boolean');
     assert.ok(typeof upd.releaseUrl === 'string' && upd.releaseUrl.length > 0);
 

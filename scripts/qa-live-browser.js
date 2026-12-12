@@ -558,7 +558,7 @@ async function run() {
     await cdp.waitFor(`return document.getElementById('calib-banner')?.classList.contains('hidden');`, 'Calibration banner cancelled');
 
     await cdp.eval(`document.getElementById('btn-vodka-setup').click();`);
-    await cdp.waitFor(`return !document.getElementById('vodka-modal')?.classList.contains('hidden');`, 'Setup modal opened');
+    await cdp.waitFor(`return !document.getElementById('vodka-modal')?.classList.contains('hidden') && (document.getElementById('vodka-status-pills')?.children?.length || 0) > 0;`, 'Setup modal opened & loaded');
     await cdp.eval(`document.querySelector('#runtime-mode-switcher [data-runtime-mode="larpcity"]')?.click();`);
     const larpSwitchOk = await cdp.waitFor(`return document.getElementById('btn-vodka-deploy')?.textContent?.includes('LARPCity');`, 'Switch runtime to LARPCity in Setup modal');
     await cdp.eval(`document.querySelector('#runtime-mode-switcher [data-runtime-mode="vodka"]')?.click(); document.getElementById('btn-vodka-close').click();`);
@@ -575,10 +575,10 @@ async function run() {
 
     // 14. Update Checker API, Zero Console Errors, Clean Final Screenshot showing Kingpin Bowling KEY VALUABLES
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.2.0-beta.1', 'Update API must report 1.2.0-beta.1');
+    assert.equal(updateApi.currentVersion, '1.2.0', 'Update API must report 1.2.0');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.2.0';
+       pill.textContent = '⬆ Update v1.2.1';
        pill.classList.remove('hidden');
        pill.hidden = false;
        const r = pill.getBoundingClientRect();
