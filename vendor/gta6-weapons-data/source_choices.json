@@ -169,14 +169,14 @@
     "official": 300
   },
   "flamingos": {
-    "source": "save-garage",
-    "locations": 125,
+    "source": "fbritoferreira",
+    "locations": 124,
     "places": 125,
     "official": 124
   },
   "street-art": {
     "source": "save-garage",
-    "locations": 113,
+    "locations": 112,
     "places": 112,
     "official": 112
   },
@@ -195,7 +195,7 @@
   },
   "watches": {
     "source": "save-garage",
-    "locations": 43,
+    "locations": 42,
     "places": 39,
     "official": 38
   },

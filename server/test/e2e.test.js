@@ -35,15 +35,17 @@ function waitForWsMessage(ws, predicate, timeoutMs = 5000) {
   });
 }
 
-test('E2E: HTTP APIs, calibration broadcast, ping/pong, and mock_player UDP:8766 -> WS:8765', async () => {
+test('E2E: HTTP APIs, calibration broadcast, ping/pong, and mock_player UDP -> WS', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-server-'));
   const calibrationPath = path.join(tmpDir, 'calibration.json');
 
   const server = createServer({
     host: '127.0.0.1',
-    httpPort: 8080,
-    wsPort: 8765,
-    udpPort: 8766,
+    httpPort: 0,
+    wsPort: 0,
+    udpPort: 0,
+    commandUdpPort: 0,
+    enableAutoPluginSync: false,
     calibrationPath,
     enableSaveWatcher: false,
   });
@@ -53,9 +55,9 @@ test('E2E: HTTP APIs, calibration broadcast, ping/pong, and mock_player UDP:8766
 
   try {
     const info = await server.start();
-    assert.equal(info.httpPort, 8080);
-    assert.equal(info.wsPort, 8765);
-    assert.equal(info.udpPort, 8766);
+    assert.ok(Number.isInteger(info.httpPort) && info.httpPort > 0);
+    assert.ok(Number.isInteger(info.wsPort) && info.wsPort > 0);
+    assert.ok(Number.isInteger(info.udpPort) && info.udpPort > 0);
 
     const baseUrl = `http://127.0.0.1:${info.httpPort}`;
 
@@ -88,7 +90,7 @@ test('E2E: HTTP APIs, calibration broadcast, ping/pong, and mock_player UDP:8766
     assert.ok(catalog.counts.robbery_locations > 100);
     assert.ok(catalog.counts.missions > 100);
 
-    // 3. Connect WebSocket client to ws://127.0.0.1:8765
+    // 3. Connect WebSocket client to the bound port
     ws = new WebSocket(`ws://127.0.0.1:${info.wsPort}`);
     await new Promise((resolve, reject) => {
       ws.once('open', resolve);
@@ -141,7 +143,7 @@ test('E2E: HTTP APIs, calibration broadcast, ping/pong, and mock_player UDP:8766
     assert.equal(getCal.calibrated, true);
     assert.equal(getCal.pointCount, 4);
 
-    // 7. Start mock_player -> UDP:8766 -> WS:8765 (telemetry + progress_update)
+    // 7. Start mock_player -> UDP -> WS (telemetry + progress_update)
     const telemetryPromise = waitForWsMessage(
       ws,
       (m) => m.type === 'telemetry' && m.map_pos && typeof m.map_pos.u === 'number'

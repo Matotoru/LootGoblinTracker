@@ -8,6 +8,7 @@ Never modifies any input files.
 """
 
 import argparse
+import csv
 import json
 import os
 import sys
@@ -138,7 +139,7 @@ def extract_from_jsav_bytes(jsav_bytes):
 
                 # Section dbf71c51: DiscoverableMemoryData (DiscoverableType 3 = vehicles)
                 if sec_name == "dbf71c51":
-                    lists = data.get("Discoverables") or data.get("Data") or []
+                    lists = data.get("DiscoverableMemoryData") or data.get("Discoverables") or data.get("Data") or []
                     if isinstance(lists, list):
                         for grp in lists:
                             if not isinstance(grp, dict):
@@ -146,10 +147,14 @@ def extract_from_jsav_bytes(jsav_bytes):
                             if grp.get("DiscoverableType") == 3:
                                 hashes = grp.get("NameHashes") or []
                                 flags = grp.get("Flags") or []
-                                for idx, vh in enumerate(hashes):
-                                    vf = flags[idx] if idx < len(flags) else 1
-                                    if isinstance(vf, int) and vf > 0:
-                                        add_item(vh, "vehicle", extra={"flags": vf})
+                                if isinstance(hashes, dict):
+                                    hashes = hashes.get("$data") or []
+                                if isinstance(flags, dict):
+                                    flags = flags.get("$data") or []
+                                if isinstance(hashes, list) and isinstance(flags, list):
+                                    for vh, vf in zip(hashes, flags):
+                                        if isinstance(vf, int) and vf & 1:
+                                            add_item(vh, "vehicles", extra={"flags": vf})
 
     # 3. Also run save-garage's dedicated readers when available
     try:
@@ -271,6 +276,14 @@ def extract_from_jsav_bytes(jsav_bytes):
         pass
 
     try:
+        import weaponunlocks
+
+        owned_kits = {norm_hash(h) for h in weaponunlocks.owned(weaponunlocks.fl.Save(jsav_bytes))}
+    except Exception:
+        owned_kits = set()
+        extended_progress["inventoryUnavailable"] = True
+
+    try:
         import compendium
 
         comp_res = compendium.read(jsav_bytes)
@@ -279,12 +292,30 @@ def extract_from_jsav_bytes(jsav_bytes):
                 if not isinstance(grp, dict):
                     continue
                 gname = grp.get("group")
-                if gname in ("animals", "weapons", "vehicles"):
+                if gname == "weapons":
+                    for entry in grp.get("entries") or []:
+                        if not isinstance(entry, dict) or not entry.get("id"):
+                            continue
+                        is_kit = str(entry.get("name") or "").lower().startswith("weaponkit_")
+                        if (norm_hash(entry["id"]) in owned_kits if is_kit else entry.get("discovered")):
+                            extended_progress[gname].append(entry["id"])
+                elif gname in ("animals", "vehicles"):
                     extended_progress[gname] = [
                         e.get("id") for e in (grp.get("entries") or []) if isinstance(e, dict) and e.get("discovered") and e.get("id")
                     ]
+                    if gname == "vehicles":
+                        # Some display-name keys appear only in otherListed.
+                        table = REPO_ROOT / "vendor/gta6-hash-database/data/save/vehicle_compendium.tsv"
+                        with table.open(encoding="utf-8-sig") as src:
+                            keys = {norm_hash(r["compendium_key"]) for r in csv.DictReader(src, delimiter="\t")}
+                        for entry in grp.get("otherListed") or []:
+                            key = norm_hash(entry.get("id"))
+                            if key and key in keys and (entry.get("flag") or 0) & 1:
+                                extended_progress[gname].append(key)
+                        for key in extended_progress[gname]:
+                            add_item(key, "vehicles")
     except Exception:
-        pass
+        extended_progress["compendiumUnavailable"] = True
 
     try:
         import sidemissions
@@ -436,85 +467,11 @@ def build_catalog_meta():
     import sidemissionsdata
     import trophydata
 
-    # Macro centroids from leonida.json / Leonida map layout for Fog of War region overlays
-    macro_anchors = {
-        "vice": (-1092.0, -300.0, 2600.0),
-        "beach": (1500.0, -400.0, 1400.0),
-        "gellhorn": (-6236.0, 3348.0, 2300.0),
-        "keys": (-6472.0, -6372.0, 2200.0),
-        "kalaga": (-4200.0, 7400.0, 2600.0),
-        "ambrosia": (-4400.0, 500.0, 2000.0),
-        "grassrivers": (-3600.0, -2800.0, 2200.0),
-    }
-
-    region_buckets = {}
-    root = Path(__file__).resolve().parent.parent
-    extra_pois_path = root / "vendor" / "gta6-weapons-data" / "extra_pois.json"
-    if extra_pois_path.is_file():
-        try:
-            for ep in json.loads(extra_pois_path.read_text(encoding="utf-8")):
-                reg = str(ep.get("region") or "").strip().lower()
-                wx = ep.get("wx")
-                wy = ep.get("wy")
-                if reg and isinstance(wx, (int, float)) and isinstance(wy, (int, float)):
-                    key = "".join(ch for ch in reg if ch.isalnum())
-                    region_buckets.setdefault(key, []).append((float(wx), float(wy)))
-        except Exception:
-            pass
-
-    places_path = root / "vendor" / "save-garage" / "ui" / "map" / "places.json"
-    if places_path.is_file():
-        try:
-            places_pts = json.loads(places_path.read_text(encoding="utf-8")).get("pts", {})
-            ct = places_pts.get("cities-towns") or {}
-            coords = ct.get("p") or []
-            titles = ct.get("t") or {}
-            for idx in range(len(coords) // 3):
-                nm = str(titles[str(idx)] if isinstance(titles, dict) else (titles[idx] if idx < len(titles) else "")).lower()
-                key = "".join(ch for ch in nm if ch.isalnum())
-                if key:
-                    region_buckets.setdefault(key, []).append((float(coords[idx * 3]), float(coords[idx * 3 + 1])))
-        except Exception:
-            pass
-
-    def resolve_region_geo(slug, label, index):
-        s_clean = "".join(ch for ch in slug.lower() if ch.isalnum())
-        n_clean = "".join(ch for ch in label.lower() if ch.isalnum())
-        pts = region_buckets.get(s_clean) or region_buckets.get(n_clean)
-        if not pts:
-            for k, arr in region_buckets.items():
-                if s_clean in k or n_clean in k or (len(k) >= 5 and k in s_clean):
-                    pts = arr
-                    break
-        if pts:
-            cx = sum(p[0] for p in pts) / len(pts)
-            cy = sum(p[1] for p in pts) / len(pts)
-            return round(cx, 1), round(cy, 1), 950.0
-        lower = f"{slug} {label}".lower()
-        base = macro_anchors["vice"]
-        if any(w in lower for w in ("beach", "ocean", "venetian", "starfish", "prawn")):
-            base = macro_anchors["beach"]
-        elif any(w in lower for w in ("gellhorn", "watson", "grayson", "harrison", "saber", "port")):
-            base = macro_anchors["gellhorn"]
-        elif any(w in lower for w in ("key", "gator", "quays", "kenton", "lento", "gloriana", "waning", "capri", "abismo")):
-            base = macro_anchors["keys"]
-        elif any(w in lower for w in ("kalaga", "barebone", "valdemar", "lummox", "kelly", "mariana")):
-            base = macro_anchors["kalaga"]
-        elif any(w in lower for w in ("ambrosia", "leonard", "redhill")):
-            base = macro_anchors["ambrosia"]
-        elif any(w in lower for w in ("grass", "swamp", "buckskin")):
-            base = macro_anchors["grassrivers"]
-        angle = (index * 2.39996)
-        ring = 450.0 + (index % 5) * 280.0
-        import math
-        return round(base[0] + math.cos(angle) * ring, 1), round(base[1] + math.sin(angle) * ring, 1), 850.0
-
     regions_out = []
-    for idx, full_slug in enumerate(fogdata.NAMED):
+    for full_slug in fogdata.NAMED:
         slug = full_slug[len("region_") :] if full_slug.startswith("region_") else full_slug
         label = fog.PLACE.get(slug, slug)
-        wx, wy, radius = resolve_region_geo(slug, label, idx)
-        regions_out.append({"slug": slug, "name": label, "wx": wx, "wy": wy, "radius": radius})
+        regions_out.append({"slug": slug, "name": label})
 
     challenge_cats = [
         {
@@ -537,7 +494,7 @@ def build_catalog_meta():
             "grade": t.grade,
             "hidden": bool(t.hidden),
             "req": t.req,
-            "back": list(t.back) if isinstance(t.back, tuple) else t.back,
+            "back": ["visited_regions"] if t.back and t.back[0] == "fog" else list(t.back) if isinstance(t.back, tuple) else t.back,
             "reason": t.reason,
         }
         for t in trophydata.TROPHIES

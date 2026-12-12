@@ -45,7 +45,7 @@ if errorlevel 1 exit /b 1
 echo [3/3] Building plugin_tests.exe against gta6-modding-sdk mock_backend.c...
 cl.exe /nologo /std:c11 /W3 /O2 /MD /DG6_BUILDING_RUNTIME=1 /I"$G6Inc" /I"$G6RtSrc" /c "$MockC" /Fo"$OutDir\mock_backend.obj"
 if errorlevel 1 exit /b 1
-cl.exe /nologo /std:c++20 /EHsc /W4 /O2 /MD /DG6_BUILDING_RUNTIME=1 /I"$CppDir" /I"$G6Inc" /I"$G6RtSrc" "$TestCpp" "$OutDir\telemetry_core.obj" "$OutDir\native_hooks.obj" "$OutDir\mock_backend.obj" /Fe:"$OutDir\plugin_tests.exe" /Fo"$OutDir\test_plugin.obj" /link ws2_32.lib gdi32.lib user32.lib
+cl.exe /nologo /std:c++20 /EHsc /W4 /O2 /MD /DG6_BUILDING_RUNTIME=1 /I"$CppDir" /I"$ShviInc" /I"$G6Inc" /I"$G6RtSrc" "$TestCpp" "$OutDir\telemetry_core.obj" "$OutDir\native_hooks.obj" "$OutDir\mock_backend.obj" /Fe:"$OutDir\plugin_tests.exe" /Fo"$OutDir\test_plugin.obj" /link ws2_32.lib gdi32.lib user32.lib
 if errorlevel 1 exit /b 1
 "@ | Set-Content -Path $BatPath -Encoding ASCII
 

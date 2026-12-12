@@ -67,7 +67,7 @@ const engine = {
     if (this.readyPromise) return this.readyPromise;
     this.readyPromise = (async () => {
       const [metaRes, mmBuf, worldBuf, landImg] = await Promise.all([
-        fetch('/api/map/leonida.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch('/api/map/leonida.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         fetch('/api/map/minimap.bin.gz')
           .then((r) => (r.ok ? r.arrayBuffer() : null))
           .then((b) => (b ? gunzip(b) : null))

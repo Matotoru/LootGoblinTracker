@@ -40,6 +40,7 @@ add_executable(plugin_tests
 )
 target_include_directories(plugin_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${SHVI_INCLUDE}"
     "${G6SDK_INCLUDE}"
     "${G6SDK_RUNTIME_SRC}"
 )

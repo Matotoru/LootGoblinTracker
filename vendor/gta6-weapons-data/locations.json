@@ -12790,19 +12790,6 @@
         "source_urls": []
     },
     {
-        "id": "hidden-package-016",
-        "kind": "package",
-        "x": 327.1,
-        "y": 704.7,
-        "name": "Stamped Magazine Tattoo Scan",
-        "type": "Hidden package",
-        "description": "On the floor, up the ramp on the shack with the UV Bug zapper",
-        "screenshot": "screenshots/gta6-hidden-package-016.webp",
-        "region": "hamlet",
-        "confidence": "community",
-        "source_urls": []
-    },
-    {
         "id": "message-bottle-003",
         "kind": "bottle",
         "x": 422.4,
@@ -37958,18 +37945,6 @@
         "source_urls": []
     },
     {
-        "id": "hidden-package-021",
-        "kind": "package",
-        "x": 265.9,
-        "y": 722.4,
-        "name": "Half Brick of Cocaine",
-        "type": "Hidden package",
-        "description": "Inside the door of the southern-most building on the east side of the island. Room also contains beer, E Cola and chips",
-        "screenshot": null,
-        "confidence": "community",
-        "source_urls": []
-    },
-    {
         "id": "collectible-card-106",
         "kind": "card",
         "x": 259.9,
@@ -38735,20 +38710,6 @@
         "source_urls": []
     },
     {
-        "id": "magazine-031",
-        "kind": "magazine",
-        "x": 325,
-        "y": 406,
-        "name": "Tattoo Magazine: Home Street Home",
-        "type": "Magazine Tattoo",
-        "description": "Scan it to unlock tattoo styles.",
-        "screenshot": "screenshots/magazine-031.webp",
-        "area": "Port Gellhorn",
-        "region": "gellhorn",
-        "confidence": "community",
-        "source_urls": []
-    },
-    {
         "id": "weapon-spawn-013",
         "kind": "weapon",
         "x": 417.9,
@@ -38839,18 +38800,6 @@
         "screenshot": "screenshots/card-ed-comics-001.webp",
         "area": "Port Gellhorn",
         "region": "gellhorn",
-        "confidence": "community",
-        "source_urls": []
-    },
-    {
-        "id": "hidden-package-024",
-        "kind": "flamingo",
-        "x": 265,
-        "y": 721.7,
-        "name": "Cocaine Flamingo",
-        "type": "Cocaine Flamingo",
-        "description": "In the same building as the other cocaine, among the candles.",
-        "screenshot": null,
         "confidence": "community",
         "source_urls": []
     },
@@ -43820,7 +43769,7 @@
         "y": 704.1875,
         "name": "Tattoo Magazine: The Freedom Raft",
         "type": "Magazine Tattoo",
-        "description": "",
+        "description": "On the floor, up the ramp on the shack with the UV Bug zapper.",
         "screenshot": "screenshots/gta6-magazine-050.webp"
     },
     {
@@ -45046,8 +44995,8 @@
     {
         "id": "ahol-street-art-027",
         "kind": "streetart",
-        "x": 477.5625,
-        "y": 515.375,
+        "x": 475.375,
+        "y": 514.875,
         "name": "Ahol Street Art: Wheel 498",
         "type": "Ahol Street Art",
         "description": "Behind the Euroform van, next to the silver shutters: a wheel painted with stripes.",
@@ -56144,16 +56093,6 @@
         "screenshot": "screenshots/gta6-random-event-239.webp"
     },
     {
-        "id": "luxury-watch-018",
-        "kind": "watch",
-        "x": 474.1875,
-        "y": 513.84375,
-        "name": "Luxury Watch (safe)",
-        "type": "Luxury Watch",
-        "description": "In a safe.",
-        "screenshot": null
-    },
-    {
         "id": "scoop-container-034",
         "kind": "scoop",
         "x": 490.65625,
@@ -58210,7 +58149,7 @@
         "y": 396.46875,
         "name": "SCOOP Container (Hobo shotgun)",
         "type": "Scoop Container",
-        "description": "Force it open. A Shrewsbury Hobo shotgun inside; 3 members found a Deever Tech GLR40 grenade launcher instead.",
+        "description": "Force it open. Can contain a Shrewsbury Hobo shotgun or a Deever Tech GLR40 grenade launcher.",
         "screenshot": "screenshots/gta6-scoop-container-050.webp"
     },
     {
@@ -59012,16 +58951,6 @@
         "type": "Easter Egg",
         "description": "A Bugstar van from Los Santos next to a fumigation tent.",
         "screenshot": null
-    },
-    {
-        "id": "vehicle-spawn-082",
-        "kind": "vehicle",
-        "x": 468.28125,
-        "y": 416.71875,
-        "name": "Ocelot Jugular",
-        "type": "Standout vehicle",
-        "description": "",
-        "screenshot": "screenshots/gta6-vehicle-spawn-082.webp"
     },
     {
         "id": "hidden-package-167",
@@ -60864,16 +60793,6 @@
         "screenshot": "screenshots/gta6-vehicle-spawn-090.webp"
     },
     {
-        "id": "vehicle-spawn-091",
-        "kind": "vehicle",
-        "x": 530.5625,
-        "y": 499.71875,
-        "name": "Gallivanter Baller ST-D",
-        "type": "Standout vehicle",
-        "description": "In the second garage on the right.",
-        "screenshot": "screenshots/gta6-vehicle-spawn-091.webp"
-    },
-    {
         "id": "random-event-323",
         "kind": "event",
         "x": 314.03125,
@@ -61962,16 +61881,6 @@
         "type": "Standout vehicle",
         "description": "",
         "screenshot": "screenshots/gta6-vehicle-spawn-113.webp"
-    },
-    {
-        "id": "ahol-street-art-073",
-        "kind": "streetart",
-        "x": 475.375,
-        "y": 514.875,
-        "name": "Ahol Street Art: Rim",
-        "type": "Ahol Street Art",
-        "description": "A painted rim against the wall, near the garage door.",
-        "screenshot": null
     },
     {
         "id": "weapon-spawn-112",
@@ -64634,16 +64543,6 @@
         "screenshot": "screenshots/gta6-yellow-loot-box-399.webp"
     },
     {
-        "id": "waink-landmark-032",
-        "kind": "waink",
-        "x": 373.34375,
-        "y": 726.53125,
-        "name": "Thicc Herbie",
-        "type": "WAiNK landmark",
-        "description": "",
-        "screenshot": null
-    },
-    {
         "id": "random-event-400",
         "kind": "event",
         "x": 559.9375,
@@ -66014,16 +65913,6 @@
         "screenshot": null
     },
     {
-        "id": "ahol-street-art-079",
-        "kind": "streetart",
-        "x": 486.5625,
-        "y": 516.03125,
-        "name": "Ahol Street Art: Pallet 353",
-        "type": "Ahol Street Art",
-        "description": "",
-        "screenshot": null
-    },
-    {
         "id": "vehicle-spawn-129",
         "kind": "vehicle",
         "x": 514.28125,
@@ -67044,16 +66933,6 @@
         "screenshot": "screenshots/gta6-card-los-santos-panic-018.webp"
     },
     {
-        "id": "card-los-santos-panic-019",
-        "kind": "card",
-        "x": 475.08125,
-        "y": 289.14375,
-        "name": "Los Santos Panic card: Jakob Markic (Yellow)",
-        "type": "Los Santos Panic card",
-        "description": "",
-        "screenshot": "screenshots/gta6-card-los-santos-panic-019.webp"
-    },
-    {
         "id": "card-liberty-city-penetrators-022",
         "kind": "card",
         "x": 520.309375,
@@ -67392,16 +67271,6 @@
         "type": "Vice City Club De Futbol card",
         "description": "Inside the boathouse, upstairs in the office, on the noticeboard.",
         "screenshot": "screenshots/gta6-card-vice-city-club-de-futbol-020.webp"
-    },
-    {
-        "id": "card-vice-city-manatees-027",
-        "kind": "card",
-        "x": 540.003125,
-        "y": 471.75625,
-        "name": "Vice City Manatees card: John Morgan (Dusty Pink)",
-        "type": "Vice City Manatees card",
-        "description": "Inside the locked garage, behind the gold SUV, on the framed jersey.",
-        "screenshot": "screenshots/gta6-card-vice-city-manatees-027.webp"
     },
     {
         "id": "card-los-santos-pounders-022",
@@ -72582,16 +72451,6 @@
         "type": "Scoop Container",
         "description": "Contained a rare weapon.",
         "screenshot": "screenshots/gta6-scoop-container-135.webp"
-    },
-    {
-        "id": "vehicle-spawn-165",
-        "kind": "vehicle",
-        "x": 494.34375,
-        "y": 466.25,
-        "name": "Buckingham Jubilee (dealership)",
-        "type": "Standout vehicle",
-        "description": "Inside the dealership.",
-        "screenshot": "screenshots/gta6-vehicle-spawn-165.webp"
     },
     {
         "id": "scoop-container-136",
@@ -78140,7 +77999,7 @@
         "y": 294.9375,
         "name": "SCOOP Container",
         "type": "Scoop Container",
-        "description": "Open it with the Cut-Off Tool. Random contents: members found a collectible card and some cash inside.",
+        "description": "Open it with the Cut-Off Tool. Random contents: can contain a collectible card and some cash.",
         "screenshot": "screenshots/gta6-scoop-container-172.webp"
     },
     {
@@ -78332,16 +78191,6 @@
         "type": "Yellow Loot Box",
         "description": "On the roof",
         "screenshot": "screenshots/gta6-yellow-loot-box-546.webp"
-    },
-    {
-        "id": "hidden-package-247",
-        "kind": "package",
-        "x": 307.21875,
-        "y": 411.28125,
-        "name": "Crystal (inside the car)",
-        "type": "Hidden package",
-        "description": "Inside the car",
-        "screenshot": "screenshots/gta6-hidden-package-247.webp"
     },
     {
         "id": "hidden-package-248",
@@ -78958,7 +78807,7 @@
         "kind": "package",
         "x": 307.1875,
         "y": 411.28125,
-        "name": "Drug Stash (car next to a gnome)",
+        "name": "Crystal (car next to a gnome)",
         "type": "Hidden package",
         "description": "Inside the car next to the gnome.",
         "screenshot": "screenshots/gta6-hidden-package-254.webp"
@@ -99521,7 +99370,7 @@
         "name": "Buckingham Jubilee (Randy's request)",
         "type": "Vehicle request",
         "description": "At Status Auto Imports in Bayside, west of Dynamix Fitness: behind the front desk.; Unlocked: Chapter 3 (Clonin' Keys, Makin' Gs)",
-        "screenshot": null
+        "screenshot": "screenshots/gta6-vehicle-request-025.webp"
     },
     {
         "id": "vehicle-request-026",
@@ -99541,7 +99390,7 @@
         "name": "Ocelot Jugular (Randy's request)",
         "type": "Vehicle request",
         "description": "In a locked garage beside a house in Belville, north of Peewee's.; Unlocked: Chapter 3 (Clonin' Keys, Makin' Gs)",
-        "screenshot": null
+        "screenshot": "screenshots/gta6-vehicle-request-027.webp"
     },
     {
         "id": "vehicle-request-028",
@@ -99551,7 +99400,7 @@
         "name": "Gallivanter Baller ST-D (Randy's request)",
         "type": "Vehicle request",
         "description": "In the second garage on the right at the mansion on Starfish Island. Also reported in a driveway on Casanova Island, two houses north of the central road.; Unlocked: Chapter 3 (Clonin' Keys, Makin' Gs)",
-        "screenshot": null
+        "screenshot": "screenshots/gta6-vehicle-request-028.webp"
     },
     {
         "id": "yellow-loot-box-907",
@@ -99662,5 +99511,15 @@
         "type": "Scoop Container",
         "description": "Open it with the Cut-Off Tool. Guarded by soldiers: sneak in on foot or land nearby by helicopter. Can contain a Vice City Flamingos card.",
         "screenshot": "screenshots/gta6-scoop-container-379.webp"
+    },
+    {
+        "id": "yellow-loot-box-912",
+        "kind": "loot",
+        "x": 557.40625,
+        "y": 454.90625,
+        "name": "Yellow Loot Box (phone box by the roof ladder)",
+        "type": "Yellow Loot Box",
+        "description": "On the roof, next to the ladder by the red door at the back of the building. Random contents: can contain cash, a DRIIP vape, Zombix or a card.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-912.webp"
     }
 ]

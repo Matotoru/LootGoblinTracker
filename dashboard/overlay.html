@@ -169,7 +169,7 @@
 
       async function hydrateInitial() {
         try {
-          const res = await fetch('/api/progress');
+          const res = await fetch('/api/progress', { cache: 'no-store' });
           if (!res.ok) return;
           const p = await res.json();
           if (typeof p.totalTracked === 'number') {

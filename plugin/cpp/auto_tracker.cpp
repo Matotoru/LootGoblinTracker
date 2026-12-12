@@ -15,6 +15,9 @@
 #include "murmurhash3.h"
 #include "native_hooks.h"
 #include "telemetry_core.h"
+#include "waypoint.h"
+#include "vehicle_tracking.h"
+#include "inventory_tracking.h"
 
 #include <atomic>
 #include <cstdint>
@@ -52,7 +55,6 @@ constexpr uint32_t kStatBaseGangCleared = 0x7B9F9321u;   // ganglocationcleared 
 constexpr uint32_t kStatBaseRobbed = 0x3CC7FBB1u;        // robbed (u32, per robbery location)
 constexpr uint32_t kStatBaseLastDriven = 0x2B48C234u;    // lastdrivendate (per vehicle)
 constexpr uint32_t kStatOwnerStory000 = 0x5B5EEFFEu;     // story000
-constexpr uint32_t kStatBaseKitCollected = 0xBB8D6A51u;  // kitcollected (bool, per weapon kit)
 constexpr uint32_t kStatBaseOwnedNow = 0x77C40F64u;      // ownednow (bool, per <model>_base_spec)
 constexpr uint64_t kCollectibleScanIntervalMs = 5000;
 constexpr uint64_t kCollectibleResyncIntervalMs = 30000;
@@ -68,15 +70,7 @@ PickupHookManager g_hooks{500};
 SOCKET g_cmd_sock = INVALID_SOCKET;
 bool g_cmd_wsa_ready = false;
 #endif
-int32_t g_tracker_blip = 0;
-struct PendingWaypointCmd {
-    enum class Kind { None, Set, Clear };
-    Kind kind = Kind::None;
-    float x = 0.0f;
-    float y = 0.0f;
-    float z = 20.0f;
-    uint32_t wait_ticks = 0;
-};
+TrackerWaypoint g_waypoint;
 PendingWaypointCmd g_pending_waypoint{};
 Vec3 g_last_pos{};
 uint32_t g_last_zone_hash = 0;
@@ -99,8 +93,6 @@ uint64_t g_last_resync_ms = 0;
 uint64_t g_last_weapon_resync_ms = 10000;
 uint64_t g_last_stats_resync_ms = 20000;
 uint64_t g_last_ext_resync_ms = 15000;
-uint64_t g_unlock_native = ~0ULL;
-uint64_t g_visible_native = ~0ULL;
 
 void send_progress_locked(const ProgressUpdateEvent& ev) {
     std::lock_guard<std::mutex> lock(g_udp_mutex);
@@ -125,7 +117,6 @@ CategoryWatch g_category_watches[] = {
     {0x80644999u, "scoops", 0, false},          // crate / scoop containers
     {0x38CF0A34u, "doubloons", 0, false},       // doubloons / yellow loot boxes
     {0x5AA3E93Du, "kenton", 0, false},          // kentonchartercoins
-    {0x69ED6ABBu, "playlists", 0, false},       // musicmixsets
     {0x3C1FF692u, "underwater", 0, false},      // photoopsexconsunderwaterdiscoveries
     {0x17F10552u, "cards", 0, false},           // collectiblecards
     {0x3854E2D1u, "landmarks", 0, false},       // wainklocations
@@ -388,34 +379,6 @@ bool stat_says_true(uint32_t base, uint32_t qual) {
     return false;
 }
 
-bool query_unlock(uint32_t item_hash) {
-    if (g_unlock_native == ~0ULL) {
-        const uint64_t h = shvi_engine_hash("UNLOCK_IS_UNLOCKED");
-        const uint64_t hv = shvi_engine_hash("UNLOCK_IS_VISIBLE");
-        g_unlock_native = host_has_native(h) ? h : (host_has_native(0x49FBF18A3B499F38ULL) ? 0x49FBF18A3B499F38ULL : 0ULL);
-        g_visible_native = host_has_native(hv) ? hv : (host_has_native(0x8A50F6947A775EB4ULL) ? 0x8A50F6947A775EB4ULL : 0ULL);
-        char msg[144];
-        std::snprintf(msg, sizeof(msg), "auto_tracker: unlock natives unlocked=%d visible=%d",
-                      g_unlock_native != 0ULL ? 1 : 0, g_visible_native != 0ULL ? 1 : 0);
-        log_info(msg);
-    }
-    if (g_unlock_native == 0ULL) return false;
-    g_api->native_init(g_unlock_native);
-    g_api->native_push64(static_cast<uint64_t>(item_hash));
-    g_api->native_push64(0ULL);
-    const uint64_t* r = g_api->native_call();
-    if (!r || ((*r) & 0xFFULL) == 0ULL) return false;
-    // Owned weapon variants have state 15 (unlocked + visible); unowned bonus editions sit at state 1 (not visible)
-    if (g_visible_native != 0ULL) {
-        g_api->native_init(g_visible_native);
-        g_api->native_push64(static_cast<uint64_t>(item_hash));
-        g_api->native_push64(0ULL);
-        const uint64_t* rv = g_api->native_call();
-        if (!rv || ((*rv) & 0xFFULL) == 0ULL) return false;
-    }
-    return true;
-}
-
 void scan_found_collectibles(const Vec3& player_pos) {
     if (!g_api) return;
     const uint64_t h_engine = shvi_engine_hash("_COLLECTABLE_GET_NUM_FOUND");
@@ -500,7 +463,7 @@ void scan_found_weapons(const EntityRef& ped, const Vec3& player_pos) {
         ? h_weap_eng
         : (host_has_native(kHasPedGotWeapon) ? kHasPedGotWeapon : 0ULL);
 
-    // Collect real SP inventory IDs (active ped + Jason/Lucia character inventories + fallback 1)
+    // Collect real SP inventory IDs (active ped + Jason/Lucia character inventories)
     int32_t inv_ids[6]{};
     size_t inv_id_count = 0;
     auto push_inv_id = [&](int32_t id) {
@@ -532,8 +495,6 @@ void scan_found_weapons(const EntityRef& ped, const Vec3& player_pos) {
             if (ret) push_inv_id(static_cast<int32_t>((*ret) & 0xFFFFFFFFULL));
         }
     }
-    push_inv_id(1);
-    push_inv_id(2);
 
     const uint64_t now_ms = now_epoch_ms();
     const bool do_resync = (now_ms - g_last_weapon_resync_ms) >= kCollectibleResyncIntervalMs;
@@ -542,9 +503,7 @@ void scan_found_weapons(const EntityRef& ped, const Vec3& player_pos) {
     }
 
     size_t newly_found = 0;
-    size_t hits_stat = 0;
-    size_t hits_unlock = 0;
-    size_t hits_inv = 0;
+
     for (size_t i = 0; i < kWeaponKitHashCount; ++i) {
         const auto& entry = kWeaponKitHashes[i];
         const bool already_known = (g_reported_weapons.find(entry.hash) != g_reported_weapons.end());
@@ -553,7 +512,7 @@ void scan_found_weapons(const EntityRef& ped, const Vec3& player_pos) {
                 ProgressUpdateEvent ev{};
                 ev.ts_ms = now_ms;
                 ev.native_id = inv_target ? kInventoryGetItemCount : kHasPedGotWeapon;
-                ev.source = "runtime_hook";
+                ev.source = "weapon_owned";
                 ev.category = "weapons";
                 ev.item_hash = static_cast<uint64_t>(entry.hash);
                 ev.pos = player_pos;
@@ -563,41 +522,14 @@ void scan_found_weapons(const EntityRef& ped, const Vec3& player_pos) {
             continue;
         }
 
-        bool owned = false;
-        // 1) Save-backed stat kitcollected.<kit> (GTA VI persists collected weapon kits here)
-        if (stat_says_true(kStatBaseKitCollected, entry.hash)) { owned = true; ++hits_stat; }
-        // 2) Unlock list state (owned variants are state 15 -> UNLOCK_IS_UNLOCKED + UNLOCK_IS_VISIBLE)
-        if (!owned && query_unlock(entry.hash)) { owned = true; ++hits_unlock; }
-        if (!owned && inv_target != 0ULL) {
-            for (size_t k = 0; k < inv_id_count && !owned; ++k) {
-                g_api->native_init(inv_target);
-                g_api->native_push64(static_cast<uint64_t>(static_cast<uint32_t>(inv_ids[k])));
-                g_api->native_push64(static_cast<uint64_t>(entry.hash));
-                g_api->native_push64(0ULL);
-                const uint64_t* ret = g_api->native_call();
-                const int32_t count = ret ? static_cast<int32_t>((*ret) & 0xFFFFFFFFULL) : 0;
-                if (count > 0) { owned = true; ++hits_inv; }
-            }
-        }
-        if (!owned && weap_target != 0ULL && ped.is_valid()) {
-            g_api->native_init(weap_target);
-            g_api->native_push64(ped.lo);
-            g_api->native_push64(ped.hi);
-            g_api->native_push64(static_cast<uint64_t>(entry.hash));
-            g_api->native_push64(0ULL);
-            g_api->native_push64(0ULL);
-            const uint64_t* ret = g_api->native_call();
-            if (ret && ((*ret) & 0xFFFFFFFFULL) != 0ULL) { owned = true; ++hits_inv; }
-        }
-
-        if (owned) {
+        if (inventory_owns_kit(*g_api, ped, entry.hash, inv_target, weap_target, inv_ids, inv_id_count)) {
             g_reported_weapons.insert(entry.hash);
             ++newly_found;
 
             ProgressUpdateEvent ev{};
             ev.ts_ms = now_ms;
             ev.native_id = inv_target ? kInventoryGetItemCount : kHasPedGotWeapon;
-            ev.source = "runtime_hook";
+            ev.source = "weapon_owned";
             ev.category = "weapons";
             ev.item_hash = static_cast<uint64_t>(entry.hash);
             ev.pos = player_pos;
@@ -605,7 +537,6 @@ void scan_found_weapons(const EntityRef& ped, const Vec3& player_pos) {
             send_progress_locked(ev);
         }
     }
-    finalize_stat_layout(kStatBaseKitCollected);
 
     if (!g_logged_initial_weapon_scan || newly_found > 0) {
         g_logged_initial_weapon_scan = true;
@@ -613,12 +544,9 @@ void scan_found_weapons(const EntityRef& ped, const Vec3& player_pos) {
         std::snprintf(
             msg,
             sizeof(msg),
-            "auto_tracker: live weapon scan synced %zu found (%zu new: stat=%zu unlock=%zu inv=%zu) out of %zu variants",
+            "auto_tracker: live weapon scan synced %zu found (%zu new, inventory verified) out of %zu variants",
             g_reported_weapons.size(),
             newly_found,
-            hits_stat,
-            hits_unlock,
-            hits_inv,
             kWeaponKitHashCount);
         log_info(msg);
     }
@@ -673,7 +601,7 @@ void scan_found_stats(const Vec3& player_pos) {
     const uint64_t h_valid = shvi_engine_hash("STAT_ID_IS_VALID");
     const uint64_t t_valid = host_has_native(h_valid) ? h_valid : (host_has_native(kStatIdIsValid) ? kStatIdIsValid : 0ULL);
 
-    if (t_bool == 0ULL && t_int == 0ULL) return;
+
 
     const uint64_t now_ms = now_epoch_ms();
     const bool do_resync = (now_ms - g_last_stats_resync_ms) >= kCollectibleResyncIntervalMs;
@@ -727,7 +655,7 @@ void scan_found_stats(const Vec3& player_pos) {
     }
 
     size_t new_vehs = 0;
-    if (t_int != 0ULL) {
+    {
         for (size_t i = 0; i < kVehicleHashCount; ++i) {
             const uint32_t h = kVehicleHashes[i].hash;
             if (g_reported_vehicles.find(h) != g_reported_vehicles.end()) {
@@ -879,7 +807,7 @@ void scan_extended_progress(const Vec3& player_pos) {
     }
     finalize_stat_layout(kStatBaseMeditation);
 
-    // 5. Named Regions Visited (Fog of War, 52)
+    // 5. Named Regions Visited (52)
     size_t new_regions = 0;
     if (g_stat.t_bool != 0ULL) {
         for (size_t i = 0; i < kRegionHashCount; ++i) {
@@ -1021,9 +949,7 @@ void reset_plugin_state() {
     g_logged_initial_ext_scan = false;
     g_stat = {};
     g_layout_n = 0;
-    g_unlock_native = ~0ULL;
-    g_visible_native = ~0ULL;
-    g_tracker_blip = 0;
+    g_waypoint = {};
     g_pending_waypoint = {};
     // Stagger resync epochs so 100% saves never burst all categories on the same tick
     const uint64_t now_ms = now_epoch_ms();
@@ -1108,166 +1034,51 @@ bool extract_json_float(const std::string& json, const char* key, float& out_val
     return true;
 }
 
-bool query_is_waypoint_active() {
-    if (!g_api) return false;
-    const uint64_t h_active = shvi_engine_hash("IS_WAYPOINT_ACTIVE");
-    if (!host_has_native(h_active)) return false;
-    g_api->native_init(h_active);
-    const uint64_t* r = g_api->native_call();
-    return r && ((*r) & 0xFFULL) != 0;
-}
-
-Vec3 query_waypoint_coords() {
-    Vec3 out{};
-    if (!g_api) return out;
-    const uint64_t h_coords = shvi_engine_hash("_GET_WAYPOINT_COORDS");
-    if (!host_has_native(h_coords)) return out;
-    g_api->native_init(h_coords);
-    const uint64_t* r = g_api->native_call();
-    if (r) {
-        out = unpack_vec3_slots(r);
-    }
-    return out;
-}
-
-void clear_tracker_waypoint(bool emit_ack = true) {
-    if (!g_api) {
-        g_tracker_blip = 0;
-        return;
-    }
-    if (g_tracker_blip != 0) {
-        const uint64_t h_rem = shvi_engine_hash("REMOVE_BLIP");
-        const uint64_t h_clear = shvi_engine_hash("_CLEAR_BLIP");
-        if (host_has_native(h_rem)) {
-            int64_t blip_slot = static_cast<int64_t>(g_tracker_blip);
-            g_api->native_init(h_rem);
-            g_api->native_push64(reinterpret_cast<uint64_t>(&blip_slot));
-            g_api->native_call();
-        } else if (host_has_native(h_clear)) {
-            g_api->native_init(h_clear);
-            g_api->native_push64(static_cast<uint64_t>(static_cast<int64_t>(g_tracker_blip)));
-            g_api->native_call();
-        }
-        g_tracker_blip = 0;
-    }
-    const uint64_t h_off = shvi_engine_hash("SET_WAYPOINT_OFF");
-    if (host_has_native(h_off)) {
-        g_api->native_init(h_off);
-        g_api->native_call();
-    }
-    const uint64_t h_clear_gps = shvi_engine_hash("_0xACE77ABDA781F87A");
-    if (host_has_native(h_clear_gps)) {
-        g_api->native_init(h_clear_gps);
-        g_api->native_call();
-    }
-    if (emit_ack) {
-        const bool wp_active = query_is_waypoint_active();
-        char ackbuf[192];
-        std::snprintf(
-            ackbuf,
-            sizeof(ackbuf),
-            "{\"type\":\"waypoint_ack\",\"action\":\"clear\",\"ok\":true,\"waypoint_active\":%s,\"blip\":0}",
-            wp_active ? "true" : "false");
-        send_raw_json_locked(ackbuf);
-        log_info("auto_tracker: cleared GPS waypoint via dashboard");
-    }
+void clear_tracker_waypoint() {
+    const auto result = g_waypoint.clear(*g_api);
+    char ackbuf[192];
+    std::snprintf(ackbuf, sizeof(ackbuf),
+        "{\"type\":\"waypoint_ack\",\"action\":\"clear\",\"ok\":%s,\"waypoint_active\":%s,\"blip\":0}",
+        result.ok ? "true" : "false", result.active ? "true" : "false");
+    send_raw_json_locked(ackbuf);
+    log_info(result.ok ? "auto_tracker: GPS waypoint cleared"
+                       : "auto_tracker: GPS clear unconfirmed or waypoint replaced");
 }
 
 void set_tracker_waypoint(float x, float y, float z) {
-    if (!g_api) return;
-    // Never call SET_WAYPOINT_OFF on the same tick right before setting the waypoint, and
-    // never spawn a script-owned BLIP_ADD_FOR_COORDS objective dot (which cannot be cleared on map).
-    if (g_tracker_blip != 0) {
-        const uint64_t h_rem = shvi_engine_hash("REMOVE_BLIP");
-        if (host_has_native(h_rem)) {
-            int64_t blip_slot = static_cast<int64_t>(g_tracker_blip);
-            g_api->native_init(h_rem);
-            g_api->native_push64(reinterpret_cast<uint64_t>(&blip_slot));
-            g_api->native_call();
-        }
-        g_tracker_blip = 0;
-    }
-
-    // GTA VI 1.0.2.1 _SET_NEW_WAYPOINT_AT_COORD (0x43D5F41AED047FF0, RVA 0x44C3730):
-    // 4 scalar slots (float x, float y, float z, int flags). Fall back to named variants if mapped later.
-    const uint64_t h_wp_at_coord = shvi_engine_hash("_0x43D5F41AED047FF0");
-    const uint64_t h_wp_named = shvi_engine_hash("_SET_NEW_WAYPOINT_AT_COORD");
-    const uint64_t h_wp_legacy = shvi_engine_hash("SET_NEW_WAYPOINT");
-    const uint64_t h_set_wp = host_has_native(h_wp_at_coord)
-        ? h_wp_at_coord
-        : (host_has_native(h_wp_named) ? h_wp_named : (host_has_native(h_wp_legacy) ? h_wp_legacy : 0));
-
-    bool has_wp_native = false;
-    bool wp_active = false;
-    if (h_set_wp != 0) {
-        has_wp_native = true;
-        if (h_set_wp == h_wp_legacy) {
-            g_api->native_init(h_set_wp);
-            g_api->native_push64(static_cast<uint64_t>(float_to_bits(x)));
-            g_api->native_push64(static_cast<uint64_t>(float_to_bits(y)));
-            g_api->native_call();
-            wp_active = query_is_waypoint_active();
-        } else {
-            g_api->native_init(h_set_wp);
-            g_api->native_push64(static_cast<uint64_t>(float_to_bits(x)));
-            g_api->native_push64(static_cast<uint64_t>(float_to_bits(y)));
-            g_api->native_push64(static_cast<uint64_t>(float_to_bits(z)));
-            g_api->native_push64(0ULL);
-            g_api->native_call();
-            wp_active = query_is_waypoint_active();
-            if (!wp_active) {
-                if (g_api->script_wait) g_api->script_wait(50);
-                wp_active = query_is_waypoint_active();
-            }
-            if (!wp_active) {
-                g_api->native_init(h_set_wp);
-                g_api->native_push64(static_cast<uint64_t>(float_to_bits(x)));
-                g_api->native_push64(static_cast<uint64_t>(float_to_bits(y)));
-                g_api->native_push64(static_cast<uint64_t>(float_to_bits(z)));
-                g_api->native_push64(1ULL);
-                g_api->native_call();
-                if (g_api->script_wait) g_api->script_wait(50);
-                wp_active = query_is_waypoint_active();
-            }
-        }
-    }
-
-    const Vec3 wp_coords = query_waypoint_coords();
-    if (SHVI_API_HAS(g_api, notify) && g_api->notify && wp_active) {
+    const auto result = g_waypoint.set(*g_api, {x, y, z});
+    if (result.ok && SHVI_API_HAS(g_api, notify) && g_api->notify) {
         g_api->notify("LootGoblin: GPS Waypoint set", 2500);
     }
 
     char logbuf[256];
-    std::snprintf(
-        logbuf,
-        sizeof(logbuf),
-        "auto_tracker: GPS waypoint (%.1f, %.1f, %.1f) set_wp_bound=%d wp_active=%d wp_coords=(%.1f, %.1f, %.1f)",
-        x,
-        y,
-        z,
-        has_wp_native ? 1 : 0,
-        wp_active ? 1 : 0,
-        wp_coords.x,
-        wp_coords.y,
-        wp_coords.z);
+    std::snprintf(logbuf, sizeof(logbuf),
+        "auto_tracker: GPS single set (%.1f, %.1f, %.1f) bound=%d active=%d confirmed=%d coords=(%.1f, %.1f, %.1f)",
+        x, y, z, result.bound, result.active, result.ok, result.coords.x, result.coords.y, result.coords.z);
     log_info(logbuf);
 
-    char ackbuf[256];
-    std::snprintf(
-        ackbuf,
-        sizeof(ackbuf),
-        "{\"type\":\"waypoint_ack\",\"action\":\"set\",\"ok\":%s,\"waypoint_active\":%s,\"blip\":0,\"has_wp_native\":%s,\"has_blip_native\":false,\"x\":%.2f,\"y\":%.2f,\"z\":%.2f}",
-        wp_active ? "true" : "false",
-        wp_active ? "true" : "false",
-        has_wp_native ? "true" : "false",
-        x,
-        y,
-        z);
+    char ackbuf[384];
+    std::snprintf(ackbuf, sizeof(ackbuf),
+        "{\"type\":\"waypoint_ack\",\"action\":\"set\",\"ok\":%s,\"waypoint_active\":%s,\"blip\":0,"
+        "\"has_wp_native\":%s,\"has_blip_native\":false,\"x\":%.2f,\"y\":%.2f,\"z\":%.2f}",
+        result.ok ? "true" : "false", result.active ? "true" : "false", result.bound ? "true" : "false",
+        x, y, z);
     send_raw_json_locked(ackbuf);
 }
 
 void process_pending_waypoint_cmd() {
-    if (!g_api || g_pending_waypoint.kind == PendingWaypointCmd::Kind::None) return;
+    if (!g_api) return;
+    if (g_pending_waypoint.kind == PendingWaypointCmd::Kind::None) {
+        const auto target = g_waypoint.target();
+        if (target && g_waypoint.observe(*g_api)) {
+            char event[128];
+            std::snprintf(event, sizeof(event), "{\"type\":\"waypoint_removed\",\"x\":%.3f,\"y\":%.3f}",
+                          target->x, target->y);
+            send_raw_json_locked(event);
+            log_info("auto_tracker: GPS waypoint removed in game");
+        }
+        return;
+    }
     bool owner_ready = true;
     if (SHVI_API_HAS(g_api, script_owner_tick) && g_api->script_owner_tick) {
         if (g_api->script_owner_tick() != SHVI_OK && g_pending_waypoint.wait_ticks < 15) {
@@ -1280,7 +1091,7 @@ void process_pending_waypoint_cmd() {
     const PendingWaypointCmd cmd = g_pending_waypoint;
     g_pending_waypoint = {};
     if (cmd.kind == PendingWaypointCmd::Kind::Clear) {
-        clear_tracker_waypoint(true);
+        clear_tracker_waypoint();
     } else if (cmd.kind == PendingWaypointCmd::Kind::Set) {
         set_tracker_waypoint(cmd.x, cmd.y, cmd.z);
     }
@@ -1296,6 +1107,10 @@ void poll_command_socket() {
         buf[n] = '\0';
         const std::string msg(buf, static_cast<size_t>(n));
         if (msg.find("\"clear_waypoint\"") != std::string::npos) {
+            float x, y;
+            if (extract_json_float(msg, "x", x) && extract_json_float(msg, "y", y)) {
+                if (!g_pending_waypoint.matches_clear(x, y, g_waypoint.target())) continue;
+            }
             g_pending_waypoint = {PendingWaypointCmd::Kind::Clear, 0.0f, 0.0f, 20.0f, 0};
         } else if (msg.find("\"set_waypoint\"") != std::string::npos) {
             float wx = 0.0f;
@@ -1342,6 +1157,7 @@ void script_main(void* /*user*/) {
                 sample.heading_rad = query_entity_heading_rad(ped);
                 sample.in_vehicle = query_in_vehicle(ped);
                 sample.zone_hash = query_zone_hash(sample.pos);
+                scan_driven_vehicle(*g_api, ped, sample, g_reported_vehicles, send_progress_locked);
 
                 {
                     std::lock_guard<std::mutex> lock(g_udp_mutex);

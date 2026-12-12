@@ -11,6 +11,7 @@ if str(engine_dir) not in sys.path:
 
 import activities  # noqa: E402
 import challenges  # noqa: E402
+import compendium  # noqa: E402
 import completiondata  # noqa: E402
 import fog  # noqa: E402
 import fogdata  # noqa: E402
@@ -62,7 +63,16 @@ def load_hashes(filename, hash_col, name_cols):
 
 gangs = load_hashes("gang_operations.tsv", "owner_hash", ["map_name", "owner"])
 robberies = load_hashes("robbery_locations.tsv", "id", ["label", "name"])
-vehicles = load_hashes("vehicle_compendium.tsv", "compendium_key", ["game_name", "model"])
+vehicles = load_hashes("vehicle_compendium.tsv", "compendium_key", ["model", "game_name"])
+# Prefer the confirmed gameName keys for models whose compendium key differs.
+known_models = {name for _, _, name in vehicles}
+known_keys = {key for key, _, _ in vehicles}
+for entry in compendium.CANDIDATES[compendium.T_VEHICLES]:
+    model = entry.get("name")
+    if model and model not in known_models and entry["hash"] not in known_keys:
+        vehicles.append((entry["hash"], joaat(f"{model}_base_spec"), model))
+        known_models.add(model)
+        known_keys.add(entry["hash"])
 
 stunts = list(completiondata.STUNT_JUMPS) + list(completiondata.BASE_JUMPS) + list(completiondata.BRIDGES_AND_KNIFE_FLIGHTS)
 hoops = [joaat(f"basketballhoop{i}") for i in range(100)]

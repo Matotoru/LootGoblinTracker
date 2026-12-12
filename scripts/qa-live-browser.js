@@ -14,7 +14,6 @@ const CHROME_CANDIDATES = [
   path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
 ];
 
-const CDP_PORT = Number(process.env.QA_CDP_PORT || 9229);
 const DASHBOARD_URL = process.env.QA_URL || 'http://127.0.0.1:8080/';
 const UDP_PORT = Number(process.env.QA_UDP_PORT || 8766);
 const SCREENSHOT_PATH = process.argv.includes('--screenshot')
@@ -133,10 +132,11 @@ class CdpClient {
   }
 }
 
-async function waitForCdpTarget(port, urlPrefix, timeoutMs = 15000) {
+async function waitForCdpTarget(profile, urlPrefix, timeoutMs = 15000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     try {
+      const port = Number(fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
       const res = await fetch(`http://127.0.0.1:${port}/json/list`);
       if (res.ok) {
         const list = await res.json();
@@ -148,10 +148,14 @@ async function waitForCdpTarget(port, urlPrefix, timeoutMs = 15000) {
     }
     await sleep(200);
   }
-  throw new Error(`Timed out waiting for Chrome CDP target on port ${port}`);
+  throw new Error(`Timed out waiting for isolated Chrome at ${urlPrefix}`);
 }
 
 async function run() {
+  const health = await fetch(new URL('/api/health', DASHBOARD_URL)).then(r => r.json());
+  assert.equal(health.gameCommandsEnabled, false, 'Use an isolated tracker with CMD_UDP_PORT=0');
+  assert.equal(health.ports.udp, UDP_PORT, 'QA_UDP_PORT must match the test server');
+  assert.equal(health.wsClients, 0, 'Use a dedicated server without active users');
   const browserBin = findBrowserBinary();
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lootgoblin-qa-chrome-'));
   const chromeProc = spawn(
@@ -161,7 +165,7 @@ async function run() {
       '--disable-gpu',
       '--no-first-run',
       '--no-default-browser-check',
-      `--remote-debugging-port=${CDP_PORT}`,
+      '--remote-debugging-port=0',
       `--user-data-dir=${userDataDir}`,
       '--window-size=1600,1000',
       DASHBOARD_URL,
@@ -177,7 +181,7 @@ async function run() {
   };
 
   try {
-    const wsUrl = await waitForCdpTarget(CDP_PORT, 'http://127.0.0.1:');
+    const wsUrl = await waitForCdpTarget(userDataDir, new URL(DASHBOARD_URL).origin + '/');
     cdp = new CdpClient(wsUrl);
     await cdp.connect();
 
@@ -589,20 +593,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & Zero Console Errors
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.3.1', 'Update API must report 1.3.1');
+    assert.equal(updateApi.currentVersion, '1.3.2', 'Update API must report 1.3.2');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.3.1';
+       pill.textContent = '⬆ Update v1.3.2';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.3.1',
-           latestVersion: '1.3.1',
+           currentVersion: '1.3.2',
+           latestVersion: '1.3.2',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.3.1/LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.1',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.3.2/LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.2',
            canSelfUpdate: true
          });
        }
@@ -621,7 +625,7 @@ async function run() {
     assert.equal(pillRect.okModal, true, 'Self-update modal must open visibly with Install button & GitHub link');
     record('14. Update Check API & Self-Update Modal', `version=${updateApi.currentVersion}, betaChannel=${updateApi.betaChannel}, modalOk=${pillRect.okModal}`);
 
-    // 15. v1.3.0 Interactive UI Features (Game: Live, Sound, EN/RU, Setup Beta+OBS, Filter Presets, Fog, GPS Waypoint, Route Mode, 4 Extended Tabs)
+    // 15. v1.3.0 Interactive UI Features (Game: Live, Sound, EN/RU, Setup Beta+OBS, Filter Presets, Trail, GPS Waypoint, Route Mode, 4 Extended Tabs)
     const gameLive = await cdp.waitFor(
       `const gp = document.getElementById('game-pill');
        const txt = document.getElementById('game-status')?.textContent?.trim();
@@ -658,7 +662,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.3.1') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.3.2') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -676,13 +680,10 @@ async function run() {
       'All filter preset restores full map markers'
     );
 
-    await cdp.eval(`document.getElementById('btn-fog-overlay').click();`);
-    const fogActive = await cdp.waitFor(
-      `const b = document.getElementById('btn-fog-overlay');
-       return b && b.classList.contains('active') && document.querySelectorAll('.leaflet-overlay-pane path').length >= 10 ? true : null;`,
-      'Fog of War overlay draws region layers'
-    );
-    await cdp.eval(`document.getElementById('btn-fog-overlay').click();`);
+    assert.equal(await cdp.eval(`return Boolean(document.getElementById('btn-fog-overlay'));`), false);
+    await cdp.eval(`document.getElementById('btn-trail').click();`);
+    await cdp.waitFor(`return document.querySelector('#btn-trail[aria-pressed="false"]') &&
+      document.getElementById('btn-clear-trail').disabled;`, 'Trail disabled');
 
     // Waypoint from popup
     await cdp.eval(`document.querySelector('#catalog-tbody .btn-jump-map')?.click();`);
@@ -694,8 +695,27 @@ async function run() {
        return p && !p.classList.contains('hidden') && t && t.startsWith('📍') ? t : null;`,
       'Waypoint pill displays after popup Waypoint click'
     );
+    const hasToast = (message, count = 1) => `return Array.from(document.querySelectorAll('#toast-container .toast'))
+      .filter(el => el.textContent.includes(${JSON.stringify(message)})).length >= ${count};`;
+    assert.equal(await cdp.eval(hasToast('GPS Waypoint set')), false, 'HTTP acceptance alone cannot confirm GPS');
+    const gpsAck = { type: 'waypoint_ack', action: 'set', waypoint_active: true, blip: 0, has_blip_native: false };
+    await sendUdpJson(UDP_PORT, '127.0.0.1', { ...gpsAck, ok: false });
+    await cdp.waitFor(hasToast('GPS waypoint not confirmed'), 'Previous active pin is not a successful set');
+    await sendUdpJson(UDP_PORT, '127.0.0.1', { ...gpsAck, ok: true, waypoint_active: false });
+    await cdp.waitFor(hasToast('GPS waypoint not confirmed', 2), 'Inactive waypoint cannot confirm set');
+    assert.equal(await cdp.eval(hasToast('GPS Waypoint set')), false);
+    await sendUdpJson(UDP_PORT, '127.0.0.1', { ...gpsAck, ok: true });
+    await cdp.waitFor(hasToast('In-game GPS Waypoint set'), 'Plugin confirms GPS');
     await cdp.eval(`document.getElementById('btn-waypoint-clear').click();`);
     await cdp.waitFor(`return document.getElementById('waypoint-pill')?.classList.contains('hidden');`, 'Waypoint pill hides after clear');
+    assert.equal(await cdp.eval(hasToast('GPS Waypoint cleared')), false, 'HTTP acceptance alone cannot confirm clear');
+    await sendUdpJson(UDP_PORT, '127.0.0.1', { ...gpsAck, action: 'clear', ok: false, waypoint_active: false });
+    await cdp.waitFor(hasToast('GPS waypoint clear not confirmed'), 'Failed clear is reported');
+    await sendUdpJson(UDP_PORT, '127.0.0.1', { ...gpsAck, action: 'clear', ok: true });
+    await cdp.waitFor(hasToast('GPS waypoint clear not confirmed', 2), 'Active waypoint cannot confirm clear');
+    assert.equal(await cdp.eval(hasToast('GPS Waypoint cleared')), false);
+    await sendUdpJson(UDP_PORT, '127.0.0.1', { ...gpsAck, action: 'clear', ok: true, waypoint_active: false });
+    await cdp.waitFor(hasToast('In-game GPS Waypoint cleared'), 'Plugin confirms clear');
 
     // Route planner + Single-Canvas Marker Hit-Testing + Map Tile LRU Cache QA
     await cdp.eval(`document.querySelectorAll('.leaflet-popup-close-button').forEach((b) => b.click());`);
@@ -846,14 +866,110 @@ async function run() {
     await cdp.waitFor(`return document.querySelector('.gta6-dark-popup .gta6-kv-host')?.textContent?.includes('Office Safe');`, 'Kingpin Bowling KEY VALUABLES visible for screenshot');
     await sleep(350);
 
+    const shot = await cdp.call('Page.captureScreenshot', { format: 'png' });
+    const udp = data => sendUdpJson(UDP_PORT, '127.0.0.1', data);
+    const move = x => udp({ type: 'telemetry', x, y: 120, z: 2 });
+    const reload = async () => {
+      await cdp.eval(`window.__oldPage = true;`);
+      await cdp.call('Page.reload');
+      await cdp.waitFor(`return !window.__oldPage && document.getElementById('ws-status')?.textContent.trim() === 'Connected';`, 'Reconnect after reload');
+    };
+    await cdp.eval(`await fetch('/api/game/waypoint', {method:'POST', body:JSON.stringify({x:900,y:120})});`);
+    await cdp.waitFor(`return !!document.querySelector('.gta6-wp-pin');`, 'GPS marker visible');
+    await move(895);
+    await cdp.waitFor(`return !document.querySelector('.gta6-wp-pin') && document.querySelector('#waypoint-pill').hidden;`, 'Arrival clears pin and pill');
+    await udp({ type: 'progress_update', category: 'vehicles', item_hash: '0x00000000c1e908d2', source: 'vehicle_driven' });
+    await cdp.waitFor(`window.__qaDiag = { vehicles: document.querySelector('#tab-cnt-vehicles').textContent,
+      rows: (await VodkaDB.getAllProgress()).filter(x => x.category === 'vehicles').map(x => x.itemKey) };
+      return window.__qaDiag.vehicles.startsWith('1/');`, 'Live vehicle matched', 3500);
+    await udp({ type: 'checklist_update', counts: { cat_playlists: 7, hoops: 8 } });
+    await cdp.waitFor(`return [...document.querySelectorAll('.threshold-item')].some(item =>
+      /hoop/i.test(item.textContent) && item.querySelector('.threshold-nums').textContent.startsWith('8/'));`, 'Music discovery update received');
+    assert.equal(await cdp.eval(`return document.querySelector('#playlist-count').value;`), '');
+    await udp({ type: 'checklist_update', counts: { playlists: 4 } });
+    await cdp.waitFor(`return document.querySelector('#playlist-count')?.value === '4';`, 'Playlist completion independent of music finds');
+    await cdp.eval(`
+      const count = document.querySelector('#playlist-count');
+      count.value = '3';
+      count.dispatchEvent(new Event('change'));
+      document.querySelector('[data-preset="weapons"]').click();
+      document.querySelector('[data-region="vice-city"]').click();
+      document.querySelector('#btn-hide-found').click();
+      document.querySelector('[data-tab="vehicles"]').click();
+      const search = document.querySelector('#catalog-search');
+      search.value = 'Banshee';
+      search.dispatchEvent(new Event('input'));
+      const subcat = document.querySelector('#catalog-subcat-filter');
+      subcat.value = 'Base • Sports';
+      subcat.dispatchEvent(new Event('change'));
+      const f = document.querySelector('#catalog-status-filter');
+      f.value = 'remaining';
+      f.dispatchEvent(new Event('change'));
+      await VodkaDB.bulkSetProgress([
+        {itemKey:'weapons:0094be96',item_hash:'0094be96',category:'weapons',source:'runtime_hook',collected:true},
+        {itemKey:'weapons:026f10c5',item_hash:'026f10c5',category:'weapons',source:'manual',collected:false}
+      ]);`);
+    await reload();
+    await cdp.waitFor(`return document.querySelector('[data-preset="weapons"].active') &&
+      document.querySelector('[data-region="vice-city"].active') && document.querySelector('#btn-hide-found.active') &&
+      document.querySelector('#btn-trail[aria-pressed="false"]') && document.querySelector('[data-tab="vehicles"].active') &&
+      document.querySelector('#catalog-status-filter').value === 'remaining' &&
+      document.querySelector('#catalog-search').value === 'Banshee' &&
+      document.querySelector('#catalog-subcat-filter').value === 'Base • Sports' &&
+      document.querySelector('#tab-cnt-vehicles').textContent.startsWith('1/') &&
+      document.querySelector('[data-subcat="unique-weapons"].is-active') &&
+      !document.querySelector('[data-subcat="garages"].is-active') &&
+      document.querySelector('#playlist-count').value === '3' && !document.querySelector('.gta6-wp-pin') &&
+      document.querySelector('#tab-cnt-weapons').textContent.startsWith('0/');`, 'Profile filters and corrections survive reload');
+    const checkInventory = `const all = await VodkaDB.getAllProgress();
+      return all.some(r => r.itemKey === 'weapons:0094be96' && r.collected && r.source === 'weapon_owned') &&
+        all.some(r => r.itemKey === 'weapons:026f10c5' && !r.collected && r.source === 'manual') &&
+        document.querySelector('#tab-cnt-weapons').textContent.startsWith('1/');`;
+    assert.deepEqual(await cdp.eval(`return (await VodkaDB.getAllProgress())
+      .filter(r => r.category === 'vehicles').map(r => r.itemKey);`), ['vehicles:c1e908d2']);
+    await udp({ type: 'progress_update', category: 'weapons', item_hash: '0x026f10c5', source: 'weapon_owned' });
+    await udp({ type: 'progress_update', category: 'weapons', item_hash: '0x0094be96', source: 'weapon_owned' });
+    await move(100);
+    await move(200);
+    await cdp.waitFor(`return document.querySelector('#tel-x').textContent.trim() === '200.0';`, 'Movement while trail disabled');
+    await cdp.waitFor(checkInventory, 'Manual exclusion and inventory acquisition');
+    const hasLine = `const d = document.querySelector('path.player-trail')?.getAttribute('d') || ''; return d.includes('L');`;
+    assert.equal(await cdp.eval(hasLine), false);
+    await cdp.eval(`document.querySelector('#btn-trail').click();`);
+    await move(300);
+    await cdp.waitFor(`return document.querySelector('#tel-x').textContent.trim() === '300.0';`, 'Trail starts fresh');
+    assert.equal(await cdp.eval(hasLine), false);
+    await move(500);
+    await cdp.waitFor(hasLine, 'Trail draws after re-enable');
+    await cdp.eval(`document.querySelector('#btn-trail').click();`);
+    await cdp.waitFor(`return !document.querySelector('path.player-trail')?.getAttribute('d')?.includes('L');`, 'Trail removed immediately');
+    await cdp.eval(`document.querySelector('[data-subcat="garages"]').click();`);
+    await reload();
+    await cdp.waitFor(`return document.querySelector('[data-subcat="garages"].is-active') &&
+      document.querySelector('[data-subcat="unique-weapons"].is-active') &&
+      !document.querySelector('#filter-presets .active');`, 'Custom map selection survives reload');
+    await cdp.eval(`document.querySelectorAll('[data-sec-eye]').forEach(b => {
+      const current = document.querySelector('[data-sec-eye="' + b.dataset.secEye + '"]');
+      if (current.closest('.g6-section').querySelector('[data-subcat].is-active')) current.click();
+    });`);
+    await reload();
+    assert.equal(await cdp.eval(`return document.querySelector('#marker-count').textContent;`), '0');
+    await cdp.waitFor(checkInventory, 'Manual exclusion and inventory acquisition');
+    await cdp.eval(`const p = document.querySelector('#profile-select'); p.value = 'qa-profile-2';
+      p.dispatchEvent(new Event('change'));`);
+    await cdp.waitFor(`return document.querySelector('#playlist-count')?.value === '4' &&
+      document.querySelector('#btn-trail[aria-pressed="true"]') &&
+      Number(document.querySelector('#marker-count').textContent) > 1000;`, 'Filters and playlist count isolated between profiles');
+
     assert.equal(cdp.exceptions.length, 0, `Uncaught JS exceptions during QA: ${cdp.exceptions.join('; ')}`);
     assert.equal(cdp.consoleErrors.length, 0, `Browser console errors during QA: ${cdp.consoleErrors.join('; ')}`);
 
     fs.mkdirSync(path.dirname(SCREENSHOT_PATH), { recursive: true });
-    const shot = await cdp.call('Page.captureScreenshot', { format: 'png' });
+
     fs.writeFileSync(SCREENSHOT_PATH, Buffer.from(shot.data, 'base64'));
     record('16. OBS Overlay, Mobile Responsive & Final Screenshots', `overlay=${ovCheck.status}, mobWidth=${mobCheck.sw}, mobileShot=${mobileShotPath}, desktopShot=${SCREENSHOT_PATH}`);
 
+    record('17. GPS arrival, trail, progress and saved filters', 'Reload, live updates and manual overrides passed');
     console.log(`\nALL ${results.length}/16 LIVE BROWSER QA CHECKS PASSED!`);
   } finally {
     if (cdp) cdp.close();

@@ -4,6 +4,9 @@
 #include "murmurhash3.h"
 #include "native_hooks.h"
 #include "telemetry_core.h"
+#include "waypoint.h"
+#include "vehicle_tracking.h"
+#include "inventory_tracking.h"
 
 #include <gta6mod/gta6mod.h>
 
@@ -52,6 +55,188 @@ int g_failed = 0;
 
 bool approx(float a, float b, float eps = 1e-4f) {
     return std::fabs(a - b) <= eps;
+}
+
+// Record all non-query calls, including any accidental script blip creation.
+struct WaypointHost {
+    struct Write {
+        uint64_t hash;
+        std::vector<uint64_t> args;
+        bool operator==(const Write&) const = default;
+    };
+    shvi_api api{};
+    Write current{};
+    std::vector<Write> writes;
+    uint64_t slots[2]{};
+    Vec3 position{-123.5f, 456.25f, 14.5f};
+    bool active = true;
+    bool allow_set = true;
+    bool allow_off = true;
+    int waits_before_activation = 0;
+    int waits_before_removal = 0;
+    bool confirmed = false;
+    inline static WaypointHost* host = nullptr;
+
+    WaypointHost() {
+        host = this;
+        api.size = sizeof(api);
+        api.native_exists = [](uint64_t h) -> int {
+            if (h == shvi_engine_hash("_0x43D5F41AED047FF0")) return host->allow_set;
+            return h != shvi_engine_hash("_SET_NEW_WAYPOINT_AT_COORD") &&
+                   h != shvi_engine_hash("SET_NEW_WAYPOINT");
+        };
+        api.native_init = [](uint64_t h) { host->current = {h, {}}; };
+        api.native_push64 = [](uint64_t value) { host->current.args.push_back(value); };
+        api.native_call = []() { return host->call(); };
+        api.script_wait = [](uint32_t) {
+            if (host->waits_before_activation > 0) --host->waits_before_activation;
+            if (host->waits_before_removal > 0 && --host->waits_before_removal == 0) host->active = false;
+        };
+    }
+    ~WaypointHost() { host = nullptr; }
+
+    uint64_t* call() {
+        if (current.hash == shvi_engine_hash("IS_WAYPOINT_ACTIVE")) {
+            slots[0] = active && waits_before_activation == 0;
+            confirmed = slots[0] != 0;
+        } else if (current.hash == shvi_engine_hash("_GET_WAYPOINT_COORDS")) {
+            const auto packed = pack_vec3_slots(confirmed ? position : Vec3{});
+            slots[0] = packed.xy;
+            slots[1] = packed.zw;
+        } else {
+            writes.push_back(current);
+            if (current.hash == shvi_engine_hash("SET_WAYPOINT_OFF") && allow_off && !waits_before_removal) active = false;
+        }
+        return slots;
+    }
+};
+
+void test_waypoint_delayed_activation_only_writes_once() {
+    WaypointHost game;
+    TrackerWaypoint gps;
+    game.waits_before_activation = 2;
+    const auto result = gps.set(game.api, game.position);
+    const std::vector<WaypointHost::Write> expected{
+        {shvi_engine_hash("_0x43D5F41AED047FF0"), {shvi_f2u(-123.5f), shvi_f2u(456.25f), shvi_f2u(14.5f), 0}}
+    };
+    CHECK(game.writes == expected);
+    CHECK(game.confirmed);
+    CHECK(result.ok && result.active);
+}
+
+void test_waypoint_timeout_does_not_retry_or_claim_later_pin() {
+    WaypointHost game;
+    TrackerWaypoint gps;
+    game.active = false;
+    CHECK(!gps.set(game.api, game.position).ok);
+    CHECK(game.writes.size() == 1);
+    CHECK(game.writes.front().hash == shvi_engine_hash("_0x43D5F41AED047FF0"));
+    game.active = true;
+    gps.clear(game.api);
+    CHECK(game.writes.size() == 1);
+}
+
+void test_waypoint_stale_active_coordinates_do_not_confirm_set() {
+    WaypointHost game;
+    TrackerWaypoint gps;
+    auto requested = game.position;
+    requested.y += 120;
+    CHECK(!gps.set(game.api, requested).ok);
+    CHECK(game.writes.size() == 1);
+    gps.clear(game.api);
+    CHECK(game.writes.size() == 1);
+}
+
+void test_waypoint_observer_forgets_replaced_target() {
+    WaypointHost game;
+    TrackerWaypoint gps;
+    CHECK(gps.set(game.api, game.position).ok);
+    game.writes.clear();
+    game.position.y += 120;
+    CHECK(gps.observe(game.api));
+    game.active = false;
+    CHECK(!gps.observe(game.api));
+    CHECK(game.writes.empty());
+}
+
+void test_waypoint_manual_removal_releases_route_once() {
+    WaypointHost game;
+    TrackerWaypoint gps;
+    CHECK(gps.set(game.api, game.position).ok);
+    CHECK(game.writes.size() == 1);
+    game.writes.clear();
+    game.active = false;
+    gps.observe(game.api);
+    gps.observe(game.api);
+    const std::vector<WaypointHost::Write> expected{{shvi_engine_hash("_0xACE77ABDA781F87A"), {}}};
+    CHECK(game.writes == expected);
+}
+
+void test_waypoint_clear_preserves_player_replacement() {
+    WaypointHost game;
+    TrackerWaypoint gps;
+    CHECK(gps.set(game.api, game.position).ok);
+    game.writes.clear();
+    game.position.x += 120;
+    const auto result = gps.clear(game.api);
+    CHECK(!result.ok && result.active);
+    CHECK(game.active);
+    CHECK(game.writes.empty());
+}
+
+void test_waypoint_failed_retarget_forgets_previous_pin() {
+    WaypointHost game;
+    TrackerWaypoint gps;
+    CHECK(gps.set(game.api, game.position).ok);
+    CHECK(!gps.set(game.api, {11, 22, 33}).ok);
+    game.writes.clear();
+    CHECK(!gps.clear(game.api).ok);
+    CHECK(game.active && game.writes.empty());
+}
+
+void test_waypoint_delayed_removal_only_writes_once() {
+    WaypointHost game;
+    TrackerWaypoint gps;
+    CHECK(gps.set(game.api, game.position).ok);
+    game.writes.clear();
+    game.waits_before_removal = 2;
+    const auto result = gps.clear(game.api);
+    CHECK(result.ok && !result.active);
+    const std::vector<WaypointHost::Write> expected{
+        {shvi_engine_hash("SET_WAYPOINT_OFF"), {}}, {shvi_engine_hash("_0xACE77ABDA781F87A"), {}}
+    };
+    CHECK(game.writes == expected);
+}
+
+void test_waypoint_clear_from_dashboard() {
+    WaypointHost game;
+    TrackerWaypoint gps;
+    CHECK(gps.set(game.api, game.position).ok);
+    game.writes.clear();
+    CHECK(gps.clear(game.api).ok);
+    CHECK(!game.active);
+    gps.observe(game.api);
+    const std::vector<WaypointHost::Write> expected{
+        {shvi_engine_hash("SET_WAYPOINT_OFF"), {}}, {shvi_engine_hash("_0xACE77ABDA781F87A"), {}}
+    };
+    CHECK(game.writes == expected);
+}
+
+void test_waypoint_missing_native_never_claims_existing_pin() {
+    WaypointHost game;
+    TrackerWaypoint gps;
+    game.allow_set = false;
+    CHECK(!gps.set(game.api, game.position).ok);
+    gps.clear(game.api);
+    CHECK(game.writes.empty());
+}
+
+void test_waypoint_failed_clear_is_not_success() {
+    WaypointHost game;
+    TrackerWaypoint gps;
+    CHECK(gps.set(game.api, game.position).ok);
+    game.allow_off = false;
+    CHECK(!gps.clear(game.api).ok);
 }
 
 void test_entity_ref_layout() {
@@ -472,9 +657,102 @@ void test_mock_backend_end_to_end_tick() {
     CHECK(host->script_unregister(sid) == G6_OK);
 }
 
+void test_pending_waypoint_arrival() {
+    PendingWaypointCmd cmd{PendingWaypointCmd::Kind::Set, 10, 20};
+    CHECK(cmd.matches_clear(10, 20, std::nullopt));
+    CHECK(!cmd.matches_clear(12, 20, Vec3{12, 20, 0}));
+    cmd = {};
+    CHECK(cmd.matches_clear(12, 20, Vec3{12, 20, 0}));
+    CHECK(!cmd.matches_clear(10, 20, std::nullopt));
+}
+
+void test_shop_preview_and_inventory_acquisition() {
+    WaypointHost game;
+    static uint64_t owned;
+    game.api.native_call = []() -> uint64_t* {
+        const auto& call = WaypointHost::host->current;
+        static uint64_t zero = 0, visible = 1;
+        if (call.hash == shvi_engine_hash("UNLOCK_IS_VISIBLE") ||
+            call.hash == shvi_engine_hash("UNLOCK_IS_UNLOCKED")) return &visible;
+        if (call.hash == 100 && call.args == std::vector<uint64_t>{4, 17, 0}) return &owned;
+        return &zero;
+    };
+    const int32_t ids[] = {3, 4};
+    owned = 0;
+    CHECK(!inventory_owns_kit(game.api, {1, 2}, 17, 100, 200, ids, 2));
+    owned = 1;
+    CHECK(inventory_owns_kit(game.api, {1, 2}, 17, 100, 200, ids, 2));
+    CHECK(!inventory_owns_kit(game.api, {1, 2}, 18, 100, 200, ids, 2));
+}
+
+void test_vehicle_driver_seat() {
+    WaypointHost game;
+    static bool passenger;
+    game.api.native_call = []() -> uint64_t* {
+        auto& current = WaypointHost::host->current;
+        static uint64_t slots[2];
+        if (current.hash == shvi_engine_hash("GET_VEHICLE_PED_IS_USING") &&
+            current.args == std::vector<uint64_t>{1, 2, 0}) {
+            slots[0] = 3; slots[1] = 4;
+        } else if (current.hash == shvi_engine_hash("GET_PED_IN_VEHICLE_SEAT") &&
+                   current.args == std::vector<uint64_t>{3, 4, 0xFFFFFFFFu}) {
+            slots[0] = 1; slots[1] = passenger ? 5 : 2;
+        } else if (current.hash == shvi_engine_hash("GET_ENTITY_MODEL") &&
+                   current.args == std::vector<uint64_t>{3, 4}) {
+            slots[0] = 0x4892BE1F9E76DE37ULL;
+        } else return nullptr;
+        return slots;
+    };
+    std::unordered_set<uint32_t> reported;
+    std::vector<std::string> packets;
+    UdpTelemetrySender sender;
+    sender.set_test_sink([&](const std::string& payload) {
+        packets.push_back(payload);
+        return true;
+    });
+    TelemetrySample sample{};
+    sample.in_vehicle = true;
+    auto scan = [&]() {
+        scan_driven_vehicle(game.api, {1, 2}, sample, reported,
+                            [&](const ProgressUpdateEvent& ev) { sender.send_progress_update(ev); });
+    };
+    passenger = true;
+    scan();
+    CHECK(packets.empty());
+    passenger = false;
+    scan();
+    scan();
+    CHECK(packets.size() == 1);
+    CHECK(packets.front().find("\"category\":\"vehicles\"") != std::string::npos);
+    CHECK(packets.front().find("\"source\":\"vehicle_driven\"") != std::string::npos);
+    CHECK(packets.front().find("\"item_hash\":\"0x00000000C1E908D2\"") != std::string::npos);
+}
+
+void test_vehicle_compendium_model_keys() {
+    CHECK(vehicle_compendium_key(0x4892BE1F9E76DE37ULL) == 0xC1E908D2u); // Banshee
+    CHECK(vehicle_compendium_key(0x10880FEC5B245C35ULL) == 0xE54C8BCFu); // airgator -> airboat
+    CHECK(vehicle_compendium_key(0x9E76DE37ULL) == 0u);
+    CHECK(vehicle_compendium_key(0ULL) == 0u);
+}
+
 }  // namespace
 
 int main() {
+    RUN_TEST(test_pending_waypoint_arrival);
+    RUN_TEST(test_shop_preview_and_inventory_acquisition);
+    RUN_TEST(test_vehicle_driver_seat);
+    RUN_TEST(test_vehicle_compendium_model_keys);
+    RUN_TEST(test_waypoint_delayed_activation_only_writes_once);
+    RUN_TEST(test_waypoint_timeout_does_not_retry_or_claim_later_pin);
+    RUN_TEST(test_waypoint_stale_active_coordinates_do_not_confirm_set);
+    RUN_TEST(test_waypoint_observer_forgets_replaced_target);
+    RUN_TEST(test_waypoint_manual_removal_releases_route_once);
+    RUN_TEST(test_waypoint_clear_preserves_player_replacement);
+    RUN_TEST(test_waypoint_failed_retarget_forgets_previous_pin);
+    RUN_TEST(test_waypoint_delayed_removal_only_writes_once);
+    RUN_TEST(test_waypoint_clear_from_dashboard);
+    RUN_TEST(test_waypoint_missing_native_never_claims_existing_pin);
+    RUN_TEST(test_waypoint_failed_clear_is_not_success);
     RUN_TEST(test_entity_ref_layout);
     RUN_TEST(test_vec3_two_slot_packing);
     RUN_TEST(test_murmurhash3_64);

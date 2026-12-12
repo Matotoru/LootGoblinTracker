@@ -61,8 +61,7 @@
     lastTelemetryAt: 0,
     soundEnabled: localStorage.getItem('lootgoblin_sound') !== '0',
     audioCtx: null,
-    fogEnabled: false,
-    fogLayer: null,
+    trailEnabled: true,
     routeMode: false,
     routePoints: [],
     routeLayer: null,
@@ -149,7 +148,8 @@
 
   async function fetchJsonSafe(url) {
     try {
-      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      // Older releases cached map JSON for a day, including vehicles without class data.
+      const res = await fetch(url, { cache: 'no-store', headers: { Accept: 'application/json' } });
       if (!res.ok) return null;
       return await res.json();
     } catch (_err) {
@@ -277,7 +277,6 @@
 
     map.fitBounds(bounds);
 
-    state.fogLayer = L.layerGroup().addTo(map);
     state.routeLayer = L.layerGroup().addTo(map);
     state.waypointLayer = L.layerGroup().addTo(map);
     state.canvasMarkerLayer = createCanvasMarkerLayer(L).addTo(map);
@@ -285,6 +284,7 @@
     state.latestUpdateInfo = null;
     state.lastNotifiedPluginSync = '';
     state.trailPolyline = L.polyline([], {
+      className: 'player-trail',
       color: '#00f0ff',
       weight: 2.5,
       opacity: 0.85,
@@ -536,6 +536,7 @@
       const matchesActive = mRegion && (rx ? rx.test(mRegion) : mRegion === state.activeRegion);
       if (!matchesActive) {
         state.activeRegion = 'all';
+        saveFilters();
         document.querySelectorAll('.chip[data-region]').forEach((chip) => {
           chip.classList.toggle('active', chip.getAttribute('data-region') === 'all');
         });
@@ -544,6 +545,7 @@
     const sk = m.subcatKey || m.catId;
     if (sk && state.activeSubcats && !state.activeSubcats.has(sk)) {
       state.activeSubcats.add(sk);
+      saveFilters(true);
       if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
     }
     if (state.map) {
@@ -1353,7 +1355,7 @@
 
     // Append to breadcrumb trail if moved meaningfully
     const prev = state.trail[state.trail.length - 1];
-    if (!prev || Math.hypot(prev.u - mapPos.u, prev.v - mapPos.v) > 0.001) {
+    if (state.trailEnabled && (!prev || Math.hypot(prev.u - mapPos.u, prev.v - mapPos.v) > 0.001)) {
       state.trail.push({ u: mapPos.u, v: mapPos.v });
       if (state.trail.length > MAX_TRAIL_POINTS) state.trail.shift();
     }
@@ -1382,7 +1384,7 @@
       state.playerMarker.setLatLng(latlng);
     }
 
-    if (state.trailPolyline) {
+    if (state.trailEnabled && state.trailPolyline) {
       state.trailPolyline.setLatLngs(state.trail.map((p) => uvToLatLng(p.u, p.v)));
     }
 
@@ -1396,9 +1398,13 @@
     return !PERMANENT_SUBCATS.has(subKey);
   }
 
+  function isLegacyWeaponMark(record) {
+    return record.category === 'weapons' && record.source === 'runtime_hook';
+  }
+
   function markMapPinCollected(m, source = 'runtime_hook') {
     const pk = makeItemKey(m.category || 'landmarks', normalizeHash(m.id || m.name));
-    if (state.progressMap.get(pk)?.collected) return false;
+    if (state.progressMap.get(pk)?.collected || state.progressMap.get(pk)?.source === 'manual') return false;
     const rec = {
       itemKey: pk,
       category: m.category || 'landmarks',
@@ -1805,7 +1811,7 @@
     for (const ln of lines) {
       if (ln && ln.key) lineMap.set(ln.key, ln);
     }
-    if (b[0] === 'fog') {
+    if (b[0] === 'visited_regions') {
       const visited = (state.exploredRegions && Number(state.exploredRegions.visitedCount)) || 0;
       const total = (state.exploredRegions && Number(state.exploredRegions.totalNamed)) || 52;
       return visited >= total;
@@ -2093,7 +2099,8 @@
       return Math.max(live('cat_flamingos'), cat, countFoundPinsBySubcats(['flamingos']));
     }
     if (tKey === 'playlists' || name.includes('playlist')) {
-      return Math.max(live('cat_playlists'), live('playlists'), countFoundPinsBySubcats(['playlists']));
+      // A playlist may have multiple promotional posters. Only count completions.
+      return state.progressMap.get('checklist:playlists')?.count ?? live('playlists');
     }
     if (tKey === 'kenton' || name.includes('kenton')) {
       return Math.max(live('kenton'), countFoundPinsBySubcats(['kenton']));
@@ -2212,6 +2219,26 @@
           <div class="progress-fill" style="width: ${(ratio * 100).toFixed(1)}%"></div>
         </div>
       `;
+      if (t.key === 'playlists') {
+        const counter = document.createElement('select');
+        counter.id = 'playlist-count';
+        counter.setAttribute('aria-label', t.category);
+        counter.title = window.LootI18n?.t('playlist_count') || t.category;
+        counter.add(new Option('—', ''));
+        for (let n = 0; n <= req; n++) counter.add(new Option(String(n), String(n)));
+        const hasCount = state.progressMap.get('checklist:playlists')?.count != null || Number.isFinite(state.liveChecklist?.counts?.playlists);
+        counter.value = hasCount ? String(cur) : '';
+        counter.addEventListener('change', () => {
+          const record = {
+            itemKey: 'checklist:playlists', category: 'checklist', item_hash: 'playlists',
+            count: counter.value === '' ? null : Number(counter.value), source: 'manual'
+          };
+          state.progressMap.set(record.itemKey, record);
+          window.VodkaDB.setProgressItem(record).catch(() => showToast('Could not save playlist count'));
+          renderThresholdsAndOverall();
+        });
+        item.querySelector('.threshold-nums').replaceChildren(counter, '/' + reqTxt);
+      }
       list.appendChild(item);
     }
 
@@ -2537,7 +2564,7 @@
       return;
     }
 
-    if (msg.category === 'encounters' || msg.source === 'random_event') {
+    if (msg.category === 'encounters' || msg.source === 'random_event' || isLegacyWeaponMark(msg)) {
       return;
     }
     const rawHash = msg.item_hash || msg.hash || msg.item_name || msg.name;
@@ -2553,8 +2580,8 @@
       matched = list.find(
         (it) =>
           (normHash && normalizeHash(it.hash) === normHash) ||
-          (rawName && it.name && it.name.toLowerCase() === rawName.toLowerCase()) ||
-          (rawName && it.rawName && it.rawName.toLowerCase() === rawName.toLowerCase())
+          (cat !== 'weapons' && cat !== 'vehicles' && rawName && it.name && it.name.toLowerCase() === rawName.toLowerCase()) ||
+          (cat !== 'weapons' && cat !== 'vehicles' && rawName && it.rawName && it.rawName.toLowerCase() === rawName.toLowerCase())
       );
       if (matched) break;
     }
@@ -2565,6 +2592,7 @@
       name: rawName || rawHash || 'Auto-Tracked Item'
     };
 
+    if (state.progressMap.get(makeItemKey(item.category, item.hash))?.source === 'manual') return;
     toggleItemProgress(item, msg.collected !== false, msg.source || 'runtime_hook', msg.pos || null);
 
     // Also sync matching map pin(s) by exact hash/name
@@ -2574,10 +2602,9 @@
       const mHash = normalizeHash(m.gameHash || m.id || '');
       const mNameLower = m.name ? m.name.toLowerCase() : '';
       const nameMatch =
-        rawNameLower &&
+        preferredCat !== 'vehicles' && m.category !== 'weapons' && rawNameLower &&
         mNameLower &&
-        (mNameLower === rawNameLower ||
-          (m.category === 'weapons' && rawNameLower.length >= 8 && mNameLower.includes(rawNameLower)));
+        mNameLower === rawNameLower;
       if ((normHash && mHash && mHash === normHash) || nameMatch) {
         if (markMapPinCollected(m, msg.source || 'runtime_hook')) {
           pinMatched = true;
@@ -2639,7 +2666,6 @@
       } else if (msg.type === 'regions_update' && msg.exploredRegions) {
         state.exploredRegions = msg.exploredRegions;
         renderExploredRegions();
-        renderFogOverlay();
         if (state.activeTab === 'trophies') renderCatalogTable(false);
       } else if (msg.type === 'extended_progress_update' && msg.extendedProgress) {
         state.extendedProgress = msg.extendedProgress;
@@ -2654,8 +2680,14 @@
       } else if (msg.type === 'waypoint_updated') {
         applyActiveWaypoint(msg.waypoint || null);
       } else if (msg.type === 'waypoint_ack') {
-        if (msg.action === 'set' && msg.waypoint_active) {
-          showToast('📍 In-game GPS Waypoint set!');
+        if (msg.action === 'set') {
+          showToast(msg.ok && msg.waypoint_active
+            ? '📍 In-game GPS Waypoint set!'
+            : '⚠ In-game GPS waypoint not confirmed');
+        } else if (msg.action === 'clear') {
+          showToast(msg.ok && msg.waypoint_active === false
+            ? 'In-game GPS Waypoint cleared'
+            : '⚠ In-game GPS waypoint clear not confirmed');
         }
       } else if (msg.type === 'plugin_sync') {
         handlePluginSyncStatus(msg);
@@ -2803,6 +2835,84 @@
     });
   }
 
+  function clearTrail() {
+    state.trail = [];
+    state.trailPolyline?.setLatLngs([]);
+    renderCanvasMap();
+  }
+
+  function syncMapButtons() {
+    for (const [id, key, enabled] of [
+      ['btn-trail', 'trail', state.trailEnabled],
+      ['btn-hide-found', 'hide_found', Boolean(state.hideFound)]
+    ]) {
+      const button = document.getElementById(id);
+      if (!button) continue;
+      button.classList.toggle('active', enabled);
+      button.setAttribute('aria-pressed', String(enabled));
+      button.dataset.i18n = key + (enabled ? '_on' : '_off');
+      if (window.LootI18n) button.textContent = window.LootI18n.t(button.dataset.i18n);
+    }
+    document.getElementById('btn-clear-trail').disabled = !state.trailEnabled;
+  }
+
+  function filterStorageKey() {
+    return 'lootgoblin_filters_v1:' + window.VodkaDB.getActiveProfileId();
+  }
+
+  function saveFilters(custom = false) {
+    if (!state.activeSubcats || !state.defaultSubcats) return;
+    if (custom) document.querySelector('#filter-presets .active')?.classList.remove('active');
+    const filters = {
+      subcats: [...state.activeSubcats],
+      preset: document.querySelector('#filter-presets .active')?.dataset.preset,
+      region: state.activeRegion,
+      hideFound: Boolean(state.hideFound),
+      trailEnabled: state.trailEnabled,
+      tab: state.activeTab,
+      status: state.statusFilter,
+      subcategory: state.subcatFilter,
+      search: state.searchQuery
+    };
+    try {
+      localStorage.setItem(filterStorageKey(), JSON.stringify(filters));
+    } catch {
+      showToast('Could not save filter preferences');
+    }
+  }
+
+  function restoreFilters() {
+    if (!state.defaultSubcats) return;
+    let saved = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(filterStorageKey())) || {};
+    } catch {
+      // Ignore malformed preferences without touching profile progress.
+    }
+    state.activeSubcats = new Set(Array.isArray(saved.subcats)
+      ? saved.subcats.filter(key => state.allSubcatKeys.has(key))
+      : state.defaultSubcats);
+    function selectButton(selector, key, value, fallback) {
+      const buttons = [...document.querySelectorAll(selector)];
+      const selection = buttons.some(b => b.dataset[key] === value) ? value : fallback;
+      for (const b of buttons) b.classList.toggle('active', b.dataset[key] === selection);
+      return selection;
+    }
+    selectButton('#filter-presets .preset-btn', 'preset', saved.preset, null);
+    state.activeRegion = selectButton('#region-chips .chip', 'region', saved.region, 'all');
+    state.activeTab = selectButton('#catalog-tabs .tab', 'tab', saved.tab, 'collectibles');
+    state.hideFound = saved.hideFound === true;
+    state.trailEnabled = saved.trailEnabled !== false;
+    state.searchQuery = typeof saved.search === 'string' ? saved.search : '';
+    state.statusFilter = ['collected', 'remaining'].includes(saved.status) ? saved.status : 'all';
+    state.subcatFilter = typeof saved.subcategory === 'string' ? saved.subcategory : 'all';
+    document.getElementById('catalog-status-filter').value = state.statusFilter;
+    document.getElementById('catalog-search').value = state.searchQuery;
+    updateCatalogSubcatDropdown();
+    clearTrail();
+    syncMapButtons();
+  }
+
   function initProfileControls(applyServerProgressFn) {
     const select = document.getElementById('profile-select');
     const newBtn = document.getElementById('btn-profile-new');
@@ -2823,11 +2933,12 @@
     };
 
     const reloadActiveProfile = async () => {
+      restoreFilters();
       state.progressMap.clear();
       const records = await window.VodkaDB.getAllProgress();
       let hadLegacyRandomEvents = false;
       for (const r of records) {
-        if (!r || !r.itemKey) continue;
+        if (!r || !r.itemKey || isLegacyWeaponMark(r)) continue;
         if (r.source === 'random_event') {
           hadLegacyRandomEvents = true;
           continue;
@@ -3042,10 +3153,12 @@
       const json = await res.json();
       if (json && json.ok && json.waypoint) {
         applyActiveWaypoint(json.waypoint);
-        showToast(`GPS Waypoint set: ${json.waypoint.name}`);
+        if (!json.gameLive) showToast('Waypoint saved on the dashboard. No live game telemetry.');
         if (json.pluginOutdated) {
           showToast('⚠ Installed auto_tracker.asi is outdated! Open ⚙ Setup → Install Plugin & restart game.');
         }
+      } else {
+        showToast(json?.error || 'Waypoint request failed');
       }
     } catch (err) {
       showToast(`Waypoint error: ${err.message}`);
@@ -3054,42 +3167,11 @@
 
   async function clearGameWaypoint() {
     try {
-      await fetch('/api/game/waypoint', { method: 'DELETE' });
-    } catch (_err) {
-      // ignore
-    }
-    applyActiveWaypoint(null);
-    showToast('GPS Waypoint cleared');
-  }
-
-  function renderFogOverlay() {
-    if (!state.fogLayer || !window.L) return;
-    state.fogLayer.clearLayers();
-    if (!state.fogEnabled) return;
-    const regions = (state.extendedData && Array.isArray(state.extendedData.regions)) ? state.extendedData.regions : [];
-    const visitedArr = (state.exploredRegions && Array.isArray(state.exploredRegions.visited)) ? state.exploredRegions.visited : [];
-    const visitedSet = new Set();
-    for (const v of visitedArr) {
-      if (!v) continue;
-      if (v.slug) visitedSet.add(String(v.slug).toLowerCase());
-      if (v.name) visitedSet.add(String(v.name).toLowerCase());
-    }
-    for (const r of regions) {
-      if (!Number.isFinite(r.wx) || !Number.isFinite(r.wy)) continue;
-      const slug = String(r.slug || '').toLowerCase();
-      const nm = String(r.name || '').toLowerCase();
-      const isVisited = visitedSet.has(slug) || visitedSet.has(nm);
-      const ll = worldToLatLng(r.wx, r.wy);
-      const circle = window.L.circle(ll, {
-        radius: (Number(r.radius) || 850) / WORLD_PER_CRS,
-        color: isVisited ? '#4fd175' : '#ff2e93',
-        weight: isVisited ? 1.5 : 1,
-        dashArray: isVisited ? null : '5 5',
-        fillColor: isVisited ? '#4fd175' : '#090c16',
-        fillOpacity: isVisited ? 0.11 : 0.36
-      });
-      circle.bindTooltip(`${r.name || r.slug}: ${isVisited ? 'Explored' : 'Unexplored'}`, { sticky: true });
-      circle.addTo(state.fogLayer);
+      const res = await fetch('/api/game/waypoint', { method: 'DELETE' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      applyActiveWaypoint(null);
+    } catch (err) {
+      showToast(`Waypoint error: ${err.message}`);
     }
   }
 
@@ -3162,8 +3244,7 @@
       if (window.LootI18n) {
         window.LootI18n.apply();
         if (langBtn) langBtn.textContent = window.LootI18n.getLang().toUpperCase();
-        const fogEl = document.getElementById('btn-fog-overlay');
-        if (fogEl) fogEl.textContent = window.LootI18n.t(state.fogEnabled ? 'fog_on' : 'fog_off');
+        syncMapButtons();
         const rtEl = document.getElementById('btn-route-mode');
         if (rtEl) rtEl.textContent = window.LootI18n.t(state.routeMode ? 'route_on' : 'route_off');
       }
@@ -3179,17 +3260,12 @@
     }
     syncDynamicI18n();
 
-    const fogBtn = document.getElementById('btn-fog-overlay');
-    if (fogBtn) {
-      fogBtn.addEventListener('click', () => {
-        state.fogEnabled = !state.fogEnabled;
-        fogBtn.classList.toggle('active', state.fogEnabled);
-        fogBtn.textContent = window.LootI18n
-          ? window.LootI18n.t(state.fogEnabled ? 'fog_on' : 'fog_off')
-          : `Fog: ${state.fogEnabled ? 'ON' : 'OFF'}`;
-        renderFogOverlay();
-      });
-    }
+    document.getElementById('btn-trail')?.addEventListener('click', () => {
+      state.trailEnabled = !state.trailEnabled;
+      clearTrail();
+      syncMapButtons();
+      saveFilters();
+    });
 
     const routeBtn = document.getElementById('btn-route-mode');
     if (routeBtn) {
@@ -3211,6 +3287,7 @@
         document.querySelectorAll('#filter-presets .preset-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         if (typeof applyPresetFn === 'function') applyPresetFn(btn.getAttribute('data-preset'));
+        saveFilters();
       });
     });
 
@@ -3476,6 +3553,7 @@
         document.querySelectorAll('#region-chips .chip').forEach((c) => c.classList.remove('active'));
         chip.classList.add('active');
         state.activeRegion = chip.getAttribute('data-region') || 'all';
+        saveFilters();
         renderMarkers();
       });
     });
@@ -3499,12 +3577,7 @@
       });
     }
 
-    // Clear trail
-    document.getElementById('btn-clear-trail')?.addEventListener('click', () => {
-      state.trail = [];
-      if (state.trailPolyline) state.trailPolyline.setLatLngs([]);
-      renderCanvasMap();
-    });
+    document.getElementById('btn-clear-trail')?.addEventListener('click', clearTrail);
 
     // Toggle gtadb.org tiles
     document.getElementById('chk-tiles')?.addEventListener('change', (e) => {
@@ -3549,6 +3622,7 @@
         tab.classList.add('active');
         state.activeTab = tab.getAttribute('data-tab') || 'collectibles';
         state.subcatFilter = 'all';
+        saveFilters();
         updateCatalogSubcatDropdown();
         renderCatalogTable(true);
       });
@@ -3556,16 +3630,19 @@
 
     document.getElementById('catalog-subcat-filter')?.addEventListener('change', (e) => {
       state.subcatFilter = e.target.value || 'all';
+      saveFilters();
       renderCatalogTable(true);
     });
 
     document.getElementById('catalog-search')?.addEventListener('input', (e) => {
       state.searchQuery = e.target.value || '';
+      saveFilters();
       renderCatalogTable(true);
     });
 
     document.getElementById('catalog-status-filter')?.addEventListener('change', (e) => {
       state.statusFilter = e.target.value || 'all';
+      saveFilters();
       renderCatalogTable(true);
     });
 
@@ -3604,7 +3681,7 @@
         const records = await window.VodkaDB.importAllData(json);
         state.progressMap.clear();
         for (const r of records) {
-          state.progressMap.set(r.itemKey, r);
+          if (!isLegacyWeaponMark(r)) state.progressMap.set(r.itemKey, r);
         }
         if (json.calibration) applyCalibrationState(json.calibration);
         updateTabCounts();
@@ -3630,7 +3707,7 @@
       const savedRecords = await window.VodkaDB.getAllProgress();
       let hadLegacyRandomEvents = false;
       for (const r of savedRecords) {
-        if (!r || !r.itemKey) continue;
+        if (!r || !r.itemKey || isLegacyWeaponMark(r)) continue;
         if (r.source === 'random_event') {
           hadLegacyRandomEvents = true;
           continue;
@@ -4139,6 +4216,7 @@
       }
 
       state.markers = parsedMarkers;
+      state.defaultSubcats = new Set(activeSubcats);
       state.activeSubcats = activeSubcats;
       state.allSubcatKeys = new Set(subcatTotals.keys());
 
@@ -4242,6 +4320,7 @@
             const key = btn.getAttribute('data-subcat');
             if (state.activeSubcats.has(key)) state.activeSubcats.delete(key);
             else state.activeSubcats.add(key);
+            saveFilters(true);
             renderGta6Sidebar();
             renderMarkers();
           });
@@ -4258,6 +4337,7 @@
               if (anyOn) state.activeSubcats.delete(k);
               else state.activeSubcats.add(k);
             }
+            saveFilters(true);
             renderGta6Sidebar();
             renderMarkers();
           });
@@ -4298,7 +4378,7 @@
           const h = normalizeHash(rawId);
           if (!h) continue;
           const ik = makeItemKey(catName, h);
-          if (!state.progressMap.get(ik)?.collected) {
+          if (!state.progressMap.has(ik)) {
             state.progressMap.set(ik, {
               itemKey: ik,
               category: catName,
@@ -4346,7 +4426,7 @@
           : Object.values(sp);
       const toSave = [];
       for (const p of entries) {
-        if (!p || typeof p !== 'object') continue;
+        if (!p || typeof p !== 'object' || isLegacyWeaponMark(p)) continue;
         const cat = p.category || 'collectibles';
         const hash = normalizeHash(p.item_hash || p.hash || p.id || p.item_name);
         if (!hash) continue;
@@ -4370,20 +4450,21 @@
         window.VodkaDB.bulkSetProgress(toSave).catch(() => {});
       }
 
-      // Sync merged server progress to matching map pins (by hash, exact name, or weapon label)
+      // Base vehicles and unique variants require exact IDs for progress.
       for (const p of entries) {
-        if (!p || typeof p !== 'object' || p.collected === false) continue;
+        if (!p || typeof p !== 'object' || p.collected === false || isLegacyWeaponMark(p)) continue;
         const pHash = normalizeHash(p.item_hash || p.hash || '');
+        if (state.progressMap.get(makeItemKey(p.category, pHash))?.source === 'manual') continue;
         const pName = String(p.item_name || p.name || '').toLowerCase();
         for (const m of state.markers) {
           const mHash = normalizeHash(m.gameHash || m.id || '');
           const mName = String(m.name || '').toLowerCase();
           const hit =
             (pHash && mHash && pHash === mHash) ||
-            (pName && mName && (mName === pName || (m.category === 'weapons' && pName.length >= 8 && mName.includes(pName))));
+            (p.category !== 'vehicles' && m.category !== 'weapons' && pName && mName && mName === pName);
           if (hit) {
             const pk = makeItemKey(m.category || 'landmarks', normalizeHash(m.id || m.name));
-            if (!state.progressMap.get(pk)?.collected) {
+            if (!state.progressMap.has(pk)) {
               state.progressMap.set(pk, {
                 itemKey: pk,
                 category: m.category || 'landmarks',
@@ -4407,8 +4488,8 @@
     if (hideFoundBtn) {
       hideFoundBtn.addEventListener('click', () => {
         state.hideFound = !state.hideFound;
-        hideFoundBtn.textContent = `Hide Found: ${state.hideFound ? 'ON' : 'OFF'}`;
-        hideFoundBtn.classList.toggle('active', state.hideFound);
+        syncMapButtons();
+        saveFilters();
         renderMarkers();
       });
     }
@@ -4419,10 +4500,11 @@
 
     // Merge full Base Vehicle Compendium (271+ models) + Standout Vehicles (316) by Class into right-hand Vehicles tab
     const existingVehHashes = new Set((state.catalog.vehicles || []).map((v) => normalizeHash(v.hash)).filter(Boolean));
+    const baseModels = new Set(state.catalog.vehicles.map(v => v.rawName.toLowerCase()));
     const extVehicles = (state.extendedData && Array.isArray(state.extendedData.vehicles)) ? state.extendedData.vehicles : [];
     for (const ev of extVehicles) {
       const hNorm = normalizeHash(ev.id);
-      if (!hNorm || existingVehHashes.has(hNorm)) continue;
+      if (!hNorm || existingVehHashes.has(hNorm) || baseModels.has(String(ev.name).toLowerCase())) continue;
       existingVehHashes.add(hNorm);
       state.catalog.vehicles.push({
         category: 'vehicles',
@@ -4506,7 +4588,7 @@
         const n2 = String(it.rawName || '').trim().toLowerCase();
         if (!hit) {
           hit = markersByName.get(n1) || markersByName.get(n2) || null;
-          if (hit) exactMatch = true;
+          if (hit && tabKey !== 'vehicles') exactMatch = true;
         }
 
         if (!hit && tabKey === 'gang_operations') {
@@ -4576,7 +4658,7 @@
       if (!m.gameHash) continue;
       if (isMarkerFound(m)) {
         const pk = makeItemKey(m.category || 'landmarks', normalizeHash(m.id || m.name));
-        if (!state.progressMap.get(pk)?.collected) {
+        if (!state.progressMap.has(pk)) {
           state.progressMap.set(pk, {
             itemKey: pk,
             category: m.category || 'landmarks',
@@ -4639,6 +4721,7 @@
       renderMarkers();
     };
 
+    restoreFilters();
     if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
     loadCustomPinsForProfile();
     renderMarkers();
@@ -4647,12 +4730,10 @@
     updateCatalogSubcatDropdown();
     renderCatalogTable(true);
     renderExploredRegions();
-    renderFogOverlay();
     initGlobalMapSearch();
     initProfileControls((sp, opts) => {
       applyServerProgress(sp, opts);
       loadCustomPinsForProfile();
-      renderFogOverlay();
     });
     initV13Controls(applyFilterPreset);
     checkAppUpdates();

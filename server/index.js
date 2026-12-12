@@ -41,7 +41,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -149,6 +149,7 @@ function sendJson(res, statusCode, payload) {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(body),
+    'Cache-Control': 'no-store',
   });
   res.end(body);
 }
@@ -222,6 +223,12 @@ function createServer(options = {}) {
   });
   let extendedCatalogCache = null;
   let activeWaypoint = null;
+  const arrivalRadiusMeters = 20;
+
+  function forgetWaypoint() {
+    activeWaypoint = null;
+    broadcast({ type: 'waypoint_updated', waypoint: null, ts: Date.now() });
+  }
   const liveGangDetails = {};
   const liveChecklistCounts = {};
   const liveExploredRegionsMap = new Map();
@@ -324,6 +331,9 @@ function createServer(options = {}) {
       if (!normalizedHash) continue;
 
       const resolved = dataCatalog.lookupHash(normalizedHash);
+      // Pre-ownership plugin builds reported shop visibility as a pickup.
+      if ((raw.category === 'weapons' || resolved?.type === 'weapon') &&
+          (raw.source || defaultSource) === 'runtime_hook') continue;
       const existing = progressByHash.get(normalizedHash);
 
       const entry = {
@@ -541,6 +551,17 @@ function createServer(options = {}) {
       lastTelemetryAt = Date.now();
       telemetryCount += 1;
       broadcast(enriched);
+      if (activeWaypoint && msg.source !== 'mock_player' && Number.isFinite(x) && Number.isFinite(y) &&
+          Math.hypot(activeWaypoint.x - x, activeWaypoint.y - y) <= arrivalRadiusMeters) {
+        const target = activeWaypoint;
+        forgetWaypoint();
+        void sendCommandToPlugin({ cmd: 'clear_waypoint', x: target.x, y: target.y });
+      }
+    } else if (msg.type === 'waypoint_removed') {
+      if (activeWaypoint && Number.isFinite(msg.x) && Number.isFinite(msg.y) &&
+          Math.hypot(activeWaypoint.x - msg.x, activeWaypoint.y - msg.y) <= 1) {
+        forgetWaypoint();
+      }
     } else if (msg.type === 'progress_update') {
       const source = msg.source || 'runtime_hook';
       if (source === 'random_event' || msg.category === 'encounters') {
@@ -683,6 +704,7 @@ function createServer(options = {}) {
           udp: udpAddr ? udpAddr.port : udpPort,
         },
         wsClients: wss.clients.size,
+        gameCommandsEnabled: commandUdpPort > 0,
         calibrated: Boolean(calibration && calibration.calibrated),
         telemetryCount,
         trackedCount: progressByHash.size,
@@ -779,7 +801,7 @@ function createServer(options = {}) {
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
         'Content-Length': Buffer.byteLength(raw),
-        'Cache-Control': 'no-cache',
+        'Cache-Control': 'no-store',
       });
       res.end(raw);
       return;
@@ -795,7 +817,7 @@ function createServer(options = {}) {
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
         'Content-Length': stat.size,
-        'Cache-Control': 'no-cache',
+        'Cache-Control': 'no-store',
       });
       fs.createReadStream(extraFile).pipe(res);
       return;
@@ -825,7 +847,7 @@ function createServer(options = {}) {
         res.writeHead(200, {
           'Content-Type': allowedMapFiles[fileName],
           'Content-Length': stat.size,
-          'Cache-Control': fileName.endsWith('.json') ? 'no-cache' : 'public, max-age=86400',
+          'Cache-Control': diskName.endsWith('.json') ? 'no-store' : 'public, max-age=86400',
         });
         fs.createReadStream(mapFile).pipe(res);
         return;
@@ -1006,9 +1028,8 @@ function createServer(options = {}) {
     }
 
     if (req.method === 'DELETE' && pathname === '/api/game/waypoint') {
-      activeWaypoint = null;
+      forgetWaypoint();
       await sendCommandToPlugin({ cmd: 'clear_waypoint' });
-      broadcast({ type: 'waypoint_updated', waypoint: null, ts: Date.now() });
       sendJson(res, 200, { ok: true, waypoint: null });
       return;
     }

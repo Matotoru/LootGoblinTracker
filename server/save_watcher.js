@@ -355,7 +355,7 @@ class VodkaSaveWatcher {
         newItems.push({
           hash: h,
           name: (resolved && resolved.name) || rawItem.name || h,
-          category: (resolved && resolved.category) || rawItem.category || 'unknown',
+          category: rawItem.category === 'vehicles' ? 'vehicles' : (resolved && resolved.category) || rawItem.category || 'unknown',
           itemType: (resolved && resolved.type) || rawItem.category || 'unknown',
           source: 'save_parser',
           saveLabel: label,

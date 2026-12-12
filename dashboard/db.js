@@ -201,6 +201,7 @@
       item_hash: record.item_hash || '',
       item_name: record.item_name || '',
       collected: Boolean(record.collected),
+      ...(Number.isInteger(record.count) && record.count >= 0 && record.count <= 7 ? { count: record.count } : {}),
       source: record.source || 'manual',
       pos: record.pos || null,
       updatedAt: record.updatedAt || Date.now()
@@ -237,6 +238,7 @@
           item_hash: r.item_hash || '',
           item_name: r.item_name || '',
           collected: Boolean(r.collected),
+          ...(Number.isInteger(r.count) && r.count >= 0 && r.count <= 7 ? { count: r.count } : {}),
           source: r.source || 'import',
           pos: r.pos || null,
           updatedAt: r.updatedAt || Date.now()
@@ -258,6 +260,7 @@
           item_hash: r.item_hash || '',
           item_name: r.item_name || '',
           collected: Boolean(r.collected),
+          ...(Number.isInteger(r.count) && r.count >= 0 && r.count <= 7 ? { count: r.count } : {}),
           source: r.source || 'import',
           pos: r.pos || null,
           updatedAt: r.updatedAt || Date.now()

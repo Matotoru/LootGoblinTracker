@@ -1,0 +1,82 @@
+'use strict';
+
+// Run the interactive suite without sending simulated progress or commands to a live game.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const { createServer } = require('../server/index');
+
+const urls = [
+  '/api/map/extra_pois.json', '/api/map/weapons.json', '/api/map/places.json',
+  '/api/map/leonida.json', '/api/data/catalog', '/api/progress', '/api/vodka/config',
+];
+
+async function run() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lootgoblin-qa-'));
+  const server = createServer({
+    host: '127.0.0.1', httpPort: 0, wsPort: 0, udpPort: 0, commandUdpPort: 0,
+    enableSaveWatcher: false, enableAutoPluginSync: false,
+    configPath: path.join(dir, 'config.json'), calibrationPath: path.join(dir, 'calibration.json'),
+  });
+  try {
+    const info = await server.start();
+    const requests = new Map(urls.map(url => [url, 0]));
+    const [serve] = server.httpServer.listeners('request');
+    let cached;
+    server.httpServer.removeListener('request', serve);
+    server.httpServer.on('request', (req, res) => {
+      const url = req.url;
+      if (url === '/seed') {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end(`<!doctype html><script>(async () => {
+          for (let i = 0; i < 2; i++) {
+            await Promise.all(${JSON.stringify(urls)}.map(async u => (await fetch(u)).arrayBuffer()));
+          }
+          location.replace('/');
+        })();</script>`);
+        return;
+      }
+      if (url === '/' && cached === undefined) cached = urls.every(u => requests.get(u) === 1);
+      if (req.method === 'GET' && requests.has(url)) {
+        requests.set(url, requests.get(url) + 1);
+        if (requests.get(url) === 1) {
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' });
+          res.end(JSON.stringify({ legacy: true }));
+          return;
+        }
+      }
+      // Redirect the two fixed browser WebSocket URLs to the isolated listener.
+      if (url === '/app.js' || url === '/overlay') {
+        const file = url === '/app.js' ? 'app.js' : 'overlay.html';
+        const body = fs.readFileSync(path.resolve(__dirname, '../dashboard', file), 'utf8');
+        res.writeHead(200, { 'Content-Type': file === 'app.js' ? 'application/javascript' : 'text/html; charset=utf-8' });
+        res.end(body.replace(':8765', ':' + info.wsPort));
+        return;
+      }
+      serve(req, res);
+    });
+    const test = spawn(process.execPath, [path.join(__dirname, 'qa-live-browser.js'), ...process.argv.slice(2)], {
+      stdio: 'inherit',
+      env: {
+        ...process.env, QA_URL: 'http://127.0.0.1:' + info.httpPort + '/seed',
+        QA_UDP_PORT: String(info.udpPort),
+      },
+    });
+    const [code] = await once(test, 'exit');
+    assert.equal(code, 0);
+    assert.equal(cached, true, 'Second normal fetch must hit the preloaded browser cache');
+    assert.deepEqual(urls.filter(u => requests.get(u) < 2), [], 'Dashboard used stale data');
+    console.log('[PASS] Dashboard bypassed cached JSON for all seven endpoints');
+  } finally {
+    await server.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+run().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

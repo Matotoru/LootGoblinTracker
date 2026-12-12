@@ -92,6 +92,7 @@ function startMockPlayer(options = {}) {
 
     sendPacket({
       type: 'telemetry',
+      source: 'mock_player',
       ts: Date.now(),
       pos,
       x: pos.x,
