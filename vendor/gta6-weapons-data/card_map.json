@@ -1,0 +1,3844 @@
+{
+  "cards": {
+    "00f01fa2": {
+      "hash": "00f01fa2",
+      "setName": "Los Santos Panic",
+      "label": "Nikkander Orlov (Silver)",
+      "placeId": "rat0p2",
+      "wx": -3906,
+      "wy": -3038
+    },
+    "02d39699": {
+      "hash": "02d39699",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Badge (Silver)",
+      "placeId": "peg9jk",
+      "wx": -3278,
+      "wy": 6308
+    },
+    "0343c784": {
+      "hash": "0343c784",
+      "setName": "Jack of Hearts",
+      "label": "Kelly (Purple)",
+      "placeId": "167ugme",
+      "wx": -1171,
+      "wy": -960
+    },
+    "048d7be0": {
+      "hash": "048d7be0",
+      "setName": "Liberty City Wrath",
+      "label": "B'ryan Barnett (Bronze)",
+      "placeId": "w9rs2p",
+      "wx": -631,
+      "wy": 1296
+    },
+    "049e23a3": {
+      "hash": "049e23a3",
+      "setName": "Los Santos Pounders",
+      "label": "Lionel Taber",
+      "placeId": "14pa2sp",
+      "wx": -1860,
+      "wy": -5339
+    },
+    "050c218c": {
+      "hash": "050c218c",
+      "setName": "Backyard Wrestling",
+      "label": "Luke X",
+      "placeId": "1hjhj5s",
+      "wx": -5621,
+      "wy": 6308
+    },
+    "06c445b2": {
+      "hash": "06c445b2",
+      "setName": "ED Comics Universe",
+      "label": "Side Effect (Blue)",
+      "placeId": "1cp1gzu",
+      "wx": -6513,
+      "wy": 3808
+    },
+    "077e70f7": {
+      "hash": "077e70f7",
+      "setName": "ED Comics Universe",
+      "label": "Right Wing (Silver)",
+      "placeId": "wco0jz",
+      "wx": -1249,
+      "wy": -1743
+    },
+    "08c8f7c2": {
+      "hash": "08c8f7c2",
+      "setName": "The Legends of Ratface",
+      "label": "Death of Swallow (Maroon)",
+      "placeId": "eydqz6",
+      "wx": -1872,
+      "wy": -1922
+    },
+    "08fb3d65": {
+      "hash": "08fb3d65",
+      "setName": "Vice City Narcos",
+      "label": "Carl Kasey",
+      "placeId": "oqahtp",
+      "wx": -2332,
+      "wy": -5927
+    },
+    "092176f0": {
+      "hash": "092176f0",
+      "setName": "Nine1Nine",
+      "label": "Serena (Silver)",
+      "placeId": "jleln8",
+      "wx": -5890,
+      "wy": 6573
+    },
+    "0a211716": {
+      "hash": "0a211716",
+      "setName": "Liberty City Swingers",
+      "label": "Duke King (Red)",
+      "placeId": "dznfld",
+      "wx": -2627,
+      "wy": 4184
+    },
+    "0ae56874": {
+      "hash": "0ae56874",
+      "setName": "The Legends of Ratface",
+      "label": "Silver Age Betrayal (Blue)",
+      "placeId": "1x3w68k",
+      "wx": 1605,
+      "wy": 114
+    },
+    "0b5e4e80": {
+      "hash": "0b5e4e80",
+      "setName": "The Legends of Ratface",
+      "label": "Ratface (Purple)",
+      "placeId": "1semt3i",
+      "wx": -1173,
+      "wy": 7188
+    },
+    "0c8425d7": {
+      "hash": "0c8425d7",
+      "setName": "Jack of Hearts",
+      "label": "Zaria “RI RI” Luckett (Gold)",
+      "placeId": "9wxaln",
+      "wx": 234,
+      "wy": 5654
+    },
+    "0d803ab7": {
+      "hash": "0d803ab7",
+      "setName": "Vice City Flamingos",
+      "label": "Julian Cruz (Gold)",
+      "placeId": "1bncuoc",
+      "wx": -1249,
+      "wy": 80
+    },
+    "0da43565": {
+      "hash": "0da43565",
+      "setName": "Nine1Nine",
+      "label": "Serena (Gold)",
+      "placeId": "1ikivsf",
+      "wx": -1097,
+      "wy": -2775
+    },
+    "0db76332": {
+      "hash": "0db76332",
+      "setName": "Los Santos Corkers",
+      "label": "Anthony Herndon (Gold)",
+      "placeId": "lxh5s1",
+      "wx": -950,
+      "wy": -941
+    },
+    "0de8779b": {
+      "hash": "0de8779b",
+      "setName": "Right Wing: America's Hero",
+      "label": "Flamer (Blue)",
+      "placeId": "16yjgrl",
+      "wx": 2,
+      "wy": -1440
+    },
+    "0ec8cc84": {
+      "hash": "0ec8cc84",
+      "setName": "Backyard Wrestling",
+      "label": "Katie K",
+      "placeId": "1kodcgo",
+      "wx": -1483,
+      "wy": 882
+    },
+    "0f292365": {
+      "hash": "0f292365",
+      "setName": "Liberty City Wrath",
+      "label": "Bruce Goosen",
+      "placeId": "1d07j0y",
+      "wx": 552,
+      "wy": -561
+    },
+    "0f489d54": {
+      "hash": "0f489d54",
+      "setName": "Liberty City Penetrators",
+      "label": "Alexander Avain (Silver)",
+      "placeId": "1mabcfi",
+      "wx": -757,
+      "wy": 1246
+    },
+    "1012f014": {
+      "hash": "1012f014",
+      "setName": "The Legends of Ratface",
+      "label": "The Ratster (Purple)",
+      "placeId": "xk7yzd",
+      "wx": -3838,
+      "wy": 1639
+    },
+    "10154655": {
+      "hash": "10154655",
+      "setName": "Los Santos Pounders",
+      "label": "Laki Maivia (Gold)",
+      "placeId": "mpmno1",
+      "wx": 813,
+      "wy": 1411
+    },
+    "106d0e1a": {
+      "hash": "106d0e1a",
+      "setName": "Jack of Hearts",
+      "label": "Kadisha (Red)",
+      "placeId": "14rz7tq",
+      "wx": -4098,
+      "wy": -1679
+    },
+    "109d60e4": {
+      "hash": "109d60e4",
+      "setName": "Right Wing: America's Hero",
+      "label": "Great Uncle Sam (Red)",
+      "placeId": "19o0ans",
+      "wx": 1654,
+      "wy": 1737
+    },
+    "10f2c7c7": {
+      "hash": "10f2c7c7",
+      "setName": "Vice City Manatees",
+      "label": "Jacob Schneeman",
+      "placeId": "r9m4fj",
+      "wx": -1429,
+      "wy": 1044
+    },
+    "133604f0": {
+      "hash": "133604f0",
+      "setName": "Backyard Wrestling",
+      "label": "Blood Smith",
+      "placeId": "tlsys8",
+      "wx": -5471,
+      "wy": 4848
+    },
+    "137b77d0": {
+      "hash": "137b77d0",
+      "setName": "Nine1Nine",
+      "label": "Aimie (Pink)",
+      "placeId": "18104p4",
+      "wx": -2244,
+      "wy": -5266
+    },
+    "13947c0a": {
+      "hash": "13947c0a",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Ellie Burke (Teal)",
+      "placeId": "1245vrj",
+      "wx": -1165,
+      "wy": -201
+    },
+    "1400ef20": {
+      "hash": "1400ef20",
+      "setName": "The Legends of Ratface",
+      "label": "The Ratster (Blue)",
+      "placeId": "1usw18v",
+      "wx": -6838,
+      "wy": 546
+    },
+    "1448d99e": {
+      "hash": "1448d99e",
+      "setName": "Vice City Manatees",
+      "label": "Maleek Rivers (Bronze)",
+      "placeId": "19eqk9r",
+      "wx": -2568,
+      "wy": 4250
+    },
+    "14bd4f01": {
+      "hash": "14bd4f01",
+      "setName": "Los Santos Pounders",
+      "label": "Maximus Goldbart (Silver)",
+      "placeId": "1jhig11",
+      "wx": -6296,
+      "wy": -6372
+    },
+    "14ce6f2d": {
+      "hash": "14ce6f2d",
+      "setName": "Vice City Narcos",
+      "label": "Otis Adams (Teal)",
+      "placeId": "1fnu2pw",
+      "wx": -2314,
+      "wy": -748
+    },
+    "1510a096": {
+      "hash": "1510a096",
+      "setName": "Jack of Hearts",
+      "label": "Pricilla Pace (Silver)",
+      "placeId": "ieeoy",
+      "wx": -5903,
+      "wy": -6154
+    },
+    "153b7d71": {
+      "hash": "153b7d71",
+      "setName": "Jack of Hearts",
+      "label": "Pricilla Pace (Bronze)",
+      "placeId": "1oyc0qz",
+      "wx": -2804,
+      "wy": 7472
+    },
+    "154ab3df": {
+      "hash": "154ab3df",
+      "setName": "Los Santos Panic",
+      "label": "Damarion Carter (Silver)",
+      "placeId": "135frgp",
+      "wx": 1323,
+      "wy": 2454
+    },
+    "15b41cd5": {
+      "hash": "15b41cd5",
+      "setName": "The Legends of Ratface",
+      "label": "Illuminaughty (Purple)",
+      "placeId": "4oa2w",
+      "wx": -1498,
+      "wy": 2986
+    },
+    "15dd4bcb": {
+      "hash": "15dd4bcb",
+      "setName": "Vice City Flamingos",
+      "label": "Angel Cienfuegos (Pink)",
+      "placeId": "jys26",
+      "wx": -5117,
+      "wy": -7349
+    },
+    "165485f2": {
+      "hash": "165485f2",
+      "setName": "Jack of Hearts",
+      "label": "Zaria “RI RI” Luckett (Bronze)",
+      "placeId": "1o5dn89",
+      "wx": -2012,
+      "wy": 805
+    },
+    "16d5af68": {
+      "hash": "16d5af68",
+      "setName": "Jack of Hearts",
+      "label": "Jada Watts (Gold)",
+      "placeId": "84fvnf",
+      "wx": -5253,
+      "wy": 3083
+    },
+    "176224ac": {
+      "hash": "176224ac",
+      "setName": "Los Santos Corkers",
+      "label": "Terrence Jackson (Red)",
+      "placeId": "674769",
+      "wx": -581,
+      "wy": 2641
+    },
+    "189e765a": {
+      "hash": "189e765a",
+      "setName": "The Legends of Ratface",
+      "label": "Todd (Maroon)",
+      "placeId": "ncopoo",
+      "wx": -406,
+      "wy": 4285
+    },
+    "18c5df20": {
+      "hash": "18c5df20",
+      "setName": "Los Santos Pounders",
+      "label": "Rider Butler (Bronze)",
+      "placeId": "q2ot69",
+      "wx": -2725,
+      "wy": 491
+    },
+    "1901834a": {
+      "hash": "1901834a",
+      "setName": "Liberty City Wrath",
+      "label": "James Bowery (Blue)",
+      "placeId": "1eb34u8",
+      "wx": 19,
+      "wy": 3320
+    },
+    "192e1dd8": {
+      "hash": "192e1dd8",
+      "setName": "America's Next Top Hooker",
+      "label": "Sapphire (Gold)",
+      "placeId": "19moule",
+      "wx": -5110,
+      "wy": -2426
+    },
+    "19d57817": {
+      "hash": "19d57817",
+      "setName": "Nine1Nine",
+      "label": "Serena (Bronze)",
+      "placeId": "1cxuml1",
+      "wx": -2441,
+      "wy": 6472
+    },
+    "1a078da5": {
+      "hash": "1a078da5",
+      "setName": "Vice City Flamingos",
+      "label": "Mateo Caballero (Bronze)",
+      "placeId": "y4ksjk",
+      "wx": -4462,
+      "wy": 3906
+    },
+    "1b8aba5c": {
+      "hash": "1b8aba5c",
+      "setName": "Jack of Hearts",
+      "label": "Christel (Pink)",
+      "placeId": "vj5cmx",
+      "wx": -1970,
+      "wy": 179
+    },
+    "1be6ce57": {
+      "hash": "1be6ce57",
+      "setName": "Liberty City Penetrators",
+      "label": "Lev Volkov (Bronze)",
+      "placeId": "1fvygri",
+      "wx": -843,
+      "wy": 1394
+    },
+    "1d4206b7": {
+      "hash": "1d4206b7",
+      "setName": "Vice City Flamingos",
+      "label": "Thunder Lee",
+      "placeId": "ede7wi",
+      "wx": -1137,
+      "wy": 2718
+    },
+    "1d782bea": {
+      "hash": "1d782bea",
+      "setName": "Vice City Narcos",
+      "label": "Dylan Ezequiel Mack Jr. (Silver)",
+      "placeId": "1w7zh3m",
+      "wx": -6644,
+      "wy": -82
+    },
+    "1db04e77": {
+      "hash": "1db04e77",
+      "setName": "Vice City Manatees",
+      "label": "Delord Nathan Alford",
+      "placeId": "1ce93sz",
+      "wx": -2047,
+      "wy": 3795
+    },
+    "1ef84be7": {
+      "hash": "1ef84be7",
+      "setName": "Delights",
+      "label": "Jason",
+      "placeId": "",
+      "wx": null,
+      "wy": null
+    },
+    "1f241309": {
+      "hash": "1f241309",
+      "setName": "Los Santos Pounders",
+      "label": "Laki Maivia (Bronze)",
+      "placeId": "gjav3v",
+      "wx": -3841,
+      "wy": -4956
+    },
+    "1f9efe8f": {
+      "hash": "1f9efe8f",
+      "setName": "Right Wing: America's Hero",
+      "label": "Immigrantasma (Red)",
+      "placeId": "80326h",
+      "wx": -5246,
+      "wy": -7311
+    },
+    "20440a6a": {
+      "hash": "20440a6a",
+      "setName": "Delights",
+      "label": "Vicki",
+      "placeId": "14r8rb1",
+      "wx": -1841,
+      "wy": -2043
+    },
+    "20736295": {
+      "hash": "20736295",
+      "setName": "Liberty City Swingers",
+      "label": "Juan Carlos Garcia",
+      "placeId": "repi32",
+      "wx": -675,
+      "wy": -170
+    },
+    "21224c7f": {
+      "hash": "21224c7f",
+      "setName": "Nine1Nine",
+      "label": "Meghan (Gold)",
+      "placeId": "rrpeax",
+      "wx": -5293,
+      "wy": 1177
+    },
+    "220e9418": {
+      "hash": "220e9418",
+      "setName": "Right Wing: America's Hero",
+      "label": "Flamer & Right Wing (White)",
+      "placeId": "",
+      "wx": null,
+      "wy": null
+    },
+    "22364108": {
+      "hash": "22364108",
+      "setName": "Delights",
+      "label": "Tracy",
+      "placeId": "zkl574",
+      "wx": -1242,
+      "wy": -412
+    },
+    "232a8d5d": {
+      "hash": "232a8d5d",
+      "setName": "America's Next Top Hooker",
+      "label": "Kalisha (Bronze)",
+      "placeId": "1kt3kap",
+      "wx": -2680,
+      "wy": 6542
+    },
+    "23be296f": {
+      "hash": "23be296f",
+      "setName": "Liberty City Wrath",
+      "label": "Thien Trinh (Bronze)",
+      "placeId": "1absaok",
+      "wx": -5481,
+      "wy": 6899
+    },
+    "24d59d1c": {
+      "hash": "24d59d1c",
+      "setName": "Delights",
+      "label": "Nicole",
+      "placeId": "184n8qx",
+      "wx": -2692,
+      "wy": -3175
+    },
+    "24de9824": {
+      "hash": "24de9824",
+      "setName": "Liberty City Wrath",
+      "label": "James Bowery (Silver)",
+      "placeId": "12wvnyu",
+      "wx": 1841,
+      "wy": 223
+    },
+    "263f5855": {
+      "hash": "263f5855",
+      "setName": "Liberty City Penetrators",
+      "label": "Lamont Berry",
+      "placeId": "zubi4w",
+      "wx": -1345,
+      "wy": 275
+    },
+    "2643e352": {
+      "hash": "2643e352",
+      "setName": "Los Santos Panic",
+      "label": "Quinton Allen (Gold)",
+      "placeId": "zakd2g",
+      "wx": -4084,
+      "wy": 2039
+    },
+    "2703387e": {
+      "hash": "2703387e",
+      "setName": "Liberty City Swingers",
+      "label": "Ichiro Yamada (Silver)",
+      "placeId": "1rdo23d",
+      "wx": 236,
+      "wy": -322
+    },
+    "2a1f8754": {
+      "hash": "2a1f8754",
+      "setName": "Liberty City Wrath",
+      "label": "Dartanyon Pearson",
+      "placeId": "1o0fiio",
+      "wx": -2830,
+      "wy": -6215
+    },
+    "2a4de7b5": {
+      "hash": "2a4de7b5",
+      "setName": "America's Next Top Hooker",
+      "label": "Boris (Gold)",
+      "placeId": "14pn5on",
+      "wx": -3432,
+      "wy": -2369
+    },
+    "2a7ad729": {
+      "hash": "2a7ad729",
+      "setName": "Los Santos Panic",
+      "label": "Quinton Allen (Bronze)",
+      "placeId": "12w1vvq",
+      "wx": -2202,
+      "wy": 7970
+    },
+    "2b088cfb": {
+      "hash": "2b088cfb",
+      "setName": "ED Comics Universe",
+      "label": "MR.I (Pink)",
+      "placeId": "gs2d2e",
+      "wx": -149,
+      "wy": 2030
+    },
+    "2b282f5d": {
+      "hash": "2b282f5d",
+      "setName": "Vice City Manatees",
+      "label": "Maleek Rivers (Silver)",
+      "placeId": "1eez5zq",
+      "wx": -2762,
+      "wy": 4416
+    },
+    "2bf4af29": {
+      "hash": "2bf4af29",
+      "setName": "America's Next Top Hooker",
+      "label": "Diego",
+      "placeId": "tstwv1",
+      "wx": -785,
+      "wy": -740
+    },
+    "2d2fae79": {
+      "hash": "2d2fae79",
+      "setName": "America's Next Top Hooker",
+      "label": "Drake (Silver)",
+      "placeId": "128ur6i",
+      "wx": -2230,
+      "wy": -6350
+    },
+    "2df1f57b": {
+      "hash": "2df1f57b",
+      "setName": "ED Comics Universe",
+      "label": "Fornicator (Pink)",
+      "placeId": "1bc3hvf",
+      "wx": -7444,
+      "wy": 2170
+    },
+    "2e054e23": {
+      "hash": "2e054e23",
+      "setName": "Los Santos Panic",
+      "label": "Quinton Allen (Silver)",
+      "placeId": "19habzj",
+      "wx": -2808,
+      "wy": 4507
+    },
+    "2e092ba0": {
+      "hash": "2e092ba0",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Ian Harris (Silver)",
+      "placeId": "w9ksnx",
+      "wx": 2180,
+      "wy": 686
+    },
+    "2e58cad9": {
+      "hash": "2e58cad9",
+      "setName": "ED Comics Universe",
+      "label": "MR.I (Orange)",
+      "placeId": "byi5ss",
+      "wx": -593,
+      "wy": 471
+    },
+    "2e5df19d": {
+      "hash": "2e5df19d",
+      "setName": "ED Comics Universe",
+      "label": "Side Effect (Pink)",
+      "placeId": "112wca7",
+      "wx": -1236,
+      "wy": 7075
+    },
+    "2e76183b": {
+      "hash": "2e76183b",
+      "setName": "Jack of Hearts",
+      "label": "Jemila (Purple)",
+      "placeId": "vdxnwz",
+      "wx": 1846,
+      "wy": 987
+    },
+    "2ea8a406": {
+      "hash": "2ea8a406",
+      "setName": "ED Comics Universe",
+      "label": "Dr. Placebo (Orange)",
+      "placeId": "xj7dmv",
+      "wx": -4233,
+      "wy": -103
+    },
+    "2ea8be21": {
+      "hash": "2ea8be21",
+      "setName": "Jack of Hearts",
+      "label": "MonaLi$a (Bronze)",
+      "placeId": "1ls2esz",
+      "wx": -5374,
+      "wy": 257
+    },
+    "2f888f16": {
+      "hash": "2f888f16",
+      "setName": "Liberty City Swingers",
+      "label": "Ichiro Yamada (Gold)",
+      "placeId": "a7epim",
+      "wx": 76,
+      "wy": 3673
+    },
+    "2f98ba8e": {
+      "hash": "2f98ba8e",
+      "setName": "Liberty City Wrath",
+      "label": "Thien Trinh (Silver)",
+      "placeId": "115mu9p",
+      "wx": -4978,
+      "wy": 2430
+    },
+    "2fa55a7c": {
+      "hash": "2fa55a7c",
+      "setName": "Backyard Wrestling",
+      "label": "Chrissy Deangelo",
+      "placeId": "1f90ttn",
+      "wx": -2818,
+      "wy": 6154
+    },
+    "2fdd616b": {
+      "hash": "2fdd616b",
+      "setName": "Los Santos Corkers",
+      "label": "Franklin Turner (Bronze)",
+      "placeId": "1396bc1",
+      "wx": -1670,
+      "wy": 2876
+    },
+    "2feda9f6": {
+      "hash": "2feda9f6",
+      "setName": "Los Santos Corkers",
+      "label": "Jesus De Fuente",
+      "placeId": "hwi2yo",
+      "wx": -2527,
+      "wy": -3295
+    },
+    "2ff95c91": {
+      "hash": "2ff95c91",
+      "setName": "Liberty City Wrath",
+      "label": "B'ryan Barnett (Silver)",
+      "placeId": "1apv628",
+      "wx": -6532,
+      "wy": -1180
+    },
+    "2ffc0d8f": {
+      "hash": "2ffc0d8f",
+      "setName": "The Legends of Ratface",
+      "label": "Illuminaughty (Blue)",
+      "placeId": "wpi802",
+      "wx": -2744,
+      "wy": -3169
+    },
+    "303b5db5": {
+      "hash": "303b5db5",
+      "setName": "Los Santos Corkers",
+      "label": "Carlos Larios (Silver)",
+      "placeId": "15a7b9v",
+      "wx": -2155,
+      "wy": 442
+    },
+    "30545cfb": {
+      "hash": "30545cfb",
+      "setName": "Liberty City Penetrators",
+      "label": "Lev Volkov (Silver)",
+      "placeId": "wiz5rr",
+      "wx": -7330,
+      "wy": 521
+    },
+    "305ea4a2": {
+      "hash": "305ea4a2",
+      "setName": "Los Santos Pounders",
+      "label": "Dravy Mease (Red)",
+      "placeId": "1uskiuq",
+      "wx": -2601,
+      "wy": -3898
+    },
+    "30996ab4": {
+      "hash": "30996ab4",
+      "setName": "Vice City Narcos",
+      "label": "Nicky McVee (Gold)",
+      "placeId": "1trm129",
+      "wx": 1273,
+      "wy": 1063
+    },
+    "30c0b846": {
+      "hash": "30c0b846",
+      "setName": "Los Santos Panic",
+      "label": "Nikkander Orlov (Yellow)",
+      "placeId": "af2qbf",
+      "wx": -1695,
+      "wy": -2007
+    },
+    "31934269": {
+      "hash": "31934269",
+      "setName": "Los Santos Corkers",
+      "label": "Anthony Herndon (Silver)",
+      "placeId": "7pzkg2",
+      "wx": -2343,
+      "wy": -797
+    },
+    "3271ab33": {
+      "hash": "3271ab33",
+      "setName": "The Legends of Ratface",
+      "label": "Captain Kreuks (Purple)",
+      "placeId": "7grvha",
+      "wx": -1179,
+      "wy": 1369
+    },
+    "32e13752": {
+      "hash": "32e13752",
+      "setName": "Liberty City Wrath",
+      "label": "Anthony Poke II (Red)",
+      "placeId": "17b6jhw",
+      "wx": 1410,
+      "wy": 1747
+    },
+    "32f3cd36": {
+      "hash": "32f3cd36",
+      "setName": "Right Wing: America's Hero",
+      "label": "Great Uncle Sam (Blue)",
+      "placeId": "liqs09",
+      "wx": -2464,
+      "wy": 5863
+    },
+    "331a3317": {
+      "hash": "331a3317",
+      "setName": "Jack of Hearts",
+      "label": "Kelly (Pink)",
+      "placeId": "vk5wlk",
+      "wx": -1422,
+      "wy": 2525
+    },
+    "33e24a63": {
+      "hash": "33e24a63",
+      "setName": "Liberty City Swingers",
+      "label": "Christian Freeman (Blue)",
+      "placeId": "1ilfztt",
+      "wx": -5127,
+      "wy": -3242
+    },
+    "340f43ae": {
+      "hash": "340f43ae",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Lupin Juarez",
+      "placeId": "1mjeu0d",
+      "wx": -2167,
+      "wy": -5276
+    },
+    "341ce88d": {
+      "hash": "341ce88d",
+      "setName": "Backyard Wrestling",
+      "label": "Danny McLean",
+      "placeId": "czg02p",
+      "wx": -4361,
+      "wy": -3070
+    },
+    "34ddead6": {
+      "hash": "34ddead6",
+      "setName": "Los Santos Panic",
+      "label": "Jakob Markic (Purple)",
+      "placeId": "10jjr4s",
+      "wx": -906,
+      "wy": -1215
+    },
+    "351ae1d5": {
+      "hash": "351ae1d5",
+      "setName": "Vice City Narcos",
+      "label": "Leroy Rook (Silver)",
+      "placeId": "bmiae4",
+      "wx": -1838,
+      "wy": -2879
+    },
+    "352aec78": {
+      "hash": "352aec78",
+      "setName": "Delights",
+      "label": "Perla",
+      "placeId": "zsjkpz",
+      "wx": -2336,
+      "wy": 1472
+    },
+    "36e3667a": {
+      "hash": "36e3667a",
+      "setName": "ED Comics Universe",
+      "label": "Dr. Placebo (Blue)",
+      "placeId": "1nffc1s",
+      "wx": -1180,
+      "wy": 1191
+    },
+    "36e8d5b3": {
+      "hash": "36e8d5b3",
+      "setName": "Vice City Manatees",
+      "label": "Georgie Macklerath (Silver)",
+      "placeId": "7m7a16",
+      "wx": -2262,
+      "wy": -5920
+    },
+    "376eba26": {
+      "hash": "376eba26",
+      "setName": "Liberty City Swingers",
+      "label": "Steven Kendricks",
+      "placeId": "1lwoz1f",
+      "wx": 1894,
+      "wy": 574
+    },
+    "3828bd3a": {
+      "hash": "3828bd3a",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Badge (Bronze)",
+      "placeId": "1x0r2rl",
+      "wx": -591,
+      "wy": -728
+    },
+    "386388c3": {
+      "hash": "386388c3",
+      "setName": "Liberty City Wrath",
+      "label": "Alvin Orlowski",
+      "placeId": "1kzsn3s",
+      "wx": -981,
+      "wy": 1485
+    },
+    "386b274a": {
+      "hash": "386b274a",
+      "setName": "Vice City Manatees",
+      "label": "Georgie Macklerath (Bronze)",
+      "placeId": "15upt7n",
+      "wx": -136,
+      "wy": -3307
+    },
+    "398583c2": {
+      "hash": "398583c2",
+      "setName": "Liberty City Wrath",
+      "label": "Robbie Stine (Bronze)",
+      "placeId": "sl3v51",
+      "wx": -249,
+      "wy": -2547
+    },
+    "39e106d7": {
+      "hash": "39e106d7",
+      "setName": "Los Santos Pounders",
+      "label": "Zander Paton",
+      "placeId": "1oczet4",
+      "wx": 278,
+      "wy": 5111
+    },
+    "39fb6a26": {
+      "hash": "39fb6a26",
+      "setName": "Vice City Flamingos",
+      "label": "Harold Toye (Blue)",
+      "placeId": "17yw5wd",
+      "wx": -1218,
+      "wy": -1859
+    },
+    "3b6d2154": {
+      "hash": "3b6d2154",
+      "setName": "Jack of Hearts",
+      "label": "Pricilla Pace (Gold)",
+      "placeId": "16u6qe9",
+      "wx": -6391,
+      "wy": 504
+    },
+    "3cb89cae": {
+      "hash": "3cb89cae",
+      "setName": "Los Santos Panic",
+      "label": "Nikkander Orlov (Purple)",
+      "placeId": "fbuoyd",
+      "wx": -21,
+      "wy": 3626
+    },
+    "3dacd128": {
+      "hash": "3dacd128",
+      "setName": "Los Santos Corkers",
+      "label": "Terrence Jackson (Blue)",
+      "placeId": "spqg7c",
+      "wx": -4362,
+      "wy": -1899
+    },
+    "3df219a7": {
+      "hash": "3df219a7",
+      "setName": "Jack of Hearts",
+      "label": "Lexi Campbell (Silver)",
+      "placeId": "106x8nz",
+      "wx": -3338,
+      "wy": 863
+    },
+    "3f354d82": {
+      "hash": "3f354d82",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Oskar Wolff (Silver)",
+      "placeId": "q4w4o6",
+      "wx": 1545,
+      "wy": 1601
+    },
+    "3ff90023": {
+      "hash": "3ff90023",
+      "setName": "Delights",
+      "label": "Lucky",
+      "placeId": "10x0atn",
+      "wx": -735,
+      "wy": 1575
+    },
+    "3ffcccce": {
+      "hash": "3ffcccce",
+      "setName": "Nine1Nine",
+      "label": "Meghan (Bronze)",
+      "placeId": "1rmmgf7",
+      "wx": -664,
+      "wy": 1173
+    },
+    "4050b116": {
+      "hash": "4050b116",
+      "setName": "America's Next Top Hooker",
+      "label": "Sapphire (Bronze)",
+      "placeId": "104sp0s",
+      "wx": -3762,
+      "wy": 4212
+    },
+    "407d7114": {
+      "hash": "407d7114",
+      "setName": "Liberty City Wrath",
+      "label": "Thien Trinh (Gold)",
+      "placeId": "1lqc2e2",
+      "wx": -5253,
+      "wy": -3367
+    },
+    "40dcd84c": {
+      "hash": "40dcd84c",
+      "setName": "Vice City Flamingos",
+      "label": "Ulysses Whitlock (Bronze)",
+      "placeId": "1np5g8q",
+      "wx": -6892,
+      "wy": 286
+    },
+    "41af7863": {
+      "hash": "41af7863",
+      "setName": "Nine1Nine",
+      "label": "Jesenia (Gold)",
+      "placeId": "koxybm",
+      "wx": 428,
+      "wy": 1419
+    },
+    "41d0bdf5": {
+      "hash": "41d0bdf5",
+      "setName": "Los Santos Panic",
+      "label": "Jackson Belton",
+      "placeId": "dmpggy",
+      "wx": -1101,
+      "wy": 305
+    },
+    "42343ab7": {
+      "hash": "42343ab7",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Ellie Burke (Silver)",
+      "placeId": "1ivlg28",
+      "wx": -3254,
+      "wy": 4059
+    },
+    "42eddfca": {
+      "hash": "42eddfca",
+      "setName": "Nine1Nine",
+      "label": "Louise (Bronze)",
+      "placeId": "1irm8fs",
+      "wx": -1145,
+      "wy": -637
+    },
+    "431072a0": {
+      "hash": "431072a0",
+      "setName": "Vice City Narcos",
+      "label": "Kyle Lewicki (Silver)",
+      "placeId": "y2kcbr",
+      "wx": -6425,
+      "wy": 4205
+    },
+    "435704f8": {
+      "hash": "435704f8",
+      "setName": "Los Santos Panic",
+      "label": "Terrance Ericks (Silver)",
+      "placeId": "6m2e28",
+      "wx": -383,
+      "wy": 2243
+    },
+    "43b480e2": {
+      "hash": "43b480e2",
+      "setName": "Right Wing: America's Hero",
+      "label": "The Educated Woman (Blue)",
+      "placeId": "10pkuj4",
+      "wx": -774,
+      "wy": 660
+    },
+    "43f750a4": {
+      "hash": "43f750a4",
+      "setName": "ED Comics Universe",
+      "label": "Capsule (Pink)",
+      "placeId": "liqchh",
+      "wx": -3064,
+      "wy": 3866
+    },
+    "4405a8d8": {
+      "hash": "4405a8d8",
+      "setName": "Vice City Narcos",
+      "label": "Beck R. Heffer (Orange)",
+      "placeId": "1l8jd6z",
+      "wx": -6239,
+      "wy": 3479
+    },
+    "4459b221": {
+      "hash": "4459b221",
+      "setName": "Jack of Hearts",
+      "label": "Jemila (Pink)",
+      "placeId": "y1qwbl",
+      "wx": -1422,
+      "wy": -2034
+    },
+    "445f338f": {
+      "hash": "445f338f",
+      "setName": "Liberty City Penetrators",
+      "label": "Noah Marcus (Silver)",
+      "placeId": "s8kl34",
+      "wx": -281,
+      "wy": -806
+    },
+    "44dae8b3": {
+      "hash": "44dae8b3",
+      "setName": "Delights",
+      "label": "Lance",
+      "placeId": "17movmm",
+      "wx": 2179,
+      "wy": -496
+    },
+    "453d6953": {
+      "hash": "453d6953",
+      "setName": "Liberty City Wrath",
+      "label": "Anthony Poke II (Blue)",
+      "placeId": "11jbxe7",
+      "wx": -1445,
+      "wy": -2267
+    },
+    "455a340e": {
+      "hash": "455a340e",
+      "setName": "ED Comics Universe",
+      "label": "Dr. Placebo (Pink)",
+      "placeId": "c8ym9d",
+      "wx": -62,
+      "wy": 1928
+    },
+    "45c614ed": {
+      "hash": "45c614ed",
+      "setName": "Vice City Narcos",
+      "label": "Beck R. Heffer (Silver)",
+      "placeId": "10h41c0",
+      "wx": -2573,
+      "wy": -3521
+    },
+    "46288c46": {
+      "hash": "46288c46",
+      "setName": "Right Wing: America's Hero",
+      "label": "Great Uncle Sam & President Blunt (Blue)",
+      "placeId": "",
+      "wx": null,
+      "wy": null
+    },
+    "4657c20f": {
+      "hash": "4657c20f",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Oskar Wolff (Pink)",
+      "placeId": "1p68ukx",
+      "wx": -37,
+      "wy": 3236
+    },
+    "46a57460": {
+      "hash": "46a57460",
+      "setName": "The Legends of Ratface",
+      "label": "Wokester (Purple)",
+      "placeId": "1jpq41w",
+      "wx": -832,
+      "wy": 1713
+    },
+    "46c45c76": {
+      "hash": "46c45c76",
+      "setName": "Los Santos Panic",
+      "label": "Terrance Ericks (Bronze)",
+      "placeId": "pm8co1",
+      "wx": -988,
+      "wy": 1353
+    },
+    "470093f0": {
+      "hash": "470093f0",
+      "setName": "Liberty City Swingers",
+      "label": "Lalo Velasco (Silver)",
+      "placeId": "1eb2qwl",
+      "wx": 1915,
+      "wy": 393
+    },
+    "4850c2f2": {
+      "hash": "4850c2f2",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Badge (Gold)",
+      "placeId": "1fworn",
+      "wx": -1877,
+      "wy": 7023
+    },
+    "48941959": {
+      "hash": "48941959",
+      "setName": "America's Next Top Hooker",
+      "label": "Kalvyn",
+      "placeId": "1p8vtao",
+      "wx": 1739,
+      "wy": -35
+    },
+    "48f7bcd2": {
+      "hash": "48f7bcd2",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Emma Croydon (Silver)",
+      "placeId": "meq020",
+      "wx": 150,
+      "wy": 3564
+    },
+    "4ac7f0df": {
+      "hash": "4ac7f0df",
+      "setName": "Liberty City Penetrators",
+      "label": "Demario Richardson (Silver)",
+      "placeId": "12jcoon",
+      "wx": 1708,
+      "wy": 1169
+    },
+    "4af76a4f": {
+      "hash": "4af76a4f",
+      "setName": "ED Comics Universe",
+      "label": "Vaccerine (Orange)",
+      "placeId": "19uv6k4",
+      "wx": -6877,
+      "wy": 145
+    },
+    "4bccff6b": {
+      "hash": "4bccff6b",
+      "setName": "Los Santos Pounders",
+      "label": "Granian Beach",
+      "placeId": "3ll49t",
+      "wx": -4968,
+      "wy": -2903
+    },
+    "4c36ff68": {
+      "hash": "4c36ff68",
+      "setName": "Delights",
+      "label": "Daisy",
+      "placeId": "jjofkh",
+      "wx": -613,
+      "wy": 1918
+    },
+    "4cb81f91": {
+      "hash": "4cb81f91",
+      "setName": "Backyard Wrestling",
+      "label": "Judas Sterling",
+      "placeId": "v428m4",
+      "wx": 581,
+      "wy": -1832
+    },
+    "4ce552cf": {
+      "hash": "4ce552cf",
+      "setName": "Right Wing: America's Hero",
+      "label": "Right Wing (Blue)",
+      "placeId": "1hsd8k8",
+      "wx": -5937,
+      "wy": 1444
+    },
+    "4d01e51d": {
+      "hash": "4d01e51d",
+      "setName": "Jack of Hearts",
+      "label": "Brianna Blue (Red)",
+      "placeId": "1phai0x",
+      "wx": -4111,
+      "wy": -3774
+    },
+    "4d3f38a3": {
+      "hash": "4d3f38a3",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Leon Correo (Gold)",
+      "placeId": "1jxvwe9",
+      "wx": -6645,
+      "wy": -254
+    },
+    "4de89038": {
+      "hash": "4de89038",
+      "setName": "Backyard Wrestling",
+      "label": "L.Heavy",
+      "placeId": "1nod0kx",
+      "wx": -5256,
+      "wy": -2895
+    },
+    "4e613e05": {
+      "hash": "4e613e05",
+      "setName": "Delights",
+      "label": "Nevaeh",
+      "placeId": "z7xxy",
+      "wx": -3903,
+      "wy": 8337
+    },
+    "4ee46f64": {
+      "hash": "4ee46f64",
+      "setName": "Jack of Hearts",
+      "label": "Kelly (Red)",
+      "placeId": "1js7p86",
+      "wx": -6430,
+      "wy": 4384
+    },
+    "4f1062af": {
+      "hash": "4f1062af",
+      "setName": "Backyard Wrestling",
+      "label": "J.D. Wild",
+      "placeId": "na7c8d",
+      "wx": -2956,
+      "wy": -4079
+    },
+    "4f602f8c": {
+      "hash": "4f602f8c",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Gerry Northgate",
+      "placeId": "hnvh6p",
+      "wx": 2159,
+      "wy": -703
+    },
+    "500f931f": {
+      "hash": "500f931f",
+      "setName": "Los Santos Pounders",
+      "label": "Benjamin Quintana",
+      "placeId": "1agshzt",
+      "wx": -2764,
+      "wy": 4630
+    },
+    "50679dce": {
+      "hash": "50679dce",
+      "setName": "The Legends of Ratface",
+      "label": "Todd (Blue)",
+      "placeId": "p9kcvg",
+      "wx": -1112,
+      "wy": -875
+    },
+    "508153b4": {
+      "hash": "508153b4",
+      "setName": "Los Santos Corkers",
+      "label": "Jonah Clemmons (Red)",
+      "placeId": "16rfuyg",
+      "wx": -1360,
+      "wy": -996
+    },
+    "50cdf5cf": {
+      "hash": "50cdf5cf",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Anne Florence (Teal)",
+      "placeId": "1z4h8j",
+      "wx": -843,
+      "wy": -554
+    },
+    "50f1e1ad": {
+      "hash": "50f1e1ad",
+      "setName": "Liberty City Wrath",
+      "label": "Atonga Alaalatoa",
+      "placeId": "ubwjdq",
+      "wx": -1657,
+      "wy": 2760
+    },
+    "5140ad28": {
+      "hash": "5140ad28",
+      "setName": "Nine1Nine",
+      "label": "Clarissa (Gold)",
+      "placeId": "1n7gtjb",
+      "wx": -4766,
+      "wy": -1418
+    },
+    "514a3436": {
+      "hash": "514a3436",
+      "setName": "America's Next Top Hooker",
+      "label": "Angel (Gold)",
+      "placeId": "e3t2ot",
+      "wx": 239,
+      "wy": 1248
+    },
+    "514c6370": {
+      "hash": "514c6370",
+      "setName": "Jack of Hearts",
+      "label": "Lexi Campbell (Gold)",
+      "placeId": "7dz9tk",
+      "wx": -6534,
+      "wy": 3974
+    },
+    "51f0c6dd": {
+      "hash": "51f0c6dd",
+      "setName": "The Legends of Ratface",
+      "label": "Captain Kreuks (Blue)",
+      "placeId": "1nlrbs0",
+      "wx": -1064,
+      "wy": 1478
+    },
+    "5300b78e": {
+      "hash": "5300b78e",
+      "setName": "America's Next Top Hooker",
+      "label": "Crystal",
+      "placeId": "1qdarn",
+      "wx": -3731,
+      "wy": 5604
+    },
+    "5419be28": {
+      "hash": "5419be28",
+      "setName": "Los Santos Pounders",
+      "label": "Randolph Topolski (Silver)",
+      "placeId": "1th7ijr",
+      "wx": -5828,
+      "wy": 5258
+    },
+    "55600f1e": {
+      "hash": "55600f1e",
+      "setName": "Jack of Hearts",
+      "label": "MonaLi$a (Gold)",
+      "placeId": "1gw8zeh",
+      "wx": -3606,
+      "wy": -7919
+    },
+    "56932e79": {
+      "hash": "56932e79",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Badge (Teal)",
+      "placeId": "9pypjj",
+      "wx": -867,
+      "wy": 1584
+    },
+    "571f0c03": {
+      "hash": "571f0c03",
+      "setName": "Los Santos Panic",
+      "label": "Carl Camp",
+      "placeId": "1g0h06e",
+      "wx": -2957,
+      "wy": 4369
+    },
+    "579de0e2": {
+      "hash": "579de0e2",
+      "setName": "The Legends of Ratface",
+      "label": "iFred (Purple)",
+      "placeId": "7uhgri",
+      "wx": -2652,
+      "wy": 640
+    },
+    "57bfd80f": {
+      "hash": "57bfd80f",
+      "setName": "Nine1Nine",
+      "label": "Julia (Gold)",
+      "placeId": "1w7z5o",
+      "wx": 1548,
+      "wy": 541
+    },
+    "57d4bf08": {
+      "hash": "57d4bf08",
+      "setName": "Right Wing: America's Hero",
+      "label": "They (White)",
+      "placeId": "19z5mdf",
+      "wx": -1414,
+      "wy": -1958
+    },
+    "58309dfa": {
+      "hash": "58309dfa",
+      "setName": "ED Comics Universe",
+      "label": "Ratface (Bronze)",
+      "placeId": "10ub956",
+      "wx": -1164,
+      "wy": 1216
+    },
+    "587acc34": {
+      "hash": "587acc34",
+      "setName": "Los Santos Corkers",
+      "label": "Carlos Larios (Bronze)",
+      "placeId": "1rmpobu",
+      "wx": 1437,
+      "wy": 1007
+    },
+    "59c57d17": {
+      "hash": "59c57d17",
+      "setName": "Los Santos Corkers",
+      "label": "Jonah Clemmons (Blue)",
+      "placeId": "zv3gij",
+      "wx": -1929,
+      "wy": -2415
+    },
+    "5b41c467": {
+      "hash": "5b41c467",
+      "setName": "Liberty City Wrath",
+      "label": "Armando Ibarra JR.",
+      "placeId": "3u2uu",
+      "wx": 644,
+      "wy": -2163
+    },
+    "5bb7ec56": {
+      "hash": "5bb7ec56",
+      "setName": "Right Wing: America's Hero",
+      "label": "Immigrantasma (White)",
+      "placeId": "1uj4u5j",
+      "wx": -870,
+      "wy": 1569
+    },
+    "5bc358b9": {
+      "hash": "5bc358b9",
+      "setName": "Nine1Nine",
+      "label": "Meghan (Silver)",
+      "placeId": "te3x8q",
+      "wx": 997,
+      "wy": 3407
+    },
+    "5be3221a": {
+      "hash": "5be3221a",
+      "setName": "America's Next Top Hooker",
+      "label": "Boris (Silver)",
+      "placeId": "1fd8nkc",
+      "wx": -1048,
+      "wy": 6223
+    },
+    "5bfc8b0a": {
+      "hash": "5bfc8b0a",
+      "setName": "Jack of Hearts",
+      "label": "MonaLi$a (Silver)",
+      "placeId": "1grqjcq",
+      "wx": -5240,
+      "wy": 8140
+    },
+    "5c5ff1a6": {
+      "hash": "5c5ff1a6",
+      "setName": "The Legends of Ratface",
+      "label": "Wokester (Blue)",
+      "placeId": "1sfdd9q",
+      "wx": -2935,
+      "wy": -6394
+    },
+    "5c8e41ce": {
+      "hash": "5c8e41ce",
+      "setName": "Right Wing: America's Hero",
+      "label": "Immigrantasma (Blue)",
+      "placeId": "5oso2y",
+      "wx": -2990,
+      "wy": 4245
+    },
+    "5d52749e": {
+      "hash": "5d52749e",
+      "setName": "America's Next Top Hooker",
+      "label": "Kalisha (Gold)",
+      "placeId": "ekkz6r",
+      "wx": -6351,
+      "wy": -26
+    },
+    "5db33c04": {
+      "hash": "5db33c04",
+      "setName": "Los Santos Panic",
+      "label": "Lloyd Robinson",
+      "placeId": "1r1jeev",
+      "wx": -533,
+      "wy": -698
+    },
+    "5e5bc632": {
+      "hash": "5e5bc632",
+      "setName": "Jack of Hearts",
+      "label": "Vanessa (Silver)",
+      "placeId": "174pgd3",
+      "wx": -1365,
+      "wy": -1166
+    },
+    "5eab2610": {
+      "hash": "5eab2610",
+      "setName": "Delights",
+      "label": "Amber",
+      "placeId": "l1ireq",
+      "wx": -1858,
+      "wy": 1566
+    },
+    "5ecd5d10": {
+      "hash": "5ecd5d10",
+      "setName": "Liberty City Swingers",
+      "label": "Christian Delgado",
+      "placeId": "1iaanrb",
+      "wx": -2533,
+      "wy": -4588
+    },
+    "5f09452e": {
+      "hash": "5f09452e",
+      "setName": "Vice City Flamingos",
+      "label": "Angel Cienfuegos (Silver)",
+      "placeId": "n06hwf",
+      "wx": -1202,
+      "wy": 2967
+    },
+    "5fa2c633": {
+      "hash": "5fa2c633",
+      "setName": "Vice City Manatees",
+      "label": "Anthony Ross (Pink)",
+      "placeId": "1s24mpa",
+      "wx": -624,
+      "wy": 1136
+    },
+    "5fc2e954": {
+      "hash": "5fc2e954",
+      "setName": "Liberty City Penetrators",
+      "label": "Alexander Avain (Orange)",
+      "placeId": "1hqvuy0",
+      "wx": -2579,
+      "wy": -3058
+    },
+    "603cd250": {
+      "hash": "603cd250",
+      "setName": "The Legends of Ratface",
+      "label": "Ratface (Maroon)",
+      "placeId": "1nouupg",
+      "wx": -7482,
+      "wy": 353
+    },
+    "6107c6d0": {
+      "hash": "6107c6d0",
+      "setName": "Vice City Narcos",
+      "label": "Nicky McVee (Bronze)",
+      "placeId": "1ode45n",
+      "wx": -1311,
+      "wy": -1890
+    },
+    "61928faa": {
+      "hash": "61928faa",
+      "setName": "Right Wing: America's Hero",
+      "label": "Right Wing vs Left Wing (Red)",
+      "placeId": "",
+      "wx": null,
+      "wy": null
+    },
+    "6203180e": {
+      "hash": "6203180e",
+      "setName": "Vice City Flamingos",
+      "label": "Harold Toye (Silver)",
+      "placeId": "r1wqlp",
+      "wx": -5654,
+      "wy": 6756
+    },
+    "620d0c57": {
+      "hash": "620d0c57",
+      "setName": "America's Next Top Hooker",
+      "label": "Bambi",
+      "placeId": "1obzp02",
+      "wx": 1353,
+      "wy": 598
+    },
+    "627feb34": {
+      "hash": "627feb34",
+      "setName": "Backyard Wrestling",
+      "label": "Cherry O' Glade",
+      "placeId": "mhnkjj",
+      "wx": -3922,
+      "wy": -2104
+    },
+    "62a4557c": {
+      "hash": "62a4557c",
+      "setName": "The Legends of Ratface",
+      "label": "Death of Swallow (Purple)",
+      "placeId": "i1e7bc",
+      "wx": -645,
+      "wy": 658
+    },
+    "62afce89": {
+      "hash": "62afce89",
+      "setName": "Jack of Hearts",
+      "label": "Vanessa (Gold)",
+      "placeId": "16kr05s",
+      "wx": -399,
+      "wy": 1273
+    },
+    "62c191a7": {
+      "hash": "62c191a7",
+      "setName": "Los Santos Pounders",
+      "label": "Tyson Brooks",
+      "placeId": "1ooxacn",
+      "wx": -983,
+      "wy": 5991
+    },
+    "64ef2d07": {
+      "hash": "64ef2d07",
+      "setName": "Vice City Manatees",
+      "label": "John Morgan (Pink)",
+      "placeId": "usx14r",
+      "wx": 17,
+      "wy": 3784
+    },
+    "6594783f": {
+      "hash": "6594783f",
+      "setName": "Liberty City Penetrators",
+      "label": "Demario Richardson (Gold)",
+      "placeId": "foktbk",
+      "wx": -6437,
+      "wy": 3065
+    },
+    "6659d2bf": {
+      "hash": "6659d2bf",
+      "setName": "Nine1Nine",
+      "label": "Lenora (Purple)",
+      "placeId": "xfvs0o",
+      "wx": -1025,
+      "wy": -806
+    },
+    "66f11953": {
+      "hash": "66f11953",
+      "setName": "Vice City Narcos",
+      "label": "Beck R. Heffer (Teal)",
+      "placeId": "u90svz",
+      "wx": -640,
+      "wy": 367
+    },
+    "673ef516": {
+      "hash": "673ef516",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Oskar Wolff (Teal)",
+      "placeId": "1p68ukx",
+      "wx": -37,
+      "wy": 3236
+    },
+    "6789b250": {
+      "hash": "6789b250",
+      "setName": "Los Santos Corkers",
+      "label": "Carlos Larios (Gold)",
+      "placeId": "ort7ic",
+      "wx": -1024,
+      "wy": 795
+    },
+    "67dc8559": {
+      "hash": "67dc8559",
+      "setName": "Los Santos Panic",
+      "label": "Jakob Markic (Silver)",
+      "placeId": "1a705rf",
+      "wx": -1425,
+      "wy": 386
+    },
+    "6940ca38": {
+      "hash": "6940ca38",
+      "setName": "The Legends of Ratface",
+      "label": "Disastrous Duo (Purple)",
+      "placeId": "12gpwxy",
+      "wx": -5620,
+      "wy": 157
+    },
+    "69818e68": {
+      "hash": "69818e68",
+      "setName": "Liberty City Penetrators",
+      "label": "Remy Herbert (Orange)",
+      "placeId": "udy58m",
+      "wx": -1141,
+      "wy": 208
+    },
+    "6a66b4b9": {
+      "hash": "6a66b4b9",
+      "setName": "Jack of Hearts",
+      "label": "Zaria “RI RI” Luckett (Silver)",
+      "placeId": "lywbnc",
+      "wx": -6576,
+      "wy": 3498
+    },
+    "6a80ceaf": {
+      "hash": "6a80ceaf",
+      "setName": "Los Santos Panic",
+      "label": "Damarion Carter (Purple)",
+      "placeId": "1bpxrmq",
+      "wx": 1478,
+      "wy": 643
+    },
+    "6b661eaf": {
+      "hash": "6b661eaf",
+      "setName": "Jack of Hearts",
+      "label": "Christel (Red)",
+      "placeId": "yd21uz",
+      "wx": -841,
+      "wy": 1403
+    },
+    "6b6f10f7": {
+      "hash": "6b6f10f7",
+      "setName": "Jack of Hearts",
+      "label": "Jada Watts (Silver)",
+      "placeId": "1xsfh2g",
+      "wx": -5548,
+      "wy": -3063
+    },
+    "6b9ec648": {
+      "hash": "6b9ec648",
+      "setName": "Jack of Hearts",
+      "label": "Brianna Blue (Pink)",
+      "placeId": "ssfgdr",
+      "wx": -3558,
+      "wy": 8149
+    },
+    "6ba59690": {
+      "hash": "6ba59690",
+      "setName": "ED Comics Universe",
+      "label": "Funny Bones (Blue)",
+      "placeId": "1sb7aep",
+      "wx": -2687,
+      "wy": 418
+    },
+    "6c608f07": {
+      "hash": "6c608f07",
+      "setName": "Vice City Narcos",
+      "label": "Otis Adams (Orange)",
+      "placeId": "n6b988",
+      "wx": 1635,
+      "wy": 2043
+    },
+    "6c6e29d4": {
+      "hash": "6c6e29d4",
+      "setName": "Los Santos Panic",
+      "label": "Oluwa Mohammed",
+      "placeId": "o90gld",
+      "wx": -1207,
+      "wy": 801
+    },
+    "6d5f84e8": {
+      "hash": "6d5f84e8",
+      "setName": "The Legends of Ratface",
+      "label": "iFred (Blue)",
+      "placeId": "19t1eu8",
+      "wx": -25,
+      "wy": 96
+    },
+    "6e1772d4": {
+      "hash": "6e1772d4",
+      "setName": "The Legends of Ratface",
+      "label": "Death of Swallow (Blue)",
+      "placeId": "84pk76",
+      "wx": -2576,
+      "wy": -6290
+    },
+    "6f06a3da": {
+      "hash": "6f06a3da",
+      "setName": "Vice City Narcos",
+      "label": "Antoine Bello",
+      "placeId": "1kmmfee",
+      "wx": -1136,
+      "wy": -772
+    },
+    "6f1cd701": {
+      "hash": "6f1cd701",
+      "setName": "Nine1Nine",
+      "label": "Aimie (Purple)",
+      "placeId": "15loqw6",
+      "wx": -7190,
+      "wy": 621
+    },
+    "6fc07d27": {
+      "hash": "6fc07d27",
+      "setName": "ED Comics Universe",
+      "label": "Vaccerine (Pink)",
+      "placeId": "hwjbzi",
+      "wx": -6263,
+      "wy": -709
+    },
+    "7020e158": {
+      "hash": "7020e158",
+      "setName": "Vice City Narcos",
+      "label": "Bryson Powers",
+      "placeId": "ans93p",
+      "wx": 2206,
+      "wy": 1222
+    },
+    "708daff3": {
+      "hash": "708daff3",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Ian Harris (Gold)",
+      "placeId": "gfbqey",
+      "wx": 169,
+      "wy": 2412
+    },
+    "70aea6d9": {
+      "hash": "70aea6d9",
+      "setName": "Right Wing: America's Hero",
+      "label": "President Quinn (Blue)",
+      "placeId": "1h193lk",
+      "wx": -1847,
+      "wy": 7615
+    },
+    "71eaf1c2": {
+      "hash": "71eaf1c2",
+      "setName": "Right Wing: America's Hero",
+      "label": "The Educated Woman (White)",
+      "placeId": "r1i2ex",
+      "wx": -2341,
+      "wy": -5640
+    },
+    "721099cd": {
+      "hash": "721099cd",
+      "setName": "Delights",
+      "label": "Crystal",
+      "placeId": "1f7u53t",
+      "wx": -484,
+      "wy": -162
+    },
+    "72ee9d8f": {
+      "hash": "72ee9d8f",
+      "setName": "Los Santos Corkers",
+      "label": "Samuel Buono (Red)",
+      "placeId": "1gsv0pk",
+      "wx": -837,
+      "wy": -806
+    },
+    "7324880e": {
+      "hash": "7324880e",
+      "setName": "Vice City Manatees",
+      "label": "Tusi Taufua (Green)",
+      "placeId": "17h9tc9",
+      "wx": -5371,
+      "wy": 6977
+    },
+    "7329b6ad": {
+      "hash": "7329b6ad",
+      "setName": "Nine1Nine",
+      "label": "Clarissa (Silver)",
+      "placeId": "1wpln4c",
+      "wx": -7340,
+      "wy": 692
+    },
+    "7341ab52": {
+      "hash": "7341ab52",
+      "setName": "Vice City Manatees",
+      "label": "Dominic Brizzolato (Bronze)",
+      "placeId": "ec22z8",
+      "wx": 1792,
+      "wy": 306
+    },
+    "73d11232": {
+      "hash": "73d11232",
+      "setName": "Vice City Flamingos",
+      "label": "Sammy Woodsworth",
+      "placeId": "1e0t3p9",
+      "wx": -6484,
+      "wy": 3618
+    },
+    "74314490": {
+      "hash": "74314490",
+      "setName": "America's Next Top Hooker",
+      "label": "Drake (Gold)",
+      "placeId": "k808nt",
+      "wx": -3873,
+      "wy": 7919
+    },
+    "7578d8bb": {
+      "hash": "7578d8bb",
+      "setName": "ED Comics Universe",
+      "label": "Femi-Nemesis (Gold)",
+      "placeId": "16vofz4",
+      "wx": -1314,
+      "wy": 1195
+    },
+    "75e96e06": {
+      "hash": "75e96e06",
+      "setName": "Los Santos Corkers",
+      "label": "Samuel Buono (Silver)",
+      "placeId": "1bhksoj",
+      "wx": -4005,
+      "wy": -2416
+    },
+    "763592f8": {
+      "hash": "763592f8",
+      "setName": "Liberty City Swingers",
+      "label": "Blake Balls (Silver)",
+      "placeId": "srs637",
+      "wx": -7162,
+      "wy": 456
+    },
+    "776dea32": {
+      "hash": "776dea32",
+      "setName": "Right Wing: America's Hero",
+      "label": "President Blunt (Blue)",
+      "placeId": "19gdo1i",
+      "wx": -6251,
+      "wy": 4745
+    },
+    "77e5e66a": {
+      "hash": "77e5e66a",
+      "setName": "Los Santos Corkers",
+      "label": "Samuel Buono (Blue)",
+      "placeId": "16jalob",
+      "wx": -4434,
+      "wy": -3294
+    },
+    "77f0b5cc": {
+      "hash": "77f0b5cc",
+      "setName": "Vice City Flamingos",
+      "label": "Bill Norton",
+      "placeId": "1yaur6d",
+      "wx": -1966,
+      "wy": -2054
+    },
+    "7818f724": {
+      "hash": "7818f724",
+      "setName": "ED Comics Universe",
+      "label": "Capsule (Blue)",
+      "placeId": "nmnuwk",
+      "wx": -1118,
+      "wy": -992
+    },
+    "78922e61": {
+      "hash": "78922e61",
+      "setName": "Right Wing: America's Hero",
+      "label": "They (Red)",
+      "placeId": "iutfot",
+      "wx": -2824,
+      "wy": 551
+    },
+    "799ee75e": {
+      "hash": "799ee75e",
+      "setName": "Los Santos Pounders",
+      "label": "Sione Apa (Red)",
+      "placeId": "cpxhx5",
+      "wx": -1028,
+      "wy": -981
+    },
+    "79a860b4": {
+      "hash": "79a860b4",
+      "setName": "Liberty City Penetrators",
+      "label": "Noah Marcus (Gold)",
+      "placeId": "1lv3j1v",
+      "wx": -8097,
+      "wy": -6628
+    },
+    "79c3abc4": {
+      "hash": "79c3abc4",
+      "setName": "Jack of Hearts",
+      "label": "Malena (Red)",
+      "placeId": "15t805v",
+      "wx": -1585,
+      "wy": 2950
+    },
+    "7a2ad505": {
+      "hash": "7a2ad505",
+      "setName": "The Legends of Ratface",
+      "label": "Disastrous Duo (Maroon)",
+      "placeId": "1bi3m7w",
+      "wx": -6982,
+      "wy": 927
+    },
+    "7bff2e99": {
+      "hash": "7bff2e99",
+      "setName": "Liberty City Swingers",
+      "label": "Mario Rugama (Blue)",
+      "placeId": "a1ppqj",
+      "wx": -137,
+      "wy": 3353
+    },
+    "7c92a41b": {
+      "hash": "7c92a41b",
+      "setName": "Los Santos Pounders",
+      "label": "Randolph Topolski (Bronze)",
+      "placeId": "1e1wt66",
+      "wx": -2737,
+      "wy": -2595
+    },
+    "7d4b1705": {
+      "hash": "7d4b1705",
+      "setName": "ED Comics Universe",
+      "label": "Right Wing (Gold)",
+      "placeId": "1b7c9mw",
+      "wx": -1665,
+      "wy": -558
+    },
+    "7e7c2259": {
+      "hash": "7e7c2259",
+      "setName": "The Legends of Ratface",
+      "label": "Diddler (Purple)",
+      "placeId": "1u8hajq",
+      "wx": -679,
+      "wy": 853
+    },
+    "7f0a9519": {
+      "hash": "7f0a9519",
+      "setName": "Vice City Narcos",
+      "label": "Leroy Rook (Gold)",
+      "placeId": "1nb0u9j",
+      "wx": -1182,
+      "wy": 2642
+    },
+    "7fb140e2": {
+      "hash": "7fb140e2",
+      "setName": "Los Santos Corkers",
+      "label": "Jonah Clemmons (Silver)",
+      "placeId": "1oi9ztf",
+      "wx": -4632,
+      "wy": -3180
+    },
+    "800d7c8a": {
+      "hash": "800d7c8a",
+      "setName": "Delights",
+      "label": "Cleo",
+      "placeId": "2y4edc",
+      "wx": -2883,
+      "wy": 6550
+    },
+    "814bde98": {
+      "hash": "814bde98",
+      "setName": "Nine1Nine",
+      "label": "Aimie (Red)",
+      "placeId": "u6ptkm",
+      "wx": -4096,
+      "wy": 1263
+    },
+    "81c6da2c": {
+      "hash": "81c6da2c",
+      "setName": "America's Next Top Hooker",
+      "label": "Angel (Silver)",
+      "placeId": "i6ugg6",
+      "wx": -4756,
+      "wy": -1752
+    },
+    "8233cd45": {
+      "hash": "8233cd45",
+      "setName": "Right Wing: America's Hero",
+      "label": "Right Wing's Truck (Red)",
+      "placeId": "ddg7uc",
+      "wx": -3975,
+      "wy": 4995
+    },
+    "828862ba": {
+      "hash": "828862ba",
+      "setName": "Nine1Nine",
+      "label": "Clarissa (Bronze)",
+      "placeId": "1cgi9j1",
+      "wx": -1128,
+      "wy": -208
+    },
+    "82e1fe79": {
+      "hash": "82e1fe79",
+      "setName": "Los Santos Panic",
+      "label": "Terrance Ericks (Gold)",
+      "placeId": "1ppufur",
+      "wx": -1358,
+      "wy": -504
+    },
+    "830f3ee3": {
+      "hash": "830f3ee3",
+      "setName": "Right Wing: America's Hero",
+      "label": "Right Wing vs Left Wing (White)",
+      "placeId": "",
+      "wx": null,
+      "wy": null
+    },
+    "83c356b6": {
+      "hash": "83c356b6",
+      "setName": "The Legends of Ratface",
+      "label": "The Ratster (Maroon)",
+      "placeId": "j166pv",
+      "wx": -1318,
+      "wy": 6934
+    },
+    "841cceb8": {
+      "hash": "841cceb8",
+      "setName": "Vice City Manatees",
+      "label": "Tusi Taufua (Silver)",
+      "placeId": "1ftb3pn",
+      "wx": -1186,
+      "wy": 7621
+    },
+    "855fa773": {
+      "hash": "855fa773",
+      "setName": "Liberty City Swingers",
+      "label": "Blake Balls (Gold)",
+      "placeId": "1t0bmtg",
+      "wx": -3259,
+      "wy": 4044
+    },
+    "85ea4553": {
+      "hash": "85ea4553",
+      "setName": "Vice City Manatees",
+      "label": "Tusi Taufua (Pink)",
+      "placeId": "17h9tc9",
+      "wx": -5371,
+      "wy": 6977
+    },
+    "86b8fb8b": {
+      "hash": "86b8fb8b",
+      "setName": "Nine1Nine",
+      "label": "Lenora (Pink)",
+      "placeId": "39jeja",
+      "wx": -995,
+      "wy": 1054
+    },
+    "87046b41": {
+      "hash": "87046b41",
+      "setName": "Jack of Hearts",
+      "label": "Christel (Purple)",
+      "placeId": "ey2gbv",
+      "wx": 1627,
+      "wy": 323
+    },
+    "87b4e7f1": {
+      "hash": "87b4e7f1",
+      "setName": "Vice City Flamingos",
+      "label": "Elias Delgado (Pink)",
+      "placeId": "j0wafb",
+      "wx": 1474,
+      "wy": 608
+    },
+    "88b7b6d9": {
+      "hash": "88b7b6d9",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Anne Florence (Silver)",
+      "placeId": "qrxero",
+      "wx": 1186,
+      "wy": -1507
+    },
+    "89826a64": {
+      "hash": "89826a64",
+      "setName": "Right Wing: America's Hero",
+      "label": "Flamer (Red)",
+      "placeId": "124v3io",
+      "wx": -5600,
+      "wy": 6853
+    },
+    "8997d8ce": {
+      "hash": "8997d8ce",
+      "setName": "Liberty City Wrath",
+      "label": "Tayson Briggs",
+      "placeId": "9b7e",
+      "wx": -1349,
+      "wy": -676
+    },
+    "8a0d4170": {
+      "hash": "8a0d4170",
+      "setName": "Nine1Nine",
+      "label": "Georgia (Purple)",
+      "placeId": "akjpxj",
+      "wx": -2481,
+      "wy": -6011
+    },
+    "8a56e7a3": {
+      "hash": "8a56e7a3",
+      "setName": "Nine1Nine",
+      "label": "Chrissie (Pink)",
+      "placeId": "toyacf",
+      "wx": -6495,
+      "wy": 3870
+    },
+    "8b433016": {
+      "hash": "8b433016",
+      "setName": "ED Comics Universe",
+      "label": "General Surgeon (Blue)",
+      "placeId": "1c13pu1",
+      "wx": -4495,
+      "wy": 222
+    },
+    "8c307541": {
+      "hash": "8c307541",
+      "setName": "Nine1Nine",
+      "label": "Julia (Bronze)",
+      "placeId": "14abcsy",
+      "wx": -7244,
+      "wy": 3420
+    },
+    "8c87e1d5": {
+      "hash": "8c87e1d5",
+      "setName": "ED Comics Universe",
+      "label": "Ratface (Silver)",
+      "placeId": "liihkj",
+      "wx": -2568,
+      "wy": -3432
+    },
+    "8cffb5bf": {
+      "hash": "8cffb5bf",
+      "setName": "Vice City Flamingos",
+      "label": "Julian Cruz (Silver)",
+      "placeId": "13bfcij",
+      "wx": -4860,
+      "wy": -3421
+    },
+    "8d7539a8": {
+      "hash": "8d7539a8",
+      "setName": "Vice City Manatees",
+      "label": "Dominic Brizzolato (Gold)",
+      "placeId": "lbi3dm",
+      "wx": 62,
+      "wy": -1728
+    },
+    "8dfec2d8": {
+      "hash": "8dfec2d8",
+      "setName": "Right Wing: America's Hero",
+      "label": "Great Uncle Sam & President Blunt (Red)",
+      "placeId": "",
+      "wx": null,
+      "wy": null
+    },
+    "8e68a5d2": {
+      "hash": "8e68a5d2",
+      "setName": "The Legends of Ratface",
+      "label": "Silver Age Betrayal (Maroon)",
+      "placeId": "1008s68",
+      "wx": -6777,
+      "wy": -1044
+    },
+    "905b2dc8": {
+      "hash": "905b2dc8",
+      "setName": "Backyard Wrestling",
+      "label": "Shovel",
+      "placeId": "188b6lh",
+      "wx": -7611,
+      "wy": 3024
+    },
+    "90e341ef": {
+      "hash": "90e341ef",
+      "setName": "Liberty City Wrath",
+      "label": "Christian Yee (Silver)",
+      "placeId": "chr9x2",
+      "wx": -6348,
+      "wy": -194
+    },
+    "912ad862": {
+      "hash": "912ad862",
+      "setName": "Liberty City Penetrators",
+      "label": "Noah Marcus (Bronze)",
+      "placeId": "138yimp",
+      "wx": 612,
+      "wy": 1219
+    },
+    "91de8e2a": {
+      "hash": "91de8e2a",
+      "setName": "Vice City Manatees",
+      "label": "Georgie Macklerath (Gold)",
+      "placeId": "1ip4nxl",
+      "wx": -3183,
+      "wy": 3752
+    },
+    "9243f182": {
+      "hash": "9243f182",
+      "setName": "America's Next Top Hooker",
+      "label": "Beverly (Bronze)",
+      "placeId": "1jpjqpf",
+      "wx": -2065,
+      "wy": 3311
+    },
+    "93b99652": {
+      "hash": "93b99652",
+      "setName": "Los Santos Pounders",
+      "label": "Sione Apa (Silver)",
+      "placeId": "1t2bicm",
+      "wx": -999,
+      "wy": 1077
+    },
+    "94169672": {
+      "hash": "94169672",
+      "setName": "Delights",
+      "label": "Thelma",
+      "placeId": "x9yh4c",
+      "wx": -2644,
+      "wy": -6033
+    },
+    "9780fc9d": {
+      "hash": "9780fc9d",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Badge (Pink)",
+      "placeId": "1x0r2rl",
+      "wx": -591,
+      "wy": -728
+    },
+    "97a50bc8": {
+      "hash": "97a50bc8",
+      "setName": "Vice City Flamingos",
+      "label": "Harold Toye (Pink)",
+      "placeId": "jpfjew",
+      "wx": 811,
+      "wy": 3510
+    },
+    "97c73a3b": {
+      "hash": "97c73a3b",
+      "setName": "The Legends of Ratface",
+      "label": "Swallow (Maroon)",
+      "placeId": "5snw2z",
+      "wx": -2208,
+      "wy": 154
+    },
+    "9878a8d4": {
+      "hash": "9878a8d4",
+      "setName": "Liberty City Wrath",
+      "label": "Christian Yee (Red)",
+      "placeId": "3drdhl",
+      "wx": -2209,
+      "wy": -3180
+    },
+    "995a0d10": {
+      "hash": "995a0d10",
+      "setName": "Los Santos Pounders",
+      "label": "Maximus Goldbart (Red)",
+      "placeId": "5hmrsu",
+      "wx": -1423,
+      "wy": -1137
+    },
+    "9a0d66b5": {
+      "hash": "9a0d66b5",
+      "setName": "Nine1Nine",
+      "label": "Lavinia (Red)",
+      "placeId": "10fjkqp",
+      "wx": -7516,
+      "wy": 5394
+    },
+    "9a2458bb": {
+      "hash": "9a2458bb",
+      "setName": "Right Wing: America's Hero",
+      "label": "Great Uncle Sam (White)",
+      "placeId": "jx4zy2",
+      "wx": -2454,
+      "wy": 4219
+    },
+    "9ac312b5": {
+      "hash": "9ac312b5",
+      "setName": "Right Wing: America's Hero",
+      "label": "President Quinn (Red)",
+      "placeId": "1ibzzmr",
+      "wx": -2948,
+      "wy": -3148
+    },
+    "9b7e440b": {
+      "hash": "9b7e440b",
+      "setName": "Los Santos Corkers",
+      "label": "Franklin Turner (Silver)",
+      "placeId": "1hp9pbk",
+      "wx": 253,
+      "wy": 3914
+    },
+    "9bbd9a9c": {
+      "hash": "9bbd9a9c",
+      "setName": "Vice City Flamingos",
+      "label": "Ulysses Whitlock (Gold)",
+      "placeId": "s46l90",
+      "wx": -3257,
+      "wy": 4194
+    },
+    "9c302718": {
+      "hash": "9c302718",
+      "setName": "Los Santos Pounders",
+      "label": "Rider Butler (Gold)",
+      "placeId": "142s00j",
+      "wx": 1468,
+      "wy": 761
+    },
+    "9c327f87": {
+      "hash": "9c327f87",
+      "setName": "Liberty City Swingers",
+      "label": "Mario Rugama (Red)",
+      "placeId": "fmhe08",
+      "wx": 1435,
+      "wy": 1825
+    },
+    "9d541504": {
+      "hash": "9d541504",
+      "setName": "Vice City Narcos",
+      "label": "Dylan Ezequiel Mack Jr. (Gold)",
+      "placeId": "3itcmp",
+      "wx": 1869,
+      "wy": 1769
+    },
+    "9d8a7381": {
+      "hash": "9d8a7381",
+      "setName": "Los Santos Pounders",
+      "label": "Dravy Mease (Yellow)",
+      "placeId": "jsk0so",
+      "wx": 2005,
+      "wy": 393
+    },
+    "9da2089c": {
+      "hash": "9da2089c",
+      "setName": "Right Wing: America's Hero",
+      "label": "Right Wing (Red)",
+      "placeId": "8m7yrn",
+      "wx": -4100,
+      "wy": -2359
+    },
+    "9e5de013": {
+      "hash": "9e5de013",
+      "setName": "Jack of Hearts",
+      "label": "Jada Watts (Bronze)",
+      "placeId": "1dr7e3t",
+      "wx": -6919,
+      "wy": 3773
+    },
+    "9e8c5f38": {
+      "hash": "9e8c5f38",
+      "setName": "Liberty City Penetrators",
+      "label": "Rion Yapa (Silver)",
+      "placeId": "1xgh5ze",
+      "wx": -917,
+      "wy": 888
+    },
+    "9ecc9b92": {
+      "hash": "9ecc9b92",
+      "setName": "Vice City Flamingos",
+      "label": "Angel Cienfuegos (Blue)",
+      "placeId": "fjty6v",
+      "wx": -3553,
+      "wy": 840
+    },
+    "9f0d8320": {
+      "hash": "9f0d8320",
+      "setName": "The Legends of Ratface",
+      "label": "Diddler (Blue)",
+      "placeId": "1o1ywyw",
+      "wx": 556,
+      "wy": -1853
+    },
+    "9fea54ae": {
+      "hash": "9fea54ae",
+      "setName": "Vice City Narcos",
+      "label": "Nicky McVee (Silver)",
+      "placeId": "1534dcy",
+      "wx": -4500,
+      "wy": -3344
+    },
+    "a059e3de": {
+      "hash": "a059e3de",
+      "setName": "Los Santos Corkers",
+      "label": "Terrence Jackson (Silver)",
+      "placeId": "qtt3i",
+      "wx": -1185,
+      "wy": 7023
+    },
+    "a12d802f": {
+      "hash": "a12d802f",
+      "setName": "Liberty City Swingers",
+      "label": "Lalo Velasco (Bronze)",
+      "placeId": "1chof4s",
+      "wx": -3155,
+      "wy": 4031
+    },
+    "a1397659": {
+      "hash": "a1397659",
+      "setName": "Liberty City Penetrators",
+      "label": "Lev Volkov (Gold)",
+      "placeId": "48zmgg",
+      "wx": 868,
+      "wy": 2401
+    },
+    "a18a53f9": {
+      "hash": "a18a53f9",
+      "setName": "Vice City Manatees",
+      "label": "John Morgan (Green)",
+      "placeId": "15lo4k9",
+      "wx": 891,
+      "wy": 1290
+    },
+    "a267245f": {
+      "hash": "a267245f",
+      "setName": "Right Wing: America's Hero",
+      "label": "President Blunt (Red)",
+      "placeId": "19gr2px",
+      "wx": -6231,
+      "wy": 3326
+    },
+    "a31a4dd7": {
+      "hash": "a31a4dd7",
+      "setName": "Right Wing: America's Hero",
+      "label": "They (Blue)",
+      "placeId": "126bn8e",
+      "wx": -1062,
+      "wy": 217
+    },
+    "a36d8c59": {
+      "hash": "a36d8c59",
+      "setName": "ED Comics Universe",
+      "label": "Femi-Nemesis (Silver)",
+      "placeId": "tlgbgn",
+      "wx": -1516,
+      "wy": -640
+    },
+    "a37bf492": {
+      "hash": "a37bf492",
+      "setName": "Nine1Nine",
+      "label": "Lavinia (Pink)",
+      "placeId": "lzy3e7",
+      "wx": -1130,
+      "wy": 6429
+    },
+    "a6eea6bc": {
+      "hash": "a6eea6bc",
+      "setName": "Right Wing: America's Hero",
+      "label": "Right Wing's Truck (Blue)",
+      "placeId": "twmmat",
+      "wx": -2996,
+      "wy": 4649
+    },
+    "a7eefdc2": {
+      "hash": "a7eefdc2",
+      "setName": "Liberty City Wrath",
+      "label": "Robbie Stine (Silver)",
+      "placeId": "1a0xamc",
+      "wx": -4046,
+      "wy": 6902
+    },
+    "a8870043": {
+      "hash": "a8870043",
+      "setName": "Los Santos Panic",
+      "label": "Jakob Markic (Yellow)",
+      "placeId": "bv9h46",
+      "wx": -1185,
+      "wy": 7132
+    },
+    "a88eb28c": {
+      "hash": "a88eb28c",
+      "setName": "Vice City Manatees",
+      "label": "Ali Zeidan",
+      "placeId": "1f8dybx",
+      "wx": -855,
+      "wy": 1517
+    },
+    "a8f8a6b2": {
+      "hash": "a8f8a6b2",
+      "setName": "Delights",
+      "label": "Mario",
+      "placeId": "19nf7yr",
+      "wx": -2158,
+      "wy": -1876
+    },
+    "a90e42dc": {
+      "hash": "a90e42dc",
+      "setName": "Vice City Flamingos",
+      "label": "Elias Delgado (Silver)",
+      "placeId": "kxm6ee",
+      "wx": -5018,
+      "wy": -3067
+    },
+    "a9660de6": {
+      "hash": "a9660de6",
+      "setName": "ED Comics Universe",
+      "label": "Funny Bones (Pink)",
+      "placeId": "hntxzw",
+      "wx": -2826,
+      "wy": -3422
+    },
+    "a9f8ab84": {
+      "hash": "a9f8ab84",
+      "setName": "Liberty City Swingers",
+      "label": "Blake Balls (Bronze)",
+      "placeId": "1f4aj56",
+      "wx": -1172,
+      "wy": 7148
+    },
+    "aab63b7d": {
+      "hash": "aab63b7d",
+      "setName": "Liberty City Penetrators",
+      "label": "Dimitri Petrov",
+      "placeId": "l70u57",
+      "wx": -1294,
+      "wy": 3159
+    },
+    "aaf44d24": {
+      "hash": "aaf44d24",
+      "setName": "The Legends of Ratface",
+      "label": "Captain Kreuks (Maroon)",
+      "placeId": "fts5t0",
+      "wx": -992,
+      "wy": -4034
+    },
+    "abdc90aa": {
+      "hash": "abdc90aa",
+      "setName": "Liberty City Wrath",
+      "label": "Anthony Poke II (Silver)",
+      "placeId": "1ivxf1z",
+      "wx": 1980,
+      "wy": 2230
+    },
+    "ac419293": {
+      "hash": "ac419293",
+      "setName": "Right Wing: America's Hero",
+      "label": "Right Wing (White)",
+      "placeId": "108lfmp",
+      "wx": -3157,
+      "wy": 6965
+    },
+    "ac7088f0": {
+      "hash": "ac7088f0",
+      "setName": "Vice City Flamingos",
+      "label": "Julian Hall",
+      "placeId": "2a2egs",
+      "wx": -2758,
+      "wy": 908
+    },
+    "ad78c423": {
+      "hash": "ad78c423",
+      "setName": "Liberty City Swingers",
+      "label": "Christian Freeman (Red)",
+      "placeId": "1654oaq",
+      "wx": -831,
+      "wy": 49
+    },
+    "adcf3fc2": {
+      "hash": "adcf3fc2",
+      "setName": "Los Santos Pounders",
+      "label": "Maximus Goldbart (Yellow)",
+      "placeId": "1e0kmrg",
+      "wx": 610,
+      "wy": 3785
+    },
+    "af16bad8": {
+      "hash": "af16bad8",
+      "setName": "Jack of Hearts",
+      "label": "Malena (Pink)",
+      "placeId": "1qakg01",
+      "wx": -3057,
+      "wy": 7102
+    },
+    "af4edfa8": {
+      "hash": "af4edfa8",
+      "setName": "Los Santos Corkers",
+      "label": "Xavier Gomez",
+      "placeId": "1cns0g4",
+      "wx": -3006,
+      "wy": -3245
+    },
+    "afa41321": {
+      "hash": "afa41321",
+      "setName": "Liberty City Swingers",
+      "label": "Garth Buxton",
+      "placeId": "q7mdis",
+      "wx": -4747,
+      "wy": -3337
+    },
+    "afa50449": {
+      "hash": "afa50449",
+      "setName": "America's Next Top Hooker",
+      "label": "Kalisha (Silver)",
+      "placeId": "pj13bk",
+      "wx": -4469,
+      "wy": 8212
+    },
+    "afc55da3": {
+      "hash": "afc55da3",
+      "setName": "Los Santos Pounders",
+      "label": "Bingo Johnson",
+      "placeId": "1o79yoq",
+      "wx": -6773,
+      "wy": 3898
+    },
+    "afd5868d": {
+      "hash": "afd5868d",
+      "setName": "Jack of Hearts",
+      "label": "Kadisha (Pink)",
+      "placeId": "b6ldo0",
+      "wx": -1496,
+      "wy": -639
+    },
+    "b02cc92c": {
+      "hash": "b02cc92c",
+      "setName": "Los Santos Pounders",
+      "label": "Rider Butler (Silver)",
+      "placeId": "1d795eo",
+      "wx": -754,
+      "wy": 6199
+    },
+    "b071fa32": {
+      "hash": "b071fa32",
+      "setName": "America's Next Top Hooker",
+      "label": "Beverly (Gold)",
+      "placeId": "d6mmd5",
+      "wx": -7993,
+      "wy": -5407
+    },
+    "b0eaa998": {
+      "hash": "b0eaa998",
+      "setName": "Jack of Hearts",
+      "label": "Jemila (Red)",
+      "placeId": "1eijewj",
+      "wx": -1275,
+      "wy": 1047
+    },
+    "b1a147ee": {
+      "hash": "b1a147ee",
+      "setName": "America's Next Top Hooker",
+      "label": "Boris (Bronze)",
+      "placeId": "v459z1",
+      "wx": 935,
+      "wy": 2916
+    },
+    "b20e375c": {
+      "hash": "b20e375c",
+      "setName": "Liberty City Wrath",
+      "label": "Christian Yee (Blue)",
+      "placeId": "bfj8bk",
+      "wx": 1543,
+      "wy": 570
+    },
+    "b3760039": {
+      "hash": "b3760039",
+      "setName": "The Legends of Ratface",
+      "label": "Swallow (Purple)",
+      "placeId": "293ggh",
+      "wx": -6760,
+      "wy": 3797
+    },
+    "b3d1bde1": {
+      "hash": "b3d1bde1",
+      "setName": "Los Santos Corkers",
+      "label": "Franklin Turner (Gold)",
+      "placeId": "w53tdv",
+      "wx": -7354,
+      "wy": 298
+    },
+    "b4a5d204": {
+      "hash": "b4a5d204",
+      "setName": "Liberty City Wrath",
+      "label": "B'ryan Barnett (Gold)",
+      "placeId": "12ezb0j",
+      "wx": -1232,
+      "wy": 877
+    },
+    "b51c2cef": {
+      "hash": "b51c2cef",
+      "setName": "Nine1Nine",
+      "label": "Braelynn (Pink)",
+      "placeId": "1r9k1km",
+      "wx": -6640,
+      "wy": 1726
+    },
+    "b5484e80": {
+      "hash": "b5484e80",
+      "setName": "Los Santos Panic",
+      "label": "Chibuike Bello (Bronze)",
+      "placeId": "1sovvkc",
+      "wx": -3103,
+      "wy": 3901
+    },
+    "b59983a5": {
+      "hash": "b59983a5",
+      "setName": "Nine1Nine",
+      "label": "Jesenia (Bronze)",
+      "placeId": "eqb1zg",
+      "wx": -1495,
+      "wy": 1517
+    },
+    "b60960ed": {
+      "hash": "b60960ed",
+      "setName": "Delights",
+      "label": "Kandi",
+      "placeId": "zbmt2s",
+      "wx": -1209,
+      "wy": -40
+    },
+    "b6e7969f": {
+      "hash": "b6e7969f",
+      "setName": "The Legends of Ratface",
+      "label": "Wokester (Maroon)",
+      "placeId": "84y9bq",
+      "wx": -4849,
+      "wy": -3370
+    },
+    "b70f8a81": {
+      "hash": "b70f8a81",
+      "setName": "Nine1Nine",
+      "label": "Louise (Silver)",
+      "placeId": "1nh6e01",
+      "wx": -1574,
+      "wy": 4331
+    },
+    "b7e92849": {
+      "hash": "b7e92849",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Ian Harris (Pink)",
+      "placeId": "w9ksnx",
+      "wx": 2180,
+      "wy": 686
+    },
+    "b95194d0": {
+      "hash": "b95194d0",
+      "setName": "Jack of Hearts",
+      "label": "Brianna Blue (Purple)",
+      "placeId": "agpeu5",
+      "wx": -6543,
+      "wy": -191
+    },
+    "b994ccef": {
+      "hash": "b994ccef",
+      "setName": "The Legends of Ratface",
+      "label": "Diddler (Maroon)",
+      "placeId": "4xi2n0",
+      "wx": -5899,
+      "wy": -67
+    },
+    "ba057c5c": {
+      "hash": "ba057c5c",
+      "setName": "Liberty City Swingers",
+      "label": "Duke King (Blue)",
+      "placeId": "4volt4",
+      "wx": -2340,
+      "wy": -3260
+    },
+    "badd9b00": {
+      "hash": "badd9b00",
+      "setName": "Delights",
+      "label": "Chip",
+      "placeId": "lwgg53",
+      "wx": -4930,
+      "wy": -2993
+    },
+    "baf7745a": {
+      "hash": "baf7745a",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Leon Correo (Pink)",
+      "placeId": "1pasgaq",
+      "wx": -1372,
+      "wy": -2332
+    },
+    "bb862ca0": {
+      "hash": "bb862ca0",
+      "setName": "Delights",
+      "label": "Harley",
+      "placeId": "55irz0",
+      "wx": -6365,
+      "wy": 3577
+    },
+    "bc824dfc": {
+      "hash": "bc824dfc",
+      "setName": "The Legends of Ratface",
+      "label": "iFred (Maroon)",
+      "placeId": "g7hr38",
+      "wx": -4912,
+      "wy": -2879
+    },
+    "bd3486bd": {
+      "hash": "bd3486bd",
+      "setName": "Liberty City Swingers",
+      "label": "Lalo Velasco (Gold)",
+      "placeId": "10i2dxu",
+      "wx": -6810,
+      "wy": -258
+    },
+    "bdb9f6d0": {
+      "hash": "bdb9f6d0",
+      "setName": "Vice City Manatees",
+      "label": "Manniken Stills",
+      "placeId": "1k9guxu",
+      "wx": -4274,
+      "wy": -350
+    },
+    "bf3ea6e9": {
+      "hash": "bf3ea6e9",
+      "setName": "Los Santos Pounders",
+      "label": "Dravy Mease (Silver)",
+      "placeId": "1377fch",
+      "wx": 1228,
+      "wy": 2660
+    },
+    "bfb94f95": {
+      "hash": "bfb94f95",
+      "setName": "Los Santos Panic",
+      "label": "Damarion Carter (Yellow)",
+      "placeId": "a7aa00",
+      "wx": 154,
+      "wy": 4058
+    },
+    "bfd206fb": {
+      "hash": "bfd206fb",
+      "setName": "Vice City Narcos",
+      "label": "Dylan Ezequiel Mack Jr. (Bronze)",
+      "placeId": "12qlskb",
+      "wx": -223,
+      "wy": 431
+    },
+    "bfdb61e1": {
+      "hash": "bfdb61e1",
+      "setName": "Liberty City Penetrators",
+      "label": "Alexander Avain (Blue)",
+      "placeId": "1hqvuy0",
+      "wx": -2579,
+      "wy": -3058
+    },
+    "c0172b83": {
+      "hash": "c0172b83",
+      "setName": "Vice City Narcos",
+      "label": "Kyle Lewicki (Orange)",
+      "placeId": "7v2dh8",
+      "wx": -6927,
+      "wy": 171
+    },
+    "c0216890": {
+      "hash": "c0216890",
+      "setName": "Backyard Wrestling",
+      "label": "Axel Hughes",
+      "placeId": "1fv543z",
+      "wx": -3071,
+      "wy": 4028
+    },
+    "c12ca6ff": {
+      "hash": "c12ca6ff",
+      "setName": "Liberty City Swingers",
+      "label": "Ichiro Yamada (Bronze)",
+      "placeId": "1am8dls",
+      "wx": 550,
+      "wy": 1056
+    },
+    "c15610e6": {
+      "hash": "c15610e6",
+      "setName": "Nine1Nine",
+      "label": "Braelynn (Red)",
+      "placeId": "1iromtw",
+      "wx": -4426,
+      "wy": 5360
+    },
+    "c15aa621": {
+      "hash": "c15aa621",
+      "setName": "Vice City Manatees",
+      "label": "Reggie Pierce",
+      "placeId": "11r00hb",
+      "wx": -1552,
+      "wy": 1149
+    },
+    "c1b9a927": {
+      "hash": "c1b9a927",
+      "setName": "Jack of Hearts",
+      "label": "Kadisha (Purple)",
+      "placeId": "1w495ym",
+      "wx": -5653,
+      "wy": 3309
+    },
+    "c2116bb5": {
+      "hash": "c2116bb5",
+      "setName": "Jack of Hearts",
+      "label": "Vanessa (Bronze)",
+      "placeId": "bfxy0u",
+      "wx": -2311,
+      "wy": 5984
+    },
+    "c30be253": {
+      "hash": "c30be253",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Renata Vasquez (Teal)",
+      "placeId": "1d8regt",
+      "wx": -6190,
+      "wy": -619
+    },
+    "c3f6e7a3": {
+      "hash": "c3f6e7a3",
+      "setName": "Vice City Flamingos",
+      "label": "Mateo Caballero (Gold)",
+      "placeId": "1wwcb2",
+      "wx": -4917,
+      "wy": -3238
+    },
+    "c4c45597": {
+      "hash": "c4c45597",
+      "setName": "Liberty City Swingers",
+      "label": "Mario Rugama (Silver)",
+      "placeId": "1xwkymb",
+      "wx": -1270,
+      "wy": 6360
+    },
+    "c4dde9b0": {
+      "hash": "c4dde9b0",
+      "setName": "Right Wing: America's Hero",
+      "label": "The Educated Woman (Red)",
+      "placeId": "1w24s6z",
+      "wx": -256,
+      "wy": 1774
+    },
+    "c573f8fd": {
+      "hash": "c573f8fd",
+      "setName": "The Legends of Ratface",
+      "label": "Illuminaughty (Maroon)",
+      "placeId": "1w2rvpu",
+      "wx": -362,
+      "wy": 1828
+    },
+    "c6181e1e": {
+      "hash": "c6181e1e",
+      "setName": "Los Santos Corkers",
+      "label": "Miguel Ayala",
+      "placeId": "1mkpoou",
+      "wx": -2808,
+      "wy": 8017
+    },
+    "c6d35567": {
+      "hash": "c6d35567",
+      "setName": "ED Comics Universe",
+      "label": "Diagnosis (Orange)",
+      "placeId": "v1h7md",
+      "wx": -2649,
+      "wy": -4724
+    },
+    "c6d47706": {
+      "hash": "c6d47706",
+      "setName": "ED Comics Universe",
+      "label": "Diagnosis (Blue)",
+      "placeId": "1vlu6du",
+      "wx": -636,
+      "wy": 1575
+    },
+    "c6f36a5e": {
+      "hash": "c6f36a5e",
+      "setName": "Los Santos Pounders",
+      "label": "Laki Maivia (Silver)",
+      "placeId": "19bv78y",
+      "wx": 1762,
+      "wy": 27
+    },
+    "c7e45d2f": {
+      "hash": "c7e45d2f",
+      "setName": "Liberty City Penetrators",
+      "label": "Rion Yapa (Blue)",
+      "placeId": "r4v9vo",
+      "wx": 1088,
+      "wy": 2192
+    },
+    "c8d653ae": {
+      "hash": "c8d653ae",
+      "setName": "Nine1Nine",
+      "label": "Chrissie (Purple)",
+      "placeId": "141j71p",
+      "wx": -5205,
+      "wy": 5298
+    },
+    "c8ea9878": {
+      "hash": "c8ea9878",
+      "setName": "Right Wing: America's Hero",
+      "label": "Right Wing's Truck (White)",
+      "placeId": "11oiyam",
+      "wx": -2863,
+      "wy": -1576
+    },
+    "c9053093": {
+      "hash": "c9053093",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Renata Vasquez (Pink)",
+      "placeId": "h1r4mq",
+      "wx": -2206,
+      "wy": -2307
+    },
+    "c9564945": {
+      "hash": "c9564945",
+      "setName": "Vice City Narcos",
+      "label": "Branko Roncevic",
+      "placeId": "1y00iue",
+      "wx": -912,
+      "wy": 1218
+    },
+    "c95e17b4": {
+      "hash": "c95e17b4",
+      "setName": "Delights",
+      "label": "Cyrus",
+      "placeId": "2udplh",
+      "wx": -1642,
+      "wy": -577
+    },
+    "c9d2ce29": {
+      "hash": "c9d2ce29",
+      "setName": "Los Santos Panic",
+      "label": "Chibuike Bello (Silver)",
+      "placeId": "tuxyit",
+      "wx": -1289,
+      "wy": 456
+    },
+    "ca34b660": {
+      "hash": "ca34b660",
+      "setName": "Los Santos Corkers",
+      "label": "Si-Woo Choo",
+      "placeId": "x0je3w",
+      "wx": 1701,
+      "wy": 2576
+    },
+    "ca690080": {
+      "hash": "ca690080",
+      "setName": "America's Next Top Hooker",
+      "label": "Skyla",
+      "placeId": "632huf",
+      "wx": -1130,
+      "wy": -977
+    },
+    "cbbb99ae": {
+      "hash": "cbbb99ae",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Ayokunumi Kasimu",
+      "placeId": "14fbd4q",
+      "wx": -6838,
+      "wy": 3618
+    },
+    "cca8c342": {
+      "hash": "cca8c342",
+      "setName": "Right Wing: America's Hero",
+      "label": "President Quinn (White)",
+      "placeId": "hzwxc1",
+      "wx": -4752,
+      "wy": 5972
+    },
+    "cce23291": {
+      "hash": "cce23291",
+      "setName": "Backyard Wrestling",
+      "label": "Chico Bonez",
+      "placeId": "1hm83gl",
+      "wx": -2818,
+      "wy": -3339
+    },
+    "cd135d16": {
+      "hash": "cd135d16",
+      "setName": "Right Wing: America's Hero",
+      "label": "Great Uncle Sam & President Blunt (White)",
+      "placeId": "",
+      "wx": null,
+      "wy": null
+    },
+    "ce29e394": {
+      "hash": "ce29e394",
+      "setName": "ED Comics Universe",
+      "label": "MR.I (Blue)",
+      "placeId": "1apamnj",
+      "wx": -4064,
+      "wy": 1028
+    },
+    "ce5e68e1": {
+      "hash": "ce5e68e1",
+      "setName": "ED Comics Universe",
+      "label": "Side Effect (Orange)",
+      "placeId": "1wn25x9",
+      "wx": -1282,
+      "wy": 1000
+    },
+    "cf7537e3": {
+      "hash": "cf7537e3",
+      "setName": "Vice City Flamingos",
+      "label": "Charlie Spears",
+      "placeId": "1s7wnee",
+      "wx": -1252,
+      "wy": 26
+    },
+    "cfdb45fa": {
+      "hash": "cfdb45fa",
+      "setName": "Vice City Flamingos",
+      "label": "Ulysses Whitlock (Silver)",
+      "placeId": "4qq7ib",
+      "wx": -737,
+      "wy": -1271
+    },
+    "d042a161": {
+      "hash": "d042a161",
+      "setName": "Liberty City Penetrators",
+      "label": "Remy Herbert (Blue)",
+      "placeId": "1b4a0z4",
+      "wx": -7093,
+      "wy": 444
+    },
+    "d0a624a5": {
+      "hash": "d0a624a5",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Ellie Burke (Pink)",
+      "placeId": "1245vrj",
+      "wx": -1165,
+      "wy": -201
+    },
+    "d1c83399": {
+      "hash": "d1c83399",
+      "setName": "ED Comics Universe",
+      "label": "Capsule (Orange)",
+      "placeId": "1hn6a4j",
+      "wx": 174,
+      "wy": 2878
+    },
+    "d274f429": {
+      "hash": "d274f429",
+      "setName": "Los Santos Panic",
+      "label": "Marquise Bernard",
+      "placeId": "1ro3ik4",
+      "wx": -2012,
+      "wy": -5705
+    },
+    "d2a4f27f": {
+      "hash": "d2a4f27f",
+      "setName": "ED Comics Universe",
+      "label": "Ratface (Gold)",
+      "placeId": "iqhyas",
+      "wx": 1482,
+      "wy": 413
+    },
+    "d3a2f817": {
+      "hash": "d3a2f817",
+      "setName": "Nine1Nine",
+      "label": "Louise (Gold)",
+      "placeId": "gof4dy",
+      "wx": -2415,
+      "wy": 426
+    },
+    "d41f1c72": {
+      "hash": "d41f1c72",
+      "setName": "Liberty City Wrath",
+      "label": "James Bowery (Red)",
+      "placeId": "r9zj3d",
+      "wx": -1571,
+      "wy": -1955
+    },
+    "d477ad69": {
+      "hash": "d477ad69",
+      "setName": "Vice City Manatees",
+      "label": "Maleek River (Gold)",
+      "placeId": "1264mh9",
+      "wx": 2035,
+      "wy": -500
+    },
+    "d4fbc37a": {
+      "hash": "d4fbc37a",
+      "setName": "Los Santos Corkers",
+      "label": "Victor Maravilla",
+      "placeId": "1m8fef7",
+      "wx": -3363,
+      "wy": 4130
+    },
+    "d54d51bd": {
+      "hash": "d54d51bd",
+      "setName": "Vice City Manatees",
+      "label": "John Morgan (Silver)",
+      "placeId": "usx14r",
+      "wx": 17,
+      "wy": 3784
+    },
+    "d5b89747": {
+      "hash": "d5b89747",
+      "setName": "Los Santos Corkers",
+      "label": "Aoi Watanabe",
+      "placeId": "11ad3kx",
+      "wx": -1318,
+      "wy": -1610
+    },
+    "d5badc22": {
+      "hash": "d5badc22",
+      "setName": "Vice City Narcos",
+      "label": "Kyle Lewicki (Teal)",
+      "placeId": "1oh0q8",
+      "wx": -359,
+      "wy": 1503
+    },
+    "d9558bac": {
+      "hash": "d9558bac",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Emma Croydon (Pink)",
+      "placeId": "1dizkwr",
+      "wx": -767,
+      "wy": 413
+    },
+    "d98cf3c8": {
+      "hash": "d98cf3c8",
+      "setName": "Vice City Flamingos",
+      "label": "Mateo Caballero (Silver)",
+      "placeId": "wa3ad5",
+      "wx": -1126,
+      "wy": 1353
+    },
+    "da4ef492": {
+      "hash": "da4ef492",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Leon Correo (Silver)",
+      "placeId": "1pasgaq",
+      "wx": -1372,
+      "wy": -2332
+    },
+    "da632e8f": {
+      "hash": "da632e8f",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Renata Vasquez (Silver)",
+      "placeId": "h1r4mq",
+      "wx": -2206,
+      "wy": -2307
+    },
+    "dacfae14": {
+      "hash": "dacfae14",
+      "setName": "Liberty City Swingers",
+      "label": "Duke King (Silver)",
+      "placeId": "o8st66",
+      "wx": -4270,
+      "wy": -858
+    },
+    "db26cc1d": {
+      "hash": "db26cc1d",
+      "setName": "Vice City Narcos",
+      "label": "Christoph Schulz",
+      "placeId": "1ewck1b",
+      "wx": -209,
+      "wy": 406
+    },
+    "dc287a59": {
+      "hash": "dc287a59",
+      "setName": "Vice City Narcos",
+      "label": "Leroy Rook (Bronze)",
+      "placeId": "1q5x9p",
+      "wx": -4575,
+      "wy": -3235
+    },
+    "dd120c4f": {
+      "hash": "dd120c4f",
+      "setName": "Right Wing: America's Hero",
+      "label": "Flamer (White)",
+      "placeId": "7xyyr6",
+      "wx": -4050,
+      "wy": -3054
+    },
+    "dd3d61eb": {
+      "hash": "dd3d61eb",
+      "setName": "The Legends of Ratface",
+      "label": "Ratface (Blue)",
+      "placeId": "15uidv4",
+      "wx": -3559,
+      "wy": -2861
+    },
+    "dd6228aa": {
+      "hash": "dd6228aa",
+      "setName": "ED Comics Universe",
+      "label": "Funny Bones (Orange)",
+      "placeId": "1ba54u2",
+      "wx": -6342,
+      "wy": 4543
+    },
+    "ddb0cb10": {
+      "hash": "ddb0cb10",
+      "setName": "Nine1Nine",
+      "label": "Jesenia (Silver)",
+      "placeId": "19m0nr9",
+      "wx": -5536,
+      "wy": -5972
+    },
+    "ddb90a80": {
+      "hash": "ddb90a80",
+      "setName": "America's Next Top Hooker",
+      "label": "Angel (Bronze)",
+      "placeId": "1qq22jz",
+      "wx": -9279,
+      "wy": 3916
+    },
+    "df3c54c5": {
+      "hash": "df3c54c5",
+      "setName": "Los Santos Pounders",
+      "label": "Randolph Topolski (Gold)",
+      "placeId": "18qkmf4",
+      "wx": -604,
+      "wy": -924
+    },
+    "dfdfbb20": {
+      "hash": "dfdfbb20",
+      "setName": "Liberty City Swingers",
+      "label": "Christian Freeman (Silver)",
+      "placeId": "mtqpdt",
+      "wx": -6333,
+      "wy": 3970
+    },
+    "e02065d5": {
+      "hash": "e02065d5",
+      "setName": "Vice City Manatees",
+      "label": "Gouwan Marcus",
+      "placeId": "vi3bx4",
+      "wx": -6435,
+      "wy": -65
+    },
+    "e08f15a2": {
+      "hash": "e08f15a2",
+      "setName": "Liberty City Wrath",
+      "label": "Robbie Stine (Gold)",
+      "placeId": "1xsstvj",
+      "wx": -666,
+      "wy": 1544
+    },
+    "e1b971f4": {
+      "hash": "e1b971f4",
+      "setName": "Vice City Manatees",
+      "label": "Dominic Brizzolato (Silver)",
+      "placeId": "55wmkd",
+      "wx": -5531,
+      "wy": -590
+    },
+    "e1d7e82f": {
+      "hash": "e1d7e82f",
+      "setName": "The Legends of Ratface",
+      "label": "Disastrous Duo (Blue)",
+      "placeId": "12if2yw",
+      "wx": -3197,
+      "wy": 4072
+    },
+    "e1e95d20": {
+      "hash": "e1e95d20",
+      "setName": "America's Next Top Hooker",
+      "label": "Chastity",
+      "placeId": "6ey59a",
+      "wx": -1168,
+      "wy": -703
+    },
+    "e23e1294": {
+      "hash": "e23e1294",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Anne Florence (Pink)",
+      "placeId": "1z4h8j",
+      "wx": -843,
+      "wy": -554
+    },
+    "e24d3dec": {
+      "hash": "e24d3dec",
+      "setName": "Liberty City Penetrators",
+      "label": "Rion Yapa (Orange)",
+      "placeId": "1xgh5ze",
+      "wx": -917,
+      "wy": 888
+    },
+    "e2e8ad2e": {
+      "hash": "e2e8ad2e",
+      "setName": "ED Comics Universe",
+      "label": "Right Wing (Bronze)",
+      "placeId": "6gtgli",
+      "wx": -2017,
+      "wy": -5351
+    },
+    "e31bef60": {
+      "hash": "e31bef60",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Emma Croydon (Gold)",
+      "placeId": "1dizkwr",
+      "wx": -767,
+      "wy": 413
+    },
+    "e33a6d7a": {
+      "hash": "e33a6d7a",
+      "setName": "ED Comics Universe",
+      "label": "General Surgeon (Pink)",
+      "placeId": "vvjcl0",
+      "wx": -6402,
+      "wy": 2755
+    },
+    "e3f4df6e": {
+      "hash": "e3f4df6e",
+      "setName": "Liberty City Penetrators",
+      "label": "Wenyen Deng",
+      "placeId": "mudezv",
+      "wx": -5136,
+      "wy": -3524
+    },
+    "e49629b7": {
+      "hash": "e49629b7",
+      "setName": "Jack of Hearts",
+      "label": "Malena (Purple)",
+      "placeId": "u4llbn",
+      "wx": -3170,
+      "wy": 1806
+    },
+    "e5ee1416": {
+      "hash": "e5ee1416",
+      "setName": "America's Next Top Hooker",
+      "label": "Drake (Bronze)",
+      "placeId": "1cifr4j",
+      "wx": -4754,
+      "wy": 5467
+    },
+    "e7937d92": {
+      "hash": "e7937d92",
+      "setName": "Vice City Narcos",
+      "label": "Otis Adams (Silver)",
+      "placeId": "1yt8sq3",
+      "wx": -863,
+      "wy": -112
+    },
+    "e7e860ff": {
+      "hash": "e7e860ff",
+      "setName": "Liberty City Swingers",
+      "label": "Seo-Jun Kim",
+      "placeId": "92pdzm",
+      "wx": 1435,
+      "wy": 1071
+    },
+    "e8031239": {
+      "hash": "e8031239",
+      "setName": "ED Comics Universe",
+      "label": "Vaccerine (Blue)",
+      "placeId": "1py5bw7",
+      "wx": -2406,
+      "wy": -3391
+    },
+    "ea22b147": {
+      "hash": "ea22b147",
+      "setName": "Jack of Hearts",
+      "label": "Lexi Campbell (Bronze)",
+      "placeId": "so7n06",
+      "wx": -2159,
+      "wy": 6138
+    },
+    "ea68dcf2": {
+      "hash": "ea68dcf2",
+      "setName": "Liberty City Penetrators",
+      "label": "Demario Richardson (Bronze)",
+      "placeId": "1lwbzoe",
+      "wx": -1323,
+      "wy": -896
+    },
+    "eabd9406": {
+      "hash": "eabd9406",
+      "setName": "Right Wing: America's Hero",
+      "label": "Flamer & Right Wing (Red)",
+      "placeId": "",
+      "wx": null,
+      "wy": null
+    },
+    "ebd4f621": {
+      "hash": "ebd4f621",
+      "setName": "ED Comics Universe",
+      "label": "Fornicator (Blue)",
+      "placeId": "1ubdhcm",
+      "wx": -3827,
+      "wy": 705
+    },
+    "ec773775": {
+      "hash": "ec773775",
+      "setName": "Liberty City Penetrators",
+      "label": "D'Angelou Miles",
+      "placeId": "8b2lka",
+      "wx": 255,
+      "wy": 4002
+    },
+    "ed13c814": {
+      "hash": "ed13c814",
+      "setName": "Nine1Nine",
+      "label": "Georgia (Pink)",
+      "placeId": "qx2t11",
+      "wx": -1163,
+      "wy": 1314
+    },
+    "eea3bcf7": {
+      "hash": "eea3bcf7",
+      "setName": "Nine1Nine",
+      "label": "Lavinia (Purple)",
+      "placeId": "up0fh9",
+      "wx": -3805,
+      "wy": 7451
+    },
+    "eeb227a7": {
+      "hash": "eeb227a7",
+      "setName": "ED Comics Universe",
+      "label": "Fornicator (Orange)",
+      "placeId": "86coxt",
+      "wx": -5322,
+      "wy": 1087
+    },
+    "ef22a845": {
+      "hash": "ef22a845",
+      "setName": "ED Comics Universe",
+      "label": "Femi-Nemesis (Bronze)",
+      "placeId": "75g0lq",
+      "wx": -4358,
+      "wy": -6894
+    },
+    "ef358d87": {
+      "hash": "ef358d87",
+      "setName": "Vice City Narcos",
+      "label": "Andre Stevenson",
+      "placeId": "1xxhe9j",
+      "wx": -44,
+      "wy": 4015
+    },
+    "ef711b98": {
+      "hash": "ef711b98",
+      "setName": "Nine1Nine",
+      "label": "Braelynn (Purple)",
+      "placeId": "1tgfl14",
+      "wx": -1345,
+      "wy": 6528
+    },
+    "ef91f4b2": {
+      "hash": "ef91f4b2",
+      "setName": "Right Wing: America's Hero",
+      "label": "President Blunt (White)",
+      "placeId": "15l3j2z",
+      "wx": -6864,
+      "wy": 623
+    },
+    "f0531458": {
+      "hash": "f0531458",
+      "setName": "Liberty City Swingers",
+      "label": "Ricardo Zamudio",
+      "placeId": "1ocmiw1",
+      "wx": -2765,
+      "wy": 746
+    },
+    "f0a0ce00": {
+      "hash": "f0a0ce00",
+      "setName": "Nine1Nine",
+      "label": "Georgia (Red)",
+      "placeId": "xrlj73",
+      "wx": -934,
+      "wy": 6337
+    },
+    "f0c56036": {
+      "hash": "f0c56036",
+      "setName": "Vice City Flamingos",
+      "label": "Jude Flores",
+      "placeId": "1hom0t3",
+      "wx": -2588,
+      "wy": -5936
+    },
+    "f10cc09c": {
+      "hash": "f10cc09c",
+      "setName": "Vice City Club de Fútbol",
+      "label": "Sue Prettyman",
+      "placeId": "1hhjctx",
+      "wx": -1740,
+      "wy": -1878
+    },
+    "f114c845": {
+      "hash": "f114c845",
+      "setName": "Nine1Nine",
+      "label": "Julia (Silver)",
+      "placeId": "1uvggq3",
+      "wx": -1260,
+      "wy": -1686
+    },
+    "f1d4484b": {
+      "hash": "f1d4484b",
+      "setName": "Liberty City Penetrators",
+      "label": "Taylor Blanc",
+      "placeId": "1i9wd98",
+      "wx": -1679,
+      "wy": -2179
+    },
+    "f2cc2369": {
+      "hash": "f2cc2369",
+      "setName": "Liberty City Penetrators",
+      "label": "Remy Herbert (Silver)",
+      "placeId": "udy58m",
+      "wx": -1141,
+      "wy": 208
+    },
+    "f4b78cdd": {
+      "hash": "f4b78cdd",
+      "setName": "Vice City Manatees",
+      "label": "Anthony Ross (Silver)",
+      "placeId": "1s24mpa",
+      "wx": -624,
+      "wy": 1136
+    },
+    "f4d87bb4": {
+      "hash": "f4d87bb4",
+      "setName": "Los Santos Pounders",
+      "label": "Sione Apa (Yellow)",
+      "placeId": "1c6nfkr",
+      "wx": -5668,
+      "wy": 6832
+    },
+    "f50a7b2f": {
+      "hash": "f50a7b2f",
+      "setName": "Liberty City Penetrators",
+      "label": "Asher Rodriguez",
+      "placeId": "1aomu1b",
+      "wx": -956,
+      "wy": -1091
+    },
+    "f55317af": {
+      "hash": "f55317af",
+      "setName": "Right Wing: America's Hero",
+      "label": "Right Wing vs Left Wing (Blue)",
+      "placeId": "",
+      "wx": null,
+      "wy": null
+    },
+    "f6895f6b": {
+      "hash": "f6895f6b",
+      "setName": "The Legends of Ratface",
+      "label": "Silver Age Betrayal (Purple)",
+      "placeId": "37s076",
+      "wx": -4483,
+      "wy": -3039
+    },
+    "f694607c": {
+      "hash": "f694607c",
+      "setName": "America's Next Top Hooker",
+      "label": "Beverly (Silver)",
+      "placeId": "1ep7v96",
+      "wx": -2950,
+      "wy": -1694
+    },
+    "f69a5487": {
+      "hash": "f69a5487",
+      "setName": "Vice City Flamingos",
+      "label": "Julian Cruz (Bronze)",
+      "placeId": "1y32g2",
+      "wx": -6854,
+      "wy": 3879
+    },
+    "f86da63b": {
+      "hash": "f86da63b",
+      "setName": "Vice City Flamingos",
+      "label": "Elias Delgado (Blue)",
+      "placeId": "17ccdsy",
+      "wx": -4399,
+      "wy": 2495
+    },
+    "f8860e6b": {
+      "hash": "f8860e6b",
+      "setName": "The Legends of Ratface",
+      "label": "Swallow (Blue)",
+      "placeId": "yjov53",
+      "wx": -1419,
+      "wy": -1246
+    },
+    "f9675d91": {
+      "hash": "f9675d91",
+      "setName": "Nine1Nine",
+      "label": "Chrissie (Red)",
+      "placeId": "a6h1pt",
+      "wx": -3806,
+      "wy": 7728
+    },
+    "f96fde74": {
+      "hash": "f96fde74",
+      "setName": "ED Comics Universe",
+      "label": "General Surgeon (Orange)",
+      "placeId": "1etgxlu",
+      "wx": -3285,
+      "wy": -2965
+    },
+    "f9facab0": {
+      "hash": "f9facab0",
+      "setName": "Los Santos Panic",
+      "label": "Chibuike Bello (Gold)",
+      "placeId": "ae9xoi",
+      "wx": 184,
+      "wy": 4865
+    },
+    "fa9daf56": {
+      "hash": "fa9daf56",
+      "setName": "Los Santos Corkers",
+      "label": "Anthony Herndon (Bronze)",
+      "placeId": "y0wp4b",
+      "wx": -5106,
+      "wy": 4250
+    },
+    "fabee403": {
+      "hash": "fabee403",
+      "setName": "ED Comics Universe",
+      "label": "Diagnosis (Pink)",
+      "placeId": "127d87",
+      "wx": -1945,
+      "wy": -2640
+    },
+    "fb848249": {
+      "hash": "fb848249",
+      "setName": "Right Wing: America's Hero",
+      "label": "Flamer & Right Wing (Blue)",
+      "placeId": "",
+      "wx": null,
+      "wy": null
+    },
+    "fd33c453": {
+      "hash": "fd33c453",
+      "setName": "The Legends of Ratface",
+      "label": "Todd (Purple)",
+      "placeId": "7chhve",
+      "wx": -117,
+      "wy": 5257
+    },
+    "fd41e095": {
+      "hash": "fd41e095",
+      "setName": "America's Next Top Hooker",
+      "label": "Sapphire (Silver)",
+      "placeId": "1v0iasl",
+      "wx": -3813,
+      "wy": 7694
+    },
+    "ff358ccb": {
+      "hash": "ff358ccb",
+      "setName": "Los Santos Panic",
+      "label": "Santiago Lopez",
+      "placeId": "1w6ooyb",
+      "wx": -2392,
+      "wy": -5577
+    },
+    "ff938ecf": {
+      "hash": "ff938ecf",
+      "setName": "Vice City Manatees",
+      "label": "Anthony Ross (Green)",
+      "placeId": "17kpbvi",
+      "wx": -4433,
+      "wy": -4033
+    },
+    "fff7d795": {
+      "hash": "fff7d795",
+      "setName": "Nine1Nine",
+      "label": "Lenora (Red)",
+      "placeId": "1fqvqr8",
+      "wx": -291,
+      "wy": -1050
+    }
+  }
+}

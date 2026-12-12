@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "game_build": "1.0.2.1",
+  "natives": [
+    {
+      "native_id": "0x102D596C28D54642",
+      "name": "COLLECTABLE::_COLLECTABLE_GET_PICKUP_ITEM",
+      "category": "collectible",
+      "item_arg_index": -1,
+      "arg_is_string": false
+    },
+    {
+      "native_id": "0x848A876352892F16",
+      "name": "COLLECTABLE::COLLECTABLE_INCREMENT_NUM_TURNED_IN",
+      "category": "collectible",
+      "item_arg_index": 0,
+      "arg_is_string": false
+    },
+    {
+      "native_id": "0xCE80C3D0540CAD29",
+      "name": "COLLECTABLE::_COLLECTABLE_CATEGORY_HAS_ITEM",
+      "category": "collectible",
+      "item_arg_index": 1,
+      "arg_is_string": false
+    }
+  ]
+}

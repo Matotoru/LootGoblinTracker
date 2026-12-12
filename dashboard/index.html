@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GTA VI (VODKA) — 100% Auto-Tracker &amp; Leonida Map</title>
+  <link rel="icon" type="image/x-icon" href="favicon.ico" />
+  <link rel="icon" type="image/png" sizes="128x128" href="goblin-icon.png" />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Telemetry & Controls HUD -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="goblin-icon.png" alt="LootGoblin" class="brand-badge-img" />
+        <div>
+          <h1 class="brand-title">LEONIDA 100% AUTO-TRACKER</h1>
+          <div class="brand-sub">VODKA Live Telemetry &amp; The Long Road Checklist</div>
+        </div>
+      </div>
+
+      <div class="telemetry-strip">
+        <div class="ws-pill" id="ws-pill">
+          <span class="ws-dot" id="ws-dot"></span>
+          <span id="ws-status">Offline</span>
+        </div>
+        <div class="telemetry-coords">
+          <span>X <strong id="tel-x">0.0</strong></span>
+          <span>Y <strong id="tel-y">0.0</strong></span>
+          <span>Z <strong id="tel-z">0.0</strong></span>
+          <span>HDG <strong id="tel-hdg">0°</strong></span>
+          <span class="mode-badge" id="tel-mode">ON FOOT</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="overall-progress" title="Overall 100% Completion">
+          <div class="overall-label">
+            <span>100% Progress</span>
+            <strong id="overall-pct">0.0%</strong>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="overall-bar" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="view-switcher" role="group" aria-label="Layout Mode">
+          <button class="btn btn-sm active" data-view="split">Split</button>
+          <button class="btn btn-sm" data-view="map">Map</button>
+          <button class="btn btn-sm" data-view="catalog">Checklist</button>
+        </div>
+
+        <button class="btn btn-sm" id="btn-mock-toggle" title="Test live telemetry without launching GTA VI">▶ Demo</button>
+        <button class="btn btn-sm" id="btn-phone-qr" title="Open live map on phone or tablet over Wi-Fi">📱 Phone</button>
+        <button class="btn btn-sm btn-accent" id="btn-vodka-setup" title="VODKA Setup, Plugin Installer &amp; Diagnostics">⚙ VODKA Setup</button>
+        <button class="btn btn-sm" id="btn-export" title="Export progress &amp; settings as JSON">Export JSON</button>
+        <label class="btn btn-sm" for="file-import" title="Import progress from JSON">
+          Import JSON
+          <input type="file" id="file-import" accept="application/json" hidden />
+        </label>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="workspace" id="workspace" data-view="split">
+      <!-- Left Sidebar: Filters & 100% Thresholds -->
+      <aside class="sidebar">
+        <section class="panel-section">
+          <h2 class="section-title">Map Filters</h2>
+          <div class="filter-group">
+            <div class="filter-label">Regions</div>
+            <div class="chip-grid" id="region-chips">
+              <button class="chip active" data-region="all">All</button>
+              <button class="chip" data-region="vice-city">Vice City</button>
+              <button class="chip" data-region="port-gellhorn">Port Gellhorn</button>
+              <button class="chip" data-region="leonida-keys">Leonida Keys</button>
+              <button class="chip" data-region="mount-kalaga">Mount Kalaga</button>
+              <button class="chip" data-region="ambrosia">Ambrosia</button>
+              <button class="chip" data-region="grassrivers">Grassrivers</button>
+            </div>
+          </div>
+
+          <div class="filter-group">
+            <div class="filter-label">Map Categories (<span id="marker-count">0</span>)</div>
+            <div class="toggle-list" id="category-toggles">
+              <div class="empty-hint">Loading GTA VI map categories…</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-section thresholds-section">
+          <div class="section-header">
+            <h2 class="section-title">100% Thresholds</h2>
+            <span class="badge-subtle">The Long Road</span>
+          </div>
+          <div class="thresholds-list" id="thresholds-list">
+            <div class="empty-hint">Loading thresholds…</div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Map Pane -->
+      <main class="map-pane" id="map-pane">
+        <div class="map-toolbar">
+          <button class="btn btn-sm" id="btn-follow">Follow Player: OFF</button>
+          <button class="btn btn-sm" id="btn-hide-found" title="Hide collected one-time items while keeping shops, garages &amp; services visible">Hide Found: OFF</button>
+          <button class="btn btn-sm btn-accent" id="btn-calibrate">3-Point Calibration</button>
+          <button class="btn btn-sm" id="btn-clear-trail">Clear Trail</button>
+          <div class="view-switcher" role="group" aria-label="Map Style" id="map-style-switcher">
+            <button class="btn btn-sm active" data-map-style="map">Day</button>
+            <button class="btn btn-sm" data-map-style="night">Night</button>
+          </div>
+          <span class="calib-status" id="calib-status">World-Aligned</span>
+        </div>
+
+        <div id="map" class="map-container"></div>
+
+        <!-- Inline Calibration Banner -->
+        <div class="calib-banner hidden" id="calib-banner">
+          <div class="calib-banner-text">
+            <strong>3-Point Calibration Active:</strong>
+            <span id="calib-step-text">Click point 1/3 on the map matching your current in-game position.</span>
+          </div>
+          <div class="calib-banner-actions">
+            <button class="btn btn-sm" id="btn-calib-modal">Open Details</button>
+            <button class="btn btn-sm btn-danger" id="btn-calib-cancel">Cancel</button>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Pane: Searchable 100% Progress Catalog -->
+      <section class="catalog-pane" id="catalog-pane">
+        <div class="catalog-header">
+          <div class="tabs" id="catalog-tabs" role="tablist">
+            <button class="tab active" data-tab="collectibles">
+              Collectibles <span class="tab-count" id="tab-cnt-collectibles">0/0</span>
+            </button>
+            <button class="tab" data-tab="vehicles">
+              Vehicles <span class="tab-count" id="tab-cnt-vehicles">0/0</span>
+            </button>
+            <button class="tab" data-tab="gang_operations">
+              Gang Ops <span class="tab-count" id="tab-cnt-gang_operations">0/0</span>
+            </button>
+            <button class="tab" data-tab="robberies">
+              Robberies <span class="tab-count" id="tab-cnt-robberies">0/0</span>
+            </button>
+            <button class="tab" data-tab="weapons">
+              Weapons <span class="tab-count" id="tab-cnt-weapons">0/0</span>
+            </button>
+          </div>
+
+          <div class="catalog-filters">
+            <input
+              type="search"
+              id="catalog-search"
+              class="search-input"
+              placeholder="Search collectibles, weapons, cars, gangs…"
+              autocomplete="off"
+            />
+            <select id="catalog-subcat-filter" class="select-input" aria-label="Filter by subcategory">
+              <option value="all">All categories</option>
+            </select>
+            <select id="catalog-status-filter" class="select-input" aria-label="Filter by completion">
+              <option value="all">All</option>
+              <option value="remaining">Remaining</option>
+              <option value="collected">Collected</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="catalog-table-wrap">
+          <table class="catalog-table">
+            <thead>
+              <tr>
+                <th class="col-check">Done</th>
+                <th>Item</th>
+                <th>Category</th>
+                <th class="col-map">Map</th>
+              </tr>
+            </thead>
+            <tbody id="catalog-tbody">
+              <tr>
+                <td colspan="4" class="empty-hint">Loading 100% progress tracker…</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- 3-Point Calibration Modal -->
+  <div class="modal-backdrop hidden" id="calib-modal" role="dialog" aria-modal="true" aria-labelledby="calib-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="calib-modal-title">3-Point Affine Map Calibration</h3>
+        <button class="btn-icon" id="btn-calib-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          Pick 3 widely spaced landmarks on the Leonida map while standing at each landmark in-game.
+          Each map click captures your current live telemetry <code>(X, Y)</code> and normalized map <code>(u, v)</code>.
+        </p>
+
+        <div class="calib-points-list" id="calib-points-list"></div>
+
+        <div class="calib-result" id="calib-result"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-sm" id="btn-calib-pick-mode">Pick Points on Map</button>
+        <button class="btn btn-sm" id="btn-calib-clear">Reset Points</button>
+        <button class="btn btn-sm btn-accent" id="btn-calib-submit" disabled>Save Calibration</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VODKA Setup, Plugin Installer & Diagnostics Modal -->
+  <div class="modal-backdrop hidden" id="vodka-modal" role="dialog" aria-modal="true" aria-labelledby="vodka-modal-title">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <h3 id="vodka-modal-title">⚙ VODKA Setup, Plugin Installer &amp; Diagnostics</h3>
+        <button class="btn-icon" id="btn-vodka-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          Manage your <strong>VODKA</strong> installation without PowerShell or CMD. Pick your folders, install the telemetry plugin in one click, run preflight/crash diagnostics, or bind a fresh <code>ViceTrace.log</code>.
+        </p>
+
+        <div class="status-pills" id="vodka-status-pills"></div>
+
+        <div class="setup-grid">
+          <label class="setup-field">
+            <span>VODKA Folder (contains <code>vodka.exe</code> &amp; <code>mods\</code>)</span>
+            <div class="setup-input-row">
+              <input type="text" id="input-vodka-dir" placeholder="C:\Games\VODKA" />
+              <button class="btn btn-sm" type="button" data-browse-target="input-vodka-dir" data-browse-title="Select VODKA folder">Browse…</button>
+            </div>
+          </label>
+
+          <label class="setup-field">
+            <span>GTA VI Game Folder (optional, for <code>ttdb_graphics.ttpf</code> check)</span>
+            <div class="setup-input-row">
+              <input type="text" id="input-game-dir" placeholder="F:\Games\GTA VI" />
+              <button class="btn btn-sm" type="button" data-browse-target="input-game-dir" data-browse-title="Select GTA VI game folder">Browse…</button>
+            </div>
+          </label>
+
+          <label class="setup-field">
+            <span>VODKA Saves Folder (auto-detected <code>7952987A</code>)</span>
+            <div class="setup-input-row">
+              <input type="text" id="input-save-dir" placeholder="%LOCALAPPDATA%\larp\data\7952987A" />
+              <button class="btn btn-sm" type="button" data-browse-target="input-save-dir" data-browse-title="Select VODKA 7952987A save folder">Browse…</button>
+            </div>
+          </label>
+        </div>
+
+        <div class="setup-actions-row">
+          <button class="btn btn-sm" id="btn-vodka-save">Save Paths</button>
+          <button class="btn btn-sm btn-accent" id="btn-vodka-deploy">Install Plugin to VODKA</button>
+          <button class="btn btn-sm" id="btn-vodka-diagnose">Run Diagnostics</button>
+          <button class="btn btn-sm" id="btn-update-mapdata" title="Fetch latest locations, screenshots, descriptions &amp; hashes from GitHub">↻ Update Map Data</button>
+          <label class="btn btn-sm" for="file-vicetrace">
+            Bind ViceTrace.log
+            <input type="file" id="file-vicetrace" accept=".log,.txt" hidden />
+          </label>
+        </div>
+
+        <pre class="setup-output hidden" id="vodka-output"></pre>
+
+        <div class="setup-hint">
+          Chrome Extension for <code>gta6map.io</code>: open <code>chrome://extensions</code> → Developer mode → Load unpacked → <code id="vodka-ext-path">extension-mv3/</code>.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Companion Phone / Tablet QR Modal -->
+  <div class="modal-backdrop hidden" id="qr-modal" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="qr-modal-title">📱 Second-Screen Phone / Tablet Mode</h3>
+        <button class="btn-icon" id="btn-qr-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body qr-modal-body">
+        <p class="modal-desc">
+          Scan this QR code or open the address below on any phone, tablet, or second PC connected to the same Wi-Fi network.
+        </p>
+        <div class="qr-box">
+          <img id="phone-qr-img" alt="LAN QR Code" width="200" height="200" />
+        </div>
+        <div class="qr-url-row">
+          <a id="phone-lan-url" href="#" target="_blank" rel="noopener">Detecting LAN IP…</a>
+          <button class="btn btn-sm" id="btn-copy-lan-url">Copy URL</button>
+        </div>
+        <ul class="lan-list" id="phone-lan-list"></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Toast Notifications -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+  <script src="db.js"></script>
+  <script src="icons.js"></script>
+  <script type="module" src="hd_map_layer.js"></script>
+  <script src="app.js"></script>
+  <script src="vodka_ui.js"></script>
+</body>
+</html>

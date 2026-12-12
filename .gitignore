@@ -1,0 +1,33 @@
+# Dependencies & Python caches
+server/node_modules/
+**/__pycache__/
+*.pyc
+
+# Personal runtime configs & local state
+server/config.json
+server/calibration.json
+server/update_state.json
+
+# Build outputs & release bundles (shipped in GitHub Releases)
+dist/
+runtime/
+launcher/build/
+plugin/build/
+LootGoblinTracker.exe
+*.exe
+*.asi
+*.dll
+*.obj
+*.res
+*.pdb
+*.lib
+*.exp
+*.zip
+
+# Third-party cloned upstream repositories (keep derived data in vendor/gta6-weapons-data)
+vendor/*
+!vendor/gta6-weapons-data/
+
+# OS junk
+.DS_Store
+Thumbs.db

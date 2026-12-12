@@ -1,0 +1,333 @@
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFile, spawn } = require('child_process');
+
+const REPO_ROOT = path.resolve(__dirname, '..');
+const DEFAULT_CONFIG_PATH = path.join(__dirname, 'config.json');
+
+const DEFAULT_CONFIG = {
+  vodkaDir: '',
+  gameDir: '',
+  saveDir: '',
+  autoOpenBrowser: true,
+  lanAccess: true,
+};
+
+function loadConfig(configPath = DEFAULT_CONFIG_PATH) {
+  try {
+    if (fs.existsSync(configPath)) {
+      const raw = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      return { ...DEFAULT_CONFIG, ...raw };
+    }
+  } catch {
+    // fallback to defaults
+  }
+  return { ...DEFAULT_CONFIG };
+}
+
+function saveConfig(patch, configPath = DEFAULT_CONFIG_PATH) {
+  const current = loadConfig(configPath);
+  const next = {
+    ...current,
+    ...(typeof patch.vodkaDir === 'string' ? { vodkaDir: patch.vodkaDir.trim() } : {}),
+    ...(typeof patch.gameDir === 'string' ? { gameDir: patch.gameDir.trim() } : {}),
+    ...(typeof patch.saveDir === 'string' ? { saveDir: patch.saveDir.trim() } : {}),
+    ...(typeof patch.autoOpenBrowser === 'boolean' ? { autoOpenBrowser: patch.autoOpenBrowser } : {}),
+    ...(typeof patch.lanAccess === 'boolean' ? { lanAccess: patch.lanAccess } : {}),
+  };
+  const tmpPath = `${configPath}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(next, null, 2), 'utf8');
+  fs.renameSync(tmpPath, configPath);
+  return next;
+}
+
+function readJsonSafe(filePath) {
+  try {
+    if (fs.existsSync(filePath)) {
+      return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH) {
+  // Explicit user-chosen paths only (no brittle auto-detection across random drives)
+  const saved = loadConfig(configPath);
+  const vodkaDir = saved.vodkaDir || '';
+  const gameDir = saved.gameDir || '';
+  const saveDir = saved.saveDir || '';
+
+  const vodkaExeExists = Boolean(vodkaDir && fs.existsSync(path.join(vodkaDir, 'vodka.exe')));
+  const modsDir = vodkaDir ? path.join(vodkaDir, 'mods') : '';
+  const shviDllInstalled = Boolean(modsDir && fs.existsSync(path.join(modsDir, 'ScriptHookVI.dll')));
+  const asiInstalled = Boolean(
+    modsDir &&
+      shviDllInstalled &&
+      fs.existsSync(path.join(modsDir, 'shvi', 'plugins', 'auto_tracker.asi'))
+  );
+  const viseInstalled = Boolean(vodkaDir && fs.existsSync(path.join(vodkaDir, 'scripts', 'auto_tracker.luau')));
+  const builtAsiExists = fs.existsSync(path.join(REPO_ROOT, 'plugin', 'build', 'auto_tracker.asi'));
+  const runtimeBundled = fs.existsSync(
+    path.join(REPO_ROOT, 'runtime', 'scripthook-vi', 'mods-folder', 'mods', 'ScriptHookVI.dll')
+  );
+  const extensionDir = path.join(REPO_ROOT, 'extension-mv3');
+
+  return {
+    config: saved,
+    detected: {
+      vodkaDir,
+      gameDir,
+      saveDir,
+      vodkaExeExists,
+      modsDir,
+      shviDllInstalled,
+      asiInstalled,
+      viseInstalled,
+      builtAsiExists,
+      runtimeBundled,
+      larpNoMods: process.env.LARP_NO_MODS === '1',
+      extensionDir,
+    },
+  };
+}
+
+function getLanUrls(httpPort, wsPort) {
+  const ifaces = os.networkInterfaces();
+  const ips = [];
+  for (const [name, list] of Object.entries(ifaces)) {
+    if (!Array.isArray(list)) continue;
+    for (const entry of list) {
+      if (entry.family === 'IPv4' && !entry.internal) {
+        ips.push({ iface: name, ip: entry.address, url: `http://${entry.address}:${httpPort}` });
+      }
+    }
+  }
+  return {
+    localUrl: `http://127.0.0.1:${httpPort}`,
+    wsPort,
+    lan: ips,
+    primaryLanUrl: ips.length > 0 ? ips[0].url : `http://127.0.0.1:${httpPort}`,
+  };
+}
+
+function runPowerShellFile(scriptPath, args = [], timeoutMs = 45000) {
+  return new Promise((resolve) => {
+    const psArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath, ...args];
+    execFile(
+      'powershell.exe',
+      psArgs,
+      { cwd: REPO_ROOT, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
+      (err, stdout, stderr) => {
+        const output = [stdout, stderr].filter(Boolean).join('\n').trim();
+        resolve({
+          ok: !err,
+          exitCode: err && typeof err.code === 'number' ? err.code : err ? 1 : 0,
+          output,
+        });
+      }
+    );
+  });
+}
+
+async function runDeploy({ vodkaDir, mode = 'all', dryRun = false }) {
+  if (!vodkaDir || !fs.existsSync(vodkaDir)) {
+    return {
+      ok: false,
+      exitCode: 1,
+      output: 'Укажите существующую папку VODKA (с vodka.exe) через кнопку Browse…',
+      env: detectVodkaEnvironment(),
+    };
+  }
+
+  const logs = [];
+  const modsRoot = path.join(vodkaDir, 'mods');
+  const shviRoot = path.join(modsRoot, 'shvi');
+  const nativesDir = path.join(shviRoot, 'natives');
+  const pluginsDir = path.join(shviRoot, 'plugins');
+  const scriptsDir = path.join(vodkaDir, 'scripts');
+
+  const copyFileStep = (src, dst) => {
+    if (!fs.existsSync(src)) {
+      logs.push(`[WARN] Missing source: ${src}`);
+      return false;
+    }
+    if (dryRun) {
+      logs.push(`[DRY-RUN] Copy ${path.basename(src)} -> ${dst}`);
+      return true;
+    }
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(src, dst);
+    logs.push(`[OK] Installed ${dst}`);
+    return true;
+  };
+
+  try {
+    // 1. Clean legacy root mods\auto_tracker.asi so VODKA doesn't double-load it
+    const legacyRootAsi = path.join(modsRoot, 'auto_tracker.asi');
+    if (fs.existsSync(legacyRootAsi) && !dryRun) {
+      try {
+        fs.unlinkSync(legacyRootAsi);
+        logs.push(`[OK] Removed legacy root ${legacyRootAsi}`);
+      } catch {
+        logs.push(`[WARN] Could not remove ${legacyRootAsi} (close GTA VI / VODKA first)`);
+      }
+    }
+
+    // 2. Install bundled ScriptHook VI v0.4.0 runtime + full 1.0.2.1 native table
+    if (mode === 'all' || mode === 'asi') {
+      const rtBase = path.join(REPO_ROOT, 'runtime', 'scripthook-vi', 'mods-folder');
+      copyFileStep(path.join(rtBase, 'mods', 'ScriptHookVI.dll'), path.join(modsRoot, 'ScriptHookVI.dll'));
+      copyFileStep(path.join(rtBase, 'mods', 'shvi', 'shvi_crash.exe'), path.join(shviRoot, 'shvi_crash.exe'));
+      copyFileStep(path.join(rtBase, 'extras', 'native_table_full.json'), path.join(nativesDir, '1794606036.json'));
+
+      // 3. Install auto_tracker.asi + pickup native configs into mods\shvi\plugins\
+      copyFileStep(path.join(REPO_ROOT, 'plugin', 'build', 'auto_tracker.asi'), path.join(pluginsDir, 'auto_tracker.asi'));
+      copyFileStep(path.join(REPO_ROOT, 'plugin', 'cpp', 'pickup_natives.ini'), path.join(pluginsDir, 'pickup_natives.ini'));
+      copyFileStep(path.join(REPO_ROOT, 'plugin', 'cpp', 'pickup_natives.json'), path.join(pluginsDir, 'pickup_natives.json'));
+    }
+
+    // 4. Install VISE Luau script
+    if (mode === 'all' || mode === 'vise') {
+      copyFileStep(path.join(REPO_ROOT, 'plugin', 'vise', 'auto_tracker.luau'), path.join(scriptsDir, 'auto_tracker.luau'));
+    }
+
+    if (process.env.LARP_NO_MODS === '1') {
+      logs.push('[WARN] LARP_NO_MODS=1 is set! Mods will not load until you unset it.');
+    }
+
+    logs.push('');
+    logs.push('Готово! Перезапустите GTA VI через VODKA. Лог загрузки появится в mods\\shvi\\shvi.log.');
+    return {
+      ok: true,
+      exitCode: 0,
+      output: logs.join('\n'),
+      env: detectVodkaEnvironment(),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      exitCode: 1,
+      output: `${logs.join('\n')}\n[ERROR] ${err.message}`,
+      env: detectVodkaEnvironment(),
+    };
+  }
+}
+
+async function runDiagnose({ vodkaDir, gameDir }) {
+  const scriptPath = path.join(REPO_ROOT, 'scripts', 'diagnose.ps1');
+  const args = [];
+  if (vodkaDir) args.push('-VodkaDir', vodkaDir);
+  if (gameDir) args.push('-GameDir', gameDir);
+  return runPowerShellFile(scriptPath, args);
+}
+
+function browseFolderDialog(title = 'Select VODKA folder', initialPath = '') {
+  return new Promise((resolve) => {
+    const psCode = `
+Add-Type -AssemblyName System.Windows.Forms
+$dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+$dlg.Description = $env:LG_DLG_TITLE
+$dlg.ShowNewFolderButton = $false
+if ($env:LG_DLG_INIT -and (Test-Path -LiteralPath $env:LG_DLG_INIT)) { $dlg.SelectedPath = $env:LG_DLG_INIT }
+$owner = New-Object System.Windows.Forms.Form
+$owner.TopMost = $true
+$res = $dlg.ShowDialog($owner)
+$owner.Dispose()
+if ($res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }
+`;
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-STA', '-Command', psCode],
+      {
+        timeout: 120000,
+        windowsHide: true,
+        env: {
+          ...process.env,
+          LG_DLG_TITLE: String(title || 'Select folder'),
+          LG_DLG_INIT: String(initialPath || ''),
+        },
+      },
+      (err, stdout) => {
+        const picked = (stdout || '').trim();
+        resolve({
+          ok: !err && Boolean(picked),
+          cancelled: !picked,
+          path: picked,
+        });
+      }
+    );
+  });
+}
+
+function parseViceTraceContent(logText) {
+  return new Promise((resolve) => {
+    const tmpFile = path.join(os.tmpdir(), `vicetrace_${Date.now()}.log`);
+    try {
+      fs.writeFileSync(tmpFile, String(logText || ''), 'utf8');
+    } catch (err) {
+      resolve({ ok: false, exitCode: 1, output: `Failed to write temp log: ${err.message}` });
+      return;
+    }
+
+    const scriptPath = path.join(REPO_ROOT, 'plugin', 'tools', 'parse_vicetrace.py');
+    const iniPath = path.join(REPO_ROOT, 'plugin', 'cpp', 'pickup_natives.ini');
+    const jsonPath = path.join(REPO_ROOT, 'plugin', 'cpp', 'pickup_natives.json');
+
+    execFile(
+      'python',
+      [scriptPath, tmpFile, '--update-ini', iniPath, '--update-json', jsonPath],
+      { cwd: REPO_ROOT, timeout: 30000, windowsHide: true },
+      (err, stdout, stderr) => {
+        try {
+          fs.unlinkSync(tmpFile);
+        } catch {
+          // ignore
+        }
+        const output = [stdout, stderr].filter(Boolean).join('\n').trim();
+        resolve({
+          ok: !err,
+          exitCode: err && typeof err.code === 'number' ? err.code : err ? 1 : 0,
+          output,
+        });
+      }
+    );
+  });
+}
+
+function openBrowser(url) {
+  try {
+    if (process.platform === 'win32') {
+      const child = spawn('cmd.exe', ['/c', 'start', '', url], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      child.unref();
+      return true;
+    }
+    const opener = process.platform === 'darwin' ? 'open' : 'xdg-open';
+    const child = spawn(opener, [url], { detached: true, stdio: 'ignore' });
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+module.exports = {
+  DEFAULT_CONFIG_PATH,
+  loadConfig,
+  saveConfig,
+  detectVodkaEnvironment,
+  getLanUrls,
+  runDeploy,
+  runDiagnose,
+  browseFolderDialog,
+  parseViceTraceContent,
+  openBrowser,
+};

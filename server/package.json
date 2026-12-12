@@ -1,0 +1,14 @@
+{
+  "name": "loot-goblin-tracker-server",
+  "version": "1.0.0",
+  "description": "Local backend server, 2D affine calibration solver, and read-only VODKA save watcher for GTA VI 100% Auto-Tracker",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "mock": "node mock_player.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

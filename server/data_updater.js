@@ -1,0 +1,468 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const REPO_ROOT = path.resolve(__dirname, '..');
+const WEAPONS_DIR = path.join(REPO_ROOT, 'vendor', 'gta6-weapons-data');
+const LOCS_PATH = path.join(WEAPONS_DIR, 'locations.json');
+const WEAPONS_OUT = path.join(WEAPONS_DIR, 'unique_weapons.json');
+const EXTRAS_OUT = path.join(WEAPONS_DIR, 'extra_pois.json');
+const PLACES_PATH = path.join(REPO_ROOT, 'vendor', 'save-garage', 'ui', 'map', 'places.json');
+const STATE_PATH = path.join(__dirname, 'update_state.json');
+
+const SHOT_BASE = 'https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/';
+const CHECK_COOLDOWN_MS = 12 * 60 * 60 * 1000; // 12 hours
+
+const SOURCES = [
+  {
+    id: 'fbritoferreira_locations',
+    repo: 'fbritoferreira/gta6',
+    repoPath: 'public/data/locations.json',
+    rawUrl: 'https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/data/locations.json',
+    destPath: LOCS_PATH,
+    rebuildDerived: true,
+  },
+  {
+    id: 'save_garage_places',
+    repo: 'NotHGM/save-garage',
+    repoPath: 'ui/map/places.json',
+    rawUrl: 'https://raw.githubusercontent.com/NotHGM/save-garage/main/ui/map/places.json',
+    destPath: PLACES_PATH,
+    rebuildDerived: true,
+  },
+  {
+    id: 'hashdb_collectibles',
+    repo: 'NotHGM/gta6-hash-database',
+    repoPath: 'data/save/collectibles.tsv',
+    rawUrl: 'https://raw.githubusercontent.com/NotHGM/gta6-hash-database/main/data/save/collectibles.tsv',
+    destPath: path.join(REPO_ROOT, 'vendor', 'gta6-hash-database', 'data', 'save', 'collectibles.tsv'),
+    rebuildDerived: false,
+  },
+  {
+    id: 'hashdb_items',
+    repo: 'NotHGM/gta6-hash-database',
+    repoPath: 'data/save/items.tsv',
+    rawUrl: 'https://raw.githubusercontent.com/NotHGM/gta6-hash-database/main/data/save/items.tsv',
+    destPath: path.join(REPO_ROOT, 'vendor', 'gta6-hash-database', 'data', 'save', 'items.tsv'),
+    rebuildDerived: false,
+  },
+];
+
+function loadUpdateState() {
+  try {
+    if (fs.existsSync(STATE_PATH)) {
+      return JSON.parse(fs.readFileSync(STATE_PATH, 'utf8'));
+    }
+  } catch {
+    // ignore
+  }
+  return { lastCheckedAt: 0, lastUpdatedAt: 0, shas: {}, counts: {} };
+}
+
+let inFlightUpdate = null;
+
+function saveUpdateState(state) {
+  atomicWrite(STATE_PATH, JSON.stringify(state, null, 2));
+}
+
+function atomicWrite(destPath, content) {
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  const tmp = `${destPath}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(tmp, content, 'utf8');
+    fs.renameSync(tmp, destPath);
+  } catch (err) {
+    try {
+      fs.unlinkSync(tmp);
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
+  }
+}
+
+function toWorld(x, y) {
+  return {
+    wx: Number(((x - 512) * 32).toFixed(2)),
+    wy: Number(((512 - y) * 32).toFixed(2)),
+  };
+}
+
+function classifyExtra(l) {
+  const kind = String(l.kind || '').toLowerCase();
+  const type = String(l.type || '');
+  const name = String(l.name || '');
+
+  if (kind === 'safehouse' && type === 'Safehouse') return { subcat: 'safehouses', section: 'PROPERTIES', catName: 'Safehouses' };
+  if (kind === 'other' && type === 'Side Mission') return { subcat: 'side-missions', section: 'MISSIONS', catName: 'Side missions' };
+  if (kind === 'other' && type === 'Vice City Portal') return { subcat: 'vice-city-portals', section: 'MISSIONS', catName: 'Vice City Portals' };
+  if (kind === 'hunting') return { subcat: 'hunting', section: 'ACTIVITIES', catName: 'Hunting' };
+  if (kind === 'gang' && type === 'Gang compound') return { subcat: 'gang-compounds', section: 'ACTIVITIES', catName: 'Gang compounds' };
+  if (kind === 'other' && type === 'Car Meet') return { subcat: 'car-meets', section: 'ACTIVITIES', catName: 'Car meets' };
+  if (kind === 'basejump' && type === 'Parachuting') return { subcat: 'parachuting', section: 'STUNTS', catName: 'Parachuting' };
+  if (kind === 'transport' && type === 'Helipad') return { subcat: 'helipads', section: 'VEHICLES', catName: 'Helipads' };
+  if (kind === 'transport' && type === 'Airport') return { subcat: 'airports', section: 'VEHICLES', catName: 'Airports & airfields' };
+  if (kind === 'other' && type === 'Car Dealership') return { subcat: 'car-dealerships', section: 'VEHICLES', catName: 'Car dealerships' };
+  if (kind === 'vehicle' && type === 'Vehicle request') {
+    if (/moses/i.test(name + ' ' + (l.description || ''))) {
+      return { subcat: 'moses-vehicles', section: 'VEHICLES', catName: 'Vehicles for Moses' };
+    }
+    return { subcat: 'randy-wishlist', section: 'VEHICLES', catName: "Randy's Wish List" };
+  }
+  if (kind === 'vehicle' && String(l.id || '').startsWith('vehicle-spawn')) {
+    return { subcat: 'vehicle-spawns', section: 'VEHICLES', catName: 'Vehicle spawns' };
+  }
+  if (kind === 'vehicle' && type === 'Standout vehicle') {
+    if (!String(l.id || '').startsWith('standout-vehicle')) return null;
+    return { subcat: 'standouts', section: 'VEHICLES', catName: 'Standout vehicles' };
+  }
+  if (kind === 'other' && type === 'Armor Spawn') return { subcat: 'armor-spawns', section: 'WEAPONS', catName: 'Body armor' };
+  if (kind === 'shop' && type === 'Shoe shop') return { subcat: 'footwear', section: 'STYLE', catName: 'Footwear' };
+  if (kind === 'smash') return { subcat: 'jewelry', section: 'ROBBERIES', catName: "Smash 'n' Grabs" };
+  if (kind === 'loot' && type === 'Yellow Loot Box') return { subcat: 'yellow-loot-boxes', section: 'COLLECTIBLES', catName: 'Yellow loot boxes' };
+  if (kind === 'package') return { subcat: 'hidden-packages', section: 'COLLECTIBLES', catName: 'Hidden packages' };
+  if (kind === 'clothing') return { subcat: 'clothing-pickups', section: 'COLLECTIBLES', catName: 'Clothing pickups' };
+  if (kind === 'treasure') return { subcat: 'treasures', section: 'COLLECTIBLES', catName: 'Treasures & Stashes' };
+  if (kind === 'bottle') return { subcat: 'bottles', section: 'COLLECTIBLES', catName: 'Message in a bottle' };
+
+  if (kind === 'transport' && type === 'Marina') return { subcat: 'marinas', section: 'LOCAL PLACES', catName: 'Marinas' };
+  if (kind === 'transport' && type === 'Parking Garage') return { subcat: 'parking-garages', section: 'LOCAL PLACES', catName: 'Parking garages' };
+  if (kind === 'leisure' && type === 'Cinema') return { subcat: 'cinemas', section: 'LOCAL PLACES', catName: 'Cinemas' };
+  if (kind === 'building' && type === 'City / Town') return { subcat: 'cities-towns', section: 'LOCAL PLACES', catName: 'Cities & towns' };
+  if (kind === 'civic' && type === 'Fire station') return { subcat: 'fire-stations', section: 'LOCAL PLACES', catName: 'Fire stations' };
+  if (kind === 'civic' && type === 'Hospital') return { subcat: 'hospitals', section: 'LOCAL PLACES', catName: 'Hospitals' };
+  if (kind === 'building' && type === 'Landmark') return { subcat: 'local-landmarks', section: 'LOCAL PLACES', catName: 'Landmarks' };
+  if (kind === 'civic' && type === 'Police station') return { subcat: 'police-stations', section: 'LOCAL PLACES', catName: 'Police stations' };
+  return null;
+}
+
+// Categories that exist in BOTH fbritoferreira/locations.json and Save Garage places.json.
+// For each one the updater automatically picks the more complete / more accurate source, so new
+// points published upstream appear on the map without code changes.
+// official = in-game total shown by gta6map.io (null = unknown -> the larger source wins).
+const SHARED_CATEGORIES = {
+  'easter-eggs': { match: [['easteregg', 'Easter Egg']], section: 'MISSIONS', catName: 'Easter eggs', official: null, preferLocations: true },
+  encounters: { match: [['event', 'Random event']], section: 'MISSIONS', catName: 'Random events', official: null, preferLocations: true },
+  'payday-loans': { match: [['payday', 'Payday loan']], section: 'ROBBERIES', catName: 'Payday loans', official: 7 },
+  operations: { match: [['gang', 'Gang operation']], section: 'ROBBERIES', catName: 'Illegal operations', official: 40 },
+  'pawn-shops': { match: [['fence', 'Fence']], section: 'ROBBERIES', catName: 'Fences', official: 14 },
+  safes: { match: [['safe', 'Safe']], section: 'ROBBERIES', catName: 'Safes', official: 138 },
+  fishing: { match: [['fishing', 'Fishing spot']], section: 'ACTIVITIES', catName: 'Fishing spots', official: 35 },
+  hoops: { match: [['hoop', 'Basketball hoop']], section: 'ACTIVITIES', catName: 'Basketball hoops', official: 100 },
+  pool: { match: [['arcade', 'Pool']], section: 'ACTIVITIES', catName: 'Pool tables', official: 17 },
+  races: { match: [['race', 'Race']], section: 'ACTIVITIES', catName: 'Races', official: 53 },
+  'shooting-ranges': { match: [['range', 'Shooting range']], section: 'ACTIVITIES', catName: 'Shooting ranges', official: 15 },
+  arcade: { match: [['arcade', 'Arcade']], section: 'ACTIVITIES', catName: 'Arcade machines', official: 31 },
+  'drone-races': { match: [['drone', 'Drone race']], section: 'ACTIVITIES', catName: 'Drone races', official: 42 },
+  gyms: { match: [['leisure', 'Gym']], section: 'ACTIVITIES', catName: 'Gyms', official: 10 },
+  clubs: { match: [['food', 'Nightclub']], section: 'ACTIVITIES', catName: 'Nightclubs', official: 6 },
+  meditations: { match: [['meditation', 'Meditation spot']], section: 'ACTIVITIES', catName: 'Meditation spots', official: 11 },
+  'stunt-jumps': { match: [['stunt', 'Stunt jump']], section: 'STUNTS', catName: 'Stunt jumps', official: 130 },
+  'under-bridges': { match: [['bridge', 'Under the bridge']], section: 'STUNTS', catName: 'Under the bridges', official: 202 },
+  'knife-flights': { match: [['knife', 'Knife flight']], section: 'STUNTS', catName: 'Knife flights', official: 40 },
+  'base-jumps': { match: [['basejump', 'BASE jump']], section: 'STUNTS', catName: 'BASE jumps', official: 25 },
+  landmarks: { match: [['waink', 'WAiNK landmark']], section: 'COLLECTIBLES', catName: 'WAiNK landmarks', official: 31 },
+  sculptures: { match: [['waink', 'WAiNK sculpture']], section: 'COLLECTIBLES', catName: 'WAiNK sculptures', official: 23 },
+  curiosities: { match: [['waink', 'WAiNK curiosity']], section: 'COLLECTIBLES', catName: 'WAiNK curiosities', official: 35 },
+  'no-flusher': { match: [['other', 'Waink Noflusher']], section: 'COLLECTIBLES', catName: 'No Flusher tags', official: 15 },
+  'book-swaps': { match: [['bookswap', 'Book swap']], section: 'COLLECTIBLES', catName: 'Book swaps', official: 7 },
+  playlists: { match: [['playlist', 'Unique playlist']], section: 'COLLECTIBLES', catName: 'Unique playlists', official: 7 },
+  murals: { match: [['mural', '1010 mural']], section: 'COLLECTIBLES', catName: 'Murals', official: 5 },
+  meteorites: { match: [['meteorite', 'Meteorite']], section: 'COLLECTIBLES', catName: 'Meteorites', official: 300 },
+  flamingos: { match: [['flamingo', 'Cocaine Flamingo']], section: 'COLLECTIBLES', catName: 'Cocaine Flamingos', official: 124 },
+  'street-art': { match: [['streetart', 'Ahol Street Art']], section: 'COLLECTIBLES', catName: 'Ahol street art', official: 112 },
+  kenton: { match: [['other', 'Shipwreck']], section: 'COLLECTIBLES', catName: "Kenton's shipwrecks", official: 7, preferLocations: true },
+  underwater: { match: [['underwater', 'Underwater discovery']], section: 'COLLECTIBLES', catName: 'Underwater discoveries', official: 33 },
+  watches: { match: [['watch', 'Luxury Watch']], section: 'COLLECTIBLES', catName: 'Luxury watches', official: 38 },
+  scoops: { match: [['scoop', 'Scoop Container']], section: 'COLLECTIBLES', catName: 'Scoop containers', official: 189 },
+  'style-magazines': { match: [['magazine', "Lucia's Magazine Style"], ['magazine', "Jason's Magazine Style"]], section: 'COLLECTIBLES', catName: 'Style magazines', official: 45 },
+  wyman: { match: [['other', 'Wyman Car']], section: 'VEHICLES', catName: 'Find cars for Wyman', official: 15 },
+  'mod-shops': { match: [['shop', 'Mod shop']], section: 'VEHICLES', catName: 'Vehicle mod shops', official: 14 },
+  'pay-n-spray': { match: [['fence', "Pay 'n' Spray"]], section: 'VEHICLES', catName: "Pay 'n' Sprays", official: 19 },
+  'gas-stations': { match: [['shop', 'Gas station']], section: 'VEHICLES', catName: 'Gas stations', official: 57 },
+  'car-washes': { match: [['shop', 'Car wash']], section: 'VEHICLES', catName: 'Car washes', official: 6 },
+  chargers: { match: [['shop', 'EV charger']], section: 'VEHICLES', catName: 'Electric chargers', official: 126 },
+  'bus-stops': { match: [['transport', 'Bus stop']], section: 'VEHICLES', catName: 'Bus stops', official: 287 },
+  trains: { match: [['transport', 'Station']], section: 'VEHICLES', catName: 'Train stations', official: null },
+  rentals: { match: [['shop', 'Vehicle rental']], section: 'VEHICLES', catName: 'Rental vehicles', official: null, preferLocations: true },
+  'gun-stores': { match: [['shop', 'Ammu-Nation']], section: 'WEAPONS', catName: 'Ammu-Nation', official: 24 },
+  clothes: { match: [['shop', 'Clothes shop'], ['other', 'Clothing Souvenir'], ['other', 'Clothing Sportswear']], section: 'STYLE', catName: 'Clothing', official: 67 },
+  hair: { match: [['shop', 'Hair salon']], section: 'STYLE', catName: 'Hair & beauty', official: 18 },
+  tattoos: { match: [['shop', 'Tattoo parlour']], section: 'STYLE', catName: 'Tattoo parlors', official: 11 },
+  electronics: { match: [['shop', 'Electronics'], ['shop', 'Phone Store']], section: 'STYLE', catName: 'Electronics', official: 18 },
+  convenience: { match: [['store', 'Convenience store']], section: 'FOOD & DRINK', catName: 'Convenience stores', official: 72 },
+  'fast-food': { match: [['food', 'Food and drink']], section: 'FOOD & DRINK', catName: 'Fast food', official: 34 },
+  cafes: { match: [['food', 'Café and takeout']], section: 'FOOD & DRINK', catName: 'Cafes & takeout', official: 108 },
+  liquor: { match: [['store', 'Liquor store']], section: 'FOOD & DRINK', catName: 'Liquor stores', official: 14 },
+  bars: { match: [['food', 'Bar']], section: 'FOOD & DRINK', catName: 'Bars', official: 158 },
+  'street-food': { match: [['food', 'Street food']], section: 'FOOD & DRINK', catName: 'Street food', official: 162 },
+};
+
+const SHARED_BY_KIND = new Map();
+for (const [subcat, spec] of Object.entries(SHARED_CATEGORIES)) {
+  for (const [k, t] of spec.match) SHARED_BY_KIND.set(`${k}|${t}`, subcat);
+}
+
+// Categories intentionally sourced from Save Garage places.json (exact game-file splits/counts)
+const PLACES_ONLY_KINDS = new Set([
+  'bank|Bank',
+  'arcade|Mini golf',
+  'leisure|Golf',
+  'magazine|Magazine',
+  'magazine|Magazine Tattoo',
+  'magazine|Comics',
+  'doubloon|Doubloon',
+  'safehouse|Garage',
+  'shop|ATM',
+  'towatm|Towable ATM',
+  'kittylab|Kitty Litter Lab',
+  'transport|Ferry',
+]);
+
+function placesCounts() {
+  try {
+    const p = JSON.parse(fs.readFileSync(PLACES_PATH, 'utf8'));
+    const out = {};
+    for (const [cid, b] of Object.entries(p.pts || {})) out[cid] = Math.floor(((b && b.p) || []).length / 3);
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+// true -> use locations.json for this category (and hide the places.json bucket)
+function pickLocations(spec, nLocs, nPlaces) {
+  if (!nLocs) return false;
+  if (!nPlaces) return true;
+  if (spec.preferLocations) return nLocs >= nPlaces;
+  if (Number.isFinite(spec.official)) {
+    return Math.abs(nLocs - spec.official) < Math.abs(nPlaces - spec.official);
+  }
+  return nLocs > nPlaces;
+}
+
+function rebuildDerivedFromLocations(locationsPath = LOCS_PATH) {
+  if (!fs.existsSync(locationsPath)) return null;
+  const locs = JSON.parse(fs.readFileSync(locationsPath, 'utf8'));
+  const weapons = [];
+  const extras = [];
+  const sharedBuckets = {};
+  const choices = {};
+
+  for (const l of locs) {
+    if (!Number.isFinite(l.x) || !Number.isFinite(l.y)) continue;
+    const { wx, wy } = toWorld(l.x, l.y);
+    const shot = l.screenshot ? SHOT_BASE + String(l.screenshot).replace(/^\/+/, '') : '';
+
+    const sharedKey = SHARED_BY_KIND.get(`${l.kind}|${l.type}`);
+    if (sharedKey) {
+      const spec = SHARED_CATEGORIES[sharedKey];
+      (sharedBuckets[sharedKey] = sharedBuckets[sharedKey] || []).push({
+        id: l.id || `${sharedKey}_${(sharedBuckets[sharedKey] || []).length}`,
+        name: l.name || spec.catName,
+        subcat: sharedKey,
+        section: spec.section,
+        catName: spec.catName,
+        desc: l.description || '',
+        region: l.area || l.region || '',
+        screenshotUrl: shot,
+        replacesPlaces: true,
+        wx,
+        wy,
+      });
+      continue;
+    }
+
+    if (l.kind === 'weapon') {
+      weapons.push({
+        id: l.id,
+        name: l.name || 'Unique Weapon',
+        type: l.type || 'Unique Weapon',
+        isUnique: /unique/i.test(l.type || l.id || ''),
+        description: l.description || '',
+        region: l.area || l.region || '',
+        screenshotUrl: shot,
+        wx,
+        wy,
+      });
+      continue;
+    }
+
+    const cls = classifyExtra(l);
+    if (cls) {
+      extras.push({
+        id: l.id || `${cls.subcat}_${extras.length}`,
+        name: l.name || cls.catName,
+        subcat: cls.subcat,
+        section: cls.section,
+        catName: cls.catName,
+        desc: l.description || '',
+        region: l.area || l.region || '',
+        screenshotUrl: shot,
+        wx,
+        wy,
+      });
+    } else if (l.kind !== 'card' && l.kind !== 'vehicle' && !PLACES_ONLY_KINDS.has(`${l.kind}|${l.type}`)) {
+      // Auto-catchall: any brand-new upstream category added to fbritoferreira/gta6 appears automatically
+      extras.push({
+        id: l.id || `new_${extras.length}`,
+        name: l.name || l.type || 'Discovery',
+        subcat: 'new-discoveries',
+        section: 'COLLECTIBLES',
+        catName: l.type || 'New discoveries',
+        desc: l.description || '',
+        region: l.area || l.region || '',
+        screenshotUrl: shot,
+        wx,
+        wy,
+      });
+    }
+  }
+
+  const pc = placesCounts();
+  for (const [subcat, spec] of Object.entries(SHARED_CATEGORIES)) {
+    const bucket = sharedBuckets[subcat] || [];
+    const nPlaces = pc[subcat] || 0;
+    const useLocs = pickLocations(spec, bucket.length, nPlaces);
+    choices[subcat] = { source: useLocs ? 'fbritoferreira' : 'save-garage', locations: bucket.length, places: nPlaces, official: spec.official };
+    if (useLocs) extras.push(...bucket);
+  }
+
+  // Keep the unique-weapon -> weaponkit hash links (built by plugin/tools/gen_weapon_hashes.py)
+  try {
+    const mapFile = path.join(WEAPONS_DIR, 'weaponkit_map.json');
+    if (fs.existsSync(mapFile)) {
+      const byNorm = JSON.parse(fs.readFileSync(mapFile, 'utf8')).byNorm || {};
+      const norm = (s) => String(s || '').replace(/\([^)]*\)/g, '')
+        .replace(/\b(pistol|pistols|rifle|shotgun|smg|revolver|sniper|president)\b/gi, '')
+        .toLowerCase().replace(/[^a-z0-9]+/g, '');
+      const keys = Object.keys(byNorm);
+      for (const w of weapons) {
+        if (!w.isUnique) continue;
+        const nu = norm(w.name);
+        let kh = byNorm[nu];
+        if (!kh) {
+          const k = keys.find((x) => x && nu && (x.includes(nu) || nu.includes(x)) && Math.min(x.length, nu.length) >= 5);
+          if (k) kh = byNorm[k];
+        }
+        if (kh) w.kitHash = kh;
+      }
+    }
+  } catch {
+    // optional
+  }
+
+  atomicWrite(WEAPONS_OUT, JSON.stringify(weapons, null, 2));
+  atomicWrite(EXTRAS_OUT, JSON.stringify(extras));
+  atomicWrite(path.join(WEAPONS_DIR, 'source_choices.json'), JSON.stringify(choices, null, 2));
+  return {
+    choices,
+    totalLocations: locs.length,
+    uniqueWeapons: weapons.filter((w) => w.isUnique).length,
+    weaponPickups: weapons.filter((w) => !w.isUnique).length,
+    standoutVehicles: extras.filter((e) => e.subcat === 'standouts').length,
+    extraPois: extras.length,
+  };
+}
+
+async function fetchLatestCommitSha(repo, repoPath) {
+  const url = `https://api.github.com/repos/${repo}/commits?path=${encodeURIComponent(repoPath)}&per_page=1`;
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'LootGoblinMod-Updater', Accept: 'application/vnd.github+json' },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!res.ok) return null;
+  const arr = await res.json();
+  return Array.isArray(arr) && arr[0] && arr[0].sha ? arr[0].sha : null;
+}
+
+async function _runCheckAndUpdateMapData({ force = false } = {}) {
+  const state = loadUpdateState();
+  const now = Date.now();
+  if (!force && state.lastCheckedAt && now - state.lastCheckedAt < CHECK_COOLDOWN_MS) {
+    return { ok: true, skipped: true, updated: false, state, output: 'Checked recently (12h cooldown).' };
+  }
+
+  const logs = [];
+  let updatedAny = false;
+  let needRebuild = false;
+
+  for (const src of SOURCES) {
+    try {
+      const latestSha = await fetchLatestCommitSha(src.repo, src.repoPath);
+      const prevSha = state.shas[src.id] || '';
+      const exists = fs.existsSync(src.destPath);
+
+      if (!force && exists && latestSha && latestSha === prevSha) {
+        logs.push(`[OK] ${src.repo}/${src.repoPath} is up to date (${latestSha.slice(0, 7)})`);
+        continue;
+      }
+
+      if (latestSha && latestSha === prevSha && exists) {
+        logs.push(`[OK] ${src.repo}/${src.repoPath} already latest (${latestSha.slice(0, 7)})`);
+        continue;
+      }
+
+      const resp = await fetch(src.rawUrl, {
+        headers: { 'User-Agent': 'LootGoblinMod-Updater' },
+        signal: AbortSignal.timeout(25000),
+      });
+      if (!resp.ok) {
+        logs.push(`[WARN] Failed to fetch ${src.repoPath}: HTTP ${resp.status}`);
+        continue;
+      }
+      const text = await resp.text();
+      if (src.destPath.endsWith('.json')) {
+        // Validate JSON before touching disk
+        JSON.parse(text);
+      }
+      atomicWrite(src.destPath, text);
+      if (latestSha) state.shas[src.id] = latestSha;
+      updatedAny = true;
+      if (src.rebuildDerived) needRebuild = true;
+      logs.push(`[UPDATED] ${src.repo}/${src.repoPath} (${(text.length / 1024).toFixed(0)} KB${latestSha ? ', ' + latestSha.slice(0, 7) : ''})`);
+    } catch (err) {
+      logs.push(`[WARN] ${src.repo}/${src.repoPath}: ${err.message}`);
+    }
+  }
+
+  if (needRebuild || (force && fs.existsSync(LOCS_PATH))) {
+    const counts = rebuildDerivedFromLocations(LOCS_PATH);
+    if (counts) {
+      state.counts = counts;
+      logs.push(
+        `[REBUILT] uniqueWeapons=${counts.uniqueWeapons}, weaponPickups=${counts.weaponPickups}, standoutVehicles=${counts.standoutVehicles}, extraPois=${counts.extraPois}`
+      );
+      const fromLocs = Object.entries(counts.choices || {}).filter(([, c]) => c.source === 'fbritoferreira');
+      logs.push(`[SOURCES] ${fromLocs.length} categories taken from fbritoferreira/gta6: ` +
+        fromLocs.map(([k, c]) => `${k} ${c.locations} (save-garage ${c.places})`).join(', '));
+    }
+  }
+
+  state.lastCheckedAt = now;
+  if (updatedAny) state.lastUpdatedAt = now;
+  saveUpdateState(state);
+
+  return {
+    ok: true,
+    skipped: false,
+    updated: updatedAny,
+    state,
+    output: logs.join('\n'),
+  };
+}
+
+function checkAndUpdateMapData(opts = {}) {
+  if (inFlightUpdate) return inFlightUpdate;
+  inFlightUpdate = _runCheckAndUpdateMapData(opts).finally(() => {
+    inFlightUpdate = null;
+  });
+  return inFlightUpdate;
+}
+
+module.exports = {
+  loadUpdateState,
+  rebuildDerivedFromLocations,
+  checkAndUpdateMapData,
+};

@@ -1,0 +1,781 @@
+{
+  "kits": [
+    {
+      "hash": "0094be96",
+      "rawName": "weaponkit_pistol_service_shop_featured_01",
+      "label": "The Silver 1922"
+    },
+    {
+      "hash": "00e292b5",
+      "rawName": "weaponkit_autorifle_carbine_reward_cmp_wpnex_02",
+      "label": "GRX 556"
+    },
+    {
+      "hash": "017f9fed",
+      "rawName": "weaponkit_pistol_service_excon_secreotrbf_01",
+      "label": "Martha's 1922"
+    },
+    {
+      "hash": "02679e44",
+      "rawName": "weaponkit_melee_knife_diver_discoapp2",
+      "label": "Explorer's Knife"
+    },
+    {
+      "hash": "026f10c5",
+      "rawName": "weaponkit_pistol_military_shop_featured_01",
+      "label": "Sand Storm ES9"
+    },
+    {
+      "hash": "0369e5c7",
+      "rawName": "weaponkit_sniper_country_shop_featured_01",
+      "label": "Fincredible Laird 350"
+    },
+    {
+      "hash": "0616263a",
+      "rawName": "weaponkit_tacrifle_carbine_shop_featured_01",
+      "label": "Mossy Mediator"
+    },
+    {
+      "hash": "0a9f3c6b",
+      "rawName": "weaponkit_smg_heavy_shop_featured_01",
+      "label": "Spangled Vatra"
+    },
+    {
+      "hash": "0bfab262",
+      "rawName": "weaponkit_smg_tactical_cmp_goods_01",
+      "label": "Eris Fresh DSG"
+    },
+    {
+      "hash": "0cb1ac53",
+      "rawName": "weaponkit_tacrifle_sporting_reward_kfish_01",
+      "label": "Kingfishers W-22"
+    },
+    {
+      "hash": "0d6f81ae",
+      "rawName": "weaponkit_shotgun_combat_cmp_grlab_01",
+      "label": "Hostile Super400"
+    },
+    {
+      "hash": "0dcc553c",
+      "rawName": "weaponkit_heavy_gpmg_puzzscp3_01",
+      "label": "Mercenary LMG 6"
+    },
+    {
+      "hash": "0eb9aede",
+      "rawName": "weaponkit_pistol_polymer_auto_excon_discomdd_01",
+      "label": "Stoner K17 MCD"
+    },
+    {
+      "hash": "11a1b24a",
+      "rawName": "weaponkit_shotgun_sbs_standard_excon_discomc_01",
+      "label": "Dirty Drifter"
+    },
+    {
+      "hash": "1cdb2cbb",
+      "rawName": "weaponkit_autorifle_bullpup_shop_featured_01",
+      "label": "Vice City Heathen"
+    },
+    {
+      "hash": "1d0118bb",
+      "rawName": "weaponkit_sniper_hunter_shop_featured_01",
+      "label": "Firebreak SM-69"
+    },
+    {
+      "hash": "1eac0ce3",
+      "rawName": "weaponkit_shotgun_pumpaction_short_reward_s4s_01",
+      "label": "San4San Gorse 425"
+    },
+    {
+      "hash": "1fff4d15",
+      "rawName": "weaponkit_revolver_magnum_shop_featured_01",
+      "label": "Honky Tonk Mustang .357"
+    },
+    {
+      "hash": "20f85842",
+      "rawName": "weaponkit_pistol_tactical_shop_featured_01",
+      "label": "Rogue Alpha DRX"
+    },
+    {
+      "hash": "21c5830f",
+      "rawName": "weaponkit_smg_tactical_shop_featured_01",
+      "label": "Pocketblast DSG"
+    },
+    {
+      "hash": "24708d4a",
+      "rawName": "weaponkit_revolver_civilian_excon_puzzscp1d_01",
+      "label": "Cargo H&L .38"
+    },
+    {
+      "hash": "2734929a",
+      "rawName": "weaponkit_smg_heavy_reward_kolt_01",
+      "label": "Kolt & Associates Vatra"
+    },
+    {
+      "hash": "2c65966e",
+      "rawName": "weaponkit_autorifle_assault_character_pete_01",
+      "label": "Pete's KZ-59"
+    },
+    {
+      "hash": "2d4b3165",
+      "rawName": "weaponkit_autorifle_carbine_character_raul_01",
+      "label": "Raul's CQB 556"
+    },
+    {
+      "hash": "2f1c94e7",
+      "rawName": "weaponkit_autorifle_carbine_reward_kolt_01",
+      "label": "Clunker 556"
+    },
+    {
+      "hash": "3761eb13",
+      "rawName": "weaponkit_revolver_compact_shop_featured_01",
+      "label": "Iron & Oak WCR1"
+    },
+    {
+      "hash": "38065d83",
+      "rawName": "weaponkit_smg_micro_reward_s4s_01",
+      "label": "Chromium W-10"
+    },
+    {
+      "hash": "3a6bbcfc",
+      "rawName": "weaponkit_pistol_civilian_shop_featured_01",
+      "label": "Mahi Nipper .38"
+    },
+    {
+      "hash": "4024a027",
+      "rawName": "weaponkit_shotgun_combat_shop_featured_01",
+      "label": "Bruiser Super400"
+    },
+    {
+      "hash": "4b76ed28",
+      "rawName": "weaponkit_pistol_civilian_reward_3am_01",
+      "label": "Zodiac Nipper .38"
+    },
+    {
+      "hash": "4b9fc780",
+      "rawName": "weaponkit_revolver_heavy_excon_discocs2_01",
+      "label": "Swamp Bait Akulus"
+    },
+    {
+      "hash": "4c727943",
+      "rawName": "weaponkit_smg_machine_shop_featured_01",
+      "label": "Neon Sunset Type 9"
+    },
+    {
+      "hash": "4cd636ac",
+      "rawName": "weaponkit_autorifle_bullpup_cmp_drgkp_01",
+      "label": "Kingpin Heathen"
+    },
+    {
+      "hash": "4e1ccd51",
+      "rawName": "weaponkit_pistol_polymer_excon_discodca_01",
+      "label": "EJ's K17"
+    },
+    {
+      "hash": "50b817d4",
+      "rawName": "weaponkit_sniper_country_ie_ha_01",
+      "label": "Hunter's Laird 350"
+    },
+    {
+      "hash": "50f88a6e",
+      "rawName": "weaponkit_melee_knife_fixed_character_donnie_01",
+      "label": "Donnie's Knife"
+    },
+    {
+      "hash": "51d3a2e9",
+      "rawName": "weaponkit_pistol_fiftycal_excon_discopt1_01",
+      "label": "Convict Kalinga .50"
+    },
+    {
+      "hash": "520e3438",
+      "rawName": "weaponkit_pistol_polymer_character_dwnply_01",
+      "label": "DWNPLY's K17"
+    },
+    {
+      "hash": "53371ed1",
+      "rawName": "weaponkit_smg_combatpdw_shop_featured_01",
+      "label": "Dazzler DW-9"
+    },
+    {
+      "hash": "555e2464",
+      "rawName": "weaponkit_smg_micro_reward_excon_01",
+      "label": "Little Friend W-10"
+    },
+    {
+      "hash": "56d31b70",
+      "rawName": "weaponkit_revolver_magnum_excon_discosts_01",
+      "label": "Couch Potato Mustang .357"
+    },
+    {
+      "hash": "599a84fe",
+      "rawName": "weaponkit_pistol_military_bonus_jason_01",
+      "label": "Duval Signature ES9"
+    },
+    {
+      "hash": "5a297b68",
+      "rawName": "weaponkit_pistol_service_excon_dtmku_01",
+      "label": "Brainwasher 1922"
+    },
+    {
+      "hash": "5e50e4e2",
+      "rawName": "weaponkit_tacrifle_hunting_excon_puzzscp2_01",
+      "label": "Copperheads W-14"
+    },
+    {
+      "hash": "5f754aa1",
+      "rawName": "weaponkit_autorifle_carbine_shop_featured_01",
+      "label": "Star Spangled 556"
+    },
+    {
+      "hash": "60daf863",
+      "rawName": "weaponkit_autorifle_carbine_reward_kolt_02",
+      "label": "Kolt & Associates 556"
+    },
+    {
+      "hash": "619a96e0",
+      "rawName": "weaponkit_autorifle_assault_shop_featured_01",
+      "label": "Nightmare KZ-59"
+    },
+    {
+      "hash": "62dd0d81",
+      "rawName": "weaponkit_autorifle_carbine_excon_puzzbwsh_01",
+      "label": "Cold War 556"
+    },
+    {
+      "hash": "639ca278",
+      "rawName": "weaponkit_sniper_country_reward_kfish_01",
+      "label": "Kingfishers Laird 350"
+    },
+    {
+      "hash": "64572c77",
+      "rawName": "weaponkit_pistol_fiftycal_character_gil_01",
+      "label": "Gil's Kalinga .50"
+    },
+    {
+      "hash": "64c5a615",
+      "rawName": "weaponkit_pistol_polymer_shop_featured_01",
+      "label": "Nite Raptor K17"
+    },
+    {
+      "hash": "65761b58",
+      "rawName": "weaponkit_melee_bat_character_baelux_01",
+      "label": "Bae-Luxe's Bat"
+    },
+    {
+      "hash": "6856d78e",
+      "rawName": "weaponkit_smg_compact_reward_guardia_01",
+      "label": "Guardia Brothers VF5"
+    },
+    {
+      "hash": "6980d289",
+      "rawName": "weaponkit_tacrifle_hunting_shop_featured_01",
+      "label": "Shack Attack W-14"
+    },
+    {
+      "hash": "6dbbea37",
+      "rawName": "weaponkit_shotgun_pumpaction_short_shop_featured_01",
+      "label": "Basher Gorse 425"
+    },
+    {
+      "hash": "6e8770ba",
+      "rawName": "weaponkit_melee_knife_combat_excon_discohtot_01",
+      "label": "Soldier's Combat Knife"
+    },
+    {
+      "hash": "6ff3db61",
+      "rawName": "weaponkit_autorifle_assault_reward_m7_01",
+      "label": "Marabunta Grande KZ-59"
+    },
+    {
+      "hash": "70c4d65d",
+      "rawName": "weaponkit_pistol_service_character_raul_01",
+      "label": "Raul's 1922"
+    },
+    {
+      "hash": "71500633",
+      "rawName": "weaponkit_smg_micro_character_dimez_01",
+      "label": "Roxy's W-10"
+    },
+    {
+      "hash": "71ce2f14",
+      "rawName": "weaponkit_smg_micro_character_tyrone_01",
+      "label": "Tyrone's W-10"
+    },
+    {
+      "hash": "73196453",
+      "rawName": "weaponkit_sniper_hunter_excon_secresdr2_01",
+      "label": "FIB SM-69"
+    },
+    {
+      "hash": "7334a196",
+      "rawName": "weaponkit_smg_micro_shop_featured_01",
+      "label": "Moneymaker W-10"
+    },
+    {
+      "hash": "79e5735b",
+      "rawName": "weaponkit_shotgun_auto_reward_fchapter_01",
+      "label": "Final Chapter KVGA-12"
+    },
+    {
+      "hash": "7ac01354",
+      "rawName": "weaponkit_smg_heavy_cmp_indwg_01",
+      "label": "Chronic Vatra"
+    },
+    {
+      "hash": "80cdcb78",
+      "rawName": "weaponkit_shotgun_sbs_shop_featured_01",
+      "label": "Darknite Drifter"
+    },
+    {
+      "hash": "811509a3",
+      "rawName": "weaponkit_sniper_heavy_ie_murder_01",
+      "label": "Island Poacher FF-50"
+    },
+    {
+      "hash": "818f19bc",
+      "rawName": "weaponkit_pistol_polymer_bonus_lucia_01",
+      "label": "Caminos Signature K17"
+    },
+    {
+      "hash": "83c4ecc5",
+      "rawName": "weaponkit_melee_knife_fixed_ie_puzzthp_01",
+      "label": "Tallaloko Knife"
+    },
+    {
+      "hash": "879291fc",
+      "rawName": "weaponkit_smg_combatpdw_ie_furpt_01",
+      "label": "Furry DW-9"
+    },
+    {
+      "hash": "8af6ecb7",
+      "rawName": "weaponkit_autorifle_carbine_character_raul_02",
+      "label": "Raul's Heist 556"
+    },
+    {
+      "hash": "8be3aa44",
+      "rawName": "weaponkit_shotgun_sbs_short_shop_featured_01",
+      "label": "Backdoor Hobo"
+    },
+    {
+      "hash": "8d73e454",
+      "rawName": "weaponkit_melee_knife_diver_excon_discosc_01",
+      "label": "Shark Knife"
+    },
+    {
+      "hash": "92ac39dc",
+      "rawName": "weaponkit_shotgun_semiauto_short_reward_fchapter_01",
+      "label": "Throttler Verro"
+    },
+    {
+      "hash": "95587c52",
+      "rawName": "weaponkit_pistol_service_character_monty_01",
+      "label": "Monty's 1922"
+    },
+    {
+      "hash": "95ce7b6c",
+      "rawName": "weaponkit_pistol_service_excon_puzzmba2_02",
+      "label": "Money Bag 1922"
+    },
+    {
+      "hash": "97e22c2f",
+      "rawName": "weaponkit_pistol_polymer_reward_ptt_01",
+      "label": "PTT Youngin$ K17"
+    },
+    {
+      "hash": "9b775a81",
+      "rawName": "weaponkit_smg_micro_character_dimez_02",
+      "label": "Bae-Luxe's W-10"
+    },
+    {
+      "hash": "9ba43839",
+      "rawName": "weaponkit_sniper_hunter_adv_ie_gunnt_01",
+      "label": "Gun Nut SMS-01"
+    },
+    {
+      "hash": "9c1bf672",
+      "rawName": "weaponkit_heavy_gpmg_character_kordell_01",
+      "label": "Francisco's LMG 6"
+    },
+    {
+      "hash": "9d09b5d0",
+      "rawName": "weaponkit_pistol_fiftycal_reward_puzzbew_01",
+      "label": "Black Eagle Import Kalinga .50"
+    },
+    {
+      "hash": "9d587f85",
+      "rawName": "weaponkit_sniper_country_css_mmgmp_01",
+      "label": "Mister Mangrove Laird 350"
+    },
+    {
+      "hash": "9da186b7",
+      "rawName": "weaponkit_smg_compact_excon_secrearo_01",
+      "label": "Crabshack VF5"
+    },
+    {
+      "hash": "9e7557a0",
+      "rawName": "weaponkit_pistol_polymer_auto_ie_dump_01",
+      "label": "Dumpster K17 MCD"
+    },
+    {
+      "hash": "9f65abb0",
+      "rawName": "weaponkit_autorifle_special_reward_lpn_01",
+      "label": "La Polilla Negra VF-G1"
+    },
+    {
+      "hash": "a0bb0fa6",
+      "rawName": "weaponkit_shotgun_pumpaction_reward_kolt_01",
+      "label": "Gutterball Moreland 850"
+    },
+    {
+      "hash": "a634a68b",
+      "rawName": "weaponkit_shotgun_assault_excon_discoklmg_01",
+      "label": "Unpacked Comshot 12"
+    },
+    {
+      "hash": "a8151ff9",
+      "rawName": "weaponkit_pistol_service_excon_puzzmba2_01",
+      "label": "Deadringer 1922"
+    },
+    {
+      "hash": "a9d4522f",
+      "rawName": "weaponkit_shotgun_pumpaction_reward_law_01",
+      "label": "CPD Moreland 850"
+    },
+    {
+      "hash": "ab657cd9",
+      "rawName": "weaponkit_pistol_military_burst_reward_guardia_01",
+      "label": "The Guardian ES18"
+    },
+    {
+      "hash": "b042ca80",
+      "rawName": "weaponkit_sniper_country_excon_discohs2_01",
+      "label": "Twin's Laird 350"
+    },
+    {
+      "hash": "b1ac303b",
+      "rawName": "weaponkit_pistol_civilian_excon_puzzbwsb_01",
+      "label": "Assassin Nipper .38"
+    },
+    {
+      "hash": "b45b016e",
+      "rawName": "weaponkit_revolver_civilian_excon_secreotrcf_01",
+      "label": "Lyle's H&L .38"
+    },
+    {
+      "hash": "b8c92e0f",
+      "rawName": "weaponkit_melee_knife_fixed_excon_secrelm3_01",
+      "label": "Cursed Knife"
+    },
+    {
+      "hash": "c40f3ec4",
+      "rawName": "weaponkit_smg_heavy_excon_puzzys_01",
+      "label": "Double Cross Vatra"
+    },
+    {
+      "hash": "c487db86",
+      "rawName": "weaponkit_autorifle_assault_reward_lpn_01",
+      "label": "La Polilla Negra KZ-59"
+    },
+    {
+      "hash": "c8db537a",
+      "rawName": "weaponkit_pistol_polymer_reward_s4s_01",
+      "label": "San4San K17"
+    },
+    {
+      "hash": "cfe4614a",
+      "rawName": "weaponkit_revolver_heavy_reward_kfish_01",
+      "label": "Kingfishers Akulus"
+    },
+    {
+      "hash": "d127a8df",
+      "rawName": "weaponkit_autorifle_carbine_excon_discopsu_01",
+      "label": "Cockroach Xtreme 556"
+    },
+    {
+      "hash": "d1f59b29",
+      "rawName": "weaponkit_sniper_hunter_excon_discocs2_01",
+      "label": "Cruel Huntsman's SM-69"
+    },
+    {
+      "hash": "d6587a06",
+      "rawName": "weaponkit_revolver_civilian_character_donnie_01",
+      "label": "Donnie's H&L .38"
+    },
+    {
+      "hash": "d6856f41",
+      "rawName": "weaponkit_tacrifle_marksman_adv_excon_puzzbew_01",
+      "label": "Black Eagle Import M306 TMR"
+    },
+    {
+      "hash": "d7979f08",
+      "rawName": "weaponkit_shotgun_sbs_short_ie_tortr_01",
+      "label": "Marabunta Grande Hobo"
+    },
+    {
+      "hash": "d93f5080",
+      "rawName": "weaponkit_shotgun_double_shop_featured_01",
+      "label": "Woodhatch Longshot"
+    },
+    {
+      "hash": "da248785",
+      "rawName": "weaponkit_pistol_service_character_brian_01",
+      "label": "Brian's 1922"
+    },
+    {
+      "hash": "dae3171d",
+      "rawName": "weaponkit_autorifle_assault_short_shop_featured_01",
+      "label": "Little Cuba Hind"
+    },
+    {
+      "hash": "db02c2bc",
+      "rawName": "weaponkit_melee_bat_metal_excon_discodw_01",
+      "label": "Buntosaurus Bat"
+    },
+    {
+      "hash": "dbcadd80",
+      "rawName": "weaponkit_tacrifle_sporting_excon_discotif_01",
+      "label": "Redneck W-22"
+    },
+    {
+      "hash": "dd6a1fb3",
+      "rawName": "weaponkit_revolver_civilian_reward_fchapter_01",
+      "label": "Ride Free H&L .38"
+    },
+    {
+      "hash": "e0fb4976",
+      "rawName": "weaponkit_smg_compact_ie_psmug_01",
+      "label": "Midlife Crisis VF5"
+    },
+    {
+      "hash": "e2d331af",
+      "rawName": "weaponkit_autorifle_battle_reward_guardia_01",
+      "label": "Guardia Brothers FRA"
+    },
+    {
+      "hash": "e2e00556",
+      "rawName": "weaponkit_smg_compact_reward_kolt_short_01",
+      "label": "Scrapper VF5C"
+    },
+    {
+      "hash": "e467d276",
+      "rawName": "weaponkit_pistol_civilian_excon_discocp1_01",
+      "label": "Turnt Nipper .38"
+    },
+    {
+      "hash": "e4e24e72",
+      "rawName": "weaponkit_autorifle_assault_reward_s4s_01",
+      "label": "San4San KZ-59"
+    },
+    {
+      "hash": "e60b1c1f",
+      "rawName": "weaponkit_pistol_service_excon_puzzbwpb_01",
+      "label": "Russo's 1922"
+    },
+    {
+      "hash": "e6e3a4e2",
+      "rawName": "weaponkit_shotgun_double_short_cmp_cwash_01",
+      "label": "Final Chapter Shortstraw"
+    },
+    {
+      "hash": "e7a27cdf",
+      "rawName": "weaponkit_revolver_civilian_shop_featured_01",
+      "label": "Jack Sheepe H&L .38"
+    },
+    {
+      "hash": "e96513dc",
+      "rawName": "weaponkit_sniper_service_excon_secresdr4_01",
+      "label": "Internal Affairs FF-SR"
+    },
+    {
+      "hash": "ec0bdc6a",
+      "rawName": "weaponkit_autorifle_assault_excon_discodps_01",
+      "label": "Drug Mule KZ-59"
+    },
+    {
+      "hash": "ec552a26",
+      "rawName": "weaponkit_shotgun_assault_mission_dtchdt_01",
+      "label": "Hellspawn Comshot 12"
+    },
+    {
+      "hash": "f1652289",
+      "rawName": "weaponkit_shotgun_pumpaction_short_excon_discodaic_01",
+      "label": "Smuggler Gorse 425"
+    },
+    {
+      "hash": "f2abae5d",
+      "rawName": "weaponkit_sniper_hunter_mission_collehunt_01",
+      "label": "Killtelligence SM-69"
+    },
+    {
+      "hash": "f71dd6de",
+      "rawName": "weaponkit_pistol_civilian_character_lucia_prologue",
+      "label": "Low Point Nipper .38"
+    },
+    {
+      "hash": "f7d3f9b2",
+      "rawName": "weaponkit_smg_machine_excon_discoba_01",
+      "label": "Conspiracist Type 9"
+    },
+    {
+      "hash": "f80bfc1e",
+      "rawName": "weaponkit_sniper_hunter_adv_excon_secresdr3_01",
+      "label": "IAA SMS-01"
+    },
+    {
+      "hash": "f823d5f4",
+      "rawName": "weaponkit_pistol_military_reward_ccart_01",
+      "label": "Quarter Mile ES9"
+    },
+    {
+      "hash": "fa45f3cf",
+      "rawName": "weaponkit_pistol_tactical_excon_discoopvc_01",
+      "label": "The Patriarch DRX"
+    },
+    {
+      "hash": "fc3c459d",
+      "rawName": "weaponkit_shotgun_pumpaction_shop_featured_01",
+      "label": "Watcher Pro Moreland 850"
+    },
+    {
+      "hash": "fe7650ac",
+      "rawName": "weaponkit_shotgun_semiauto_shop_featured_01",
+      "label": "Nitepower AZ1200"
+    },
+    {
+      "hash": "ffb3151d",
+      "rawName": "weaponkit_smg_machine_reward_m7_01",
+      "label": "Marabunta Grande Type 9"
+    }
+  ],
+  "byNorm": {
+    "thesilver1922": "0094be96",
+    "grx556": "00e292b5",
+    "marthas1922": "017f9fed",
+    "explorersknife": "02679e44",
+    "sandstormes9": "026f10c5",
+    "fincrediblelaird350": "0369e5c7",
+    "mossymediator": "0616263a",
+    "spangledvatra": "0a9f3c6b",
+    "erisfreshdsg": "0bfab262",
+    "kingfishersw22": "0cb1ac53",
+    "hostilesuper400": "0d6f81ae",
+    "mercenarylmg6": "0dcc553c",
+    "stonerk17mcd": "0eb9aede",
+    "dirtydrifter": "11a1b24a",
+    "vicecityheathen": "1cdb2cbb",
+    "firebreaksm69": "1d0118bb",
+    "san4sangorse425": "1eac0ce3",
+    "honkytonkmustang357": "1fff4d15",
+    "roguealphadrx": "20f85842",
+    "pocketblastdsg": "21c5830f",
+    "cargohl38": "24708d4a",
+    "koltassociatesvatra": "2734929a",
+    "peteskz59": "2c65966e",
+    "raulscqb556": "2d4b3165",
+    "clunker556": "2f1c94e7",
+    "ironoakwcr1": "3761eb13",
+    "chromiumw10": "38065d83",
+    "mahinipper38": "3a6bbcfc",
+    "bruisersuper400": "4024a027",
+    "zodiacnipper38": "4b76ed28",
+    "swampbaitakulus": "4b9fc780",
+    "neonsunsettype9": "4c727943",
+    "kingpinheathen": "4cd636ac",
+    "ejsk17": "4e1ccd51",
+    "hunterslaird350": "50b817d4",
+    "donniesknife": "50f88a6e",
+    "convictkalinga50": "51d3a2e9",
+    "dwnplysk17": "520e3438",
+    "dazzlerdw9": "53371ed1",
+    "littlefriendw10": "555e2464",
+    "couchpotatomustang357": "56d31b70",
+    "duvalsignaturees9": "599a84fe",
+    "brainwasher1922": "5a297b68",
+    "copperheadsw14": "5e50e4e2",
+    "starspangled556": "5f754aa1",
+    "koltassociates556": "60daf863",
+    "nightmarekz59": "619a96e0",
+    "coldwar556": "62dd0d81",
+    "kingfisherslaird350": "639ca278",
+    "gilskalinga50": "64572c77",
+    "niteraptork17": "64c5a615",
+    "baeluxesbat": "65761b58",
+    "guardiabrothersvf5": "6856d78e",
+    "shackattackw14": "6980d289",
+    "bashergorse425": "6dbbea37",
+    "soldierscombatknife": "6e8770ba",
+    "marabuntagrandekz59": "6ff3db61",
+    "rauls1922": "70c4d65d",
+    "roxysw10": "71500633",
+    "tyronesw10": "71ce2f14",
+    "fibsm69": "73196453",
+    "moneymakerw10": "7334a196",
+    "finalchapterkvga12": "79e5735b",
+    "chronicvatra": "7ac01354",
+    "darknitedrifter": "80cdcb78",
+    "islandpoacherff50": "811509a3",
+    "caminossignaturek17": "818f19bc",
+    "tallalokoknife": "83c4ecc5",
+    "furrydw9": "879291fc",
+    "raulsheist556": "8af6ecb7",
+    "backdoorhobo": "8be3aa44",
+    "sharkknife": "8d73e454",
+    "throttlerverro": "92ac39dc",
+    "montys1922": "95587c52",
+    "moneybag1922": "95ce7b6c",
+    "pttyoungink17": "97e22c2f",
+    "baeluxesw10": "9b775a81",
+    "gunnutsms01": "9ba43839",
+    "franciscoslmg6": "9c1bf672",
+    "blackeagleimportkalinga50": "9d09b5d0",
+    "mistermangrovelaird350": "9d587f85",
+    "crabshackvf5": "9da186b7",
+    "dumpsterk17mcd": "9e7557a0",
+    "lapolillanegravfg1": "9f65abb0",
+    "gutterballmoreland850": "a0bb0fa6",
+    "unpackedcomshot12": "a634a68b",
+    "deadringer1922": "a8151ff9",
+    "cpdmoreland850": "a9d4522f",
+    "theguardianes18": "ab657cd9",
+    "twinslaird350": "b042ca80",
+    "assassinnipper38": "b1ac303b",
+    "lyleshl38": "b45b016e",
+    "cursedknife": "b8c92e0f",
+    "doublecrossvatra": "c40f3ec4",
+    "lapolillanegrakz59": "c487db86",
+    "san4sank17": "c8db537a",
+    "kingfishersakulus": "cfe4614a",
+    "cockroachxtreme556": "d127a8df",
+    "cruelhuntsmanssm69": "d1f59b29",
+    "donnieshl38": "d6587a06",
+    "blackeagleimportm306tmr": "d6856f41",
+    "marabuntagrandehobo": "d7979f08",
+    "woodhatchlongshot": "d93f5080",
+    "brians1922": "da248785",
+    "littlecubahind": "dae3171d",
+    "buntosaurusbat": "db02c2bc",
+    "redneckw22": "dbcadd80",
+    "ridefreehl38": "dd6a1fb3",
+    "midlifecrisisvf5": "e0fb4976",
+    "guardiabrothersfra": "e2d331af",
+    "scrappervf5c": "e2e00556",
+    "turntnipper38": "e467d276",
+    "san4sankz59": "e4e24e72",
+    "russos1922": "e60b1c1f",
+    "finalchaptershortstraw": "e6e3a4e2",
+    "jacksheepehl38": "e7a27cdf",
+    "internalaffairsffsr": "e96513dc",
+    "drugmulekz59": "ec0bdc6a",
+    "hellspawncomshot12": "ec552a26",
+    "smugglergorse425": "f1652289",
+    "killtelligencesm69": "f2abae5d",
+    "lowpointnipper38": "f71dd6de",
+    "conspiracisttype9": "f7d3f9b2",
+    "iaasms01": "f80bfc1e",
+    "quartermilees9": "f823d5f4",
+    "thepatriarchdrx": "fa45f3cf",
+    "watcherpromoreland850": "fc3c459d",
+    "nitepoweraz1200": "fe7650ac",
+    "marabuntagrandetype9": "ffb3151d",
+    "russos": "e60b1c1f"
+  }
+}

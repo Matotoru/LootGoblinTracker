@@ -1,0 +1,15 @@
+{
+  "udp_host": "127.0.0.1",
+  "udp_port": 8766,
+  "telemetry_interval_ms": 150,
+  "collectable_poll_interval_ms": 750,
+  "show_hud": true,
+  "watched_categories": [
+    "collectible_hidden_package",
+    "collectible_stunt_jump",
+    "collectible_letter_scrap",
+    "collectible_spaceship_part",
+    "collectible_treasure"
+  ],
+  "storage_bridge_file": ".data/auto_tracker.json"
+}

@@ -1,0 +1,332 @@
+{
+  "easter-eggs": {
+    "source": "fbritoferreira",
+    "locations": 238,
+    "places": 63,
+    "official": null
+  },
+  "encounters": {
+    "source": "fbritoferreira",
+    "locations": 883,
+    "places": 497,
+    "official": null
+  },
+  "payday-loans": {
+    "source": "save-garage",
+    "locations": 7,
+    "places": 7,
+    "official": 7
+  },
+  "operations": {
+    "source": "save-garage",
+    "locations": 41,
+    "places": 40,
+    "official": 40
+  },
+  "pawn-shops": {
+    "source": "fbritoferreira",
+    "locations": 14,
+    "places": 21,
+    "official": 14
+  },
+  "safes": {
+    "source": "fbritoferreira",
+    "locations": 326,
+    "places": 373,
+    "official": 138
+  },
+  "fishing": {
+    "source": "save-garage",
+    "locations": 38,
+    "places": 35,
+    "official": 35
+  },
+  "hoops": {
+    "source": "fbritoferreira",
+    "locations": 100,
+    "places": 101,
+    "official": 100
+  },
+  "pool": {
+    "source": "save-garage",
+    "locations": 17,
+    "places": 17,
+    "official": 17
+  },
+  "races": {
+    "source": "fbritoferreira",
+    "locations": 56,
+    "places": 45,
+    "official": 53
+  },
+  "shooting-ranges": {
+    "source": "save-garage",
+    "locations": 15,
+    "places": 15,
+    "official": 15
+  },
+  "arcade": {
+    "source": "fbritoferreira",
+    "locations": 31,
+    "places": 44,
+    "official": 31
+  },
+  "drone-races": {
+    "source": "fbritoferreira",
+    "locations": 42,
+    "places": 41,
+    "official": 42
+  },
+  "gyms": {
+    "source": "save-garage",
+    "locations": 9,
+    "places": 10,
+    "official": 10
+  },
+  "clubs": {
+    "source": "save-garage",
+    "locations": 5,
+    "places": 5,
+    "official": 6
+  },
+  "meditations": {
+    "source": "save-garage",
+    "locations": 11,
+    "places": 11,
+    "official": 11
+  },
+  "stunt-jumps": {
+    "source": "save-garage",
+    "locations": 130,
+    "places": 130,
+    "official": 130
+  },
+  "under-bridges": {
+    "source": "save-garage",
+    "locations": 202,
+    "places": 202,
+    "official": 202
+  },
+  "knife-flights": {
+    "source": "save-garage",
+    "locations": 40,
+    "places": 40,
+    "official": 40
+  },
+  "base-jumps": {
+    "source": "save-garage",
+    "locations": 25,
+    "places": 25,
+    "official": 25
+  },
+  "landmarks": {
+    "source": "save-garage",
+    "locations": 32,
+    "places": 31,
+    "official": 31
+  },
+  "sculptures": {
+    "source": "save-garage",
+    "locations": 23,
+    "places": 23,
+    "official": 23
+  },
+  "curiosities": {
+    "source": "save-garage",
+    "locations": 73,
+    "places": 35,
+    "official": 35
+  },
+  "no-flusher": {
+    "source": "save-garage",
+    "locations": 4,
+    "places": 15,
+    "official": 15
+  },
+  "book-swaps": {
+    "source": "save-garage",
+    "locations": 8,
+    "places": 7,
+    "official": 7
+  },
+  "playlists": {
+    "source": "save-garage",
+    "locations": 7,
+    "places": 7,
+    "official": 7
+  },
+  "murals": {
+    "source": "save-garage",
+    "locations": 5,
+    "places": 5,
+    "official": 5
+  },
+  "meteorites": {
+    "source": "save-garage",
+    "locations": 327,
+    "places": 305,
+    "official": 300
+  },
+  "flamingos": {
+    "source": "save-garage",
+    "locations": 125,
+    "places": 125,
+    "official": 124
+  },
+  "street-art": {
+    "source": "save-garage",
+    "locations": 114,
+    "places": 112,
+    "official": 112
+  },
+  "kenton": {
+    "source": "fbritoferreira",
+    "locations": 7,
+    "places": 7,
+    "official": 7
+  },
+  "underwater": {
+    "source": "save-garage",
+    "locations": 33,
+    "places": 33,
+    "official": 33
+  },
+  "watches": {
+    "source": "save-garage",
+    "locations": 43,
+    "places": 39,
+    "official": 38
+  },
+  "scoops": {
+    "source": "save-garage",
+    "locations": 370,
+    "places": 309,
+    "official": 189
+  },
+  "style-magazines": {
+    "source": "save-garage",
+    "locations": 25,
+    "places": 28,
+    "official": 45
+  },
+  "wyman": {
+    "source": "fbritoferreira",
+    "locations": 15,
+    "places": 16,
+    "official": 15
+  },
+  "mod-shops": {
+    "source": "fbritoferreira",
+    "locations": 14,
+    "places": 16,
+    "official": 14
+  },
+  "pay-n-spray": {
+    "source": "save-garage",
+    "locations": 19,
+    "places": 19,
+    "official": 19
+  },
+  "gas-stations": {
+    "source": "save-garage",
+    "locations": 57,
+    "places": 57,
+    "official": 57
+  },
+  "car-washes": {
+    "source": "save-garage",
+    "locations": 6,
+    "places": 6,
+    "official": 6
+  },
+  "chargers": {
+    "source": "save-garage",
+    "locations": 124,
+    "places": 127,
+    "official": 126
+  },
+  "bus-stops": {
+    "source": "fbritoferreira",
+    "locations": 307,
+    "places": 428,
+    "official": 287
+  },
+  "trains": {
+    "source": "fbritoferreira",
+    "locations": 31,
+    "places": 25,
+    "official": null
+  },
+  "rentals": {
+    "source": "fbritoferreira",
+    "locations": 8,
+    "places": 2,
+    "official": null
+  },
+  "gun-stores": {
+    "source": "fbritoferreira",
+    "locations": 24,
+    "places": 26,
+    "official": 24
+  },
+  "clothes": {
+    "source": "fbritoferreira",
+    "locations": 70,
+    "places": 94,
+    "official": 67
+  },
+  "hair": {
+    "source": "save-garage",
+    "locations": 18,
+    "places": 18,
+    "official": 18
+  },
+  "tattoos": {
+    "source": "save-garage",
+    "locations": 11,
+    "places": 11,
+    "official": 11
+  },
+  "electronics": {
+    "source": "save-garage",
+    "locations": 20,
+    "places": 18,
+    "official": 18
+  },
+  "convenience": {
+    "source": "save-garage",
+    "locations": 73,
+    "places": 73,
+    "official": 72
+  },
+  "fast-food": {
+    "source": "fbritoferreira",
+    "locations": 38,
+    "places": 23,
+    "official": 34
+  },
+  "cafes": {
+    "source": "fbritoferreira",
+    "locations": 114,
+    "places": 99,
+    "official": 108
+  },
+  "liquor": {
+    "source": "save-garage",
+    "locations": 14,
+    "places": 14,
+    "official": 14
+  },
+  "bars": {
+    "source": "save-garage",
+    "locations": 141,
+    "places": 144,
+    "official": 158
+  },
+  "street-food": {
+    "source": "fbritoferreira",
+    "locations": 166,
+    "places": 122,
+    "official": 162
+  }
+}
