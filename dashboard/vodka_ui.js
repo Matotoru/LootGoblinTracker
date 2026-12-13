@@ -168,6 +168,7 @@
   }
 
   function initVodkaUI() {
+    if (!['localhost', '127.0.0.1'].includes(window.location.hostname)) return;
     document.getElementById('btn-connect-saves')?.addEventListener('click', async event => {
       if (!window.confirm(window.LootI18n.t('save_consent'))) return;
       const button = event.currentTarget;

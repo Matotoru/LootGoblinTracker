@@ -102,7 +102,7 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
    Уже настроенный Save Garage распознаётся автоматически. Трекер читает последний сюжетный слот.
    Проверка сохранения выполняется при запуске и каждые 5 секунд.
    В новом профиле для импорта включите «Синхронизация с игрой».
-   Варианты автомобилей Standout отмечаются вручную.
+   Standout засчитываются по известным идентификаторам вариантов в справочнике и гараже.
    После автосохранения прогресс обновляется. Часть достижений отмечается вручную.
 
 По желанию:
@@ -172,6 +172,7 @@ $vendorFiles = @(
     "vendor\gta6-hash-database\data\save\missions_and_tasks.tsv",
     "vendor\gta6-hash-database\data\save\items.tsv",
     "vendor\gta6-hash-database\data\game\vehicles.tsv",
+    "vendor\gta6-native-db\names\vehicle_presets.tsv",
     "vendor\gta6-native-db\names\vehicles.tsv"
 )
 foreach ($vf in $vendorFiles) {
@@ -181,7 +182,7 @@ foreach ($vf in $vendorFiles) {
 $meta = & $reader -B (Join-Path $stageDir 'server\save_parser_bridge.py') --catalog-meta
 if ($LASTEXITCODE) { throw 'Could not load packaged save reader' }
 $catalog = $meta | ConvertFrom-Json
-if (!$catalog.ok -or !$catalog.animals.Count -or !$catalog.sideMissions.Count -or $catalog.trophies.Count -ne 55) {
+if (!$catalog.ok -or !$catalog.animals.Count -or !$catalog.sideMissions.Count -or $catalog.trophies.Count -ne 55 -or $catalog.standouts.Count -lt 200 -or $catalog.extraCollectibles.Count -ne 151) {
     throw 'Incomplete extended catalog in release'
 }
 [System.IO.File]::WriteAllText((Join-Path $stageDir 'server\extended_catalog.json'), $meta, [System.Text.UTF8Encoding]::new($false))

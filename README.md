@@ -2,18 +2,6 @@
   <img src="dashboard/goblin-icon.png" alt="LootGoblin Tracker" width="96" height="96" />
 </p>
 
-### Импорт прогресса в 1.3.3
-
-В портативную версию входят Python и каталог. В настройках на игровом ПК нажмите **Подключить сохранения** для первого импорта зашифрованного слота. При наличии локальной настройки Save Garage этот шаг можно пропустить. Трекер работает с копией последнего сюжетного сохранения. Для обновления прогресса после покупки дождитесь сохранения игры. Точки магазинов и просмотр товара не подтверждают владение уникальным вариантом. Задания без известных названий показаны по идентификатору. Автоматически отмечаются только достижения с проверяемыми условиями.
-
-Трекер проверяет сохранения при запуске и каждые 5 секунд. Новый профиль создаётся без автоматических отметок. Включите **Синхронизация с игрой**, чтобы загрузить текущий прогресс. Для отдельного прохождения выберите нужную папку сохранений до включения синхронизации. Переключение профиля само по себе не переключает игровой слот.
-
-Уникальное оружие сверяется с инвентарём. Для машин автоматически распознаются базовые модели. Конкретные варианты Standout отмечайте вручную. Экспорт JSON включает распознанные отметки и ручные поправки.
-
-Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
-
-Это независимая версия с изменениями LootGoblin Tracker. Условия и исходники движка входят в архив. Для сборки портативной версии сначала выполните `scripts/prepare-python.ps1`.
-
 <h1 align="center">LootGoblin Tracker — 100% Auto-Tracker &amp; Interactive Map for VODKA &amp; LARPCity</h1>
 
 <p align="center">
@@ -39,6 +27,8 @@ Local **100% completion auto-tracker** and interactive **HiDPI Leonida map** for
    - Use **`Browse…`** (instant in-app folder picker) to select your **VODKA** (`vodka.exe`) or **LARPCity** (`Larp\` / `Larp\bin\`) folder and your **Saves** folder (`data\7952987A` or `%LOCALAPPDATA%\larp\data\7952987A`).
    - Click **`Save Paths`** → **`Install Plugin`**. After initial setup, future updates automatically sync `auto_tracker.asi` and native tables when the game isn't running!
 4. Launch the game through VODKA or LARPCity (`series-x.cmd` / `series-s.cmd`) — once you load into the world, your player position and found items sync automatically.
+
+For encrypted saves, select **Connect save import** in Setup. Known Standout vehicles are matched by preset ID after saving. The LAN companion is read-only. Use the gaming PC for GPS, calibration and setup.
 
 ### Key Features
 
@@ -67,6 +57,7 @@ node --test test/*.test.js
 ..\launcher\build_launcher.ps1
 
 # Build portable release archive (dist\LootGoblinTracker-Portable.zip)
+..\scripts\prepare-python.ps1
 ..\scripts\build-release.ps1
 ```
 
@@ -87,6 +78,11 @@ Huge thanks to the authors and contributors of the open-source projects, databas
 - **[liam-mcelhaney122](https://github.com/liam-mcelhaney122)** — Modding SDK headers & reference utilities.
 
 #### Map, Save Parser & Community Data
+
+Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
+
+LootGoblin Tracker includes an independently modified version of Save Garage. This is an unofficial build.
+
 - **[NotHGM/save-garage](https://github.com/NotHGM/save-garage)** *(GPL v3 + NOTICE)* — HiDPI Leonida vector map engine (`minimap.bin` / `world.bin` / `paint.js`), `places.json`, read-only ASAV/JSAV save parser, and research modules (`gangs.py`, `collectibles2.py`, `carddata.py`, `itemcatalog.py`).
 - **[NotHGM](https://github.com/NotHGM)** — Save hash database (collectibles, items, gang operations, and stat screen tables).
 - **[fbritoferreira](https://github.com/fbritoferreira)** — Enriched map locations, screenshots, descriptions, unique weapons, easter eggs, random events, and live data-updater feed.
@@ -123,6 +119,8 @@ Contributions, bug reports, missing hashes/coordinates, and PRs are welcome!
    - Нажмите **`Save Paths`** → **`Install Plugin`**. После первой установки плагин `auto_tracker.asi` и таблицы нативов обновляются автоматически!
 4. Запустите игру через VODKA или LARPCity (`series-x.cmd` / `series-s.cmd`) — после входа в мир позиция игрока и найденные предметы начнут отмечаться автоматически.
 
+Для зашифрованных сохранений нажмите **Подключить сохранения** в настройках. После сохранения игры трекер распознаёт известные машины Standout по идентификатору варианта. По локальной сети доступны просмотр карты и прогресса. GPS, калибровка и настройки доступны на игровом ПК.
+
 ### Основные возможности
 
 - **Быстрая карта Леониды (оптимизация GPU):** единый 2× Retina `<canvas>`-слой маркеров со спрайт-атласом и пространственной сеткой кликов (без подгрузки точек с краёв и пересоздания тысяч SVG) + LRU-кэш на `180` тайлов (`Day` и `Night`), автоцентрирование карточек, точка игрока (`14×14 px`) и фильтр `Hide Found`.
@@ -149,6 +147,7 @@ node --test test/*.test.js
 ..\launcher\build_launcher.ps1
 
 # Сборка портативного релиза в dist\LootGoblinTracker-Portable.zip
+..\scripts\prepare-python.ps1
 ..\scripts\build-release.ps1
 ```
 
@@ -169,6 +168,9 @@ node --test test/*.test.js
 - **[liam-mcelhaney122](https://github.com/liam-mcelhaney122)** — SDK-заголовки и материалы для моддинга.
 
 #### Карта, парсер сейвов и данные сообщества
+
+В LootGoblin Tracker используется неофициальная версия Save Garage с изменениями.
+
 - **[NotHGM/save-garage](https://github.com/NotHGM/save-garage)** *(GPL v3 + NOTICE)* — HiDPI векторный движок карты Леониды (`minimap.bin` / `world.bin` / `paint.js`), `places.json`, read-only парсер сейвов ASAV/JSAV и исследовательские модули (`gangs.py`, `collectibles2.py`, `carddata.py`, `itemcatalog.py`).
 - **[NotHGM](https://github.com/NotHGM)** — база хэшей (коллектиблсы, предметы, операции банд, таблицы статистики).
 - **[fbritoferreira](https://github.com/fbritoferreira)** — скриншоты, описания, уникальное оружие, пасхалки, рандомные ивенты и источник для кнопки автообновления данных карты.
