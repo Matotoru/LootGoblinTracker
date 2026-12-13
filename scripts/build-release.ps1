@@ -82,7 +82,9 @@ $readmeText = @"
 LootGoblin Tracker (VODKA & LARPCity) — Инструкция по запуску
 =============================================================
 
-Node.js устанавливать НЕ нужно (он уже встроен в архив).
+Node.js и Python входят в архив.
+Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
+Это независимая версия с изменениями LootGoblin Tracker. Лицензия и условия находятся в vendor\save-garage.
 
 1. Распакуйте ВСЮ папку из архива куда угодно (например, на рабочий стол или D:\Games\LootGoblinTracker).
    Не запускайте .exe прямо изнутри ZIP!
@@ -94,8 +96,11 @@ Node.js устанавливать НЕ нужно (он уже встроен �
    - Напротив Saves укажите папку сейвов (data\7952987A или %LOCALAPPDATA%\larp\data\7952987A).
    - Нажмите "Save Paths" -> "Install Plugin to VODKA / LARPCity".
 4. Запустите игру через VODKA или LARPCity (series-x.cmd / series-s.cmd).
-   - После входа в мир позиция игрока, найденные коллектиблсы, карточки, уникальное оружие,
-     логова с KEY VALUABLES, машины и рандомные ивенты начнут синхронизироваться автоматически.
+   - Плагин отслеживает перемещение и новые находки.
+5. Если сохранение зашифровано, нажмите «Подключить сохранения» в настройках трекера на игровом ПК.
+   Подтвердите загрузку проверенных данных формата. Сохранения остаются на вашем ПК.
+   Уже настроенный Save Garage распознаётся автоматически. Трекер читает последний сюжетный слот.
+   После автосохранения прогресс обновляется. Часть достижений отмечается вручную.
 
 По желанию:
 - В "⚙ Setup" кнопка "↻ Update Map Data" обновляет точки карты напрямую с GitHub.
@@ -109,11 +114,21 @@ Copy-ItemExact "scripts\diagnose.ps1"
 Copy-ItemExact "scripts\deploy.ps1"
 
 # 3. Server (excluding personal configs and test directory)
-Copy-DirRecursive "server" -ExcludeNames @('test', 'config.json', 'calibration.json', 'update_state.json', '.git')
+Copy-DirRecursive "server" -ExcludeNames @('__pycache__', 'secrets', '.env', '.env.local', 'keys.json', 'credentials.json', 'test', 'config.json', 'calibration.json', 'update_state.json', '.git')
 foreach ($personal in @('server\config.json', 'server\calibration.json', 'server\update_state.json')) {
     $p = Join-Path $stageDir $personal
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
 }
+
+# Include a read-only save reader and a precomputed catalog for machines without Python.
+Copy-DirRecursive "runtime\python"
+Copy-DirRecursive "vendor\save-garage\engine"
+foreach ($notice in @('LICENSE', 'NOTICE', 'CREDITS.md')) {
+    Copy-ItemExact "vendor\save-garage\$notice"
+}
+$reader = Join-Path $stageDir "runtime\python\python.exe"
+& $reader -B -c "from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes"
+if ($LASTEXITCODE) { throw 'Embedded Python is incomplete' }
 
 # 4. Plugin runtime artifacts
 Copy-ItemExact "plugin\build\auto_tracker.asi"
@@ -159,6 +174,18 @@ $vendorFiles = @(
 foreach ($vf in $vendorFiles) {
     Copy-ItemExact $vf
 }
+
+$meta = & $reader -B (Join-Path $stageDir 'server\save_parser_bridge.py') --catalog-meta
+if ($LASTEXITCODE) { throw 'Could not load packaged save reader' }
+$catalog = $meta | ConvertFrom-Json
+if (!$catalog.ok -or !$catalog.animals.Count -or !$catalog.sideMissions.Count -or $catalog.trophies.Count -ne 55) {
+    throw 'Incomplete extended catalog in release'
+}
+[System.IO.File]::WriteAllText((Join-Path $stageDir 'server\extended_catalog.json'), $meta, [System.Text.UTF8Encoding]::new($false))
+$privateFiles = Get-ChildItem -LiteralPath $stageDir -Recurse -File -Force | Where-Object {
+    $_.Name -match '^(keys\.json|credentials\.json|\.env(\..*)?|.*\.(key|pem|sav|asav|jsav|pyc))$'
+}
+if ($privateFiles) { throw 'Unexpected private files or bytecode in release' }
 
 $uncompressedBytes = (Get-ChildItem -LiteralPath $stageDir -Recurse -File | Measure-Object Length -Sum).Sum
 Write-Host ("Compressing {0:N1} MB -> {1} ..." -f ($uncompressedBytes / 1MB), $OutputZip)

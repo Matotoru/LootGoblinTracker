@@ -78,13 +78,13 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
-    assert.equal(health.version, '1.3.2');
+    assert.equal(health.version, '1.3.3-beta.1');
     assert.ok(health.pluginSync && typeof health.pluginSync.status === 'string');
 
     const updRes = await fetch(`${baseUrl}/api/app/update-check?force=1`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.3.2');
+    assert.equal(upd.currentVersion, '1.3.3-beta.1');
     assert.equal(typeof upd.updateAvailable, 'boolean');
     assert.equal(typeof upd.betaChannel, 'boolean');
     assert.equal(typeof upd.canSelfUpdate, 'boolean');
@@ -95,7 +95,7 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     assert.equal(selfUpdStatusRes.status, 200);
     const selfUpdStatus = await selfUpdStatusRes.json();
     assert.equal(selfUpdStatus.state, 'idle');
-    assert.equal(selfUpdStatus.currentVersion, '1.3.2');
+    assert.equal(selfUpdStatus.currentVersion, '1.3.3-beta.1');
 
     // 1c. GET /api/vodka/list-dirs returns pure-Node drives & directories without hanging
     const repoRoot = path.resolve(__dirname, '..', '..');
@@ -315,4 +315,26 @@ test('Beta features: self_updater helpers validate URLs, SHA256SUMS, sha256File 
   assert.ok(ps.includes('server\\calibration.json'));
   assert.ok(ps.includes('server\\update_state.json'));
   assert.ok(ps.includes('LootGoblinTracker.exe'));
+});
+
+test('save connection rejects foreign origins before starting the reader', async () => {
+  const server = createServer({
+    host: '127.0.0.1', httpPort: 0, wsPort: 0, udpPort: 0, commandUdpPort: 0,
+    enableAutoPluginSync: false, pythonExe: path.join(__dirname, 'missing-reader.exe'),
+  });
+  server.saveWatcher.saveDirs = [];
+  try {
+    const info = await server.start();
+    const baseUrl = 'http://127.0.0.1:' + info.httpPort;
+    const denied = await fetch(baseUrl + '/api/saves/connect', {
+      method: 'POST', headers: { Origin: 'https://example.org', 'X-Save-Import': 'connect' },
+    });
+    assert.equal(denied.status, 403);
+    const local = await fetch(baseUrl + '/api/saves/connect', {
+      method: 'POST', headers: { Origin: baseUrl, 'X-Save-Import': 'connect' },
+    });
+    assert.equal(local.status, 502, 'only a local request can reach the missing reader');
+  } finally {
+    await server.stop();
+  }
 });

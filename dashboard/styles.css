@@ -612,6 +612,18 @@ body {
   color: var(--neon-cyan);
 }
 
+#unknown-finds {
+  padding: 6px 12px;
+  max-height: 100px;
+  overflow: auto;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+#unknown-finds summary {
+  cursor: pointer;
+}
+
 .catalog-filters {
   display: flex;
   flex-wrap: wrap;

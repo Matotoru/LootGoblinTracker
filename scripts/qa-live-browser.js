@@ -564,6 +564,17 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-vodka-setup').click();`);
     await cdp.waitFor(`return !document.getElementById('vodka-modal')?.classList.contains('hidden') && (document.getElementById('vodka-status-pills')?.children?.length || 0) > 0;`, 'Setup modal opened & loaded');
     await sleep(250);
+    assert.ok(await cdp.eval(`
+      const btn = document.getElementById('btn-connect-saves');
+      btn.scrollIntoView({block: 'center', behavior: 'instant'});
+      const r = btn.getBoundingClientRect();
+      if (!btn.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2))) return false;
+      const previous = window.confirm;
+      let asked = false;
+      window.confirm = text => { asked = !!text; return false; };
+      try { btn.click(); } finally { window.confirm = previous; }
+      return asked && !btn.disabled && !!document.getElementById('save-import-status').textContent.trim();
+    `), 'Local save import is visible and cancellation leaves it idle');
     await cdp.eval(`document.querySelector('[data-browse-target="input-vodka-dir"]')?.click();`);
     const fpOpened = await cdp.waitFor(
       `const fp = document.getElementById('folder-picker-modal');
@@ -593,20 +604,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & Zero Console Errors
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.3.2', 'Update API must report 1.3.2');
+    assert.equal(updateApi.currentVersion, '1.3.3-beta.1', 'Update API must report 1.3.3-beta.1');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.3.2';
+       pill.textContent = '⬆ Update v1.3.3-beta.1';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.3.2',
-           latestVersion: '1.3.2',
+           currentVersion: '1.3.3-beta.1',
+           latestVersion: '1.3.3-beta.1',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.3.2/LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.2',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.3.3-beta.1/LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.3-beta.1',
            canSelfUpdate: true
          });
        }
@@ -662,7 +673,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.3.2') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.3.3-beta.1') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -769,6 +780,7 @@ async function run() {
          return act && rows >= 8 ? { rows, cnt } : null;`,
         `Extended tab ${t} populated`
       );
+      assert.ok(Number(info.cnt.split('/')[1]) > 0, t + ' needs a nonempty catalog');
       extTabs[t] = info;
     }
     await cdp.eval(`document.querySelector('#catalog-tabs .tab[data-tab="collectibles"]')?.click();`);

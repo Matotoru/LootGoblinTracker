@@ -2,6 +2,13 @@
 server/node_modules/
 **/__pycache__/
 *.pyc
+.env
+.env.local
+*.key
+*.pem
+credentials.json
+keys.json
+secrets/
 
 # Personal runtime configs & local state
 server/config.json

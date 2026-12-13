@@ -20,6 +20,35 @@ function buildVodkaManifest(containerName, displayName, blobNames) {
   return Buffer.concat(parts);
 }
 
+test('only the latest committed story slot contributes progress, including on restart', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'story-slots-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const [slot, time, hash] of [['SARC0001', 200, 'c1e908d2'], ['SARC0015', 100, 'aae49679']]) {
+    const dir = path.join(root, slot + '~test', 'v1');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'manifest'), buildVodkaManifest(slot, 'Story', ['Save Game Data']));
+    fs.writeFileSync(path.join(dir, '0'), JSON.stringify({ CodeSaveBlocks: [{ Name: 'dbf71c51',
+      Data: { Discoverables: [{ DiscoverableType: 3, NameHashes: [hash], Flags: [1] }] } }] }));
+    fs.utimesSync(path.join(dir, 'manifest'), time, time);
+    fs.utimesSync(path.join(dir, '0'), time, time);
+  }
+  const watcher = new VodkaSaveWatcher();
+  watcher.saveDirs = [root];
+  await watcher.scanNow();
+  assert.deepEqual([...watcher.knownHashes], ['c1e908d2']);
+  assert.equal(watcher.lastExtendedProgress.inventoryUnavailable, true);
+  assert.equal(watcher.getStatus().importStatus, 'partial', 'fixture lacks inventory data');
+  const restarted = new VodkaSaveWatcher();
+  restarted.saveDirs = [root];
+  await restarted.scanNow();
+  assert.deepEqual([...restarted.knownHashes], ['c1e908d2']);
+  fs.utimesSync(path.join(root, 'SARC0015~test', 'v1', 'manifest'), 300, 300);
+  const changed = new VodkaSaveWatcher();
+  changed.saveDirs = [root];
+  await changed.scanNow();
+  assert.deepEqual([...changed.knownHashes], ['aae49679']);
+});
+
 test('parseVodkaManifest decodes VODKA length-prefixed container manifest', () => {
   const buf = buildVodkaManifest('SARC0015', '(Autosave) Day Release', [
     'Save Game Header',
@@ -106,6 +135,7 @@ test('VodkaSaveWatcher copies save blobs read-only, ignores .new/.gone, and reso
       },
     });
 
+    watcher.saveDirs = [tmpRoot];
     await watcher.scanNow();
 
     assert.equal(emitted.length, 1);
@@ -131,4 +161,24 @@ test('VodkaSaveWatcher copies save blobs read-only, ignores .new/.gone, and reso
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
+});
+
+test('connect waits for an active scan and retries its cached result', async () => {
+  const watcher = new VodkaSaveWatcher();
+  watcher.saveDirs = [__dirname];
+  watcher._discoverSaveTargets = (_, depth, targets) => targets.push({});
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let calls = 0;
+  watcher._processTarget = async () => {
+    if (watcher.fileFingerprints.has('slot')) return;
+    if (++calls === 1) await gate;
+    watcher.fileFingerprints.set('slot', calls);
+  };
+  const initial = watcher.scanNow();
+  const refresh = watcher.refreshSave();
+  release();
+  await refresh;
+  await initial;
+  assert.equal(watcher.fileFingerprints.get('slot'), 2);
 });

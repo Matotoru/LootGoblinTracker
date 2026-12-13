@@ -1818,9 +1818,9 @@
     }
     if (b[0] === 'line' && b[1]) {
       const k = String(b[1]);
-      const target = Number(b[2] || 1);
-      const field = b[3] || 'count';
       const ln = lineMap.get(k);
+      const target = Number(b[2] ?? ln?.of ?? Infinity);
+      const field = b[3] === 'dollars' ? 'value' : (b[3] || 'count');
       if (ln && Number(ln[field] || 0) >= target) return true;
       if (field === 'count' && Number(lc[k] || 0) >= target) return true;
       return false;
@@ -2242,7 +2242,8 @@
       list.appendChild(item);
     }
 
-    const overallPct = weightTotal > 0 ? (weightedSum / weightTotal) * 100 : 0;
+    const storedPct = state.liveChecklist?.checklist?.overall?.stored;
+    const overallPct = Number.isFinite(storedPct) ? storedPct : (weightTotal > 0 ? (weightedSum / weightTotal) * 100 : 0);
     const pctEl = document.getElementById('overall-pct');
     const barEl = document.getElementById('overall-bar');
     if (pctEl) pctEl.textContent = `${overallPct.toFixed(1)}%`;
@@ -2291,6 +2292,17 @@
   function renderCatalogTable(resetLimit = false) {
     const tbody = document.getElementById('catalog-tbody');
     if (!tbody) return;
+    const details = document.getElementById('unknown-finds');
+    if (details) {
+      const known = new Set(state.catalog.collectibles.map(item => item.hash));
+      const extra = state.activeTab === 'collectibles' ? [...state.progressMap.values()]
+        .filter(p => p.source === 'save_parser' && p.category === 'collectibles' && p.collected &&
+          /^[0-9a-f]{8}$/i.test(p.item_hash) && !known.has(p.item_hash))
+        .map(p => '0x' + p.item_hash) : [];
+      details.hidden = !extra.length;
+      details.querySelector('summary').textContent = window.LootI18n.t('unknown_finds') + ' (' + extra.length + ')';
+      details.querySelector('code').textContent = extra.join(' ');
+    }
     if (resetLimit) {
       state.renderedRowsLimit = 300;
       const wrap = document.querySelector('.catalog-table-wrap');
@@ -2553,7 +2565,17 @@
   }
 
   function handleProgressUpdate(msg, silent = false) {
-    // Handle multi-item batch updates (e.g. from save_watcher)
+    // Import the snapshot in one transaction and redraw only once.
+    if (msg.source === 'save_parser' && msg.items?.length && state.applySaveItems) {
+      state.applySaveItems(msg.items);
+      updateTabCounts();
+      renderThresholdsAndOverall();
+      renderCatalogTable();
+      state.refreshSidebarCounts?.();
+      renderMarkers();
+      return;
+    }
+    // Handle multi-item runtime updates
     if (Array.isArray(msg.items) && msg.items.length > 1) {
       for (const sub of msg.items) {
         handleProgressUpdate({ ...sub, source: sub.source || msg.source || 'server' }, true);
@@ -4424,6 +4446,10 @@
         : Array.isArray(sp.items)
           ? sp.items
           : Object.values(sp);
+      mergeItems(entries, opts);
+    };
+
+    const mergeItems = (entries, opts = {}) => {
       const toSave = [];
       for (const p of entries) {
         if (!p || typeof p !== 'object' || isLegacyWeaponMark(p)) continue;
@@ -4478,6 +4504,11 @@
           }
         }
       }
+    };
+
+    state.applySaveItems = items => {
+      if (Array.isArray(state.lastServerProgress?.items)) state.lastServerProgress.items.push(...items);
+      mergeItems(items);
     };
 
     // Merge server progress

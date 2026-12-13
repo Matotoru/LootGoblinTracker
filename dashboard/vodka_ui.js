@@ -90,9 +90,15 @@
       : 'Start simulated Leonida player telemetry (test without launching GTA VI)';
   }
 
+  function showSaveStatus(status) {
+    const label = document.getElementById('save-import-status');
+    if (label) label.textContent = window.LootI18n.t('save_' + (status || 'waiting'));
+  }
+
   async function refreshVodkaConfig() {
     const { ok, data } = await apiJson('/api/vodka/config');
     if (!ok) return null;
+    showSaveStatus(data.importStatus);
     const det = data.detected || {};
     const vodkaInput = document.getElementById('input-vodka-dir');
     const gameInput = document.getElementById('input-game-dir');
@@ -160,6 +166,22 @@
   }
 
   function initVodkaUI() {
+    document.getElementById('btn-connect-saves')?.addEventListener('click', async event => {
+      if (!window.confirm(window.LootI18n.t('save_consent'))) return;
+      const button = event.currentTarget;
+      button.disabled = true;
+      showSaveStatus('loading');
+      try {
+        const { ok, data } = await apiJson('/api/saves/connect', {
+          method: 'POST', headers: { 'X-Save-Import': 'connect' }
+        });
+        showSaveStatus(ok && data.ok ? data.importStatus : 'error');
+      } catch {
+        showSaveStatus('error');
+      } finally {
+        button.disabled = false;
+      }
+    });
     const setupBtn = document.getElementById('btn-vodka-setup');
     const setupModal = document.getElementById('vodka-modal');
     const setupClose = document.getElementById('btn-vodka-close');

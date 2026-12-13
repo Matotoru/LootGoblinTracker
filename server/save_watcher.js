@@ -8,6 +8,8 @@ const { execFile } = require('child_process');
 
 const TITLE_ID = '7952987A';
 const BRIDGE_SCRIPT = path.join(__dirname, 'save_parser_bridge.py');
+const embeddedPython = path.resolve(__dirname, '../runtime/python/python.exe');
+const defaultPython = process.env.PYTHON_EXE || (fs.existsSync(embeddedPython) ? embeddedPython : 'python');
 const VERSION_DIR_RE = /^v([1-9][0-9]*)$/;
 
 /**
@@ -87,7 +89,7 @@ function copyToTemp(srcFile, tempDir, targetName) {
 
 function runParserBridge(tempFilePath, options = {}) {
   return new Promise((resolve) => {
-    const pythonExe = options.pythonExe || process.env.PYTHON_EXE || 'python';
+    const pythonExe = options.pythonExe || defaultPython;
     const args = [BRIDGE_SCRIPT, tempFilePath];
     if (options.keysPath) {
       args.push('--keys', options.keysPath);
@@ -130,7 +132,7 @@ class VodkaSaveWatcher {
     this.saveDirs = discoverVodkaSaveDirs(options.saveDirs || []);
     this.pollIntervalMs = options.pollIntervalMs || 5000;
     this.keysPath = options.keysPath || process.env.GTA6_SAVE_KEYS || null;
-    this.pythonExe = options.pythonExe || process.env.PYTHON_EXE || 'python';
+    this.pythonExe = options.pythonExe || defaultPython;
     this.catalog = options.catalog || null;
     this.onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
     this.onSaveParsed = typeof options.onSaveParsed === 'function' ? options.onSaveParsed : () => {};
@@ -138,13 +140,14 @@ class VodkaSaveWatcher {
     this.fileFingerprints = new Map();
     this.knownHashes = new Set();
     this.lastScanAt = null;
+    this.importStatus = 'waiting';
     this.lastSaveHeader = null;
     this.lastChecklist = null;
     this.lastGangDetails = {};
     this.lastExploredRegions = null;
     this.lastExtendedProgress = null;
     this._timer = null;
-    this._scanning = false;
+    this.activeScan = null;
   }
 
   start() {
@@ -176,6 +179,7 @@ class VodkaSaveWatcher {
         exists: fs.existsSync(dir),
       })),
       lastScanAt: this.lastScanAt,
+      importStatus: this.importStatus,
       knownHashCount: this.knownHashes.size,
       lastSaveHeader: this.lastSaveHeader,
       lastChecklist: this.lastChecklist,
@@ -316,6 +320,13 @@ class VodkaSaveWatcher {
         return null;
       }
 
+      // Match Save Garage's MAX_FILE before allocating a temporary copy.
+      if (stat.size > 32 * 1024 * 1024) {
+        this.fileFingerprints.set(fingerprintKey, fp);
+        this.importStatus = 'error';
+        return null;
+      }
+
       // Copy save blob to isolated temp directory BEFORE invoking parser
       const copiedBlob = copyToTemp(blobSrcPath, tempDir, 'save_blob.bin');
       const parsed = await runParserBridge(copiedBlob, {
@@ -323,12 +334,14 @@ class VodkaSaveWatcher {
         keysPath: this.keysPath,
       });
 
-      this.fileFingerprints.set(fingerprintKey, fp);
-
       if (!parsed || !parsed.ok) {
+        this.importStatus = 'error';
         return { label, parsed };
       }
 
+      this.fileFingerprints.set(fingerprintKey, fp);
+      this.importStatus = parsed.headerOnly ? (parsed.importStatus || 'header_only')
+        : (parsed.extendedProgress?.compendiumUnavailable || parsed.extendedProgress?.inventoryUnavailable) ? 'partial' : 'ready';
       if (parsed.header) {
         this.lastSaveHeader = parsed.header;
       }
@@ -355,7 +368,9 @@ class VodkaSaveWatcher {
         newItems.push({
           hash: h,
           name: (resolved && resolved.name) || rawItem.name || h,
-          category: rawItem.category === 'vehicles' ? 'vehicles' : (resolved && resolved.category) || rawItem.category || 'unknown',
+          category: ({ vehicle: 'vehicles', vehicles: 'vehicles', collectible: 'collectibles',
+            gang_operation: 'gang_operations', robbery: 'robberies', robbery_location: 'robberies', weapons: 'weapons' })[rawItem.category]
+            || rawItem.category || 'unknown',
           itemType: (resolved && resolved.type) || rawItem.category || 'unknown',
           source: 'save_parser',
           saveLabel: label,
@@ -395,31 +410,47 @@ class VodkaSaveWatcher {
     }
   }
 
+  async refreshSave() {
+    while (this.activeScan) await this.activeScan;
+    this.fileFingerprints.clear();
+    return this.scanNow();
+  }
+
   async scanNow() {
-    if (this._scanning) return [];
-    this._scanning = true;
-    const processed = [];
+    if (this.activeScan) return this.activeScan;
+    this.activeScan = this._scanTargets();
     try {
-      const targets = [];
-      for (const dir of this.saveDirs) {
-        if (fs.existsSync(dir)) {
-          this._discoverSaveTargets(dir, 0, targets);
-        }
-      }
-      for (const target of targets) {
-        const res = await this._processTarget(target);
-        if (res) processed.push(res);
-      }
-      this.lastScanAt = new Date().toISOString();
+      return await this.activeScan;
     } finally {
-      this._scanning = false;
+      this.activeScan = null;
     }
+  }
+
+  async _scanTargets() {
+    const processed = [];
+    const targets = [];
+    for (const dir of this.saveDirs) {
+      if (fs.existsSync(dir)) {
+        this._discoverSaveTargets(dir, 0, targets);
+      }
+    }
+    // Slot numbers are not chronological. Never merge a completed run into a new game.
+    const story = targets.filter(t => t.kind === 'vodka_container' &&
+      /^SARC[0-9]+(?:~|$)/i.test(path.basename(t.containerDir)));
+    const latest = story.map(target => ({ target, time: fs.statSync(target.manifestPath).mtimeMs }))
+      .sort((a, b) => b.time - a.time)[0]?.target;
+    for (const target of latest ? [latest] : targets) {
+      const res = await this._processTarget(target);
+      if (res) processed.push(res);
+    }
+    this.lastScanAt = new Date().toISOString();
     return processed;
   }
 }
 
 module.exports = {
   TITLE_ID,
+  defaultPython,
   parseVodkaManifest,
   discoverVodkaSaveDirs,
   runParserBridge,

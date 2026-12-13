@@ -16,7 +16,7 @@ const {
   saveCalibration,
 } = require('./calibration');
 const { loadDataCatalog } = require('./catalog');
-const { VodkaSaveWatcher } = require('./save_watcher');
+const { VodkaSaveWatcher, defaultPython } = require('./save_watcher');
 const { startMockPlayer } = require('./mock_player');
 const {
   loadConfig,
@@ -41,7 +41,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.3.2';
+const APP_VERSION = '1.3.3-beta.1';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -405,7 +405,19 @@ function createServer(options = {}) {
   function loadExtendedCatalog() {
     if (extendedCatalogCache) return Promise.resolve(extendedCatalogCache);
     const bridgeScript = path.resolve(__dirname, 'save_parser_bridge.py');
-    const pythonExe = options.pythonExe || process.env.PYTHON_EXE || 'python';
+    const catalogFile = path.join(__dirname, 'extended_catalog.json');
+    if (fs.existsSync(catalogFile)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(catalogFile, 'utf8'));
+        if (parsed.ok && ['animals', 'sideMissions', 'trophies'].every(k => parsed[k]?.length)) {
+          extendedCatalogCache = parsed;
+          return Promise.resolve(parsed);
+        }
+      } catch {
+        console.warn('[catalog] Cannot read bundled catalog, rebuilding from Save Garage.');
+      }
+    }
+    const pythonExe = options.pythonExe || defaultPython;
     return new Promise((resolve) => {
       execFile(pythonExe, [bridgeScript, '--catalog-meta'], { timeout: 15000, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, stdout) => {
         if (err) {
@@ -879,12 +891,44 @@ function createServer(options = {}) {
     }
 
     // --- VODKA Zero-CLI Setup, Deploy, Diagnostics, ViceTrace & Companion APIs ---
+    if (req.method === 'POST' && ['/api/saves/connect', '/api/vodka/config'].includes(pathname)) {
+      // Only a deliberate same-origin action from the local setup page can enable this import.
+      const port = httpServer.address().port;
+      const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+      const allowed = ['127.0.0.1', 'localhost'].some(name =>
+        req.headers.origin === 'http://' + name + ':' + port && req.headers.host === name + ':' + port);
+      if (!local || !allowed) {
+        sendJson(res, 403, { ok: false, error: 'Open Setup on the tracker PC.' });
+        return;
+      }
+    }
+
+    if (req.method === 'POST' && pathname === '/api/saves/connect') {
+      if (req.headers['x-save-import'] !== 'connect' || !enableSaveWatcher) {
+        sendJson(res, 403, { ok: false, error: 'Open Setup on the tracker PC.' });
+        return;
+      }
+      const bridge = path.join(__dirname, 'save_parser_bridge.py');
+      execFile(options.pythonExe || defaultPython, [bridge, '--connect-saves'],
+        { timeout: 35000, windowsHide: true }, async (error, stdout) => {
+          try {
+            if (error || !JSON.parse(stdout).ok) throw new Error('connect');
+            await saveWatcher.refreshSave();
+            sendJson(res, 200, { ok: true, importStatus: saveWatcher.importStatus });
+          } catch {
+            sendJson(res, 502, { ok: false, error: 'Save import unavailable. Check the connection and local setup.' });
+          }
+        });
+      return;
+    }
+
     if (req.method === 'GET' && pathname === '/api/vodka/config') {
       const httpAddr = httpServer.address();
       const wsAddr = wss.address();
       sendJson(res, 200, {
         ...detectVodkaEnvironment(options.configPath, options.rootDir || ROOT_DIR),
         mockRunning,
+        importStatus: saveWatcher.importStatus,
         pluginSync: pluginSyncState,
         network: getLanUrls(httpAddr ? httpAddr.port : httpPort, wsAddr ? wsAddr.port : wsPort),
       });

@@ -72,9 +72,10 @@ def extract_from_jsav_bytes(jsav_bytes):
                     {
                         "key": ln.get("key"),
                         "label": ln.get("label"),
-                        "count": ln.get("count"),
+                        "count": ln.get("value") if ln.get("of") else None,
+                        "value": ln.get("value"),
                         "of": ln.get("of"),
-                        "pct": ln.get("pct"),
+                        "pct": ln.get("percent"),
                     }
                     for ln in cl.get("lines", [])
                     if isinstance(ln, dict)
@@ -82,6 +83,20 @@ def extract_from_jsav_bytes(jsav_bytes):
             }
     except Exception:
         checklist_summary = None
+
+    # Indexed JSAVs use hashed column names and typed arrays.
+    if jsav_bytes.startswith(b"JSAV"):
+        import collectibles2 as coll
+        import featurelib as fl
+
+        try:
+            tables = coll._tables(fl.Save(jsav_bytes).text(coll.SEC))
+            for name, table in tables.items():
+                for key, positions in table["pos"].items():
+                    if any(coll._entry(tables, name, i)[1] in (coll.DONE, coll.RETURNED) for i in positions):
+                        add_item(key, "collectible")
+        except (fl.FeatureError, KeyError, ValueError, IndexError):
+            print("Collectible table unavailable", file=sys.stderr)
 
     # 2. Direct JSON extraction for collectibles, robberies, gangs, and vehicles
     try:
@@ -315,7 +330,8 @@ def extract_from_jsav_bytes(jsav_bytes):
                         for key in extended_progress[gname]:
                             add_item(key, "vehicles")
     except Exception:
-        extended_progress["compendiumUnavailable"] = True
+        if jsav_bytes.startswith(b"JSAV"):
+            extended_progress["compendiumUnavailable"] = True
 
     try:
         import sidemissions
@@ -340,11 +356,14 @@ def extract_from_jsav_bytes(jsav_bytes):
 
 
 def parse_save_file(file_path, keys_path=None):
-    raw = Path(file_path).read_bytes()
+    with Path(file_path).open("rb") as stream:
+        raw = stream.read(xboxsave.MAX_FILE + 1)
+    if len(raw) > xboxsave.MAX_FILE:
+        raise ValueError("Save exceeds the supported size")
 
     # Plaintext JSAV JSON
     stripped = raw.lstrip()
-    if stripped.startswith(b"{"):
+    if stripped.startswith(b"{") or raw.startswith(b"JSAV"):
         items, checklist_summary, gang_details, explored_regions, extended_progress = extract_from_jsav_bytes(raw)
         return {
             "ok": True,
@@ -373,10 +392,12 @@ def parse_save_file(file_path, keys_path=None):
 
         if not header_info["encrypted"]:
             try:
-                clear_len = hdr.clear_end - xboxsave.HDR
-                decoded_len = hdr.decoded_end - xboxsave.HDR
+                clear_len = hdr.clear - xboxsave.HDR
+                decoded_len = hdr.decoded - xboxsave.HDR
+                if not (0 < decoded_len <= xboxsave.MAX_JSAV and 0 < clear_len <= len(raw) - xboxsave.HDR):
+                    raise ValueError("Invalid ASAV payload length")
                 lz4_payload = raw[xboxsave.HDR : xboxsave.HDR + clear_len]
-                jsav_bytes = xboxsave.lz4_decompress(lz4_payload, decoded_len)
+                jsav_bytes = xboxsave.lz4_decompress(lz4_payload, limit=decoded_len)
                 items, checklist_summary, gang_details, explored_regions, extended_progress = extract_from_jsav_bytes(jsav_bytes)
                 return {
                     "ok": True,
@@ -405,6 +426,12 @@ def parse_save_file(file_path, keys_path=None):
 
         # Encrypted ASAV: try keys if supplied
         effective_keys_path = keys_path or os.environ.get("GTA6_SAVE_KEYS")
+        if not effective_keys_path and os.environ.get("LOCALAPPDATA"):
+            for folder in ("LootGoblinTracker", "SaveGarage"):
+                candidate = Path(os.environ["LOCALAPPDATA"]) / folder / "xbox" / "keys.json"
+                if candidate.is_file():
+                    effective_keys_path = candidate
+                    break
         if effective_keys_path and Path(effective_keys_path).is_file():
             try:
                 keys = xboxsave.parse_keys(Path(effective_keys_path).read_text(encoding="utf-8"))
@@ -432,7 +459,8 @@ def parse_save_file(file_path, keys_path=None):
                     "gangDetails": {},
                     "exploredRegions": None,
                     "extendedProgress": None,
-                    "note": f"ASAV header parsed; decryption unavailable: {exc}",
+                    "importStatus": "decode_error",
+                    "note": "Could not read the encrypted story save.",
                 }
 
         return {
@@ -445,6 +473,7 @@ def parse_save_file(file_path, keys_path=None):
             "gangDetails": {},
             "exploredRegions": None,
             "extendedProgress": None,
+            "importStatus": "needs_keys",
             "note": "ASAV header parsed (set GTA6_SAVE_KEYS to decrypt full JSAV payload).",
         }
 
@@ -519,7 +548,6 @@ def build_catalog_meta():
             "players": info.get("players"),
         }
         for tid, info in sidemissionsdata.TASKS.items()
-        if info.get("title")
     ]
     side_missions_out.sort(key=lambda x: (x["chapter"] if isinstance(x["chapter"], int) else 99, x["title"].lower()))
 
@@ -617,12 +645,41 @@ def build_catalog_meta():
     }
 
 
+def connect_save_reader():
+    """Fetch the pinned Save Garage input as data, never import or execute it."""
+    import hashlib
+    import urllib.request
+
+    folder = Path(os.environ["LOCALAPPDATA"]) / "LootGoblinTracker" / "xbox"
+    target = folder / "keys.json"
+    if target.exists():
+        xboxsave.parse_keys(target.read_text(encoding="utf-8"))
+        return
+    with urllib.request.urlopen(xboxsave.KEYS_SOURCE_URL, timeout=25) as response:
+        payload = response.read(xboxsave.MAX_KEY_FILE + 1)
+    if hashlib.sha256(payload).hexdigest() != xboxsave.KEYS_SOURCE_SHA256:
+        raise ValueError("Unexpected input")
+    keys = xboxsave.parse_keys(payload.decode("utf-8"))
+    folder.mkdir(parents=True, exist_ok=True)
+    with target.open("x", encoding="utf-8") as output:
+        output.write(xboxsave.keys_json(keys))
+
+
 def main():
     parser = argparse.ArgumentParser(description="Read-only GTA VI save parser bridge")
     parser.add_argument("save_file", nargs="?", default=None, help="Path to copied save file to parse")
     parser.add_argument("--keys", default=None, help="Optional path to save-garage keys file")
     parser.add_argument("--catalog-meta", action="store_true", help="Output extended trophies, challenges, animals, regions & side missions catalog JSON")
+    parser.add_argument("--connect-saves", action="store_true")
     args = parser.parse_args()
+    if args.connect_saves:
+        try:
+            connect_save_reader()
+        except Exception as error:
+            print(json.dumps({"ok": False, "reason": type(error).__name__}))
+            return
+        print(json.dumps({"ok": True}))
+        return
 
     if args.catalog_meta:
         try:
