@@ -196,6 +196,17 @@ for seq, cat, prefix in (
 
 out_extras.write_text(json.dumps(extra_collectibles, indent=2, ensure_ascii=False), encoding="utf-8")
 
+# The save reader supplies labels for these additional live IDs.
+sys.path.insert(0, str(root / "server"))
+import save_parser_bridge as bridge
+
+for item in bridge.additional_collectibles():
+    rows.append((int(item["id"], 16), item["label"]))
+for key in json.loads((root / "server" / "unnamed_collectibles.json").read_text()):
+    rows.append((int(key, 16), f"Collectible 0x{key}"))
+if len({key for key, _ in rows}) != len(rows):
+    raise ValueError("Duplicate live collectible ID")
+
 lines = [
     "#pragma once",
     "#include <cstdint>",

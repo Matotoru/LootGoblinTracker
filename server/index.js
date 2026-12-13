@@ -41,7 +41,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.3.4';
+const APP_VERSION = '1.3.5-beta.1';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -458,6 +458,7 @@ function createServer(options = {}) {
       bySource[item.source] = (bySource[item.source] || 0) + 1;
     }
     return {
+      appVersion: APP_VERSION,
       slotId: saveWatcher.slotId,
       totalTracked: items.length,
       byCategory,

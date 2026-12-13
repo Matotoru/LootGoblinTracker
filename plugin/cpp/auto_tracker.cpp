@@ -9,7 +9,7 @@
 
 #include <shvi/shvi.h>
 
-#include "collectible_hashes.h"
+#include "collectible_scan.h"
 #include "progress_hashes.h"
 #include "weapon_hashes.h"
 #include "murmurhash3.h"
@@ -74,7 +74,7 @@ TrackerWaypoint g_waypoint;
 PendingWaypointCmd g_pending_waypoint{};
 Vec3 g_last_pos{};
 uint32_t g_last_zone_hash = 0;
-std::unordered_set<uint32_t> g_reported_collectibles;
+CollectibleScan g_collectible_scan;
 std::unordered_set<uint32_t> g_reported_weapons;
 std::unordered_set<uint32_t> g_reported_gang_ops;
 std::unordered_set<uint32_t> g_reported_robberies;
@@ -89,7 +89,6 @@ bool g_logged_initial_scan = false;
 bool g_logged_initial_weapon_scan = false;
 bool g_logged_initial_stats_scan = false;
 bool g_logged_initial_ext_scan = false;
-uint64_t g_last_resync_ms = 0;
 uint64_t g_last_weapon_resync_ms = 10000;
 uint64_t g_last_stats_resync_ms = 20000;
 uint64_t g_last_ext_resync_ms = 15000;
@@ -394,59 +393,28 @@ void scan_found_collectibles(const Vec3& player_pos) {
     }
 
     const uint64_t now_ms = now_epoch_ms();
-    const bool do_resync = (now_ms - g_last_resync_ms) >= kCollectibleResyncIntervalMs;
-    if (do_resync) {
-        g_last_resync_ms = now_ms;
-    }
-
-    size_t newly_found = 0;
-    for (size_t i = 0; i < kCollectibleHashCount; ++i) {
-        const auto& entry = kCollectibleHashes[i];
-        const bool already_known = (g_reported_collectibles.find(entry.hash) != g_reported_collectibles.end());
-        if (already_known) {
-            if (do_resync) {
-                ProgressUpdateEvent ev{};
-                ev.ts_ms = now_ms;
-                ev.native_id = kCollectableGetNumFound;
-                ev.source = "runtime_hook";
-                ev.category = "collectibles";
-                ev.item_hash = static_cast<uint64_t>(entry.hash);
-                ev.pos = player_pos;
-                ev.zone_hash = g_last_zone_hash;
-                send_progress_locked(ev);
-            }
-            continue;
-        }
+    g_collectible_scan.step(now_ms, [&](uint32_t key) -> int32_t {
         g_api->native_init(target);
-        g_api->native_push64(static_cast<uint64_t>(entry.hash));
+        g_api->native_push64(key);
         const uint64_t* ret = g_api->native_call();
-        const int32_t count = ret ? static_cast<int32_t>((*ret) & 0xFFFFFFFFULL) : 0;
-        if (count > 0) {
-            g_reported_collectibles.insert(entry.hash);
-            ++newly_found;
-
-            ProgressUpdateEvent ev{};
-            ev.ts_ms = now_ms;
-            ev.native_id = kCollectableGetNumFound;
-            ev.source = "runtime_hook";
-            ev.category = "collectibles";
-            ev.item_hash = static_cast<uint64_t>(entry.hash);
-            ev.pos = player_pos;
-            ev.zone_hash = g_last_zone_hash;
-            send_progress_locked(ev);
-        }
-    }
-
-    if (!g_logged_initial_scan || newly_found > 0) {
+        return ret ? static_cast<int32_t>(*ret & 0xFFFFFFFFULL) : -1;
+    }, [&](uint32_t key) {
+        ProgressUpdateEvent ev{};
+        ev.ts_ms = now_ms;
+        ev.native_id = kCollectableGetNumFound;
+        ev.source = "runtime_hook";
+        ev.category = "collectibles";
+        ev.item_hash = key;
+        ev.pos = player_pos;
+        ev.zone_hash = g_last_zone_hash;
+        send_progress_locked(ev);
+    });
+    if (!g_logged_initial_scan && !g_collectible_scan.cursor) {
         g_logged_initial_scan = true;
-        char msg[160];
-        std::snprintf(
-            msg,
-            sizeof(msg),
-            "auto_tracker: live collectible scan synced %zu found (%zu new) out of %zu hashes",
-            g_reported_collectibles.size(),
-            newly_found,
-            kCollectibleHashCount);
+        size_t found = 0;
+        for (auto ts : g_collectible_scan.sent) if (ts) ++found;
+        char msg[128];
+        std::snprintf(msg, sizeof(msg), "auto_tracker: live collectible scan synced %zu of %zu", found, kCollectibleHashCount);
         log_info(msg);
     }
 }
@@ -932,7 +900,7 @@ void scan_category_deltas(const Vec3& player_pos) {
 void reset_plugin_state() {
     g_last_pos = {};
     g_last_zone_hash = 0;
-    g_reported_collectibles.clear();
+    g_collectible_scan = {};
     g_reported_weapons.clear();
     g_reported_gang_ops.clear();
     g_reported_robberies.clear();
@@ -953,7 +921,6 @@ void reset_plugin_state() {
     g_pending_waypoint = {};
     // Stagger resync epochs so 100% saves never burst all categories on the same tick
     const uint64_t now_ms = now_epoch_ms();
-    g_last_resync_ms = now_ms;
     g_last_weapon_resync_ms = now_ms + 10000ULL;
     g_last_stats_resync_ms = now_ms + 20000ULL;
     g_last_ext_resync_ms = now_ms + 15000ULL;
@@ -1166,9 +1133,9 @@ void script_main(void* /*user*/) {
                     g_udp.send_telemetry(sample);
                 }
 
+                scan_found_collectibles(sample.pos);
                 if (last_collectible_scan_ms == 0 || (ts - last_collectible_scan_ms) >= kCollectibleScanIntervalMs) {
                     last_collectible_scan_ms = ts;
-                    scan_found_collectibles(sample.pos);
                     scan_found_weapons(ped, sample.pos);
                     scan_found_stats(sample.pos);
                     scan_extended_progress(sample.pos);

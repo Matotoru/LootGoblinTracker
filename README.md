@@ -30,16 +30,22 @@ Local **100% completion auto-tracker** and interactive **HiDPI Leonida map** for
 
 For encrypted saves, select **Connect save import** in Setup. Known Standout vehicles are matched by preset ID after saving. The LAN companion is read-only. Use the gaming PC for GPS, calibration and setup.
 
+### When progress updates
+
+- **During play.** With the ASI plugin installed, the tracker checks 1,608 collectible IDs in six batches. A full pass takes about a second at normal speed. A pickup appears before saving only if the game reports its individual count. Driving a recognized base model can also register live.
+- **After saving.** The **Game collection** panel shows discoveries in the last written story save, including people, animals, vehicles, weapons and equipment. Standout variants and entries without a live signal require a save. The tracker checks for changes every five seconds. A shop discovery alone does not count as owning a unique variant.
+- **Coverage.** A list of IDs does not guarantee a live signal for every item. Unnamed entries appear by ID. The collection panel is separate from the completion checklist and requires profile sync.
+
 ### Key Features
 
 - **Smooth GPU-Optimized Leonida Map:** Single-Canvas 2× Retina Sprite-Atlas marker renderer (`28px` spatial hit-grid, zero DOM pin thrashing or edge pop-in) + 180-tile LRU cache (`Day` / `Night`), `Hide Found` toggle, smooth auto-centering popups, and crisp `14×14 px` player dot.
-- **Full Auto-Tracking (`auto_tracker.asi` + read-only save watcher):**
+- **Automatic tracking (`auto_tracker.asi` + read-only save watcher):**
   - **35 official 100% completion thresholds** with real completion weights, **4 Extended Tabs** (`Challenges`, `Trophies`, `Animals`, `Side Missions`), and full **Vehicles** (600+ Base & Standout across 16 classes) & **Weapons** (200+ Unique & Standard Issue) compendiums.
-  - **1,360** collectible hashes (including individual Collectible Card sets, Meteorites, Style Magazines, Kenton's Treasures, Doubloons, Wyman cars, and more).
+  - **1,608** collectible IDs (including individual Collectible Card sets, Meteorites, Style Magazines, Kenton's Treasures, Doubloons, Wyman cars, and more).
   - **Illegal Operations (`40/40`)** with a hybrid **`KEY VALUABLES`** HUD inside each hideout card: previews safes, luxury watches, standout vehicles, and unique/legendary weapons, syncs live with save slots, and lets you toggle or jump straight to each valuable.
   - **Robberies, Standout Vehicles (`16` vehicle classes), Random Events** (transient script thread detector), plus separate **`Kitty Litter Labs`** and **`Skunk Ape Effigies (Kirk's)`** filters.
-- **GPS и карта.** Кнопка `📍 Waypoint` задаёт цель в игре. Метка трекера исчезает в радиусе 20 м. Можно планировать маршрут, ставить заметки правой кнопкой мыши и отключать след игрока. Выбранные фильтры и настройка следа сохраняются для каждого профиля в текущем браузере.
-- **Плейлисты.** В строке `Unique Playlists Completed` выберите число завершённых плейлистов из игры. Найденные плакаты отмечаются на карте отдельно. Сброс ручных отметок отменяет этот выбор.
+- **GPS and map.** Use the Waypoint button to set an in-game destination. The tracker clears its marker within 20 m. You can plan routes, right-click to add notes and hide the player trail. The browser remembers trail and filter settings per profile.
+- **Playlists.** Set Unique Playlists Completed to the number shown in the game. Poster discoveries are tracked separately. Resetting manual marks clears the selection.
 - **Local In-App Self-Updater & One-Click Data Updater:** **`⬆ Update`** downloads & verifies releases via SHA-256 right inside the dashboard (preserving configs & progress) with an optional Beta Update Channel toggle, **`Auto-Sync`** keeps `auto_tracker.asi` updated automatically, and **`↻ Update Map Data`** pulls upstream map updates directly from GitHub.
 - **Bilingual UI (`EN / RU`), Mobile Layout & Streamer OBS `/overlay`:** Full interface translation, quick filter presets, multi-profile save switching, responsive mobile view, LAN QR second-screen mode, and transparent **`/overlay`** widget for OBS/streamers.
 
@@ -67,6 +73,7 @@ Huge thanks to the authors and contributors of the open-source projects, databas
 
 #### Contributors
 - **[Matotoru](https://github.com/Matotoru)** — Project creator, direction, testing, and release maintainer.
+- **Codex** — collection tracking, dashboard and release testing.
 - **Antigravity** *(Google DeepMind)* — AI co-author & engineering assistant (architecture, C++ plugin, backend, UI, and testing).
 
 #### Runtime & Modding Infrastructure
@@ -121,15 +128,22 @@ Contributions, bug reports, missing hashes/coordinates, and PRs are welcome!
 
 Для зашифрованных сохранений нажмите **Подключить сохранения** в настройках. После сохранения игры трекер распознаёт известные машины Standout по идентификатору варианта. По локальной сети доступны просмотр карты и прогресса. GPS, калибровка и настройки доступны на игровом ПК.
 
+### Когда засчитывается прогресс
+
+- **Во время игры.** Установленный ASI-плагин проверяет 1 608 предметов за шесть проходов. Полный цикл обычно занимает около секунды. Подбор засчитывается до сохранения, если игра уже обновила счётчик конкретного предмета. Вождение известной базовой модели машины тоже может засчитаться сразу.
+- **После сохранения.** В блоке **«Коллекция в игре»** видны открытия из последнего записанного сюжетного слота. Это персонажи, животные, транспорт, оружие и снаряжение. Для Standout и предметов без сигнала от плагина нужно сохранение. Трекер проверяет изменения каждые пять секунд. Просмотр уникального варианта в магазине не подтверждает владение.
+- **Ограничения.** Игра может передавать сведения о некоторых предметах только через сохранение. Если название неизвестно, трекер показывает ID. Для просмотра коллекции включите синхронизацию профиля. Условия прохождения на 100% считаются отдельно.
+
 ### Основные возможности
 
 - **Быстрая карта Леониды (оптимизация GPU):** единый 2× Retina `<canvas>`-слой маркеров со спрайт-атласом и пространственной сеткой кликов (без подгрузки точек с краёв и пересоздания тысяч SVG) + LRU-кэш на `180` тайлов (`Day` и `Night`), автоцентрирование карточек, точка игрока (`14×14 px`) и фильтр `Hide Found`.
-- **Полный автотрекер (`auto_tracker.asi` + read-only парсер сейвов):**
+- **Автоматический учёт (`auto_tracker.asi` + read-only парсер сейвов):**
   - **Все 35 официальных целей прогресса на 100%**, **4 расширенных вкладки** (`Challenges`, `Trophies`, `Animals`, `Side Missions`) и полные каталоги **Vehicles** (`600+` базовых и стендаут-авто по **16 классам**) и **Weapons** (`200+` уникальных и обычных стволов).
-  - **1 360** коллекционных хэшей (коллекционные карточки по сетам, метеориты, журналы стиля, сокровища Кентона, дублоны, машины Уаймана и др.).
+  - **1 608** коллекционных предметов (коллекционные карточки по сетам, метеориты, журналы стиля, сокровища Кентона, дублоны, машины Уаймана и др.).
   - **Illegal Operations (`40/40`)** с блоком **`KEY VALUABLES`** в карточке логова: предпросмотр сейфов, часов, уникальных авто и оружия, живая синхронизация со слотами сейва и переход к ценности.
   - **Ограбления, стендаут-автомобили по классам, рандомные ивенты** и раздельные фильтры **`Kitty Litter Labs`** и **`Skunk Ape Effigies (Kirk's)`**.
-- **GPS-вейпоинты в игру и планировщик маршрута:** кнопка **`📍 Waypoint`** в карточке любой точки ставит метку прямо на внутриигровую карту и мини-радар; также доступны планировщик маршрута, заметки на карте (`ПКМ`) и визуальный **Туман войны** (52 региона).
+- **GPS и карта.** Кнопка `📍 Waypoint` задаёт цель в игре. Метка трекера исчезает в радиусе 20 м. Можно планировать маршрут, ставить заметки правой кнопкой мыши и отключать след игрока. Выбранные фильтры и настройка следа сохраняются для каждого профиля в текущем браузере.
+- **Плейлисты.** В строке `Unique Playlists Completed` выберите число завершённых плейлистов из игры. Найденные плакаты отмечаются на карте отдельно. Сброс ручных отметок отменяет этот выбор.
 - **Локальное автообновление трекера и плагина:** кнопка **`⬆ Update`** скачивает и проверяет SHA-256 архива прямо внутри приложения (сохраняя настройки и прогресс) с поддержкой бета-канала, трекер сам обновляет установленный `.asi`-плагин, а **`↻ Update Map Data`** подтягивает свежие точки карты с GitHub.
 - **Языки `EN / RU`, мобильная версия и OBS-виджет `/overlay`:** переключение языка, быстрые пресеты фильтров, профили сохранений, адаптивный мобильный режим, QR-код для второго экрана и прозрачный виджет `/overlay` для OBS.
 
@@ -157,6 +171,7 @@ node --test test/*.test.js
 
 #### Авторы и контрибьюторы
 - **[Matotoru](https://github.com/Matotoru)** — создатель проекта, идеи, тестирование и публикация релизов.
+- **Codex** — отслеживание коллекции, интерфейс и проверка сборок.
 - **Antigravity** *(Google DeepMind)* — AI-соавтор разработки (архитектура, C++-плагин, бэкенд, интерфейс и тестирование).
 
 #### Среда запуска и моддинг-инфраструктура

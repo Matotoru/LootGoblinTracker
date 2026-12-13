@@ -301,6 +301,7 @@ body {
 
 /* Sidebar */
 .sidebar {
+  scroll-padding-bottom: 44px;
   background: var(--bg-panel);
   border-right: 1px solid var(--border-subtle);
   display: flex;
@@ -355,32 +356,28 @@ body {
   margin-bottom: 6px;
 }
 
-.chip-grid {
+.project-footer {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border-subtle);
+  z-index: 2;
+}
+
+#project-link {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--neon-cyan);
+  text-decoration: none;
 }
 
-.chip {
-  padding: 4px 8px;
-  font-size: 11px;
-  border-radius: 999px;
-  border: 1px solid var(--border-subtle);
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.chip:hover {
-  border-color: rgba(0, 240, 255, 0.45);
-  color: var(--text-primary);
-}
-
-.chip.active {
-  background: rgba(0, 240, 255, 0.18);
-  border-color: var(--neon-cyan);
-  color: #ffffff;
-}
+#project-link strong { color: #dddff3; }
+#project-link:hover, #project-link:focus-visible { text-decoration: underline; }
 
 .toggle-list {
   display: flex;
@@ -610,6 +607,23 @@ body {
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--neon-cyan);
+}
+
+#saved-collection {
+  max-height: min(22vh, 185px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+#saved-collection summary {
+  cursor: pointer;
+  color: var(--accent-cyan, #52ddfa);
+}
+
+#saved-collection details {
+  padding-left: 12px;
 }
 
 #unknown-finds {
@@ -1663,37 +1677,6 @@ body {
   font-size: 12px;
   flex: 1;
   min-width: 120px;
-}
-.filter-label-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-.regions-explored-badge {
-  font-size: 10px;
-  font-weight: 700;
-  color: #7df6ff;
-  background: rgba(0, 240, 255, 0.1);
-  border: 1px solid rgba(0, 240, 255, 0.25);
-  border-radius: 999px;
-  padding: 1px 7px;
-  text-transform: none;
-  letter-spacing: 0;
-}
-.chip.is-visited {
-  position: relative;
-  border-color: rgba(79, 209, 117, 0.48);
-}
-.chip.is-visited::after {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #4fd175;
-  margin-left: 5px;
-  vertical-align: middle;
 }
 .map-search-empty {
   padding: 10px 8px;
