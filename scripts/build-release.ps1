@@ -96,7 +96,9 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
    - Напротив Saves укажите папку сейвов (data\7952987A или %LOCALAPPDATA%\larp\data\7952987A).
    - Нажмите "Save Paths" -> "Install Plugin to VODKA / LARPCity".
 4. Запустите игру через VODKA или LARPCity (series-x.cmd / series-s.cmd).
-   - Плагин отслеживает перемещение и новые находки.
+   - Плагин отслеживает перемещение и проверяет 1 608 предметов. Подбор засчитывается до сохранения,
+     если игра сразу сообщает количество найденных предметов с этим ID.
+   - Блок «Коллекция в игре», Standout и находки без такого сигнала обновляются только после сохранения.
 5. Если сохранение зашифровано, нажмите «Подключить сохранения» в настройках трекера на игровом ПК.
    Подтвердите загрузку проверенных данных формата. Сохранения остаются на вашем ПК.
    Уже настроенный Save Garage распознаётся автоматически. Трекер читает последний сюжетный слот.
@@ -182,7 +184,7 @@ foreach ($vf in $vendorFiles) {
 $meta = & $reader -B (Join-Path $stageDir 'server\save_parser_bridge.py') --catalog-meta
 if ($LASTEXITCODE) { throw 'Could not load packaged save reader' }
 $catalog = $meta | ConvertFrom-Json
-if (!$catalog.ok -or !$catalog.animals.Count -or !$catalog.sideMissions.Count -or $catalog.trophies.Count -ne 55 -or $catalog.standouts.Count -lt 200 -or $catalog.extraCollectibles.Count -ne 151) {
+if (!$catalog.ok -or !$catalog.animals.Count -or !$catalog.sideMissions.Count -or $catalog.trophies.Count -ne 55 -or $catalog.standouts.Count -lt 200 -or $catalog.extraCollectibles.Count -ne 151 -or $catalog.unnamedCollectibles.Count -ne 97) {
     throw 'Incomplete extended catalog in release'
 }
 [System.IO.File]::WriteAllText((Join-Path $stageDir 'server\extended_catalog.json'), $meta, [System.Text.UTF8Encoding]::new($false))

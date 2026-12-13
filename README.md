@@ -8,7 +8,7 @@
 
 An interactive map of Leonida and a progress tracker for GTA VI on Windows with **VODKA** or **LARPCity**. See your position, find missing collectibles and send a destination to the in-game GPS. If you’re partway through a playthrough, the tracker can read your existing story save.
 
-[**Download the stable release**](https://github.com/Matotoru/LootGoblinTracker/releases/latest) · [Try the beta](https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.5-beta.1) · [Report a problem](https://github.com/Matotoru/LootGoblinTracker/issues)
+[**Download the stable release**](https://github.com/Matotoru/LootGoblinTracker/releases/latest) · [All releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report a problem](https://github.com/Matotoru/LootGoblinTracker/issues)
 
 ## First launch
 
@@ -35,11 +35,11 @@ An interactive map of Leonida and a progress tracker for GTA VI on Windows with 
 
 **Discovery and ownership** are tracked separately. Seeing a unique weapon in a shop does not by itself confirm ownership. The 35 completion goals have their own requirements, so the number of entries in a catalog can differ from the number that counts toward 100%.
 
-### Stable and beta
+### New in [1.3.5](https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.5)
 
-**Stable 1.3.4** checks 1,360 collectible IDs during play. **[Beta 1.3.5-beta.1](https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.5-beta.1)** checks 1,608 in roughly one second per full pass. A pickup appears before saving only if the game updates its individual counter. Live detection is still being tested.
+The plugin checks 1,608 collectible IDs in six batches. A full pass takes roughly one second. A pickup appears before saving only when the game updates its individual counter. Other supported finds appear after the game writes a story save.
 
-The beta also adds **Game collection** above the checklist. It lists people, animals, vehicles, weapons and equipment discovered in the latest story save. Entries with no known name show their ID.
+**Game collection** above the checklist lists people, animals, vehicles, weapons and equipment discovered in the latest story save. Entries with no known name show their ID. Check the installed version and open GitHub at the bottom of the filter sidebar.
 
 ## Using the tracker
 

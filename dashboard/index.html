@@ -81,22 +81,6 @@
         <section class="panel-section">
           <h2 class="section-title" data-i18n="map_filters">Map Filters</h2>
           <div class="filter-group">
-            <div class="filter-label filter-label-row">
-              <span data-i18n="regions">Regions</span>
-              <span class="regions-explored-badge" id="regions-explored-badge" title="Named regions visited in-game">0 / 52 explored</span>
-            </div>
-            <div class="chip-grid" id="region-chips">
-              <button class="chip active" data-region="all">All</button>
-              <button class="chip" data-region="vice-city">Vice City</button>
-              <button class="chip" data-region="port-gellhorn">Port Gellhorn</button>
-              <button class="chip" data-region="leonida-keys">Leonida Keys</button>
-              <button class="chip" data-region="mount-kalaga">Mount Kalaga</button>
-              <button class="chip" data-region="ambrosia">Ambrosia</button>
-              <button class="chip" data-region="grassrivers">Grassrivers</button>
-            </div>
-          </div>
-
-          <div class="filter-group">
             <div class="filter-label" data-i18n="quick_presets">Quick Presets</div>
             <div class="filter-presets" id="filter-presets">
               <button type="button" class="preset-btn" data-preset="100" data-i18n="preset_100">100% Only</button>
@@ -125,6 +109,12 @@
             <div class="empty-hint">Loading thresholds…</div>
           </div>
         </section>
+        <footer class="project-footer">
+          <a id="project-link" href="https://github.com/Matotoru/LootGoblinTracker" target="_blank" rel="noopener noreferrer">
+            <span>LootGoblin <strong id="project-version"></strong></span>
+            <span>GitHub ↗</span>
+          </a>
+        </footer>
       </aside>
 
       <!-- Map Pane -->
@@ -209,6 +199,10 @@
             </button>
           </div>
 
+          <details id="saved-collection" hidden>
+            <summary></summary>
+            <div></div>
+          </details>
           <details id="unknown-finds" hidden>
             <summary></summary>
             <code></code>

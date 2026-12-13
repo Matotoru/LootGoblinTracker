@@ -89,13 +89,18 @@ from unittest.mock import patch
 sample = json.dumps({"CodeSaveBlocks": [{"Name": "dbf71c51", "Data": {"DiscoverableMemoryData": [{
     "DiscoverableType": 3, "NameHashes": {"$data": [0xc1e908d2, 0x1044926f]}, "Flags": {"$data": [3,0]}
 }]}}]}).encode()
-rows = [{'id':'0094be96', 'name':'weaponkit_test', 'discovered':True},
+rows = [{'id':'2468abcd', 'name':'weaponspec_hidden', 'discovered':True,'flag':2},
+        {'id':'0094be96', 'name':'weaponkit_test', 'discovered':True},
         {'id':'026f10c5', 'name':'weaponkit_owned', 'discovered':True},
         {'id':'11223344', 'name':'weaponspec_test', 'discovered':True}]
 cars = {'group':'vehicles', 'entries':[], 'otherListed':[{'id':'e54c8bcf','flag':1},{'id':'deadbeef','flag':1}]}
-with patch.object(compendium, 'read', return_value={'types':[cars,{'group':'weapons','entries':rows}]}), \
+with patch.object(compendium, '_lists', return_value={5:[(0x0094be96,1),(0x026f10c5,1)]}), patch.object(compendium, 'read', return_value={'types':[cars,{'group':'weapons','entries':rows}]}), \
      patch.object(weaponunlocks.fl, 'Save'), patch.object(weaponunlocks, 'owned', return_value={0x026f10c5: ('player',)}):
     items, _, _, _, extended = bridge.extract_from_jsav_bytes(sample)
+    assert [r['id'] for r in extended['collection']['vehicles']] == ['c1e908d2']
+    grouped = bridge.extract_from_jsav_bytes(b'JSAV')[-1]
+    assert [r['id'] for r in grouped['collection']['weapons']] == ['0094be96','026f10c5']
+    assert grouped['weapons']==['026f10c5','11223344']
     with patch.object(weaponunlocks, 'owned', side_effect=ValueError):
         fallback, _, _, _, partial = bridge.extract_from_jsav_bytes(sample)
     print(json.dumps([items, extended['weapons'], fallback, partial]))
@@ -149,4 +154,22 @@ print(json.dumps([len(catalog['standouts']), len(ep['standouts'])]))
   const [total,found] = JSON.parse(result);
   assert.ok(total >= 200);
   assert.equal(found,1);
+});
+
+test('indexed collection includes all discovered groups without granting ownership', () => {
+  const script = `
+import sys,json
+sys.path.insert(0,sys.argv[1])
+import save_parser_bridge as bridge, compendium, featurelib
+from unittest.mock import patch
+lists = {0:[(11,1),(11,1)],1:[(12,3),(13,0),(17,2)],3:[(14,1)],5:[(15,1)],6:[(16,1)]}
+with patch.object(featurelib,'Save'), patch.object(compendium,'_lists',return_value=lists), patch.object(compendium,'read',side_effect=ValueError):
+    ep=bridge.extract_from_jsav_bytes(b'JSAV')[-1]
+    print(json.dumps([ep['collection'],ep['weapons']]))
+`;
+  const [groups, owned] = JSON.parse(require('node:child_process').execFileSync('python',
+    ['-c', script, require('node:path').resolve(__dirname, '..')], {encoding:'utf8'}));
+  assert.deepEqual(Object.fromEntries(Object.entries(groups).map(([k,v])=>[k,v.map(x=>x.id)])),
+    {people:['0000000b'],animals:['0000000c'],vehicles:['0000000e'],weapons:['0000000f'],equipment:['00000010']});
+  assert.deepEqual(owned, []);
 });

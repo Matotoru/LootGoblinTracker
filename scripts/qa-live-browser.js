@@ -203,7 +203,7 @@ async function run() {
 
     // 2. Beta UI Visibility, Clipping & z-index
     const uiBox = await cdp.eval(
-      `const ids = ['regions-explored-badge', 'map-global-search', 'profile-select', 'btn-profile-new', 'btn-reset-manual'];
+      `const ids = ['project-link', 'map-global-search', 'profile-select', 'btn-profile-new', 'btn-reset-manual'];
        const boxes = {};
        for (const id of ids) {
          const el = document.getElementById(id);
@@ -221,7 +221,7 @@ async function run() {
     assert.ok(uiBox.tbZ >= 1100, `.map-toolbar z-index (${uiBox.tbZ}) must be >= 1100`);
     assert.ok(uiBox.sfRight <= uiBox.vw, `#catalog-status-filter clipped (${uiBox.sfRight} > ${uiBox.vw})`);
     assert.equal(uiBox.hasUpdatePill, true, '#btn-app-update must exist');
-    record('2. Beta UI Visibility & z-index', `badge="${uiBox.boxes['regions-explored-badge'].text}", toolbarZ=${uiBox.tbZ}, statusRight=${uiBox.sfRight}/${uiBox.vw}`);
+    record('2. Beta UI Visibility & z-index', `badge="${uiBox.boxes['project-link'].text}", toolbarZ=${uiBox.tbZ}, statusRight=${uiBox.sfRight}/${uiBox.vw}`);
 
     // 3. Global Map Search -> Dropdown visibility -> Click -> Open Marker Popup
     await cdp.eval(
@@ -310,6 +310,13 @@ async function run() {
     );
     record('5. Manual Mark & Profile Isolation', `profile2="${p2BtnState}" (${profile2Switched}), default="${defBtnState}"`);
 
+    await sendUdpJson(UDP_PORT, '127.0.0.1', {
+      type: 'progress_update', source: 'runtime_hook', category: 'collectibles',
+      item_hash: '0x0000000001832c64', collected: true
+    });
+    await cdp.waitFor(`return document.querySelector('#tab-cnt-collectibles').textContent === '1/1608';`,
+      'Live unnamed pickup before any save');
+
     // 6. Live UDP Injection (port 8766) covering all 6 exact-hash pin types + gang slots + checklist + region
     await sendUdpJson(UDP_PORT, '127.0.0.1', {
       type: 'gang_slot_update',
@@ -352,12 +359,12 @@ async function run() {
     });
 
     // 7. Verify Live Region, Thresholds, KEY VALUABLES, and ALL 6 exact-hash pin counters
-    const liveRegion = await cdp.waitFor(
-      `const txt = document.getElementById('regions-explored-badge')?.textContent?.trim();
-       const chipVisited = document.querySelector('.chip[data-region="vice-city"]')?.classList.contains('is-visited');
-       return txt && !txt.startsWith('0 /') && chipVisited ? { txt, chipVisited } : null;`,
-      'Explored regions badge + Vice City chip .is-visited'
+    const checkRegion = () => cdp.waitFor(
+      `const data = await (await fetch('/api/progress', {cache:'no-store'})).json();
+       return data.exploredRegions.visited.some(r => r.slug === 'vicecity') ? {txt:'Vice City'} : null;`,
+      'Region remains tracked for trophies without a sidebar filter'
     );
+    const liveRegion = await checkRegion();
     const liveThresholds = await cdp.waitFor(
       `const txt = document.getElementById('thresholds-list')?.innerText || '';
        return txt.includes('12/') && txt.includes('7/') && txt.includes('3/') ? txt.slice(0, 140) : null;`,
@@ -419,12 +426,7 @@ async function run() {
        return toasts.includes('Manual marks cleared');`,
       'Toast confirming manual marks cleared'
     );
-    const liveRegionAfterReset = await cdp.waitFor(
-      `const txt = document.getElementById('regions-explored-badge')?.textContent?.trim();
-       const chipVisited = document.querySelector('.chip[data-region="vice-city"]')?.classList.contains('is-visited');
-       return txt && !txt.startsWith('0 /') && chipVisited ? txt : null;`,
-      'Explored regions preserved after Reset Manual'
-    );
+    const liveRegionAfterReset = (await checkRegion()).txt;
     await cdp.eval(
       `const inp = document.getElementById('map-global-search');
        inp.value = 'Grayson Rail Tunnel';
@@ -450,20 +452,15 @@ async function run() {
     );
     record('9. Reset Manual Preserves Auto Progress', `manualNow="${manualCleared}", autoPreserved="${autoPreserved}", region="${liveRegionAfterReset}"`);
 
-    // 10. Region Filter Chips + Auto-Reset on Search Jump
-    const beforeRegionMc = await cdp.eval(`return Number(document.getElementById('marker-count')?.textContent || '0');`);
-    await cdp.eval(`document.querySelector('.chip[data-region="vice-city"]')?.click();`);
-    const vcMc = await cdp.waitFor(
-      `const mc = Number(document.getElementById('marker-count')?.textContent || '0');
-       const active = document.querySelector('.chip[data-region="vice-city"]')?.classList.contains('active');
-       return active && mc > 0 && mc < ${beforeRegionMc} ? mc : null;`,
-      'Vice City region chip filters visible markers'
-    );
-    await cdp.eval(`document.querySelector('.chip[data-region="port-gellhorn"]')?.click();`);
-    await cdp.waitFor(
-      `return document.querySelector('.chip[data-region="port-gellhorn"]')?.classList.contains('active');`,
-      'Port Gellhorn chip activated'
-    );
+    // 10. Version and repository link in the sidebar footer
+    const footerVisible = () => cdp.eval(`
+      const link = document.getElementById('project-link');
+      const box = link.getBoundingClientRect();
+      return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
+        link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
+        link.textContent.includes('v1.3.5') && box.bottom <= innerHeight && box.width > 0 &&
+        link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
+    assert.equal(await footerVisible(), true);
     await cdp.eval(
       `const inp = document.getElementById('map-global-search');
        inp.value = 'Crowex Octane';
@@ -476,11 +473,7 @@ async function run() {
        return true;`,
       'Jump to non-Port-Gellhorn marker via search'
     );
-    const resetChipAll = await cdp.waitFor(
-      `return document.querySelector('.chip[data-region="all"]')?.classList.contains('active') ? true : null;`,
-      'Region chip automatically resets to All on cross-region jump'
-    );
-    record('10. Region Filter Chips & Auto-Reset', `all=${beforeRegionMc}, viceCity=${vcMc}, autoResetAll=${resetChipAll}`);
+    record('10. Sidebar version and GitHub link', 'Correct URL and installed version, no region chips');
 
     // 11. All 5 Catalog Tabs + Jump Popup on Weapons & Gang Ops
     const tabResults = {};
@@ -604,20 +597,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & Zero Console Errors
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.3.4', 'Update API must report 1.3.4');
+    assert.equal(updateApi.currentVersion, '1.3.5', 'Update API must report 1.3.5');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.3.4';
+       pill.textContent = '⬆ Update v1.3.5';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.3.4',
-           latestVersion: '1.3.4',
+           currentVersion: '1.3.5',
+           latestVersion: '1.3.5',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.3.4/LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.4',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.3.5/LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.5',
            canSelfUpdate: true
          });
        }
@@ -673,7 +666,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.3.4') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.3.5') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -858,6 +851,7 @@ async function run() {
     );
     await cdp.eval(`document.querySelector('#mobile-nav .mob-nav-btn[data-mob-pane="filters"]')?.click();`);
     await cdp.waitFor(`return getComputedStyle(document.querySelector('.sidebar')).display !== 'none';`, 'Mobile Filters pane opens');
+    assert.equal(await footerVisible(), true);
     await cdp.eval(`document.querySelector('#mobile-nav .mob-nav-btn[data-mob-pane="catalog"]')?.click();`);
     await cdp.waitFor(`return getComputedStyle(document.querySelector('.catalog-pane')).display !== 'none';`, 'Mobile Checklist pane opens');
     await cdp.eval(`document.querySelector('#mobile-nav .mob-nav-btn[data-mob-pane="map"]')?.click();`);
@@ -913,7 +907,6 @@ async function run() {
       count.value = '3';
       count.dispatchEvent(new Event('change'));
       document.querySelector('[data-preset="weapons"]').click();
-      document.querySelector('[data-region="vice-city"]').click();
       document.querySelector('#btn-hide-found').click();
       document.querySelector('[data-tab="vehicles"]').click();
       const search = document.querySelector('#catalog-search');
@@ -931,7 +924,7 @@ async function run() {
       ]);`);
     await reload();
     await cdp.waitFor(`return document.querySelector('[data-preset="weapons"].active') &&
-      document.querySelector('[data-region="vice-city"].active') && document.querySelector('#btn-hide-found.active') &&
+      document.querySelector('#btn-hide-found.active') &&
       document.querySelector('#btn-trail[aria-pressed="false"]') && document.querySelector('[data-tab="vehicles"].active') &&
       document.querySelector('#catalog-status-filter').value === 'remaining' &&
       document.querySelector('#catalog-search').value === 'Banshee' &&

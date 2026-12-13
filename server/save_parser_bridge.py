@@ -116,10 +116,29 @@ def additional_collectibles():
     return rows
 
 
+def format_collection(lists, presets, aliases):
+    """Report discoveries separately from ownership and completion thresholds."""
+    import compendium as comp
+    groups = {comp.T_PEOPLE: "people", **{v: k for k, v in comp.GROUPS.items()}, comp.T_EQUIPMENT: "equipment"}
+    result = {}
+    for kind, group in groups.items():
+        labels = {c["hash"]: c["label"] or c["name"] for c in comp.CANDIDATES.get(kind, [])}
+        found = {}
+        for key, flag in lists.get(kind, []):
+            if not flag & 1:
+                continue
+            item_id = norm_hash(key)
+            variant = presets.get(aliases.get(item_id)) if group == "vehicles" else None
+            label = variant or labels.get(key) or comp._labels(key)
+            found[item_id] = {"id": item_id, "label": label or f"0x{item_id}"}
+        result[group] = list(found.values())
+    return result
+
+
 def extract_from_jsav_bytes(jsav_bytes):
     items = []
     unnamed = []
-    _, preset_ids = standout_presets()
+    presets, preset_ids = standout_presets()
     found_presets = set()
     seen = set()
     gang_details = {}
@@ -199,6 +218,7 @@ def extract_from_jsav_bytes(jsav_bytes):
     except Exception:
         doc = None
 
+    plain_lists = {}
     if isinstance(doc, dict):
         blocks = doc.get("CodeSaveBlocks", [])
         if isinstance(blocks, list):
@@ -254,7 +274,8 @@ def extract_from_jsav_bytes(jsav_bytes):
                         for grp in lists:
                             if not isinstance(grp, dict):
                                 continue
-                            if grp.get("DiscoverableType") == 3:
+                            kind = grp.get("DiscoverableType")
+                            if kind in (0, 1, 3, 5, 6):
                                 hashes = grp.get("NameHashes") or []
                                 flags = grp.get("Flags") or []
                                 if isinstance(hashes, dict):
@@ -263,8 +284,11 @@ def extract_from_jsav_bytes(jsav_bytes):
                                     flags = flags.get("$data") or []
                                 if isinstance(hashes, list) and isinstance(flags, list):
                                     for vh, vf in zip(hashes, flags):
-                                        if isinstance(vf, int) and vf & 1:
-                                            add_item(vh, "vehicles", extra={"flags": vf})
+                                        key = norm_hash(vh)
+                                        if key and isinstance(vf, int) and vf & 1:
+                                            plain_lists.setdefault(kind, []).append((int(key, 16), vf))
+                                            if kind == 3:
+                                                add_item(vh, "vehicles", extra={"flags": vf})
 
     # 3. Also run save-garage's dedicated readers when available
     try:
@@ -393,6 +417,16 @@ def extract_from_jsav_bytes(jsav_bytes):
         owned_kits = set()
         extended_progress["inventoryUnavailable"] = True
 
+    if jsav_bytes.startswith(b"JSAV"):
+        try:
+            import compendium
+            lists = compendium._lists(fl.Save(jsav_bytes).text(compendium.SEC))
+            extended_progress["collection"] = format_collection(lists, presets, preset_ids)
+        except (fl.FeatureError, KeyError, ValueError, TypeError, IndexError):
+            print("Collection table unavailable", file=sys.stderr)
+    elif plain_lists:
+        extended_progress["collection"] = format_collection(plain_lists, presets, preset_ids)
+
     try:
         import compendium
 
@@ -407,11 +441,11 @@ def extract_from_jsav_bytes(jsav_bytes):
                         if not isinstance(entry, dict) or not entry.get("id"):
                             continue
                         is_kit = str(entry.get("name") or "").lower().startswith("weaponkit_")
-                        if (norm_hash(entry["id"]) in owned_kits if is_kit else entry.get("discovered")):
+                        if (norm_hash(entry["id"]) in owned_kits if is_kit else entry.get("discovered") and (entry.get("flag", 1) & 1)):
                             extended_progress[gname].append(entry["id"])
                 elif gname in ("animals", "vehicles"):
                     extended_progress[gname] = [
-                        e.get("id") for e in (grp.get("entries") or []) if isinstance(e, dict) and e.get("discovered") and e.get("id")
+                        e.get("id") for e in (grp.get("entries") or []) if isinstance(e, dict) and e.get("discovered") and e.get("id") and (e.get("flag", 1) & 1)
                     ]
                     if gname == "vehicles":
                         # Some display-name keys appear only in otherListed.
@@ -741,6 +775,7 @@ def build_catalog_meta():
         "vehicles": vehicles_out,
         "standouts": standout_catalog(),
         "extraCollectibles": additional_collectibles(),
+        "unnamedCollectibles": json.loads(Path(__file__).with_name("unnamed_collectibles.json").read_text()),
         "weapons": {"unique": unique_weapons_out, "standard": standard_weapons_out},
         "sideMissions": side_missions_out,
     }

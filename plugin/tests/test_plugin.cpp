@@ -6,6 +6,7 @@
 #include "telemetry_core.h"
 #include "waypoint.h"
 #include "vehicle_tracking.h"
+#include "collectible_scan.h"
 #include "inventory_tracking.h"
 
 #include <gta6mod/gta6mod.h>
@@ -685,6 +686,36 @@ void test_shop_preview_and_inventory_acquisition() {
     CHECK(!inventory_owns_kit(game.api, {1, 2}, 18, 100, 200, ids, 2));
 }
 
+void test_live_collection_cycle() {
+    CollectibleScan scan;
+    std::unordered_set<uint32_t> visited;
+    std::vector<uint32_t> reports;
+    const auto first = kCollectibleHashes[0].hash;
+    const auto last = kCollectibleHashes[kCollectibleHashCount - 1].hash;
+    bool picked = false;
+    size_t calls = 0;
+    auto read = [&](uint32_t key) {
+        ++calls;
+        visited.insert(key);
+        return key == first ? 1 : (key == last ? (picked ? 2 : 0) : -1);
+    };
+    auto emit = [&](uint32_t key) { reports.push_back(key); };
+    auto step = [&](uint64_t time) {
+        calls = 0;
+        scan.step(time, read, emit);
+        return calls <= 300;
+    };
+    for (int tick = 0; tick < 6; ++tick) CHECK(step(1000 + tick * 150));
+    CHECK(visited.size() == 1608);
+    for (auto key : {0xB74F8002u, 0x62D8E946u, 0xBDDB04F2u, 0x01832C64u}) CHECK(visited.count(key));
+    CHECK(reports == std::vector<uint32_t>{first});
+    picked = true;
+    for (int tick = 0; tick < 12; ++tick) CHECK(step(1900 + tick * 150));
+    CHECK(reports.size() == 2 && reports.back() == last);
+    for (int tick = 0; tick < 12; ++tick) CHECK(step(32000 + tick * 150));
+    CHECK(reports.size() == 4 && reports[2] == first && reports[3] == last);
+}
+
 void test_vehicle_driver_seat() {
     WaypointHost game;
     static bool passenger;
@@ -740,6 +771,7 @@ void test_vehicle_compendium_model_keys() {
 int main() {
     RUN_TEST(test_pending_waypoint_arrival);
     RUN_TEST(test_shop_preview_and_inventory_acquisition);
+    RUN_TEST(test_live_collection_cycle);
     RUN_TEST(test_vehicle_driver_seat);
     RUN_TEST(test_vehicle_compendium_model_keys);
     RUN_TEST(test_waypoint_delayed_activation_only_writes_once);
