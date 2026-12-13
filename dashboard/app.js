@@ -245,6 +245,8 @@
       minZoom: -0.5,
       maxZoom: 6,
       zoomSnap: 0.25,
+      // Local canvas tiles are painted synchronously. Do not fade the background through them.
+      fadeAnimation: false,
       attributionControl: false,
       maxBounds: [
         worldToLatLng(LAND_WORLD.xMin - 4000, LAND_WORLD.yMin - 4000),
@@ -282,7 +284,7 @@
       dashArray: '4 4'
     }).addTo(map);
 
-    map.on('moveend zoomend', () => {
+    map.on('moveend', () => {
       if (state.canvasMarkerLayer) {
         state.canvasMarkerLayer.redrawNow();
       }
@@ -1331,7 +1333,8 @@
 
     // Append to breadcrumb trail if moved meaningfully
     const prev = state.trail[state.trail.length - 1];
-    if (state.trailEnabled && (!prev || Math.hypot(prev.u - mapPos.u, prev.v - mapPos.v) > 0.001)) {
+    const trailChanged = state.trailEnabled && (!prev || Math.hypot(prev.u - mapPos.u, prev.v - mapPos.v) > 0.001);
+    if (trailChanged) {
       state.trail.push({ u: mapPos.u, v: mapPos.v });
       if (state.trail.length > MAX_TRAIL_POINTS) state.trail.shift();
     }
@@ -1356,16 +1359,25 @@
         html: '<div class="player-dot-marker"></div>'
       });
       state.playerMarker = L.marker(latlng, { icon, zIndexOffset: 1000 }).addTo(state.map);
-    } else {
+    } else if (!state.playerMarker.getLatLng().equals(latlng)) {
       state.playerMarker.setLatLng(latlng);
     }
 
-    if (state.trailEnabled && state.trailPolyline) {
+    if (trailChanged && state.trailPolyline) {
       state.trailPolyline.setLatLngs(state.trail.map((p) => uvToLatLng(p.u, p.v)));
     }
 
-    if (state.followPlayer && state.map) {
-      state.map.panTo(latlng, { animate: true, duration: 0.25 });
+    const map = state.map;
+    if (state.followPlayer && map && !map._animatingZoom) {
+      // Leaflet emits moveend even for a zero-distance pan. Ignore pixel rounding
+      // at fractional zooms and avoid restarting a pan animation on every tick.
+      // At low zoom the viewport may be wider than maxBounds. Compare the
+      // reachable center Leaflet uses in setView, not the raw player location.
+      const target = map._limitCenter(L.latLng(latlng), map.getZoom(), map.options.maxBounds);
+      const offset = map.latLngToContainerPoint(target).subtract(map.getSize().divideBy(2));
+      if (Math.abs(offset.x) > 1 || Math.abs(offset.y) > 1) {
+        map.panTo(latlng, { animate: false });
+      }
     }
   }
 

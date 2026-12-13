@@ -458,7 +458,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.3.5') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.3.6') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -546,6 +546,41 @@ async function run() {
     `);
     record('12. Live Telemetry & Toolbar Controls', `tel=${telDom.x},${telDom.y} (${telDom.m}), hideFound=${mcBeforeHide}->${mcAfterHide}`);
 
+    // A stationary player must not restart panning, even when maxBounds clamps the center.
+    await cdp.eval(`
+      const map = LeonidaHDMap.layer._map;
+      map.closePopup();
+      window.followQA = {center:map.getCenter(), zoom:map.getZoom(), moves:0, count:()=>followQA.moves++};
+      map.on('moveend',followQA.count);
+      document.querySelector('#btn-follow').click();
+    `);
+    for (const zoom of [1.25, 2.5, 4.75]) {
+      await cdp.eval(`LeonidaHDMap.layer._map.setView([-340.2/64,120.5/64],${zoom},{animate:false});`);
+      const tick = z => sendUdpJson(UDP_PORT,'127.0.0.1',{type:'telemetry', x:120.5, y:-340.2, z});
+      await tick(1);
+      await cdp.waitFor(`return document.querySelector('#tel-z').textContent === '1.0';`, 'Follow initial position');
+      await sleep(350);
+      await cdp.eval('followQA.moves=0;');
+      for (let i=2;i<=6;i++) { await tick(i); await sleep(50); }
+      await cdp.waitFor(`return document.querySelector('#tel-z').textContent === '6.0';`, 'Stationary telemetry processed');
+      await sleep(300);
+      assert.deepEqual(await cdp.eval(`const map=LeonidaHDMap.layer._map;
+        return [map.getZoom(),followQA.moves,!!document.querySelector('.leaflet-tile-loaded')];`),
+        [zoom,0,true], 'Repeated stationary packets must leave the map still');
+    }
+    await sendUdpJson(UDP_PORT,'127.0.0.1',{type:'telemetry',x:500,y:-340.2,z:5});
+    await cdp.waitFor(`const map=LeonidaHDMap.layer._map;
+      return followQA.moves>0 && Math.abs(map.getCenter().lng*64-500)<4;`, 'Follow resumes when player moves');
+    await cdp.eval(`
+      const map=LeonidaHDMap.layer._map;
+      map.off('moveend',followQA.count);
+      document.querySelector('#btn-follow').click();
+      document.querySelector('#btn-clear-trail').click();
+      map.setView(followQA.center,followQA.zoom,{animate:false});
+      delete window.followQA;
+    `);
+    record('Map stability', 'No stationary pans at 1.25, 2.5 and 4.75. Player movement tracked.');
+
     // 13. Modals: Calibration Modal/Banner, VODKA/LARPCity Setup Modal, Phone QR Modal
     await cdp.eval(`document.getElementById('btn-calibrate').click();`);
     await cdp.waitFor(`return !document.getElementById('calib-modal')?.classList.contains('hidden');`, 'Calibration modal opened');
@@ -597,20 +632,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & Zero Console Errors
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.3.5', 'Update API must report 1.3.5');
+    assert.equal(updateApi.currentVersion, '1.3.6', 'Update API must report 1.3.6');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.3.5';
+       pill.textContent = '⬆ Update v1.3.6';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.3.5',
-           latestVersion: '1.3.5',
+           currentVersion: '1.3.6',
+           latestVersion: '1.3.6',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.3.5/LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.5',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.3.6/LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.6',
            canSelfUpdate: true
          });
        }
@@ -666,7 +701,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.3.5') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.3.6') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -1003,7 +1038,7 @@ async function run() {
     record('16. OBS Overlay, Mobile Responsive & Final Screenshots', `overlay=${ovCheck.status}, mobWidth=${mobCheck.sw}, mobileShot=${mobileShotPath}, desktopShot=${SCREENSHOT_PATH}`);
 
     record('17. GPS arrival, trail, progress and saved filters', 'Reload, live updates and manual overrides passed');
-    console.log(`\nALL ${results.length}/16 LIVE BROWSER QA CHECKS PASSED!`);
+    console.log(`\nALL ${results.length}/17 LIVE BROWSER QA CHECKS PASSED!`);
   } finally {
     if (cdp) cdp.close();
     try {

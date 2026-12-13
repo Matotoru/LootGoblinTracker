@@ -35,6 +35,10 @@ An interactive map of Leonida and a progress tracker for GTA VI on Windows with 
 
 **Discovery and ownership** are tracked separately. Seeing a unique weapon in a shop does not by itself confirm ownership. The 35 completion goals have their own requirements, so the number of entries in a catalog can differ from the number that counts toward 100%.
 
+### [1.3.6](https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.6) · Map hotfix
+
+Follow Player now keeps the map still when repeated position updates land on the same pixel. Local map tiles appear without fading during zoom changes. The plugin and save format are unchanged. Restart the tracker and refresh the browser tab after updating from 1.3.5.
+
 ### New in [1.3.5](https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.5)
 
 The plugin checks 1,608 collectible IDs in six batches. A full pass takes roughly one second. A pickup appears before saving only when the game updates its individual counter. Other supported finds appear after the game writes a story save.
