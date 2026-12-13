@@ -43,6 +43,12 @@ test('only the latest committed story slot contributes progress, including on re
   await restarted.scanNow();
   assert.deepEqual([...restarted.knownHashes], ['c1e908d2']);
   fs.utimesSync(path.join(root, 'SARC0015~test', 'v1', 'manifest'), 300, 300);
+  await watcher.scanNow();
+  assert.deepEqual([...watcher.knownHashes], ['aae49679']);
+  fs.utimesSync(path.join(root, 'SARC0001~test', 'v1', 'manifest'), 400, 400);
+  await watcher.scanNow();
+  assert.deepEqual([...watcher.knownHashes], ['c1e908d2']);
+  fs.utimesSync(path.join(root, 'SARC0015~test', 'v1', 'manifest'), 500, 500);
   const changed = new VodkaSaveWatcher();
   changed.saveDirs = [root];
   await changed.scanNow();

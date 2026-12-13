@@ -38,7 +38,7 @@ function saveConfig(patch, configPath = DEFAULT_CONFIG_PATH) {
     ...(patch.runtimeMode === 'larpcity' || patch.runtimeMode === 'vodka' ? { runtimeMode: patch.runtimeMode } : {}),
     ...(typeof patch.vodkaDir === 'string' ? { vodkaDir: patch.vodkaDir.trim() } : {}),
     ...(typeof patch.gameDir === 'string' ? { gameDir: patch.gameDir.trim() } : {}),
-    ...(typeof patch.saveDir === 'string' ? { saveDir: patch.saveDir.trim() } : {}),
+    ...(typeof patch.saveDir === 'string' ? { saveDir: patch.saveDir.trim(), saveDiscoveryDisabled: !patch.saveDir.trim() } : {}),
     ...(typeof patch.autoOpenBrowser === 'boolean' ? { autoOpenBrowser: patch.autoOpenBrowser } : {}),
     ...(typeof patch.lanAccess === 'boolean' ? { lanAccess: patch.lanAccess } : {}),
     ...(typeof patch.betaChannel === 'boolean' ? { betaChannel: patch.betaChannel } : {}),

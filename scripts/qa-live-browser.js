@@ -604,20 +604,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & Zero Console Errors
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.3.3-beta.1', 'Update API must report 1.3.3-beta.1');
+    assert.equal(updateApi.currentVersion, '1.3.3', 'Update API must report 1.3.3');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.3.3-beta.1';
+       pill.textContent = '⬆ Update v1.3.3';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.3.3-beta.1',
-           latestVersion: '1.3.3-beta.1',
+           currentVersion: '1.3.3',
+           latestVersion: '1.3.3',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.3.3-beta.1/LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.3-beta.1',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.3.3/LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.3',
            canSelfUpdate: true
          });
        }
@@ -673,7 +673,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.3.3-beta.1') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.3.3') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -781,6 +781,14 @@ async function run() {
         `Extended tab ${t} populated`
       );
       assert.ok(Number(info.cnt.split('/')[1]) > 0, t + ' needs a nonempty catalog');
+      if (t === 'animals') {
+        assert.ok(await cdp.eval(`
+          const rows = [...document.querySelectorAll('#catalog-tbody tr')];
+          const shark = rows.find(row => row.textContent.includes('Blacktip Shark'));
+          const gator = rows.find(row => row.textContent.includes('Albino American Alligator'));
+          return !!shark && !shark.querySelector('.btn-jump-map') && !!gator?.querySelector('.btn-jump-map');`),
+          'Only animals with confirmed locations should have a jump button');
+      }
       extTabs[t] = info;
     }
     await cdp.eval(`document.querySelector('#catalog-tabs .tab[data-tab="collectibles"]')?.click();`);
@@ -940,7 +948,13 @@ async function run() {
     assert.deepEqual(await cdp.eval(`return (await VodkaDB.getAllProgress())
       .filter(r => r.category === 'vehicles').map(r => r.itemKey);`), ['vehicles:c1e908d2']);
     await udp({ type: 'progress_update', category: 'weapons', item_hash: '0x026f10c5', source: 'weapon_owned' });
+    if (process.env.QA_ISOLATED === '1') {
+      const dropped = await fetch(new URL('/qa-disconnect', DASHBOARD_URL), { method:'POST' });
+      assert.equal(dropped.status, 200);
+      await cdp.waitFor(`return document.getElementById('ws-status').textContent.trim() !== 'Connected';`, 'Socket closed');
+    }
     await udp({ type: 'progress_update', category: 'weapons', item_hash: '0x0094be96', source: 'weapon_owned' });
+    await cdp.waitFor(checkInventory, 'Recover missed inventory event on WebSocket reconnect');
     await move(100);
     await move(200);
     await cdp.waitFor(`return document.querySelector('#tel-x').textContent.trim() === '200.0';`, 'Movement while trail disabled');
@@ -969,6 +983,20 @@ async function run() {
     await cdp.waitFor(checkInventory, 'Manual exclusion and inventory acquisition');
     await cdp.eval(`const p = document.querySelector('#profile-select'); p.value = 'qa-profile-2';
       p.dispatchEvent(new Event('change'));`);
+    await cdp.waitFor(`return !document.querySelector('#profile-sync').checked &&
+      document.querySelector('#playlist-count')?.value === '' &&
+      document.querySelector('#tab-cnt-vehicles').textContent.startsWith('0/');`, 'New profile excludes earlier game progress');
+    await reload();
+    await cdp.waitFor(`return !document.querySelector('#profile-sync').checked &&
+      document.querySelector('#tab-cnt-vehicles').textContent.startsWith('0/');`, 'Offline profile survives reload');
+    assert.ok(await cdp.eval(`
+      const rows = await VodkaDB.importAllData({progress:[
+        {category:'weapons', itemKey:'weapons:0094be96', source:'runtime_hook', collected:true},
+        {category:'encounters', itemKey:'encounters:event', source:'random_event', collected:true}
+      ]});
+      return !rows.some(r => ['weapons:0094be96','encounters:event'].includes(r.itemKey));`),
+      'Legacy shop and random events must not return from backups');
+    await cdp.eval(`document.getElementById('profile-sync').click();`);
     await cdp.waitFor(`return document.querySelector('#playlist-count')?.value === '4' &&
       document.querySelector('#btn-trail[aria-pressed="true"]') &&
       Number(document.querySelector('#marker-count').textContent) > 1000;`, 'Filters and playlist count isolated between profiles');

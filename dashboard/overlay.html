@@ -205,7 +205,7 @@
             lastTelemetryAt = Date.now();
             refreshGameBadge();
             document.getElementById('ov-coords').textContent = `X ${Math.round(msg.pos.x || 0)} • Y ${Math.round(msg.pos.y || 0)}`;
-          } else if (msg.type === 'progress_update') {
+          } else if (msg.type === 'progress_update' || msg.type === 'state_snapshot') {
             hydrateInitial();
             if (msg.item_name || msg.name) {
               pushToast(`✓ ${msg.item_name || msg.name}`);

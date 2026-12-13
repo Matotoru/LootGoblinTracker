@@ -29,6 +29,11 @@ async function run() {
     server.httpServer.removeListener('request', serve);
     server.httpServer.on('request', (req, res) => {
       const url = req.url;
+      if (url === '/qa-disconnect' && req.method === 'POST') {
+        for (const ws of server.wss.clients) ws.terminate();
+        res.end('ok');
+        return;
+      }
       if (url === '/seed') {
         res.writeHead(200, { 'Content-Type': 'text/html' });
         res.end(`<!doctype html><script>(async () => {
@@ -61,7 +66,7 @@ async function run() {
     const test = spawn(process.execPath, [path.join(__dirname, 'qa-live-browser.js'), ...process.argv.slice(2)], {
       stdio: 'inherit',
       env: {
-        ...process.env, QA_URL: 'http://127.0.0.1:' + info.httpPort + '/seed',
+        ...process.env, QA_ISOLATED: '1', QA_URL: 'http://127.0.0.1:' + info.httpPort + '/seed',
         QA_UDP_PORT: String(info.udpPort),
       },
     });

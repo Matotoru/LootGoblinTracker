@@ -65,6 +65,7 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     udpPort: 18183,
     commandUdpPort: 0,
     calibrationPath,
+    configPath: path.join(tmpDir, 'config.json'),
     enableSaveWatcher: false,
     enableAutoPluginSync: false,
   });
@@ -78,15 +79,15 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
-    assert.equal(health.version, '1.3.3-beta.1');
+    assert.equal(health.version, '1.3.3');
     assert.ok(health.pluginSync && typeof health.pluginSync.status === 'string');
 
     const updRes = await fetch(`${baseUrl}/api/app/update-check?force=1`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.3.3-beta.1');
+    assert.equal(upd.currentVersion, '1.3.3');
     assert.equal(typeof upd.updateAvailable, 'boolean');
-    assert.equal(typeof upd.betaChannel, 'boolean');
+    assert.equal(upd.betaChannel, false);
     assert.equal(typeof upd.canSelfUpdate, 'boolean');
     assert.equal(typeof upd.checkedAt, 'number');
     assert.ok(typeof upd.releaseUrl === 'string' && upd.releaseUrl.length > 0);
@@ -95,7 +96,7 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     assert.equal(selfUpdStatusRes.status, 200);
     const selfUpdStatus = await selfUpdStatusRes.json();
     assert.equal(selfUpdStatus.state, 'idle');
-    assert.equal(selfUpdStatus.currentVersion, '1.3.3-beta.1');
+    assert.equal(selfUpdStatus.currentVersion, '1.3.3');
 
     // 1c. GET /api/vodka/list-dirs returns pure-Node drives & directories without hanging
     const repoRoot = path.resolve(__dirname, '..', '..');
@@ -336,5 +337,53 @@ test('save connection rejects foreign origins before starting the reader', async
     assert.equal(local.status, 502, 'only a local request can reach the missing reader');
   } finally {
     await server.stop();
+  }
+});
+
+test('save directory replacement, clearing and explicit update channel', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tracking-paths-'));
+  const server = createServer({ host: '127.0.0.1', httpPort: 0, wsPort: 0, udpPort: 0,
+    commandUdpPort: 0, enableAutoPluginSync: false, configPath: path.join(root, 'config.json') });
+  server.saveWatcher.saveDirs = [];
+  t.after(async () => { await server.stop(); fs.rmSync(root, {recursive:true, force:true}); });
+  const origin = 'http://127.0.0.1:' + (await server.start()).httpPort;
+  const configure = async patch => {
+    const res = await fetch(origin + '/api/vodka/config', {method:'POST',
+      headers:{origin, 'Content-Type':'application/json'}, body:JSON.stringify(patch)});
+    assert.equal(res.status, 200);
+    await server.saveWatcher.scanNow();
+  };
+  for (const [folder,hash] of [['A','c1e908d2'],['B','aae49679']]) {
+    const saveDir = path.join(root, folder);
+    fs.mkdirSync(saveDir);
+    fs.writeFileSync(path.join(saveDir, 'game.jsav'), JSON.stringify({CodeSaveBlocks:[
+      {Name:'dbf71c51',Data:{Discoverables:[{DiscoverableType:3,NameHashes:[hash],Flags:[1]}]}}]}));
+    await configure({saveDir});
+    assert.deepEqual(server.saveWatcher.saveDirs, [saveDir]);
+    assert.deepEqual(server.getProgressSnapshot().items.map(i=>i.hash), [hash]);
+  }
+  await configure({saveDir:''});
+  assert.equal(server.getProgressSnapshot().totalTracked, 0);
+  assert.equal(server.saveWatcher.importStatus,'waiting');
+  const restarted = createServer({host:'127.0.0.1', httpPort:0, wsPort:0, udpPort:0,
+    commandUdpPort:0, enableAutoPluginSync:false, configPath:path.join(root, 'config.json')});
+  await restarted.start();
+  try {
+    assert.deepEqual(restarted.saveWatcher.saveDirs, []);
+  } finally {
+    await restarted.stop();
+  }
+  const nativeFetch = global.fetch;
+  t.mock.method(global, 'fetch', (url, opts) => {
+    if (!String(url).startsWith('https://')) return nativeFetch(url, opts);
+    const stable = {tag_name:'v1.3.4'};
+    const data = String(url).endsWith('/latest') ? stable : [stable, {tag_name:'v1.3.5-beta.1', prerelease:true}];
+    return Promise.resolve(new Response(JSON.stringify(data)));
+  });
+  for (const betaChannel of [true,false]) {
+    await configure({betaChannel});
+    const result = await (await fetch(origin + '/api/app/update-check?force=1')).json();
+    assert.equal(result.betaChannel,betaChannel);
+    assert.equal(result.latestVersion, betaChannel ? '1.3.5-beta.1' : '1.3.4');
   }
 });

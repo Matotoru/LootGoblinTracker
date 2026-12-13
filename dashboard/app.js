@@ -1412,6 +1412,7 @@
       item_name: m.name,
       collected: true,
       source,
+      slotId: state.slotId,
       pos: Number.isFinite(m.wx) ? { x: m.wx, y: m.wy, z: m.wz || 0 } : null,
       updatedAt: Date.now()
     };
@@ -1799,6 +1800,12 @@
     return Boolean(rec && rec.collected);
   }
 
+  function itemDone(item) {
+    const record = state.progressMap.get(makeItemKey(item.category, item.hash));
+    if (record?.source === 'manual') return record.collected;
+    return Boolean(item.autoDone || record?.collected);
+  }
+
   function isTrophyAutoUnlocked(trophy) {
     const b = trophy && trophy.back;
     if (!Array.isArray(b) || !b.length) return false;
@@ -1861,7 +1868,8 @@
         const sc = saveCatByKey.get(c.key);
         const liveVal = Number(lc[`ch_${c.key}`] || 0);
         const saveVal = sc ? Number(sc.done || 0) : 0;
-        const done = Math.max(liveVal, saveVal);
+        const savedCount = state.progressMap.get(makeItemKey('challenges', c.id || c.key))?.count || 0;
+        const done = Math.max(liveVal, saveVal, savedCount);
         const of = Number(c.of || 10);
         rows.push({
           category: 'challenges',
@@ -1898,7 +1906,7 @@
         const isPlat = String(t.grade || '').toLowerCase() === 'platinum';
         const auto = !isPlat && isTrophyAutoUnlocked(t);
         baseUnlocked.set(h, auto);
-        if (!isPlat && (auto || isItemCollected('trophies', h))) unlockedNonPlat += 1;
+        if (!isPlat && itemDone({category:'trophies', hash:h, autoDone:auto})) unlockedNonPlat += 1;
       }
       const nonPlatTotal = Math.max(1, trophies.length - 1);
       return trophies.map((t) => {
@@ -1921,7 +1929,7 @@
       const animals = Array.isArray(ed.animals) ? ed.animals : [];
       const discoveredSet = new Set((Array.isArray(ep.animals) ? ep.animals : []).map((id) => normalizeHash(id)));
       const huntingPins = state.markers.filter((m) => (m.subcatKey || m.catId) === 'hunting' && Number.isFinite(m.wx) && Number.isFinite(m.wy));
-      return animals.map((a, idx) => {
+      return animals.map((a) => {
         const h = normalizeHash(a.id);
         const sub =
           a.grade === 'unique'
@@ -1930,9 +1938,7 @@
               ? 'Rare Animals'
               : 'Named Wildlife';
         const nmLower = String(a.label || a.name || '').toLowerCase();
-        const pin =
-          huntingPins.find((p) => String(p.name || '').toLowerCase().includes(nmLower)) ||
-          (huntingPins.length ? huntingPins[idx % huntingPins.length] : null);
+        const pin = nmLower && huntingPins.find(p => String(p.name || '').trim().toLowerCase() === nmLower);
         return {
           category: 'animals',
           hash: h,
@@ -1985,9 +1991,10 @@
     if (tabKey === 'challenges') {
       const extItems = getExtendedTabItems('challenges') || [];
       const catDone = extItems.filter((it) => it.isChallengeCategory).reduce((acc, it) => acc + (it.done || 0), 0);
-      const epTotal = state.extendedProgress?.challenges?.done || 0;
+      const epTotal = Math.max(state.extendedProgress?.challenges?.done || 0,
+        state.progressMap.get('challenges:total')?.count || 0);
       const liveCh = (state.liveChecklist?.counts && Number(state.liveChecklist.counts.challenges)) || 0;
-      const manualKnown = extItems.filter((it) => !it.isChallengeCategory && (it.autoDone || isItemCollected('challenges', it.hash))).length;
+      const manualKnown = extItems.filter((it) => !it.isChallengeCategory && itemDone(it)).length;
       const total = Number(state.extendedData?.challenges?.of || 80);
       return { done: Math.min(total, Math.max(catDone, epTotal, liveCh, manualKnown)), total };
     }
@@ -1995,7 +2002,7 @@
       const extItems = getExtendedTabItems(tabKey) || [];
       let done = 0;
       for (const it of extItems) {
-        if (it.autoDone || isItemCollected(tabKey, it.hash)) done += 1;
+        if (itemDone(it)) done += 1;
       }
       return { done, total: extItems.length };
     }
@@ -2056,7 +2063,7 @@
     }
     if (tKey === 'vehicles' || (!tKey && name.includes('vehicle'))) {
       const baseDone = state.catalog.vehicles.filter((v) => v.isBaseVehicle && isItemCollected('vehicles', v.hash)).length;
-      return Math.max(live('vehicles'), baseDone || countCollectedInTab('vehicles').done);
+      return Math.max(live('vehicles'), baseDone);
     }
     if (tKey === 'weapons' || (!tKey && name.includes('weapon'))) {
       const stdDone = state.catalog.weapons.filter((w) => w.isStandardWeapon && isItemCollected('weapons', w.hash)).length;
@@ -2296,7 +2303,7 @@
     if (details) {
       const known = new Set(state.catalog.collectibles.map(item => item.hash));
       const extra = state.activeTab === 'collectibles' ? [...state.progressMap.values()]
-        .filter(p => p.source === 'save_parser' && p.category === 'collectibles' && p.collected &&
+        .filter(p => ['save_parser', 'backup'].includes(p.source) && p.category === 'collectibles' && p.collected &&
           /^[0-9a-f]{8}$/i.test(p.item_hash) && !known.has(p.item_hash))
         .map(p => '0x' + p.item_hash) : [];
       details.hidden = !extra.length;
@@ -2313,7 +2320,7 @@
     const q = state.searchQuery.trim().toLowerCase();
 
     const filtered = items.filter((item) => {
-      const collected = Boolean(item.autoDone || isItemCollected(item.category, item.hash));
+      const collected = itemDone(item);
       if (state.statusFilter === 'collected' && !collected) return false;
       if (state.statusFilter === 'remaining' && collected) return false;
       if (state.subcatFilter && state.subcatFilter !== 'all') {
@@ -2359,7 +2366,7 @@
         frag.appendChild(gtr);
       }
 
-      const collected = Boolean(item.autoDone || isItemCollected(item.category, item.hash));
+      const collected = itemDone(item);
       const tr = document.createElement('tr');
       if (collected) tr.classList.add('is-collected');
 
@@ -2482,6 +2489,7 @@
       item_name: item.name,
       collected: Boolean(collected),
       source,
+      slotId: state.slotId,
       pos,
       updatedAt: Date.now()
     };
@@ -2660,6 +2668,7 @@
     state.ws.onopen = () => {
       state.wsReconnectAttempt = 0;
       setWsStatusUI('connected');
+      state.ws.send(JSON.stringify({type: 'get_state'}));
       if (state.wsPingTimer) clearInterval(state.wsPingTimer);
       state.wsPingTimer = setInterval(() => {
         if (state.ws && state.ws.readyState === WebSocket.OPEN) {
@@ -2677,6 +2686,13 @@
       }
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'pong') return;
+      if (state.switchingProfile && msg.type !== 'telemetry') return;
+      if (msg.type === 'state_snapshot' && msg.progress) {
+        state.restoreSnapshot(msg.progress);
+        return;
+      }
+      if (!state.gameSync && ['progress_update', 'gang_details', 'checklist_update', 'regions_update',
+          'extended_progress_update'].includes(msg.type)) return;
       if (msg.type === 'telemetry') handleTelemetry(msg);
       else if (msg.type === 'progress_update') handleProgressUpdate(msg);
       else if (msg.type === 'gang_details' && msg.gangDetails) state.gangDetails = msg.gangDetails;
@@ -2935,6 +2951,19 @@
     syncMapButtons();
   }
 
+  function setProfileSync(enabled) {
+    const id = window.VodkaDB.getActiveProfileId();
+    const key = 'lootgoblin:sync:' + id;
+    try {
+      if (enabled !== undefined) localStorage.setItem(key, String(enabled));
+      state.gameSync = localStorage.getItem(key) !== 'false';
+    } catch {
+      state.gameSync = enabled ?? (id === 'default');
+      showToast('Could not save profile sync settings');
+    }
+    document.getElementById('profile-sync').checked = state.gameSync;
+  }
+
   function initProfileControls(applyServerProgressFn) {
     const select = document.getElementById('profile-select');
     const newBtn = document.getElementById('btn-profile-new');
@@ -2954,35 +2983,53 @@
       }
     };
 
+    let revision = 0;
     const reloadActiveProfile = async () => {
-      restoreFilters();
-      state.progressMap.clear();
-      const records = await window.VodkaDB.getAllProgress();
-      let hadLegacyRandomEvents = false;
-      for (const r of records) {
-        if (!r || !r.itemKey || isLegacyWeaponMark(r)) continue;
-        if (r.source === 'random_event') {
-          hadLegacyRandomEvents = true;
-          continue;
+      const current = ++revision;
+      setProfileSync();
+      state.switchingProfile = true;
+      try {
+        restoreFilters();
+        const records = await window.VodkaDB.getAllProgress();
+        if (current !== revision) return;
+        state.progressMap.clear();
+        let hadLegacyRandomEvents = false;
+        for (const r of records) {
+          if (!r || !r.itemKey || isLegacyWeaponMark(r)) continue;
+          if (r.source === 'random_event') {
+            hadLegacyRandomEvents = true;
+            continue;
+          }
+          state.progressMap.set(r.itemKey, r);
         }
-        state.progressMap.set(r.itemKey, r);
+        if (hadLegacyRandomEvents && typeof window.VodkaDB.clearProgressBySource === 'function') {
+          window.VodkaDB.clearProgressBySource('random_event').catch(() => {});
+        }
+        const latestServer = (await fetchJsonSafe('/api/progress')) || state.lastServerProgress;
+        if (current !== revision) return;
+        if (state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify({type:'get_state'}));
+        if (typeof applyServerProgressFn === 'function' && latestServer) {
+          applyServerProgressFn(latestServer, { persist: false });
+        }
+        if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
+        renderMarkers();
+        updateTabCounts();
+        renderThresholdsAndOverall();
+        renderCatalogTable(true);
+        renderExploredRegions();
+      } catch {
+        showToast('Could not load profile progress');
+      } finally {
+        if (current === revision) state.switchingProfile = false;
       }
-      if (hadLegacyRandomEvents && typeof window.VodkaDB.clearProgressBySource === 'function') {
-        window.VodkaDB.clearProgressBySource('random_event').catch(() => {});
-      }
-      const latestServer = (await fetchJsonSafe('/api/progress')) || state.lastServerProgress;
-      if (typeof applyServerProgressFn === 'function' && latestServer) {
-        applyServerProgressFn(latestServer, { persist: false });
-      }
-      if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
-      renderMarkers();
-      updateTabCounts();
-      renderThresholdsAndOverall();
-      renderCatalogTable(true);
-      renderExploredRegions();
     };
 
     refreshDropdown();
+
+    document.getElementById('profile-sync').addEventListener('change', async event => {
+      setProfileSync(event.target.checked);
+      await reloadActiveProfile();
+    });
 
     select.addEventListener('change', async () => {
       window.VodkaDB.setActiveProfile(select.value);
@@ -2997,6 +3044,7 @@
         if (!name || !name.trim()) return;
         const created = window.VodkaDB.createProfile(name.trim());
         window.VodkaDB.setActiveProfile(created.id);
+        setProfileSync(false);
         refreshDropdown();
         await reloadActiveProfile();
         showToast(`Created profile: ${created.name}`);
@@ -3705,6 +3753,7 @@
         for (const r of records) {
           if (!isLegacyWeaponMark(r)) state.progressMap.set(r.itemKey, r);
         }
+        if (state.lastServerProgress) state.restoreSnapshot(state.lastServerProgress);
         if (json.calibration) applyCalibrationState(json.calibration);
         updateTabCounts();
         renderThresholdsAndOverall();
@@ -4419,6 +4468,21 @@
     const applyServerProgress = (sp, opts = { persist: true }) => {
       if (!sp) return;
       state.lastServerProgress = sp;
+      state.slotId = sp.slotId || null;
+      for (const [key, item] of state.progressMap) {
+        if (item.source === 'manual' || item.source === 'import') continue;
+        if (item.source === 'backup' && (!state.gameSync || item.slotId === state.slotId)) continue;
+        if (!state.gameSync || item.source === 'save_parser' || item.source === 'server' ||
+            (item.slotId || null) !== state.slotId) state.progressMap.delete(key);
+      }
+      state.extendedProgress = null;
+      state.liveChecklist = null;
+      state.gangDetails = {};
+      state.exploredRegions = null;
+      if (!state.gameSync) {
+        applyActiveWaypoint(sp.activeWaypoint || null);
+        return;
+      }
       if (sp.gangDetails && typeof sp.gangDetails === 'object') {
         state.gangDetails = sp.gangDetails;
       }
@@ -4465,15 +4529,16 @@
             item_name: p.item_name || p.name || '',
             collected: p.collected !== false,
             source: p.source || 'server',
+            slotId: state.slotId,
             pos: p.pos || null,
             updatedAt: p.updatedAt || Date.now()
           };
           state.progressMap.set(itemKey, rec);
-          toSave.push(rec);
+          if (rec.source !== 'save_parser') toSave.push(rec);
         }
       }
       if (toSave.length && opts.persist !== false) {
-        window.VodkaDB.bulkSetProgress(toSave).catch(() => {});
+        window.VodkaDB.bulkSetProgress(toSave).catch(() => showToast('Could not save synchronized progress'));
       }
 
       // Base vehicles and unique variants require exact IDs for progress.
@@ -4498,6 +4563,7 @@
                 item_name: m.name,
                 collected: true,
                 source: p.source || 'server',
+                slotId: state.slotId,
                 updatedAt: Date.now()
               });
             }
@@ -4511,7 +4577,37 @@
       mergeItems(items);
     };
 
-    // Merge server progress
+    state.restoreSnapshot = sp => {
+      applyServerProgress(sp);
+      updateTabCounts();
+      renderThresholdsAndOverall();
+      renderCatalogTable();
+      state.refreshSidebarCounts?.();
+      renderMarkers();
+      renderExploredRegions();
+    };
+
+    window.VodkaDB.currentSlot = () => state.gameSync ? state.slotId : null;
+    window.VodkaDB.snapshotProgress = () => {
+      const records = new Map(state.progressMap);
+      const total = countCollectedInTab('challenges').done;
+      if (total) records.set('challenges:total', {itemKey:'challenges:total', category:'challenges',
+        item_hash:'total', count:total, source:'save_parser'});
+      for (const category of ['animals', 'side_missions', 'trophies', 'challenges']) {
+        for (const item of getExtendedTabItems(category) || []) {
+          const key = makeItemKey(category, item.hash);
+          if (item.isChallengeCategory && item.done) {
+            records.set(key, {itemKey:key, category, item_hash:item.hash, item_name:item.name,
+              collected:item.autoDone, count:item.done, source:'save_parser'});
+          } else if (item.autoDone && !records.has(key)) {
+            records.set(key, {itemKey:key, category, item_hash:item.hash, item_name:item.name,
+              collected:true, source:'save_parser'});
+          }
+        }
+      }
+      return [...records.values()];
+    };
+    setProfileSync();
     applyServerProgress(serverProgress, { persist: true });
 
     // Hide Found toggle button

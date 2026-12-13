@@ -203,6 +203,7 @@
       collected: Boolean(record.collected),
       ...(Number.isInteger(record.count) && record.count >= 0 && record.count <= 7 ? { count: record.count } : {}),
       source: record.source || 'manual',
+      slotId: record.slotId || null,
       pos: record.pos || null,
       updatedAt: record.updatedAt || Date.now()
     };
@@ -238,8 +239,9 @@
           item_hash: r.item_hash || '',
           item_name: r.item_name || '',
           collected: Boolean(r.collected),
-          ...(Number.isInteger(r.count) && r.count >= 0 && r.count <= 7 ? { count: r.count } : {}),
+          ...(Number.isInteger(r.count) && r.count >= 0 && r.count <= (r.category === 'challenges' ? 80 : 7) ? { count: r.count } : {}),
           source: r.source || 'import',
+          slotId: r.slotId || null,
           pos: r.pos || null,
           updatedAt: r.updatedAt || Date.now()
         };
@@ -260,8 +262,9 @@
           item_hash: r.item_hash || '',
           item_name: r.item_name || '',
           collected: Boolean(r.collected),
-          ...(Number.isInteger(r.count) && r.count >= 0 && r.count <= 7 ? { count: r.count } : {}),
+          ...(Number.isInteger(r.count) && r.count >= 0 && r.count <= (r.category === 'challenges' ? 80 : 7) ? { count: r.count } : {}),
           source: r.source || 'import',
+          slotId: r.slotId || null,
           pos: r.pos || null,
           updatedAt: r.updatedAt || Date.now()
         });
@@ -330,7 +333,7 @@
   }
 
   async function exportAllData() {
-    const progress = await getAllProgress();
+    const progress = global.VodkaDB.snapshotProgress?.() ?? await getAllProgress();
     const calibration = await getMeta('calibration');
     const settings = await getMeta('settings');
     return {
@@ -348,7 +351,21 @@
       throw new Error('Invalid JSON payload');
     }
     if (Array.isArray(payload.progress)) {
-      await bulkSetProgress(payload.progress);
+      const manual = new Set((await getAllProgress()).filter(r => r.source === 'manual').map(r => r.itemKey));
+      const records = [];
+      for (const r of payload.progress) {
+        if (typeof r?.itemKey !== 'string' || !r.itemKey || r.itemKey.startsWith('p:')) {
+          throw new Error('Invalid profile key in backup');
+        }
+        if (r.source === 'random_event' || (r.source === 'runtime_hook' && r.itemKey.startsWith('weapons:'))) continue;
+        if (r.source === 'manual') {
+          records.push(r);
+          manual.add(r.itemKey);
+        } else if (!manual.has(r.itemKey)) {
+          records.push({ ...r, source: 'backup', slotId: global.VodkaDB.currentSlot?.() || null });
+        }
+      }
+      await bulkSetProgress(records);
     }
     if (payload.calibration) {
       await setMeta('calibration', payload.calibration);

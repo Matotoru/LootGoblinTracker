@@ -41,7 +41,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.3.3-beta.1';
+const APP_VERSION = '1.3.3';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -358,7 +358,7 @@ function createServer(options = {}) {
       }
     }
 
-    if (addedOrUpdated.length > 0) {
+    if (addedOrUpdated.length > 0 && defaultSource !== 'save_parser') {
       const event = {
         type: 'progress_update',
         source: defaultSource,
@@ -444,6 +444,7 @@ function createServer(options = {}) {
       bySource[item.source] = (bySource[item.source] || 0) + 1;
     }
     return {
+      slotId: saveWatcher.slotId,
       totalTracked: items.length,
       byCategory,
       bySource,
@@ -489,6 +490,11 @@ function createServer(options = {}) {
     return res;
   }
 
+  function clientProgress() {
+    const {saveWatcher: watcher, pluginSync, ...progress} = getProgressSnapshot();
+    return progress;
+  }
+
   wss.on('connection', (ws) => {
     ws.on('message', (data) => {
       let msg;
@@ -507,7 +513,7 @@ function createServer(options = {}) {
             type: 'state_snapshot',
             calibration,
             telemetry: lastTelemetry,
-            progress: getProgressSnapshot(),
+            progress: clientProgress(),
             ts: Date.now(),
           })
         );
@@ -625,32 +631,30 @@ function createServer(options = {}) {
   });
 
   // Read-only VODKA Save Watcher (automatically includes saveDir saved in server/config.json)
-  const initialCfg = loadConfig();
-  const initialSaveDirs = [...(options.saveDirs || [])];
-  if (initialCfg.saveDir && !initialSaveDirs.includes(initialCfg.saveDir)) {
-    initialSaveDirs.push(initialCfg.saveDir);
-  }
+  const initialCfg = loadConfig(options.configPath);
+  const initialSaveDirs = options.saveDirs ?? (initialCfg.saveDir ? [initialCfg.saveDir] :
+    initialCfg.saveDiscoveryDisabled ? [] : undefined);
   const saveWatcher = new VodkaSaveWatcher({
     saveDirs: initialSaveDirs,
     pollIntervalMs: options.savePollIntervalMs || 5000,
     keysPath: options.keysPath,
     catalog: dataCatalog,
+    onSlotChanged: () => {
+      progressByHash.clear();
+      liveExploredRegionsMap.clear();
+      for (const obj of [liveGangDetails, liveChecklistCounts]) {
+        for (const key of Object.keys(obj)) delete obj[key];
+      }
+      broadcast({type: 'state_snapshot', progress: clientProgress()});
+    },
     onProgress: (newItems, meta) => {
       recordProgressItems(newItems, 'save_parser', meta);
     },
-    onSaveParsed: (info) => {
-      if (info && info.gangDetails && Object.keys(info.gangDetails).length > 0) {
-        broadcast({ type: 'gang_details', gangDetails: getMergedGangDetails(), ts: Date.now() });
+    onSaveParsed: () => {
+      for (const [hash, entry] of progressByHash) {
+        if (entry.source === 'save_parser' && !saveWatcher.knownHashes.has(hash)) progressByHash.delete(hash);
       }
-      if (info && info.checklist) {
-        broadcast({ type: 'checklist_update', checklist: getMergedChecklist(), ts: Date.now() });
-      }
-      if (info && info.exploredRegions) {
-        broadcast({ type: 'regions_update', exploredRegions: getMergedExploredRegions(), ts: Date.now() });
-      }
-      if (info && info.extendedProgress) {
-        broadcast({ type: 'extended_progress_update', extendedProgress: info.extendedProgress, ts: Date.now() });
-      }
+      broadcast({type: 'state_snapshot', progress: clientProgress()});
     },
   });
 
@@ -943,15 +947,10 @@ function createServer(options = {}) {
         delete updateCheckCache.beta;
         const syncRes = enableAutoPluginSync ? runAutoPluginSync(true) : pluginSyncState;
         const env = detectVodkaEnvironment(options.configPath, options.rootDir || ROOT_DIR);
-        if (
-          env.detected.saveDir &&
-          Array.isArray(saveWatcher.saveDirs) &&
-          !saveWatcher.saveDirs.includes(env.detected.saveDir)
-        ) {
-          saveWatcher.saveDirs.push(env.detected.saveDir);
-          if (typeof saveWatcher.scanNow === 'function') {
-            saveWatcher.scanNow().catch(() => {});
-          }
+        if (enableSaveWatcher && typeof body.saveDir === 'string' &&
+            (saveWatcher.saveDirs.length !== (env.detected.saveDir ? 1 : 0) ||
+             saveWatcher.saveDirs[0] !== (env.detected.saveDir || undefined))) {
+          await saveWatcher.setDirectory(env.detected.saveDir);
         }
         sendJson(res, 200, { ok: true, ...env, pluginSync: syncRes });
       } catch (err) {
@@ -1151,10 +1150,10 @@ function createServer(options = {}) {
     }
 
     if (req.method === 'GET' && pathname === '/api/app/update-check') {
-      const cfg = loadConfig();
+      const cfg = loadConfig(options.configPath);
       const chParam = parsedUrl.searchParams.get('channel');
       const force = parsedUrl.searchParams.get('force') === '1';
-      const betaChannel = Boolean(chParam === 'beta' || (chParam !== 'stable' && (cfg.betaChannel || APP_VERSION.includes('-beta'))));
+      const betaChannel = Boolean(chParam === 'beta' || (chParam !== 'stable' && cfg.betaChannel));
       try {
         const payload = await fetchUpdateMetadata({ betaChannel, force });
         sendJson(res, 200, payload);
@@ -1191,8 +1190,8 @@ function createServer(options = {}) {
         const dryRun = Boolean(body.dryRun);
 
         if (!downloadUrl) {
-          const cfg = loadConfig();
-          const betaChannel = Boolean(cfg.betaChannel || APP_VERSION.includes('-beta'));
+          const cfg = loadConfig(options.configPath);
+          const betaChannel = Boolean(cfg.betaChannel);
           const meta = await fetchUpdateMetadata({ betaChannel, force: true });
           downloadUrl = meta.downloadUrl || '';
           checksumUrl = checksumUrl || meta.checksumUrl || '';

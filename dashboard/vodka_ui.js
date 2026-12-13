@@ -3,6 +3,7 @@
   'use strict';
 
   let currentRuntimeMode = 'vodka';
+  let savedDirectory = '';
 
   async function apiJson(url, opts = {}) {
     const res = await fetch(url, {
@@ -106,7 +107,8 @@
 
     if (vodkaInput && !vodkaInput.value) vodkaInput.value = det.vodkaDir || '';
     if (gameInput && !gameInput.value) gameInput.value = det.gameDir || '';
-    if (saveInput && !saveInput.value) saveInput.value = det.saveDir || '';
+    savedDirectory = det.saveDir || '';
+    if (saveInput && !saveInput.value) saveInput.value = savedDirectory;
 
     applyRuntimeModeUI(det.runtimeMode || 'vodka');
     renderBadges(det, data.pluginSync || null);
@@ -402,12 +404,9 @@
     });
 
     async function refreshVodkaConfigBadgesOnly(mode) {
-      const vodkaDir = document.getElementById('input-vodka-dir')?.value || '';
-      const gameDir = document.getElementById('input-game-dir')?.value || '';
-      const saveDir = document.getElementById('input-save-dir')?.value || '';
       const { ok, data } = await apiJson('/api/vodka/config', {
         method: 'POST',
-        body: JSON.stringify({ runtimeMode: mode, vodkaDir, gameDir, saveDir }),
+        body: JSON.stringify({ runtimeMode: mode }),
       });
       if (ok && data && data.detected) renderBadges(data.detected);
     }
@@ -421,9 +420,11 @@
         const saveDir = document.getElementById('input-save-dir')?.value || '';
         const { ok, data } = await apiJson('/api/vodka/config', {
           method: 'POST',
-          body: JSON.stringify({ runtimeMode: currentRuntimeMode, vodkaDir, gameDir, saveDir }),
+          body: JSON.stringify({ runtimeMode: currentRuntimeMode, vodkaDir, gameDir,
+            ...(saveDir.trim() || savedDirectory ? {saveDir} : {}) }),
         });
         if (ok) {
+          savedDirectory = data.detected.saveDir || '';
           renderBadges(data.detected, data.pluginSync || null);
           const syncNote = data.pluginSync && data.pluginSync.status === 'updated'
             ? ` Auto-updated: ${data.pluginSync.updatedFiles.join(', ')}.`

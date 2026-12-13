@@ -129,7 +129,9 @@ function runParserBridge(tempFilePath, options = {}) {
  */
 class VodkaSaveWatcher {
   constructor(options = {}) {
-    this.saveDirs = discoverVodkaSaveDirs(options.saveDirs || []);
+    this.saveDirs = Array.isArray(options.saveDirs) ? [...options.saveDirs] : discoverVodkaSaveDirs();
+    this.onSlotChanged = options.onSlotChanged || (() => {});
+    this.slotId = null;
     this.pollIntervalMs = options.pollIntervalMs || 5000;
     this.keysPath = options.keysPath || process.env.GTA6_SAVE_KEYS || null;
     this.pythonExe = options.pythonExe || defaultPython;
@@ -247,7 +249,7 @@ class VodkaSaveWatcher {
           lower.endsWith('.jsav') ||
           lower.endsWith('.asav') ||
           lower.endsWith('.sav') ||
-          lower.endsWith('.json')
+          lower.endsWith('.jsav.json')
         ) {
           results.push({
             kind: 'direct_file',
@@ -342,21 +344,12 @@ class VodkaSaveWatcher {
       this.fileFingerprints.set(fingerprintKey, fp);
       this.importStatus = parsed.headerOnly ? (parsed.importStatus || 'header_only')
         : (parsed.extendedProgress?.compendiumUnavailable || parsed.extendedProgress?.inventoryUnavailable) ? 'partial' : 'ready';
-      if (parsed.header) {
-        this.lastSaveHeader = parsed.header;
-      }
-      if (parsed.checklist) {
-        this.lastChecklist = parsed.checklist;
-      }
-      if (parsed.gangDetails && typeof parsed.gangDetails === 'object' && Object.keys(parsed.gangDetails).length > 0) {
-        this.lastGangDetails = parsed.gangDetails;
-      }
-      if (parsed.exploredRegions && typeof parsed.exploredRegions === 'object') {
-        this.lastExploredRegions = parsed.exploredRegions;
-      }
-      if (parsed.extendedProgress && typeof parsed.extendedProgress === 'object') {
-        this.lastExtendedProgress = parsed.extendedProgress;
-      }
+      this.lastSaveHeader = parsed.header || null;
+      this.lastChecklist = parsed.checklist || null;
+      this.lastGangDetails = parsed.gangDetails || {};
+      this.lastExploredRegions = parsed.exploredRegions || null;
+      this.lastExtendedProgress = parsed.extendedProgress || null;
+      this.knownHashes.clear();
 
       const newItems = [];
       for (const rawItem of parsed.items || []) {
@@ -410,6 +403,23 @@ class VodkaSaveWatcher {
     }
   }
 
+  resetSlot(slotId) {
+    this.slotId = slotId;
+    this.fileFingerprints.clear();
+    this.knownHashes.clear();
+    this.lastSaveHeader = this.lastChecklist = this.lastExploredRegions = this.lastExtendedProgress = null;
+    this.lastGangDetails = {};
+    this.importStatus = 'waiting';
+    this.onSlotChanged();
+  }
+
+  async setDirectory(dir) {
+    while (this.activeScan) await this.activeScan;
+    this.saveDirs = dir ? [dir] : [];
+    this.resetSlot(null);
+    if (dir) await this.scanNow();
+  }
+
   async refreshSave() {
     while (this.activeScan) await this.activeScan;
     this.fileFingerprints.clear();
@@ -437,11 +447,25 @@ class VodkaSaveWatcher {
     // Slot numbers are not chronological. Never merge a completed run into a new game.
     const story = targets.filter(t => t.kind === 'vodka_container' &&
       /^SARC[0-9]+(?:~|$)/i.test(path.basename(t.containerDir)));
-    const latest = story.map(target => ({ target, time: fs.statSync(target.manifestPath).mtimeMs }))
-      .sort((a, b) => b.time - a.time)[0]?.target;
-    for (const target of latest ? [latest] : targets) {
-      const res = await this._processTarget(target);
-      if (res) processed.push(res);
+    const candidates = targets.some(t => t.kind === 'vodka_container') ? story : targets;
+    let latest = null;
+    let newest = -Infinity;
+    for (const target of candidates) {
+      const file = target.manifestPath || target.filePath;
+      const time = file ? fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs : 0;
+      if (time > newest) {
+        latest = target;
+        newest = time;
+      }
+    }
+    if (latest) {
+      const key = latest.containerDir || latest.filePath;
+      const slot = key && crypto.createHash('sha256').update(path.resolve(key)).digest('hex');
+      if (this.slotId !== slot) this.resetSlot(slot);
+      const result = await this._processTarget(latest);
+      if (result) processed.push(result);
+    } else if (this.slotId) {
+      this.resetSlot(null);
     }
     this.lastScanAt = new Date().toISOString();
     return processed;
