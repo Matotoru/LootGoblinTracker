@@ -10,6 +10,16 @@ An interactive map of Leonida and a progress tracker for GTA VI on Windows with 
 
 [**Download the stable release**](https://github.com/Matotoru/LootGoblinTracker/releases/latest) · [All releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report a problem](https://github.com/Matotoru/LootGoblinTracker/issues)
 
+## [Download 1.4.0-beta.1 for Windows](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.4.0-beta.1/LootGoblinTracker-Portable.zip)
+
+The stable release remains 1.3.6. Export your marks with **Export JSON** first. Extract the beta ZIP to a separate folder, launch the tracker, update the plugin in Setup and restart the game.
+
+- **Collection** has 15 categories. Scroll through covers with the mouse wheel. Discovered items appear in color. Select a card with coordinates to set GPS. Choose a destination if the item has multiple locations.
+- Vehicles covers 280 Standout variants. Each variant counts once across all its spawns. Weapons lists unique variants only.
+- Two flamingos share a dock in Belpoint. Look under the stairs and in the water by the red crate. Both entries share GPS in the 125-figure guide.
+- The plugin tracks supported pickups during play. Other supported progress imports after saving. Some entries still lack a photo or an exact game ID match. **Locations** lists guide points and **Progress** shows game records. Passing a marker does not count as a pickup.
+- Basketball hoops remain on the map for manual marks. Automatic hoop tracking is disabled. Unidentified IDs remain in the tracker and are hidden from the album.
+
 ## First launch
 
 1. Close the game. Download **LootGoblinTracker-Portable.zip** from the release assets and extract the entire archive. Node.js and Python are included.

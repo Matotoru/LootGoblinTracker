@@ -66,7 +66,9 @@ function loadDataCatalog(options = {}) {
   const markers = loadJsonFile(path.join(mapDataDir, 'gta-6-markers.json'));
   const thresholds = loadJsonFile(path.join(mapDataDir, 'completion-100-thresholds.json'));
 
-  const collectibles = parseTsv(path.join(hashDbSaveDir, 'collectibles.tsv'));
+  const sourceRows = parseTsv(path.join(hashDbSaveDir, 'collectibles.tsv'));
+  const ignoredHoops = new Set(sourceRows.filter(r=>r.category==='basketball hoops').map(r=>normalizeHash(r.key_hash)));
+  const collectibles = sourceRows.filter(r=>!ignoredHoops.has(normalizeHash(r.key_hash)));
   const vehicles = parseTsv(path.join(hashDbSaveDir, 'vehicle_compendium.tsv'));
   const NON_GANG_OWNERS = new Set(['bankdruthers', 'bankfleecavcia', 'e6902700', 'compoundkingfishersstilthouse']);
   const gang_operations = parseTsv(path.join(hashDbSaveDir, 'gang_operations.tsv')).filter(
@@ -75,6 +77,7 @@ function loadDataCatalog(options = {}) {
   const robbery_locations = parseTsv(path.join(hashDbSaveDir, 'robbery_locations.tsv'));
   const missions = parseTsv(path.join(hashDbSaveDir, 'missions_and_tasks.tsv'));
 
+  const cardDetails = require('./collection_details.json').cards.items;
   const cardMapFile = path.join(REPO_ROOT, 'vendor', 'gta6-weapons-data', 'card_map.json');
   const cardMapData = loadJsonFile(cardMapFile);
   const cardByHash = (cardMapData && cardMapData.cards) || {};
@@ -91,10 +94,13 @@ function loadDataCatalog(options = {}) {
       item.name = card.label || item.name || h;
       item.category = `Card: ${card.setName}`;
       item.cardSet = card.setName;
-      item.placeId = card.placeId || '';
-      if (Number.isFinite(card.wx) && Number.isFinite(card.wy)) {
-        item.wx = card.wx;
-        item.wy = card.wy;
+      // Correct shared color variants and missing aliases using verified map IDs.
+      const pin = cardDetails[h]?.mapPin;
+      item.placeId = pin?.id || card.placeId || '';
+      const point = pin || card;
+      if (Number.isFinite(point.wx) && Number.isFinite(point.wy)) {
+        item.wx = point.wx;
+        item.wy = point.wy;
       }
     }
     hashIndex.set(h, {
@@ -255,6 +261,7 @@ function loadDataCatalog(options = {}) {
     thresholds,
     catalog,
     hashIndex,
+    ignoredHoops,
     lookupHash,
     normalizeHash,
   };

@@ -102,6 +102,22 @@ const engine = {
     return this.readyPromise;
   },
 
+  async drawPreview(canvas,x,y) {
+    await this.loadAssets();
+    if (!canvas.isConnected || !(this.P.mm || this.P.land)) return;
+    const ctx = canvas.getContext('2d');
+    const {width,height} = canvas;
+    const scale = 360 / width;
+    paint(ctx,this.P,x - width*scale/2,y + height*scale/2,scale,width,height,1,this.getLook('map'));
+    ctx.beginPath();
+    ctx.arc(width/2,height/2,9,0,Math.PI*2);
+    ctx.fillStyle = '#ff3178';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#fff';
+    ctx.stroke();
+  },
+
   createLeafletLayer(L, initialStyle = 'map') {
     this.style = initialStyle;
     const self = this;

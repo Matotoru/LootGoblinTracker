@@ -62,6 +62,9 @@ if tsv_path.exists():
             elif label and entries[hv]["label"] == entries[hv]["rawName"]:
                 entries[hv]["label"] = label
 
+# The Candy reward kit is confirmed in save/stat_qualifiers.tsv, not items.tsv.
+entries[0x6267136C] = {"hash": "6267136c", "rawName": "weaponkit_melee_bat_reward_candysuxx_01",
+                       "label": "Candy Suxxx Bat"}
 rows = sorted(entries.items(), key=lambda kv: kv[0])
 
 lines = [

@@ -164,6 +164,8 @@ seen = set()
 with tsv_path.open("r", encoding="utf-8") as f:
     reader = csv.DictReader(f, delimiter="\t")
     for row in reader:
+        if row.get("category") == "basketball hoops":
+            continue
         h = (row.get("key_hash") or "").strip().lower()
         if h.startswith("0x"):
             h = h[2:]

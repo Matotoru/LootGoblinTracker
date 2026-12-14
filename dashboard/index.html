@@ -12,9 +12,15 @@
     crossorigin=""
   />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="collection.css" />
 </head>
 <body>
   <div id="app" class="app-shell">
+    <nav id="screen-nav">
+      <button type="button" id="screen-map" aria-pressed="true" data-i18n="mob_map">Map</button>
+      <button type="button" id="screen-gallery" aria-pressed="false" data-i18n="collection_nav" disabled>Collection</button>
+    </nav>
+    <section id="gallery" hidden></section>
     <!-- Top Telemetry & Controls HUD -->
     <header class="topbar">
       <div class="brand">
@@ -473,6 +479,7 @@
   <script src="i18n.js"></script>
   <script src="icons.js"></script>
   <script type="module" src="hd_map_layer.js"></script>
+  <script src="collection.js"></script>
   <script src="app.js"></script>
   <script src="vodka_ui.js"></script>
 </body>

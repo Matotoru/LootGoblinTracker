@@ -115,6 +115,22 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 
 # 2. Frontend, scripts
 Copy-DirRecursive "dashboard"
+Copy-ItemExact "README.md"
+Copy-ItemExact "README.ru.md"
+Copy-ItemExact "runtime\gallery\covers.png"
+Copy-ItemExact "vendor\save-garage\ui\art\texture-sunset-palms-1600.webp"
+Copy-ItemExact "vendor\save-garage\ui\art\pictures.js"
+Copy-ItemExact "vendor\save-garage\ui\art\CREDITS.md"
+Copy-DirRecursive "vendor\save-garage\ui\art\weapons"
+Copy-ItemExact "vendor\save-garage\ui\fonts\archivo-display.woff2"
+Copy-ItemExact "vendor\save-garage\ui\fonts\Archivo-OFL.txt"
+# Package only the gallery files explicitly referenced by this release.
+$gallery = & (Join-Path $root 'runtime\python\python.exe') -B -c "import json,pathlib,sys; p=pathlib.Path(sys.argv[1]); db=json.loads((p/'collection_details.json').read_text('utf8')); cars=json.loads((p/'standout_details.json').read_text('utf8')); print('\n'.join(sorted({e['image'] for g in db.values() for k in ('items','places') for e in g.get(k,{}).values() if e.get('image')} | {'studio/'+c['slug']+'.webp' for c in cars.values()})))" (Join-Path $root 'server')
+if ($LASTEXITCODE -or $gallery.Count -lt 1889) { throw 'Incomplete gallery manifest' }
+foreach ($asset in $gallery) {
+    if ($asset -notmatch '^(items|studio)/[a-zA-Z0-9._-]+\.webp$') { throw "Invalid gallery path: $asset" }
+    Copy-ItemExact "runtime\gallery\$asset"
+}
 Copy-ItemExact "scripts\diagnose.ps1"
 Copy-ItemExact "scripts\deploy.ps1"
 
@@ -184,7 +200,7 @@ foreach ($vf in $vendorFiles) {
 $meta = & $reader -B (Join-Path $stageDir 'server\save_parser_bridge.py') --catalog-meta
 if ($LASTEXITCODE) { throw 'Could not load packaged save reader' }
 $catalog = $meta | ConvertFrom-Json
-if (!$catalog.ok -or !$catalog.animals.Count -or !$catalog.sideMissions.Count -or $catalog.trophies.Count -ne 55 -or $catalog.standouts.Count -lt 200 -or $catalog.extraCollectibles.Count -ne 151 -or $catalog.unnamedCollectibles.Count -ne 97) {
+if (!$catalog.ok -or !$catalog.animals.Count -or !$catalog.sideMissions.Count -or $catalog.trophies.Count -ne 55 -or $catalog.standouts.Count -ne 280 -or $catalog.collectionDetails.flamingos.places.PSObject.Properties.Name.Count -ne 125 -or $catalog.extraCollectibles.Count -ne 151 -or $catalog.unnamedCollectibles.Count -ne 97) {
     throw 'Incomplete extended catalog in release'
 }
 [System.IO.File]::WriteAllText((Join-Path $stageDir 'server\extended_catalog.json'), $meta, [System.Text.UTF8Encoding]::new($false))

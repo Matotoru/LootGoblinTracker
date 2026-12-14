@@ -1,0 +1,695 @@
+(() => {
+  'use strict';
+
+  function standoutRows(presets, markers) {
+    const pins = new Map(markers.filter(m => m.catId === 'standouts').map(m => [m.id, m]));
+    const rows = new Map();
+    const assigned = new Set();
+    for (const preset of presets) {
+      if (!preset.id) continue;
+      if (!rows.has(preset.id)) {
+        rows.set(preset.id, {
+          category:'vehicles', hash:preset.id, name:preset.details?.name || preset.label, rawName:preset.label, details:preset.details,
+          aliases:preset.aliases || [], image:preset.image, sub:'Standout • ' + (preset.vehicleClass || 'No confirmed location'), locations:[],
+          isStandoutVehicle:true, countsFor100:false
+        });
+      }
+      const row = rows.get(preset.id);
+      for (const id of preset.locations) {
+        const pin = pins.get(id);
+        if (!pin || assigned.has(id)) continue;
+        assigned.add(id);
+        if (!row.locations.length) Object.assign(row, {
+          markerRef:pin, markerSubcat:pin.subcatKey, wx:pin.wx, wy:pin.wy,
+          sub:'Standout • ' + (pin.vehicleClass || 'Other Standouts')
+        });
+        row.locations.push(pin);
+      }
+    }
+    return [...rows.values()].sort((a,b)=>Number(!a.locations.length)-Number(!b.locations.length));
+  }
+
+  const definitions = [
+    ['vehicles','Машины','Vehicles','standout_car'],
+    ['weapons','Оружие','Weapons','unique_weapon'],
+    ['cards','Карточки','Cards','card',/^card:/i],
+    ['flamingos','Фламинго','Flamingos','flamingo',/flamingo/i],
+    ['animals','Животные','Animals','hunting'],
+    ['watches','Часы','Watches','watch',/watches/i],
+    ['street','Уличное искусство','Street art','street_art',/street art/i],
+    ['coins','Дублоны','Doubloons','loot_box',/doubloon/i],
+    ['rocks','Метеориты','Meteorites','meteorite',/meteorite/i],
+    ['kenton','Сокровища Кентона','Kenton’s treasures','kenton',/kenton/i],
+    ['wyman','Машины Уаймана','Wyman’s cars','randy_car',/wyman/i],
+    ['style','Стиль','Style','style_mag',/style/i],
+    ['books','Книгообмен','Book swaps','book_swap',/book swap/i],
+    ['magazines','Журналы','Magazines','magazine',/magazine|reading/i],
+    ['scans','Объекты сканирования','Scan targets','underwater',/scan targets/i],
+    ['unknown','Без названия','Unidentified','waink_curiosity']
+  ];
+
+  function destinations(entry,row,group) {
+    return entry.pins.map(([id,wx,wy,region])=>({
+      id:'album-'+id, wx, wy, region, name:row.name, category:row.category,
+      catId:group.icon, catName:group.en, albumPin:true, guideOnly:!!row.guideOnly,
+      gameHash:row.guideOnly ? '' : row.hash
+    }));
+  }
+
+  function collectibleGroup(row) {
+    return row.cardSet ? 'cards' : definitions.find(d => d[4]?.test(row.sub))?.[0] || 'unknown';
+  }
+
+  // A pickup is a transition reported by the game. A snapshot or mere proximity
+  // never authorizes matching a place to a progress ID.
+  function validPoint(x,y) {
+    return Number.isFinite(x) && Number.isFinite(y) && (x !== 0 || y !== 0) &&
+      x >= -11344 && x <= 4072 && y >= -9680 && y <= 11216;
+  }
+
+  function pickupPoint(row,event) {
+    if (event?.source !== 'collectible_pickup' || event.collected === false ||
+        (event.category && event.category !== 'collectibles') ||
+        (row.category && row.category !== 'collectibles')) return;
+    const hash = event.item_hash || event.hash;
+    if (hash && String(hash).toLowerCase().replace(/^0x0*(?=[0-9a-f]{8}$)/,'') !== row.hash) return;
+    const {x,y} = event.pos || {};
+    if (validPoint(x,y)) return [x,y];
+  }
+
+  // Verified project membership in Save Garage's WYMAN_SHELLS. These sets
+  // do not determine the part order within a project.
+  function shellProject(hash) {
+    if (['459290fb','53c7ad65','b02ce62e'].includes(hash)) return 'Transgressor';
+    if (['d2637ee8','50c8c888'].includes(hash)) return 'Mamba';
+  }
+
+  function pickupPlace(row, event, details) {
+    if (!pickupPoint(row,event)) return;
+    const key = collectibleGroup(row);
+    const group = details?.[key];
+    if (!group?.places || group.items?.[row.hash]) return;
+    if (key==='wyman' && !/shell/i.test(row.name)) return;
+    if (key==='coins' && !/ocio/i.test(row.sub)) return;
+    const nearby = Object.entries(group.places).filter(([,place])=>place.pins.some(([,x,y])=>
+      Math.hypot(event.pos.x-x,event.pos.y-y)<=12));
+    if (nearby.length!==1) return;
+    const [placeId,place] = nearby[0];
+    if (key==='wyman') {
+      // The completed car lists its components as destinations, not as unlocks.
+      const project = shellProject(row.hash);
+      if (project && !place.title.includes(project)) return;
+    } else if (Object.values(group.items || {}).some(entry=>entry.pins?.some(([id])=>id===placeId))) return;
+    if (key==='scans' && /^Underwater/.test(row.name) && place.kind!=='underwater-discovery') return;
+    if (key==='watches') {
+      const brand = row.name.startsWith('Blanc') ? 'B&G' : row.name.split(' ')[0];
+      if (!place.title.startsWith(brand)) return;
+    }
+    if (key==='style' && place.style) {
+      const expected = /tattoo/.test(row.rawName) ? 'tattoo' : /hairstylemale/.test(row.rawName) ? 'Jason' : 'Lucia';
+      if (expected!==place.style) return;
+    }
+    return placeId;
+  }
+
+  function groupsFor(catalog) {
+    const groups = new Map(definitions.map(([key, ru, en, icon]) => [key, {key,ru,en,icon,items:[]}]));
+    const seen = new Set();
+    function add(key, item) {
+      const id = key + ':' + item.hash;
+      if (seen.has(id)) return;
+      const group = groups.get(key);
+      const details = catalog.collectionDetails?.[key];
+      const learned = catalog.pickupPlaces?.[item.hash];
+      const site = learned && details?.places?.[learned];
+      const entry = details?.items?.[item.hash] || (site?.shared ? undefined : site);
+      const row = {...item};
+      // These legacy pins were assigned by array order, not by item ID.
+      if (['style','wyman','magazines'].includes(key)) row.locations = [];
+      if (entry) {
+        row.entry = entry;
+        row.image = entry.image || row.image;
+        if (entry.grade) row.sub = entry.grade === 'Rare animal' ? 'Rare Animals' : 'Unique Animals';
+        if (entry.pins?.length && !(key==='weapons' && item.locations?.length)) row.locations = destinations(entry,row,group);
+      }
+      // A measured player position is evidence of a pickup, not an exact spawn.
+      if (item.category === 'collectibles' && !row.locations?.length &&
+          (!row.markerRef || row.approximate) && !row.isStandoutVehicle) {
+        const point = catalog.pickupPoints?.[item.hash];
+        if (Array.isArray(point) && validPoint(point[0],point[1])) {
+          row.observed = true;
+          row.locations = destinations({pins:[['pickup-'+item.hash,point[0],point[1],'']]},row,group);
+        }
+      }
+      group.items.push(row);
+      seen.add(id);
+    }
+    for (const row of catalog.vehicles) if (row.isStandoutVehicle) add('vehicles', row);
+    for (const row of catalog.weapons) {
+      if (!row.isStandardWeapon && !/^Standard\b/.test(row.sub)) {
+        add('weapons', {...row, image:catalog.weaponImages?.[row.hash]});
+      }
+    }
+    for (const row of catalog.animals || []) add('animals',row);
+    for (const row of catalog.collectibles) {
+      if (/basketball hoop/i.test(row.sub)) continue;
+      const key = collectibleGroup(row);
+      add(key,row);
+    }
+    for (const group of groups.values()) {
+      const places = catalog.collectionDetails?.[group.key]?.places || {};
+      const linked = new Map();
+      for (const item of group.items) {
+        // Parts are individual places. Finding one does not complete the car.
+        if (group.key==='wyman' && !/shell/i.test(item.name)) continue;
+        for (const [id] of item.entry?.pins || []) linked.set(id,item);
+      }
+      group.places = Object.entries(places).map(([id,entry])=>{
+        if (linked.has(id)) return linked.get(id);
+        const row = {hash:'place-'+id, name:entry.title, entry, image:entry.image, guideOnly:true,
+          sub:entry.kind, category:'collectibles'};
+        row.locations = destinations(entry,row,group);
+        return row;
+      });
+    }
+    return [...groups.values()].filter(g => g.items.length);
+  }
+
+  const element = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  };
+  function button(cls, text, action) {
+    const b = element('button', cls, text);
+    b.type = 'button';
+    b.onclick = action;
+    return b;
+  }
+
+  function mount({catalog, done, local, navigate, resume, progress}) {
+    const root = document.getElementById('gallery');
+    const app = document.getElementById('app');
+    const map = document.getElementById('screen-map');
+    const gallery = document.getElementById('screen-gallery');
+    const t = (ru,en) => window.LootI18n.getLang() === 'ru' ? ru : en;
+    const typesRu = {
+      Bicycle:'Велосипед', Chopper:'Чоппер', Coupe:'Купе', 'Dirt Bike':'Кроссовый мотоцикл',
+      Helicopter:'Вертолёт', Jet:'Реактивный самолёт', Muscle:'Маслкар', 'Off-Road':'Вездеход',
+      'Personal Watercraft':'Гидроцикл', Pickup:'Пикап', Plane:'Самолёт', Powerboat:'Катер',
+      'Quad Bike':'Квадроцикл', Riverboat:'Речная лодка', SUV:'Внедорожник', Scooter:'Скутер',
+      Sedan:'Седан', Sport:'Спорткар', 'Sports Bike':'Спортбайк', Super:'Суперкар',
+      Superbike:'Супербайк', Truck:'Грузовик', Utility:'Спецтехника', Van:'Фургон', Yacht:'Яхта'
+    };
+    const label = group => t(group.ru,group.en);
+    const count = list => list.filter(done).length + ' / ' + list.length;
+    let active = '', position = 0, filter = '', query = '', focusHash = '';
+    let refreshContent, lastProgress, showPlaces = false;
+    function switchPage(open) {
+      app.classList.toggle('gallery-open',open);
+      root.hidden = !open;
+      gallery.setAttribute('aria-pressed',String(open));
+      map.setAttribute('aria-pressed',String(!open));
+      if (open) render();
+      else resume();
+    }
+    map.onclick = () => switchPage(false);
+    gallery.disabled = false;
+    gallery.onclick = () => {
+      if (root.hidden) switchPage(true);
+      else home();
+    };
+    function home() {
+      showPlaces = false;
+      active = filter = query = focusHash = '';
+      render();
+    }
+
+    const targets = row => row.locations || (row.markerRef && !row.approximate ? [row.markerRef] : []);
+    function mapPreview(pin) {
+      const canvas = element('canvas','album-preview');
+      canvas.width = 400;
+      canvas.height = 220;
+      canvas.setAttribute('aria-label',t('Место на карте','Map preview'));
+      window.LeonidaHDMap.drawPreview(canvas,pin.wx,pin.wy).catch(error=>{
+        console.warn('Map preview unavailable',error);
+        canvas.remove();
+      });
+      return canvas;
+    }
+    function art(group, row) {
+      const frame = element('div','album-art art-' + group.key);
+      const icon = () => { frame.innerHTML = window.GTA6Icons.getIconSvg(group.icon); };
+      if (!row && !['vehicles','weapons','animals'].includes(group.key)) {
+        const cover = [...group.items,...group.places].find(r=>r.image);
+        if (cover) frame.style.backgroundImage = 'url(/api/gallery/'+cover.image+')';
+        if (cover) {frame.classList.add('item-cover');return frame;}
+      }
+      if (row?.image === '757c3544.png') {
+        frame.classList.add('studio');
+        frame.style.backgroundImage = 'url(/api/gallery/757c3544.png)';
+      } else if (row?.image) {
+        const image = element('img', '');
+        image.alt = '';
+        image.loading = 'lazy';
+        image.decoding = 'async';
+        image.onerror = icon;
+        image.src = '/api/gallery/' + row.image;
+        frame.classList.add(row.image.startsWith('standouts/') || row.image.startsWith('studio/') ? 'capture' : 'render');
+        if (/^items\/(card|item|weapon-thumb)-/.test(row.image)) frame.classList.add('object-photo');
+        frame.append(image);
+      } else if (row && targets(row).length && window.LeonidaHDMap?.drawPreview) {
+        frame.append(mapPreview(targets(row)[0]));
+      } else if (!row && ['vehicles','weapons','animals'].includes(group.key)) {
+        frame.classList.add('cover-photo');
+      } else if (group.key === 'cards' || group.key === 'flamingos') {
+        frame.classList.add('illustrated');
+      } else icon();
+      return frame;
+    }
+
+    function render() {
+      root.onwheel = null;
+      root.replaceChildren();
+      lastProgress = progress();
+      // Keep unresolved save keys available to the tracker, outside the album.
+      const groups = groupsFor(catalog()).filter(g=>g.key!=='unknown');
+      const group = groups.find(g=>g.key === active);
+      if (group) details(group);
+      else deck(groups);
+    }
+
+    function deck(groups) {
+      const list = element('div','album-deck');
+      const foot = element('div','album-footer');
+      const page = element('span','album-page');
+      const next = button('album-arrow','›',()=>select(position+1));
+      const prev = button('album-arrow','‹',()=>select(position-1));
+      next.ariaLabel = t('Дальше','Next');
+      prev.ariaLabel = t('Назад','Previous');
+      function select(i, smooth=true, scroll=true) {
+        position = Math.max(0, Math.min(groups.length-1, i));
+        [...list.children].forEach((el,j)=>el.classList.toggle('selected',j===position));
+        if (scroll) list.children[position]?.scrollIntoView({block:'nearest',inline:'nearest',behavior:smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
+        page.textContent = (position+1) + ' / ' + groups.length;
+        prev.disabled = !position;
+        next.disabled = position >= groups.length-1;
+      }
+      groups.forEach((g,i)=>{
+        const card = button('album-cover','',()=>{position=i; active=g.key; showPlaces=g.places.length > g.items.filter(r=>r.entry).length; render();});
+        card.dataset.group = g.key;
+        card.onfocus = ()=>select(i);
+        card.onmouseenter = ()=>{if (performance.now() >= wheelUntil) select(i,false,false);};
+        const title = element('span','album-caption',label(g));
+        title.append(element('small','',count(g.items)));
+        card.append(art(g), title);
+        list.append(card);
+      });
+      let wheelUntil = 0;
+      root.onwheel = e=>{
+        if (e.ctrlKey || !e.deltaY || Math.abs(e.deltaX)>Math.abs(e.deltaY)) return;
+        e.preventDefault();
+        const now = performance.now();
+        if (now < wheelUntil && Math.abs(e.deltaY)<40 && !e.deltaMode) return;
+        wheelUntil = now+180;
+        select(position + Math.sign(e.deltaY),false,false);
+        const tile = list.children[position];
+        if (!tile) return;
+        const step = tile.offsetWidth + parseFloat(getComputedStyle(list).columnGap);
+        list.scrollBy({left:Math.sign(e.deltaY)*step,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+      };
+      foot.append(page, prev, next, button('album-back',t('Карта','Map')+'  ↩',map.onclick));
+      root.append(list,foot);
+      select(position,false);
+      refreshContent = () => groups.forEach((g,i)=>{
+        list.children[i].querySelector('small').textContent = count(g.items);
+      });
+    }
+
+    function details(group) {
+      const back = button('album-back', '‹  '+ t('Коллекция','Collection'), home);
+      const header = element('div','album-title');
+      header.append(back,element('span','',' /  '+label(group)));
+      if (group.places.length) {
+        for (const mode of [false,true]) {
+          const placeLabel = group.key==='coins' ? t('Места Осио','Ocio locations') : t('Места','Locations');
+          const tab = button('album-tab',mode ? placeLabel : t('Прогресс','Progress'),()=>{
+            showPlaces = mode;
+            filter = focusHash = query = '';
+            render();
+          });
+          tab.dataset.mode = mode ? 'places' : 'progress';
+          tab.setAttribute('aria-pressed',String(mode===showPlaces));
+          header.append(tab);
+        }
+      }
+      const records = showPlaces ? group.places : group.items.slice();
+      if (!showPlaces && group.key!=='vehicles') {
+        records.sort((a,b)=>Number(!!b.image)-Number(!!a.image));
+      }
+      const titleFor = row => {
+        const name = row.name;
+        if (!row.guideOnly || window.LootI18n.getLang() !== 'ru') return name;
+        if (row.entry?.titleRu) return row.entry.titleRu;
+        return name.replace(/^Cocaine Flamingo:/,'Фламинго ·').replace(/^Meteorite:/,'Метеорит ·')
+          .replace(/ part (\d+\/\d+)$/,' · деталь $1').replace(/^(.*) Project$/,'Проект $1');
+      };
+      const search = element('input','album-search');
+      search.type = 'search';
+      search.placeholder = t('Поиск по названию или ID','Search by name or ID');
+      search.ariaLabel = search.placeholder;
+      search.value = query;
+      header.append(search);
+      const tabs = element('div','album-tabs');
+      const body = element('div','album-body');
+      const grid = element('div','album-grid');
+      grid.classList.toggle('album-cards',group.key==='cards');
+      const info = element('section','album-info');
+      info.dataset.category = group.key;
+      const footer = element('div','album-footer');
+      const page = element('span','album-page');
+      const total = element('span','album-total');
+      body.append(grid,info);
+      footer.append(page,total,button('album-back',t('Назад','Back')+'  Esc',home));
+      root.append(header,tabs,body,footer);
+
+      const sub = row => {
+        if (showPlaces) {
+          if (group.key==='style') return row.entry?.style;
+          if (group.key==='scans') return row.entry?.kind;
+          return '';
+        }
+        if (group.key==='style') return /tattoo/.test(row.rawName) ? 'tattoo' : /hairstylemale/.test(row.rawName) ? 'Jason' : 'Lucia';
+        return row.cardSet || (row.sub || '').replace(/^(Standout|Unique) • /,'');
+      };
+      const categories = {
+        tattoo:t('Татуировки','Tattoos'),Jason:t('Джейсон','Jason'),Lucia:t('Люсия','Lucia'),
+        'waink-curiosity':t('Диковинки','Curiosities'), 'waink-landmark':t('Достопримечательности','Landmarks'),
+        'waink-sculpture':t('Скульптуры','Sculptures'), 'underwater-discovery':t('Под водой','Underwater'),
+        'noflusher-tag':t('Теги NoFlusher','NoFlusher tags'), 'peewee-billboard':t('Щиты Peewee','Peewee billboards'),
+        'Gold Doubloons':t('Дублоны','Gold doubloons'), 'Ocio doubloons':t('Дублоны Осио','Ocio doubloons'),
+        'Unidentified reading material':t('Неизвестные издания','Unidentified publications'),
+        Magazines:t('Журналы','Magazines'), 'Unique Variants':t('Уникальные варианты','Unique variants'),
+        'Unique':t('Уникальное','Unique'), Standard:t('Обычное','Standard'),
+        Pistols:t('Пистолеты','Pistols'), Shotguns:t('Дробовики','Shotguns'),
+        'Rifles & Carbines':t('Винтовки и карабины','Rifles & Carbines'),
+        'SMGs & PDWs':t('Пистолеты-пулемёты','SMGs & PDWs'), 'Sniper & Marksman':t('Снайперские','Sniper & Marksman'),
+        Melee:t('Холодное','Melee'), 'Heavy & Launchers':t('Тяжёлое','Heavy & Launchers'),
+        'Throwables & Special':t('Метательное и особое','Throwables & Special'),
+        'Named Wildlife':t('Дикие животные','Named Wildlife'), 'Rare Animals':t('Редкие животные','Rare Animals'),
+        'Unique Animals':t('Уникальные животные','Unique Animals')
+      };
+      const caption = s => (s || '').split(' • ').map(v=>categories[v] || v).join(' • ');
+      const subs = [...new Set(records.map(sub).filter(Boolean))].sort();
+      if (!subs.includes(filter)) filter='';
+      for (const s of ['', ...subs]) {
+        if (s && subs.length===1) continue;
+        const name = t({
+          'No confirmed location':'Без координат', Aircraft:'Авиация', Bikes:'Мотоциклы', Coupes:'Купе',
+          Emergency:'Экстренные службы', Military:'Военные', 'Muscle Cars':'Маслкары',
+          'Off-Road Vehicles':'Вездеходы', Pickups:'Пикапы', SUVs:'Внедорожники', Sedans:'Седаны',
+          Sports:'Спорткары', Supercars:'Суперкары', Trucks:'Грузовики', Utility:'Служебные',
+          Vans:'Фургоны', Watercraft:'Водный транспорт', 'Named Wildlife':'Дикие животные',
+          'Rare Animals':'Редкие животные','Unique Animals':'Уникальные животные'
+        }[s] || caption(s),caption(s));
+        const tab = button('album-tab', name || t('Все','All'),()=>{
+          filter=s;
+          focusHash='';
+          draw();
+          tab.scrollIntoView({block:'nearest',inline:'nearest'});
+        });
+        tab.dataset.filter=s;
+        tabs.append(tab);
+      }
+      tabs.addEventListener('wheel',e=>{
+        if (tabs.scrollWidth>tabs.clientWidth && Math.abs(e.deltaY)>Math.abs(e.deltaX)) {
+          e.preventDefault();
+          tabs.scrollLeft += e.deltaY;
+        }
+      },{passive:false});
+      search.oninput=()=>{query=search.value;focusHash='';draw();};
+      function go(row,pin) {
+        if (!pin || !Number.isFinite(pin.wx) || !Number.isFinite(pin.wy)) return;
+        switchPage(false);
+        navigate(pin.albumPin ? {...pin,catName:label(group)} : pin,row.name);
+      }
+      let selected, current=[];
+      const status = row => row.guideOnly ? t('Место на карте','Map location') : done(row) ? t('✓ Найдено','✓ Found') : t('Не найдено','Not found');
+      const leads = {
+        'cellerica-caddy': t('Беллвилл, территория Cellerica.','Bellville, Cellerica campus.'),
+        'lacewing-maverick': t('Ищи на крышах в Кросстауне.','Check rooftops in Crosstown.'),
+        'dogfight-fcr': t('Лётная школа возле аэропорта VCIA.','Flight school near VCIA.'),
+        'donk-verus': t('Грузовой контейнер в Рокридже.','Shipping container in Rockridge.'),
+        'yagos-elegy': t('Связана с уличными гонками Джейсона и Яго.','Linked to Jason and Yago’s street races.'),
+        'highwayman-sanchez': t('Мотоцикл Билли для ограбления.','Billy’s robbery bike.'),
+        'audacity-sanchez': t('Трюк Папы Аудасити с рекламой DacityCoin.','Papa Audacity’s DacityCoin stunt.'),
+        'audacity-sandking': t('Ищи после трюка Папы Аудасити.','Look for it after Papa Audacity’s stunt.'),
+        'brets-rebel': t('Подарок Брета за помощь Killtelligence Provisions.','Bret’s reward for helping Killtelligence Provisions.')
+      };
+      function addBars(panel,values,labels) {
+        values.forEach((value,i)=>{
+          const line = element('div','album-stat',labels[i]);
+          const bar = element('progress');
+          bar.max = 10;
+          bar.value = value;
+          bar.setAttribute('aria-label',labels[i]);
+          line.append(element('b','',value.toFixed(1)),bar);
+          panel.append(line);
+        });
+      }
+      function itemSpecs(row) {
+        const data = row.entry || {};
+        const panel = element('section','album-specs');
+        const fact = (name,value)=>{
+          if (!value) return;
+          const line = element('div','album-fact',name);
+          line.append(element('b','',value));
+          panel.append(line);
+        };
+        if (row.image) {
+          const preview = element('img','album-preview');
+          preview.alt = row.name;
+          preview.onerror = ()=>preview.remove();
+          preview.src = '/api/gallery/'+row.image;
+          panel.append(preview);
+        } else if (targets(row).length && window.LeonidaHDMap?.drawPreview) {
+          panel.append(mapPreview(targets(row)[0]));
+        }
+        if (row.cardSet) fact(t('Набор','Set'),row.cardSet);
+        if (data.variant) {
+          const colors = {Silver:'Серебро',Gold:'Золото',Bronze:'Бронза',Standard:'Обычная',Purple:'Фиолетовая',
+            'Deep Red':'Тёмно-красная',Blue:'Синяя',Pink:'Розовая','Light Blue':'Голубая',Maroon:'Бордовая',
+            Red:'Красная','Navy Blue':'Тёмно-синяя',White:'Белая',Orange:'Оранжевая','Dusty Pink':'Пыльно-розовая',
+            Teal:'Бирюзовая',Yellow:'Жёлтая','Bright Orange':'Ярко-оранжевая',Green:'Зелёная'};
+          fact(t('Вариант','Variant'),t(colors[data.variant] || data.variant,data.variant));
+        }
+        if (group.key==='animals' || group.key==='weapons' || (row.guideOnly && group.key==='scans'))
+          fact(t('Категория','Category'),caption(sub(row)));
+        if (data.environment) {
+          const words = {Forest:'Лес',Coastal:'Побережье',Urban:'Город',Wetland:'Болота',
+            Mammal:'Млекопитающее',Bird:'Птица',Reptile:'Рептилия'};
+          fact(t('Класс','Class'),t(words[data.kind] || data.kind,data.kind));
+          fact(t('Среда обитания','Habitat'),t(data.environment.split(', ').map(v=>words[v] || v).join(', '),data.environment));
+          fact(t('Цена в идеальном состоянии','Pristine value'),data.price);
+        }
+        fact(t('Производитель','Manufacturer'),data.brand);
+        if (data.scores) addBars(panel,data.scores,[t('Урон','Damage'),t('Точность','Accuracy'),
+          t('Удобство','Handling'),t('Дальность','Range')]);
+        if (row.guideOnly) {
+          panel.append(element('p','album-note',t('Место не привязано к прогрессу сохранения.','Location shown separately from save progress.')));
+        } else {
+          fact(t('Игровой ID','Game ID'),row.hash);
+          if (!data.pins && group.places.length) {
+            const choices = group.places.filter(p=>p.guideOnly);
+            if (choices.length) panel.append(button('album-places',t('Показать возможные места','Browse possible locations'),()=>{
+              filter = group.key==='style' ? sub(row) : group.key==='scans' && /^Underwater/.test(row.name) ? 'underwater-discovery' : '';
+              query = focusHash = '';
+              if (group.key==='wyman') query = shellProject(row.hash) || '';
+              if (group.key==='watches') query = row.name.startsWith('Blanc') ? 'B&G' : row.name.split(' ')[0];
+              showPlaces = true;
+              render();
+            }));
+          }
+        }
+        return panel;
+      }
+      function vehicleSpecs(spec) {
+        const panel = element('section','album-specs');
+        const seats = spec.seats && t('Мест: ','Seats: ') + spec.seats;
+        const type = t(typesRu[spec.type] || spec.type,spec.type);
+        panel.append(element('div','album-meta',[spec.set,type,spec.year,spec.drive,seats].filter(Boolean).join(' · ')));
+        if (spec.performance) {
+          const labels = [t('Скорость','Speed'),t('Ускорение','Acceleration'),
+            t('Управляемость на асфальте','Road handling'),t('Управляемость на грунте','Off-road handling'),
+            t('Прочность','Strength')];
+          addBars(panel,spec.performance,labels);
+          const scores = element('div','album-ratings');
+          scores.append(element('span','',t('Грунт','Off-road')+'  '+spec.ratings[0]),
+            element('span','',t('Асфальт','Street')+'  '+spec.ratings[1]));
+          panel.append(scores);
+        }
+        return panel;
+      }
+      function acquisition(row,pins) {
+        const entry = row.entry || row.details?.tip || {};
+        if (entry.hint) return t(...entry.hint);
+        const cues = {
+          wreck:['Обломки судна','Shipwreck'],underwater:['Под водой','Underwater'],rooftop:['На крыше','Rooftop'],
+          safe:['В сейфе','Inside a safe'],container:['Контейнер','Container'],locker:['Шкафчик','Locker'],
+          shelf:['Полка','Shelf'],bed:['Кровать или тумбочка','Bed or nightstand'],desk:['Письменный стол','Desk'],
+          bench:['Скамейка','Bench'],table:['Стол','Table'],counter:['Прилавок','Counter'],garage:['Гараж','Garage'],
+          barn:['Амбар','Barn'],shed:['Сарай','Shed'],trailer:['Трейлер','Trailer'],pier:['Пирс','Pier'],
+          beach:['Пляж','Beach'],warehouse:['Склад','Warehouse'],cave:['Пещера','Cave'],pool:['Бассейн','Pool'],
+          parking:['Парковка','Parking lot'],bridge:['Под мостом','Under the bridge'],fence:['Ограда','Fence'],
+          rocks:['Камни','Rocks'],tree:['Дерево','Tree']
+        };
+        const steps = {
+          cards:['Подберите карточку указанного варианта.','Pick up this card variant.'],
+          flamingos:['Найдите фигурку фламинго и заберите её.','Find and collect the flamingo.'],
+          animals:['Изучите животное через бинокль.','Study the animal with binoculars.'],
+          watches:['Найдите и заберите часы.','Find and collect the watch.'],
+          street:['Найдите предмет с рисунком Ahol.','Find the object painted by Ahol.'],
+          coins:['Подберите золотой дублон под водой.','Collect the underwater gold doubloon.'],
+          rocks:['Подберите фрагмент метеорита.','Collect the meteorite fragment.'],
+          kenton:['Обыщите обломки корабля и заберите сокровище.','Search the wreck and collect the treasure.'],
+          wyman:['Соберите части проекта Уаймана.','Collect the parts for Wyman’s project.'],
+          style:['Подберите журнал, чтобы открыть новый стиль.','Collect the magazine to unlock a style.'],
+          books:['Проверьте полку книгообмена.','Check the book exchange shelf.'],
+          magazines:['Найдите издание и прочитайте его.','Find and read the publication.'],
+          scans:entry.kind==='underwater-discovery' || /underwater/i.test(row.name)
+            ? ['Исследуйте подводный объект.','Explore the underwater site.']
+            : ['Просканируйте объект в игре.','Scan the target in game.']
+        };
+        const tips = [];
+        if (entry.ultimate) tips.push('Ultimate Edition');
+        if (entry.wreck) tips.push(entry.wreck);
+        if (entry.near && cues[entry.near]) tips.push(t(...cues[entry.near]));
+        if (group.key==='vehicles' && pins.length && row.hash!=='757c3544')
+          tips.push(entry.reward ? t('Награда за задание.','Mission reward.') : t('Найдите эту версию и сядьте за руль.','Find and drive this variant.'));
+        if (steps[group.key]) tips.push(t(...steps[group.key]));
+        if (group.key==='weapons' && !entry.hint)
+          tips.push(pins.length ? t('Проверьте отмеченное место. Точное условие получения не подтверждено.','Check the marked location. The exact unlock requirement is unconfirmed.') :
+            t('Способ получения пока неизвестен.','Acquisition method unknown.'));
+        return tips.join(' · ');
+      }
+      function describe(index) {
+        const row = current[index];
+        selected?.classList.remove('selected');
+        selected = grid.children[index];
+        info.replaceChildren();
+        info.scrollTop = 0;
+        page.textContent = (row ? index+1 : 0)+' / '+current.length;
+        if (!row) return;
+        selected.classList.add('selected');
+        focusHash = row.hash;
+        info.classList.toggle('locked', !row.guideOnly && !done(row));
+        const pins = targets(row);
+        info.append(element('h2','',titleFor(row)),
+          element('p','album-status',status(row)));
+        if (row.entry?.title && row.name!==row.entry.title) info.append(element('p','',row.entry.title));
+        if (row.observed) info.append(element('p','album-note',t(
+          'Место подбора по данным игры. Точка показывает позицию персонажа в момент регистрации.',
+          'Recorded pickup. The pin shows the player position when the game reported the pickup.')));
+        const hint = acquisition(row,pins);
+        if (hint) info.append(element('p','album-acquisition',hint));
+        if (row.entry?.textureSha256) info.append(element('small','',t('Из игрового справочника','In-game compendium')));
+        if (row.entry?.scene) info.append(element('small','',t('Снимок места находки','Location screenshot')));
+        if (row.image?.startsWith('vehicles/')) info.append(element('small','',t('На фото базовая модель','Base model pictured')));
+        if (group.key === 'vehicles' && row.hash === '757c3544') {
+          info.append(element('p','',t('Grotti Cheetah 1995 года с оформлением художника 1010. Награда за разгадку его загадок в Snapmatic.', 'A 1995 Grotti Cheetah customized by 1010. Solve the artist’s Snapmatic riddles to earn it.')));
+        }
+        if (pins.length) {
+          if (pins.length > 1) info.append(element('p','',t('Выберите место','Choose a location')));
+          pins.forEach((pin,i)=>{
+            const action = local ? t('Поставить GPS','Set GPS') : t('На карте','Show on map');
+            const region = row.details?.areas?.[pin.id] || pin.region || pin.subtitle;
+            const coordinates = Math.round(pin.wx)+', '+Math.round(pin.wy);
+            const parts = pins.length > 1 ? [action,i+1,region,coordinates] : [action,region,coordinates];
+            info.append(button('album-destination',parts.filter(Boolean).join(' · '),()=>go(row,pin)));
+          });
+        } else {
+          const lead = leads[row.details?.slug];
+          if (lead) info.append(element('p','',lead));
+          info.append(element('p','album-note',t('Нет подтверждённых координат','No confirmed coordinates')));
+        }
+        if (row.details) info.append(vehicleSpecs(row.details));
+        else if (group.key!=='vehicles') info.append(itemSpecs(row));
+      }
+      function update() {
+        total.textContent = t('Найдено  ','Found  ') + count(showPlaces ? group.items : current);
+        current.forEach((row,i)=>grid.children[i].classList.toggle('found',!row.guideOnly && done(row)));
+        const i = Math.max(0,current.findIndex(x=>x.hash===focusHash));
+        if (selected && selected === grid.children[i] && current[i]) {
+          info.querySelector('.album-status').textContent = status(current[i]);
+          info.classList.toggle('locked',!current[i].guideOnly && !done(current[i]));
+        } else describe(i);
+      }
+      function draw() {
+        const term=query.trim().toLowerCase();
+        current=records.filter(r=>(!filter || sub(r)===filter) &&
+          (!term || [titleFor(r),r.name,r.rawName,r.entry?.title,r.entry?.variant,r.entry?.environment,...(r.locations || []).map(p=>p.region),r.details?.set,r.details?.type,r.hash,...(r.aliases || [])].some(x=>x?.toLowerCase().includes(term))));
+        for (const tab of tabs.children) tab.setAttribute('aria-pressed',String(tab.dataset.filter===filter));
+        grid.replaceChildren();
+        grid.scrollTop=0;
+        current.forEach((row,i)=>{
+          const tile=button('album-tile','',()=>{
+            describe(i);
+            const pins=targets(row);
+            if (pins.length === 1) go(row,pins[0]);
+            else if (pins.length > 1) info.querySelector('button').focus({preventScroll:true});
+          });
+          if (row.guideOnly) tile.classList.add('guide-only');
+          tile.dataset.id=row.hash;
+          tile.title=titleFor(row);
+          tile.onfocus=()=>describe(i);
+          tile.onmouseenter=()=>{ if (!info.contains(document.activeElement)) describe(i); };
+          tile.append(art(group,row),element('span','album-name',titleFor(row)));
+          if (targets(row).length>1) tile.append(element('b','album-multi','⌖ '+targets(row).length));
+          grid.append(tile);
+        });
+        if (!current.length) grid.append(element('p','',t('Ничего не найдено','No results')));
+        update();
+      }
+      draw();
+      selected?.scrollIntoView({block:'nearest'});
+      tabs.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+      refreshContent = update;
+    }
+    document.addEventListener('keydown', e=>{
+      if (root.hidden) return;
+      if (e.key==='Escape') {
+        e.preventDefault();
+        if (active) home(); else switchPage(false);
+        return;
+      }
+      if (e.target.tagName==='INPUT') return;
+      const list=root.querySelector(active?'.album-grid':'.album-deck');
+      if (!list) return;
+      const step=active ? getComputedStyle(list).gridTemplateColumns.split(' ').length : 1;
+      const offset={ArrowLeft:-1,ArrowRight:1,ArrowDown:step,ArrowUp:-step}[e.key];
+      if (offset) {
+        e.preventDefault();
+        const i=[...list.children].findIndex(x=>x.classList.contains('selected'));
+        list.children[i+offset]?.focus();
+      }
+    });
+    return {rebuild(){if (!root.hidden) render();},refresh(){
+      if (root.hidden) return;
+      if (lastProgress !== progress() && (!active || active === 'animals')) {
+        const field = root.querySelector('.album-search');
+        const typing = document.activeElement === field;
+        const cursor = field?.selectionStart;
+        render();
+        if (typing) {
+          const input = root.querySelector('.album-search');
+          input?.focus();
+          input?.setSelectionRange(cursor,cursor);
+        }
+      } else refreshContent?.();
+    }};
+  }
+  const api={standoutRows, groupsFor, collectibleGroup, pickupPlace, pickupPoint, mount};
+  if (typeof module !== 'undefined') module.exports=api;
+  else window.CollectionUI=api;
+})();

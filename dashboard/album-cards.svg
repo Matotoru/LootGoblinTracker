@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 640">
+<defs>
+<linearGradient id="bg" x2=".8" y2="1"><stop stop-color="#06384b"/><stop offset=".55" stop-color="#159495"/><stop offset="1" stop-color="#192249"/></linearGradient>
+<linearGradient id="print" x2="0" y2="1"><stop stop-color="#393063"/><stop offset=".6" stop-color="#eb476e"/><stop offset="1" stop-color="#ff962e"/></linearGradient>
+<g id="card">
+<rect x="-119" y="-177" width="246" height="366" rx="14" fill="#152447" opacity=".45"/>
+<rect x="-122" y="-184" width="244" height="364" rx="14" fill="#fff0cc"/>
+<rect x="-110" y="-170" width="220" height="334" rx="8" fill="url(#print)"/>
+<circle cy="-12" r="84" fill="#ffd974"/>
+<path d="M-110-24h220v6h-220zm0 24h220v9h-220zm0 24h220v14h-220z" fill="#f58360"/>
+<path fill="#321e48" d="M-110 54h23v-71h14v-19h9v17h14v85h12v-98h17v-26h9v26H4v94h14V22h35V-5h25v55h32v110h-220z"/>
+<path d="M-99 103h198m-178 31H79" stroke="#ffcc71" stroke-width="4"/>
+<text y="-92" font-family="Impact, sans-serif" font-size="46" font-weight="900" font-style="italic" text-anchor="middle" fill="#fff5bf">VICE</text>
+<path d="M46 81q-4-83 9-125M55-44Q19-75 1-28q34-18 54-16-37 8-38 48 30-45 38-48 18 2 38 38 7-35-38-38 28-10 42-6-10-25-42 6" stroke="#211738" stroke-width="6" fill="#211738"/>
+</g></defs>
+<path fill="url(#bg)" d="M0 0h480v640H0z"/>
+<g transform="translate(240 310)"><use href="#card" transform="rotate(-27) translate(-68 -1)"/><use href="#card" transform="rotate(22) translate(75 9)"/><use href="#card" transform="rotate(-6) translate(0 11)"/></g></svg>

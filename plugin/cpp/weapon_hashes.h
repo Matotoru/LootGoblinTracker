@@ -4,7 +4,7 @@
 
 namespace lootgoblin {
 struct WeaponHashEntry { uint32_t hash; const char* name; };
-static constexpr WeaponHashEntry kWeaponKitHashes[129] = {
+static constexpr WeaponHashEntry kWeaponKitHashes[130] = {
     {0x0094BE96u, "The Silver 1922"},
     {0x00E292B5u, "GRX 556"},
     {0x017F9FEDu, "Martha's 1922"},
@@ -52,6 +52,7 @@ static constexpr WeaponHashEntry kWeaponKitHashes[129] = {
     {0x5F754AA1u, "Star Spangled 556"},
     {0x60DAF863u, "Kolt & Associates 556"},
     {0x619A96E0u, "Nightmare KZ-59"},
+    {0x6267136Cu, "Candy Suxxx Bat"},
     {0x62DD0D81u, "Cold War 556"},
     {0x639CA278u, "Kingfishers Laird 350"},
     {0x64572C77u, "Gil's Kalinga .50"},
@@ -135,5 +136,5 @@ static constexpr WeaponHashEntry kWeaponKitHashes[129] = {
     {0xFE7650ACu, "Nitepower AZ1200"},
     {0xFFB3151Du, "Marabunta Grande Type 9"},
 };
-static constexpr size_t kWeaponKitHashCount = 129;
+static constexpr size_t kWeaponKitHashCount = 130;
 } // namespace lootgoblin

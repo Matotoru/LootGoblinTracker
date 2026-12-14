@@ -9,7 +9,6 @@ struct RegionHashEntry { uint32_t hash; const char* slug; const char* name; };
 struct ChecklistStatSpec { const char* key; uint32_t base; uint32_t qual; uint32_t owner; };
 
 inline constexpr uint32_t kStatBaseCompletionState = 0x9164BFEFu;
-inline constexpr uint32_t kStatBaseHoopScored = 0x41F14D28u;
 inline constexpr uint32_t kStatBaseMeditation = 0xA74BEE3Du;
 inline constexpr uint32_t kStatBaseRegionVisited = 0x0F4A0603u;
 inline constexpr uint32_t kStatBaseGangSlotTaken = 0x0E3A164Eu;
@@ -584,23 +583,6 @@ static constexpr uint32_t kStuntHashes[397] = {
 };
 static constexpr size_t kStuntHashCount = 397;
 
-static constexpr uint32_t kHoopHashes[100] = {
-    0x4BB47669u, 0x5A4B139Eu, 0x6A4DB3A3u, 0x880FEF27u, 0x94CD88A2u, 0xA292A42Cu, 0xB36945D9u, 0xC129E15Au,
-    0xDE631BCCu, 0xEBB63672u, 0x05AD382Bu, 0xF8419D54u, 0x1B20E312u, 0x0D604791u, 0xCEFFCAD9u, 0x00BAAE4Eu,
-    0xEFAD0C33u, 0x126F51B7u, 0x9517D70Eu, 0xC60F38F8u, 0x4C5D472Au, 0x74F49858u, 0x2F308CD1u, 0x3986A17Du,
-    0x2191F180u, 0x16DFDC1Cu, 0x051F389Bu, 0xDCCDE7F9u, 0x59DB6216u, 0x50154E8Au, 0x0F36C966u, 0xBDF526E4u,
-    0xAB878209u, 0xEA81FFFDu, 0x448AB3FDu, 0x61BCEE61u, 0x500A4AFCu, 0xFF33294Bu, 0x7D7625D3u, 0x6AB88058u,
-    0x01EAAFEEu, 0xD32F5278u, 0xE434F483u, 0xB7769B07u, 0x1C5364C3u, 0xEF950B47u, 0x00EBADF4u, 0xD21A5052u,
-    0x535CD2D9u, 0x6692F945u, 0xA943FB56u, 0x371016F0u, 0x51A14C12u, 0x635CEF89u, 0xBEA9A609u, 0xD8E3DA7Du,
-    0xEA0D7CD0u, 0x76F796BAu, 0xF3A71003u, 0x05EBB48Cu, 0x5AB7DF3Bu, 0x68F57BB6u, 0x9B39E03Eu, 0x49703CACu,
-    0xFE41A660u, 0xF0878AECu, 0xB7C39965u, 0x2A09FDF0u, 0x45EF35BEu, 0x37211822u, 0x1E65E344u, 0xAEEE0456u,
-    0x01A8A9CAu, 0x13824D7Du, 0x7F992599u, 0xA8D3780Du, 0xE3286CB6u, 0x6E848370u, 0x567DD363u, 0x688C7780u,
-    0x59F45B80u, 0xEE388402u, 0x360F93B7u, 0x4BA1BEDBu, 0x22F2ED7Au, 0x0CA0C0D6u, 0xFE482425u, 0x6865F877u,
-    0xEBBB7F0Cu, 0xD5655260u, 0x8054A47Cu, 0x540B4BEAu, 0x9CA75D21u, 0x6E8D00EDu, 0x22986909u, 0xF77212BDu,
-    0x3E112002u, 0x110445E1u, 0xEBF2FBBFu, 0xBC771CC8u,
-};
-static constexpr size_t kHoopHashCount = 100;
-
 static constexpr uint32_t kMeditationHashes[18] = {
     0x2EEB9DDDu, 0x4E7CB866u, 0x555FEAC5u, 0x64A7F37Au, 0x67C08F86u, 0x7C6A1448u,
     0x8335543Eu, 0x8C9BB4ABu, 0x9132E266u, 0xA0CFDD13u, 0xA3088621u, 0xAAACF0CDu,
@@ -664,7 +646,7 @@ static constexpr RegionHashEntry kRegionHashes[52] = {
 };
 static constexpr size_t kRegionHashCount = 52;
 
-static constexpr ChecklistStatSpec kChecklistStatSpecs[28] = {
+static constexpr ChecklistStatSpec kChecklistStatSpecs[27] = {
     {"optionaltasks", 0x2494118Au, 0x00000000u, 0x5B5EEFFEu},
     {"gangs", 0x66C83505u, 0x336165A1u, 0x5B5EEFFEu},
     {"bankjobs", 0x85209C63u, 0xFF8E60ABu, 0x5B5EEFFEu},
@@ -685,7 +667,6 @@ static constexpr ChecklistStatSpec kChecklistStatSpecs[28] = {
     {"videogames", 0x40AF8ECAu, 0x00000000u, 0xE92206E3u},
     {"pool", 0xE63546FDu, 0xDA956BABu, 0x5B5EEFFEu},
     {"minigolf", 0xEF2D00A2u, 0x00000000u, 0x5B5EEFFEu},
-    {"hoops", 0x41F14D28u, 0x57682BABu, 0x5B5EEFFEu},
     {"drones", 0xED95C41Du, 0x00000000u, 0x5B5EEFFEu},
     {"stunts", 0x44C9B543u, 0x0A1A8FE7u, 0x5B5EEFFEu},
     {"challenges", 0xA1A4B648u, 0x00000000u, 0x5B5EEFFEu},
@@ -694,7 +675,7 @@ static constexpr ChecklistStatSpec kChecklistStatSpecs[28] = {
     {"weapons", 0x7AFE7032u, 0x8DC8C123u, 0x5B5EEFFEu},
     {"animals", 0x7AFE7032u, 0x75FA4D0Cu, 0x5B5EEFFEu},
 };
-static constexpr size_t kChecklistStatSpecCount = 28;
+static constexpr size_t kChecklistStatSpecCount = 27;
 
 static constexpr ChecklistStatSpec kChallengeCategorySpecs[8] = {
     {"challenge_combat", 0xA1A4B648u, 0xF5D004CFu, 0x5B5EEFFEu},

@@ -699,14 +699,19 @@ void test_live_collection_cycle() {
         visited.insert(key);
         return key == first ? 1 : (key == last ? (picked ? 2 : 0) : -1);
     };
-    auto emit = [&](uint32_t key) { reports.push_back(key); };
+    std::vector<uint32_t> pickups;
+    auto emit = [&](uint32_t key, bool fresh) {
+        reports.push_back(key);
+        if (fresh) pickups.push_back(key);
+    };
     auto step = [&](uint64_t time) {
         calls = 0;
         scan.step(time, read, emit);
         return calls <= 300;
     };
     for (int tick = 0; tick < 6; ++tick) CHECK(step(1000 + tick * 150));
-    CHECK(visited.size() == 1608);
+    CHECK(visited.size() == 1508);
+    CHECK(visited.count(0x94CD88A2u) == 0);
     for (auto key : {0xB74F8002u, 0x62D8E946u, 0xBDDB04F2u, 0x01832C64u}) CHECK(visited.count(key));
     CHECK(reports == std::vector<uint32_t>{first});
     picked = true;
@@ -714,6 +719,7 @@ void test_live_collection_cycle() {
     CHECK(reports.size() == 2 && reports.back() == last);
     for (int tick = 0; tick < 12; ++tick) CHECK(step(32000 + tick * 150));
     CHECK(reports.size() == 4 && reports[2] == first && reports[3] == last);
+    CHECK(pickups == std::vector<uint32_t>{last});
 }
 
 void test_vehicle_driver_seat() {

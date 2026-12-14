@@ -41,7 +41,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.3.6';
+const APP_VERSION = '1.4.0-beta.1';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -287,7 +287,10 @@ function createServer(options = {}) {
         }
       }
     }
-    return { counts, checklist: swCl || null };
+    delete counts.hoops;
+    const checklist = Array.isArray(swCl?.lines)
+      ? {...swCl, lines:swCl.lines.filter(line=>line?.key!=='hoops')} : swCl;
+    return { counts, checklist: checklist || null };
   }
 
   function getMergedExploredRegions() {
@@ -342,13 +345,15 @@ function createServer(options = {}) {
       const normalizedHash =
         dataCatalog.normalizeHash(raw.item_hash || raw.hash || raw.key_hash || raw.id) ||
         (typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim().toLowerCase() : null);
-      if (!normalizedHash) continue;
+      if (!normalizedHash || dataCatalog.ignoredHoops?.has(normalizedHash)) continue;
 
       const resolved = dataCatalog.lookupHash(normalizedHash);
       // Pre-ownership plugin builds reported shop visibility as a pickup.
       if ((raw.category === 'weapons' || resolved?.type === 'weapon') &&
           (raw.source || defaultSource) === 'runtime_hook') continue;
       const existing = progressByHash.get(normalizedHash);
+      if (existing?.source === 'collectible_pickup' && ['runtime_hook','save_parser'].includes(raw.source || defaultSource) &&
+          raw.collected !== false) continue;
 
       const entry = {
         hash: normalizedHash,
@@ -367,7 +372,7 @@ function createServer(options = {}) {
 
       const isNew = !existing;
       progressByHash.set(normalizedHash, entry);
-      if (isNew || raw.forceBroadcast) {
+      if (isNew || raw.forceBroadcast || entry.source === 'collectible_pickup') {
         addedOrUpdated.push(entry);
       }
     }
@@ -626,6 +631,7 @@ function createServer(options = {}) {
     } else if (msg.type === 'checklist_update' && msg.counts && typeof msg.counts === 'object') {
       let changed = false;
       for (const [k, v] of Object.entries(msg.counts)) {
+        if (k === 'hoops') continue;
         const num = Number(v);
         if (!Number.isFinite(num) || num < 0) continue;
         if ((liveChecklistCounts[k] || -1) < num) {
@@ -830,6 +836,20 @@ function createServer(options = {}) {
 
     if (req.method === 'GET' && pathname === '/api/data/catalog') {
       sendJson(res, 200, dataCatalog.catalog);
+      return;
+    }
+
+    if (req.method === 'GET' && pathname.startsWith('/api/gallery/')) {
+      const file = pathname.slice('/api/gallery/'.length);
+      const root = path.resolve(__dirname, '../vendor/save-garage/ui');
+      let asset;
+      if (/^(standouts|vehicles|weapons)\/[a-z0-9_-]+\.webp$/i.test(file) ||
+          file === 'texture-sunset-palms-1600.webp') asset = path.join(root, 'art', file);
+      if (file === 'archivo-display.woff2') asset = path.join(root, 'fonts', file);
+      if (/^items\/[a-zA-Z0-9_.-]+\.webp$/.test(file) || /^studio\/[a-z0-9-]+\.webp$/.test(file) || ['covers.png', '757c3544.png'].includes(file)) asset = path.resolve(__dirname, '../runtime/gallery', file);
+      if (!asset || !fs.existsSync(asset)) return sendJson(res, 404, {error:'Unknown gallery asset'});
+      res.writeHead(200, {'Content-Type': MIME_TYPES[path.extname(asset)], 'Cache-Control':'private, max-age=86400'});
+      fs.createReadStream(asset).on('error', () => res.destroy()).pipe(res);
       return;
     }
 

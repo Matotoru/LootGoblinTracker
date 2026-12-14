@@ -53,7 +53,7 @@ def standout_presets():
     for row in rows:
         key = plain.get(row["name"].removeprefix("vehiclepreset_"))
         if key and row["display"]:
-            presets[key] = row["display"]
+            presets[key] = row["display"].replace(chr(0xfffd), "'")
             aliases[norm_hash(row["joaat"])] = key
     for (_, preset), recipe in {**standout.RECIPES, **standout.GAME, **standout.CALLED}.items():
         key = norm_hash(preset)
@@ -64,11 +64,68 @@ def standout_presets():
     if presets.get("d46930c2") == presets.get("f7f4b8ee") == "Independence Boomazoom":
         del presets["d46930c2"]
         aliases["d46930c2"] = aliases["044a4c13"] = "f7f4b8ee"
+    # ScriptHook VI, build 1794606036, names/vehicle_presets.tsv. The extra
+    # pairs map joaat(vehiclepreset_<name>) to joaat(<name>). Keep garage
+    # recipes only when there is also a named compendium key.
+    extra = json.loads(Path(__file__).with_name("standout_keys.json").read_text(encoding="utf-8"))
+    aliases.update(extra)
+    # The two PROJECTCARS keys have no text labels in the native DB.
+    presets.update({"312a6ab5": "Born Free Deviant", "59445280": "Revival Kit Car"})
+    enrolled = {key for alias, key in aliases.items() if alias != key}
+    presets = {key: name for key, name in presets.items() if key in enrolled}
+    aliases = {alias: key for alias, key in aliases.items() if key in presets}
+    aliases.update({key: key for key in presets})
     return presets, aliases
 
 
-def standout_catalog():
-    presets, _ = standout_presets()
+def collection_pictures():
+    """Only use local Save Garage art. A base render is not a preset photo."""
+    import featurelib
+    import standout
+
+    art = REPO_ROOT / "vendor/save-garage/ui/art"
+    manifest = art / "pictures.js"
+    if not manifest.is_file():
+        return {}, {}
+    data = json.loads(manifest.read_text(encoding="utf-8").split("window.SG_ART = ", 1)[1].strip().rstrip(";"))
+    weapons = {norm_hash(featurelib.joaat(k)): "weapons/" + v[1] for k, v in data["weapons"].items()}
+    cars = data["vehicles"]
+    by_model = {featurelib.joaat(k): v[1] for k, v in cars.items()}
+    photos = {}
+    for model, preset in {**standout.RECIPES, **standout.GAME, **standout.CALLED}:
+        # Both left- and right-facing captures depict the exact preset.
+        photo = f"{model:08x}-{preset:08x}.webp"
+        if (art / "standouts" / photo).is_file():
+            photos[norm_hash(preset)] = "standouts/" + photo
+        elif model in by_model:
+            photos[norm_hash(preset)] = "vehicles/" + by_model[model]
+    table = REPO_ROOT / "vendor/gta6-native-db/names/vehicle_presets.tsv"
+    if table.is_file():
+        with table.open(encoding="utf-8-sig") as src:
+            for row in csv.DictReader(src, delimiter="\t"):
+                model = row["name"].split("_")[0]
+                if model in cars:
+                    photos.setdefault(norm_hash(row["joaat"]), "vehicles/" + cars[model][1])
+    return photos, weapons
+
+
+def standout_catalog(photos=None):
+    import featurelib
+    import standout
+    import vehicles_compendium as vc
+
+    presets, aliases = standout_presets()
+    models = {featurelib.joaat(model): page[0] for model, page in vc.PAGE_OF.items()}
+    models.update({featurelib.joaat("polmav"): "Aircraft", featurelib.joaat("sandking"): "Off-Road Vehicles"})
+    classes = {norm_hash(key): models[model] for model, key in
+               {**standout.RECIPES, **standout.GAME, **standout.CALLED} if model in models}
+    table = REPO_ROOT / "vendor/gta6-native-db/names/vehicle_presets.tsv"
+    if table.is_file():
+        with table.open(encoding="utf-8-sig") as src:
+            for row in csv.DictReader(src, delimiter="\t"):
+                model = row["name"].split("_")[0]
+                if model in vc.PAGE_OF:
+                    classes.setdefault(norm_hash(row["joaat"]), vc.PAGE_OF[model][0])
 
     def title(name):
         return " ".join(name.casefold().replace(chr(8217), "'").split())
@@ -89,7 +146,17 @@ def standout_catalog():
         "imponte ruiner turbo": "turbo ruiner",
         "mer-can outlaw love buggy": "love buggy outlaw",
         "driveshaft legends: marshall": "driveshaft marshall",
+        # Sound4Sound Double-T and the police pursuit Bison in the map descriptions.
+        "dinka crushed velvet double-t": "double t",
+        "bravado bison 1800": "alpha bison",
         "annis elegy (drift)": "drifter elegy",
+        "vapid wyman's '67 dominator buggy": "vapid dominator buggy",
+        # Matched by both vehicle and named GTAVIMap v-unique spawn.
+        "pegassi tempesta (gold)": "gold rush tempesta",
+        "pink gallivanter baller ii": "pink sunset baller",
+        "maibatsu manchez (pink/blue)": "pacific manchez",
+        "bf '77 bandito (stars and stripes)": "beer buggy bandito",
+        "declasse '86 rancher (stars and stripes)": "mud crasher rancher",
     }
     locations = {key: [] for key in presets}
     pois = REPO_ROOT / "vendor/gta6-weapons-data/extra_pois.json"
@@ -101,7 +168,47 @@ def standout_catalog():
         matches = [k for label, keys in labels.items() if name == label or name.endswith(" " + label) for k in keys]
         if len(matches) == 1:
             locations[matches[0]].append(point["id"])
-    return [{"id": key, "label": name, "locations": locations[key]} for key, name in presets.items()]
+    # Prefer the named variant over a generic map caption on the first pin.
+    locations.get("6a3806d9", []).sort(key=lambda loc: loc == "standout-vehicle-089")
+    # Two distinct named spawns not covered by the map dataset. Use stable
+    # place IDs, never the order of the coordinates in the file.
+    supplemental = {}
+    source = REPO_ROOT / "vendor/save-garage/ui/map/places-vehicles.json"
+    if source.is_file():
+        group = json.loads(source.read_text(encoding="utf-8"))["pts"]["v-unique"]
+        extra_classes = {"psegp9": "Bikes", "1x4l6aw": "SUVs"}
+        for i, place in enumerate(group["id"]):
+            if place not in extra_classes:
+                continue
+            label = group["s"].get(str(i), "")
+            matches = labels.get(title(label), [])
+            if len(matches) != 1:
+                continue
+            key = matches[0]
+            x, y, z = group["p"][3*i:3*i+3]
+            pid = "unique-" + place
+            locations[key].append(pid)
+            supplemental[key] = {"id": pid, "name": label, "wx": x, "wy": y, "wz": z,
+                                 "vehicleClass": extra_classes[place], "section": "VEHICLES", "subcat": "standouts"}
+    # Public vehicle specs and additional map positions from gta6map.io/vehicle.
+    # Join only to existing compendium IDs. A website entry is not an unlock.
+    details = json.loads(Path(__file__).with_name("standout_details.json").read_text(encoding="utf-8"))
+    images = dict(photos or {})
+    for key, spec in details.items():
+        if key not in presets:
+            continue
+        image = "studio/" + spec["slug"] + ".webp"
+        if (REPO_ROOT / "runtime/gallery" / image).is_file():
+            images[key] = image
+        spawn = spec.pop("spawn", None)
+        if spawn:
+            locations[key].append(spawn["id"])
+            supplemental[key] = {**spawn, "name": spec["name"], "vehicleClass": classes[key],
+                                 "section": "VEHICLES", "subcat": "standouts"}
+    return [{"id": key, "label": name, "locations": locations[key], "extraPin": supplemental.get(key),
+             "vehicleClass": classes.get(key),
+             "aliases": [alias for alias, target in aliases.items() if target == key and alias != key],
+             "image": images.get(key), "details": details.get(key)} for key, name in presets.items()]
 
 
 def additional_collectibles():
@@ -135,6 +242,24 @@ def format_collection(lists, presets, aliases):
     return result
 
 
+def owned_variant_ids(save):
+    import weaponunlocks
+    kits = set(weaponunlocks.owned(save)) & weaponunlocks.VARIANT_KITS
+    # This additional stat qualifier is absent from the bundled variant list.
+    if 0x6267136C not in weaponunlocks.VARIANT_KITS:
+        try:
+            guns = weaponunlocks.guns
+            _, inventories = guns._inventories(save.text(weaponunlocks.money.SEC_INV))
+            for who, _, index in guns.CHARACTERS:
+                rows = guns._view(inventories[index], who)["rows"]
+                if any(row["item"] == 0x6267136C for row in rows):
+                    kits.add(0x6267136C)
+                    break
+        except (weaponunlocks.fl.FeatureError, weaponunlocks.money.SaveError, ValueError, KeyError, TypeError, IndexError):
+            pass
+    return {norm_hash(key) for key in kits}
+
+
 def extract_from_jsav_bytes(jsav_bytes):
     items = []
     unnamed = []
@@ -144,8 +269,13 @@ def extract_from_jsav_bytes(jsav_bytes):
     gang_details = {}
     explored_regions = {"visited": [], "visitedCount": 0, "totalNamed": 52, "revealedCells": 0, "totalCells": 889}
 
+    import collectibles2 as coll
+    hoop_ids = {norm_hash(key) for key in coll.HOOPS}
+
     def add_item(raw_hash, category, name=None, extra=None):
         h = norm_hash(raw_hash)
+        if category == "collectible" and h in hoop_ids:
+            return
         if category == "vehicles" and h in preset_ids:
             found_presets.add(preset_ids[h])
             return
@@ -189,7 +319,6 @@ def extract_from_jsav_bytes(jsav_bytes):
 
     # Indexed JSAVs use hashed column names and typed arrays.
     if jsav_bytes.startswith(b"JSAV"):
-        import collectibles2 as coll
         import featurelib as fl
 
         try:
@@ -412,7 +541,7 @@ def extract_from_jsav_bytes(jsav_bytes):
     try:
         import weaponunlocks
 
-        owned_kits = {norm_hash(h) for h in weaponunlocks.owned(weaponunlocks.fl.Save(jsav_bytes))}
+        owned_kits = owned_variant_ids(weaponunlocks.fl.Save(jsav_bytes))
     except Exception:
         owned_kits = set()
         extended_progress["inventoryUnavailable"] = True
@@ -422,6 +551,10 @@ def extract_from_jsav_bytes(jsav_bytes):
             import compendium
             lists = compendium._lists(fl.Save(jsav_bytes).text(compendium.SEC))
             extended_progress["collection"] = format_collection(lists, presets, preset_ids)
+            # Indexed discoveries remain authoritative even if the optional stats reader fails.
+            for row in extended_progress["collection"]["vehicles"]:
+                if row["id"] in preset_ids:
+                    found_presets.add(preset_ids[row["id"]])
         except (fl.FeatureError, KeyError, ValueError, TypeError, IndexError):
             print("Collection table unavailable", file=sys.stderr)
     elif plain_lists:
@@ -483,6 +616,13 @@ def extract_from_jsav_bytes(jsav_bytes):
     except Exception:
         pass
 
+    # Inventory ownership does not depend on a second, optional compendium read.
+    for group, keys in (
+        ("weapons", sorted(owned_kits)),
+        ("animals", (row["id"] for row in extended_progress.get("collection", {}).get("animals", []))),
+    ):
+        present = {norm_hash(h) for h in extended_progress[group]}
+        extended_progress[group].extend(key for key in keys if key not in present)
     extended_progress["standouts"] = sorted(found_presets)
     extended_progress["unnamedCollectibles"] = unnamed
     return items, checklist_summary, gang_details, explored_regions, extended_progress
@@ -751,6 +891,13 @@ def build_catalog_meta():
             "isBase": True,
         })
 
+    try:
+        photos, weapon_images = collection_pictures()
+    except (OSError, ValueError, IndexError, KeyError, TypeError, AttributeError):
+        print("Local artwork unavailable", file=sys.stderr)
+        photos, weapon_images = {}, {}
+    if (REPO_ROOT / "runtime/gallery/757c3544.png").is_file():
+        photos["757c3544"] = "757c3544.png"
     w_cands = compendium.CANDIDATES.get(compendium.T_WEAPONS) or []
     unique_weapons_out = []
     standard_weapons_out = []
@@ -773,7 +920,9 @@ def build_catalog_meta():
         "trophies": trophies_out,
         "animals": animals_out,
         "vehicles": vehicles_out,
-        "standouts": standout_catalog(),
+        "standouts": standout_catalog(photos),
+        "weaponImages": weapon_images,
+        "collectionDetails": json.loads(Path(__file__).with_name("collection_details.json").read_text(encoding="utf-8")),
         "extraCollectibles": additional_collectibles(),
         "unnamedCollectibles": json.loads(Path(__file__).with_name("unnamed_collectibles.json").read_text()),
         "weapons": {"unique": unique_weapons_out, "standard": standard_weapons_out},

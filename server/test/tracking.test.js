@@ -129,7 +129,7 @@ with patch.object(compendium,'read',return_value={'types':[cars]}):
     ep = bridge.extract_from_jsav_bytes(b'{}')[-1]
 rows = [x for x in catalog['standouts'] if x['id'] in ep['standouts']]
 assert len(rows)==1 and rows[0]['label']=='Gold Rush Tempesta'
-assert set(rows[0]['locations'])=={'standout-vehicle-090','standout-vehicle-240'}
+assert set(rows[0]['locations'])=={'standout-vehicle-090','standout-vehicle-240','standout-vehicle-089'}
 assert not set(ep['standouts']).intersection(ep['vehicles'])
 assert len(catalog['extraCollectibles'])==151
 assert all(row['locations'] for row in catalog['standouts'] if row['label'] in
@@ -156,6 +156,23 @@ print(json.dumps([len(catalog['standouts']), len(ep['standouts'])]))
   assert.equal(found,1);
 });
 
+test('indexed Standout discoveries survive unavailable statistics and overlap with garage only once', () => {
+  const script = `
+import sys,json
+sys.path.insert(0,sys.argv[1])
+import save_parser_bridge as bridge, compendium, featurelib, garage
+from unittest.mock import patch
+lists = {3:[(0x35b11e27,1),(0x757c3544,3),(0x9ddd0a6e,1),(0xc36803f9,0),(0xc1e908d2,1)]}
+cars = [{'cols':{garage.V_PRESET:key}} for key in [0x757c3544,0x9cf77514]]
+with patch.object(featurelib,'Save'), patch.object(compendium,'_lists',return_value=lists), patch.object(compendium,'read',side_effect=ValueError), patch.object(garage,'_view',return_value={'vehicles':cars}):
+    ep=bridge.extract_from_jsav_bytes(b'JSAV')[-1]
+    print(json.dumps(ep['standouts']))
+`;
+  const found = JSON.parse(require('node:child_process').execFileSync('python',
+    ['-c', script, require('node:path').resolve(__dirname, '..')], {encoding:'utf8'}));
+  assert.deepEqual(found, ['757c3544',require('../standout_keys.json')['9ddd0a6e']].sort());
+});
+
 test('indexed collection includes all discovered groups without granting ownership', () => {
   const script = `
 import sys,json
@@ -165,6 +182,10 @@ from unittest.mock import patch
 lists = {0:[(11,1),(11,1)],1:[(12,3),(13,0),(17,2)],3:[(14,1)],5:[(15,1)],6:[(16,1)]}
 with patch.object(featurelib,'Save'), patch.object(compendium,'_lists',return_value=lists), patch.object(compendium,'read',side_effect=ValueError):
     ep=bridge.extract_from_jsav_bytes(b'JSAV')[-1]
+    assert ep['animals']==['0000000c']
+    with patch.object(bridge,'owned_variant_ids',return_value={'6267136c'}):
+        recovered=bridge.extract_from_jsav_bytes(b'JSAV')[-1]
+        assert recovered['weapons']==['6267136c']
     print(json.dumps([ep['collection'],ep['weapons']]))
 `;
   const [groups, owned] = JSON.parse(require('node:child_process').execFileSync('python',

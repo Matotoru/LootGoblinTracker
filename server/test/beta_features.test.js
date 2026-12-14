@@ -79,13 +79,13 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
-    assert.equal(health.version, '1.3.6');
+    assert.equal(health.version, '1.4.0-beta.1');
     assert.ok(health.pluginSync && typeof health.pluginSync.status === 'string');
 
     const updRes = await fetch(`${baseUrl}/api/app/update-check?force=1`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.3.6');
+    assert.equal(upd.currentVersion, '1.4.0-beta.1');
     assert.equal(typeof upd.updateAvailable, 'boolean');
     assert.equal(upd.betaChannel, false);
     assert.equal(typeof upd.canSelfUpdate, 'boolean');
@@ -96,7 +96,7 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     assert.equal(selfUpdStatusRes.status, 200);
     const selfUpdStatus = await selfUpdStatusRes.json();
     assert.equal(selfUpdStatus.state, 'idle');
-    assert.equal(selfUpdStatus.currentVersion, '1.3.6');
+    assert.equal(selfUpdStatus.currentVersion, '1.4.0-beta.1');
 
     // 1c. GET /api/vodka/list-dirs returns pure-Node drives & directories without hanging
     const repoRoot = path.resolve(__dirname, '..', '..');
@@ -161,11 +161,12 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const clPromise = waitForWsMessage(ws, (m) => m.type === 'checklist_update');
     await sendUdpJson(info.udpPort, '127.0.0.1', {
       type: 'checklist_update',
-      counts: { stunts: 5, hoops: 3 },
+      counts: { stunts: 5, hoops: 3, meditation: 3 },
     });
     const clMsg = await clPromise;
     assert.equal(clMsg.checklist.counts.stunts, 5);
-    assert.equal(clMsg.checklist.counts.hoops, 3);
+    assert.equal(clMsg.checklist.counts.hoops, undefined);
+    assert.equal(clMsg.checklist.counts.meditation, 3);
 
     // 4. UDP region_update -> broadcasts regions_update & updates /api/progress
     const regPromise = waitForWsMessage(ws, (m) => m.type === 'regions_update');
@@ -243,7 +244,8 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     assert.equal(prog.totalTracked, 0);
     assert.equal(prog.gangDetails['1234abcd'].items[0].item, 'Office Safe');
     assert.equal(prog.checklist.counts.stunts, 5);
-    assert.equal(prog.checklist.counts.hoops, 3);
+    assert.equal(prog.checklist.counts.hoops, undefined);
+    assert.equal(prog.checklist.counts.meditation, 3);
     assert.ok(prog.exploredRegions.visitedCount >= 1);
   } finally {
     if (ws && ws.readyState === WebSocket.OPEN) {

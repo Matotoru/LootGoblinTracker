@@ -80,7 +80,6 @@ std::unordered_set<uint32_t> g_reported_gang_ops;
 std::unordered_set<uint32_t> g_reported_robberies;
 std::unordered_set<uint32_t> g_reported_vehicles;
 std::unordered_set<uint32_t> g_reported_stunts;
-std::unordered_set<uint32_t> g_reported_hoops;
 std::unordered_set<uint32_t> g_reported_meditations;
 std::unordered_set<uint32_t> g_reported_regions;
 std::unordered_map<uint64_t, uint64_t> g_reported_gang_slots;
@@ -398,11 +397,11 @@ void scan_found_collectibles(const Vec3& player_pos) {
         g_api->native_push64(key);
         const uint64_t* ret = g_api->native_call();
         return ret ? static_cast<int32_t>(*ret & 0xFFFFFFFFULL) : -1;
-    }, [&](uint32_t key) {
+    }, [&](uint32_t key, bool picked_up) {
         ProgressUpdateEvent ev{};
         ev.ts_ms = now_ms;
         ev.native_id = kCollectableGetNumFound;
-        ev.source = "runtime_hook";
+        ev.source = picked_up ? "collectible_pickup" : "runtime_hook";
         ev.category = "collectibles";
         ev.item_hash = key;
         ev.pos = player_pos;
@@ -739,24 +738,6 @@ void scan_extended_progress(const Vec3& player_pos) {
     }
     finalize_stat_layout(kStatBaseCompletionState);
 
-    // 3. Individual Basketball Hoops (100)
-    size_t new_hoops = 0;
-    if (g_stat.t_bool != 0ULL) {
-        for (size_t i = 0; i < kHoopHashCount; ++i) {
-            const uint32_t h = kHoopHashes[i];
-            if (g_reported_hoops.count(h)) {
-                if (do_resync) emit_item("collectibles", kStatIdGetBool, h);
-                continue;
-            }
-            if (stat_says_true(kStatBaseHoopScored, h)) {
-                g_reported_hoops.insert(h);
-                ++new_hoops;
-                emit_item("collectibles", kStatIdGetBool, h);
-            }
-        }
-    }
-    finalize_stat_layout(kStatBaseHoopScored);
-
     // 4. Individual Meditation Spots (18)
     size_t new_meditations = 0;
     if (g_stat.t_bool != 0ULL) {
@@ -842,17 +823,15 @@ void scan_extended_progress(const Vec3& player_pos) {
         send_raw_json_locked(payload);
     }
 
-    if (!g_logged_initial_ext_scan || new_stunts > 0 || new_hoops > 0 || new_meditations > 0 || new_regions > 0) {
+    if (!g_logged_initial_ext_scan || new_stunts > 0 || new_meditations > 0 || new_regions > 0) {
         g_logged_initial_ext_scan = true;
         char msg[240];
         std::snprintf(
             msg,
             sizeof(msg),
-            "auto_tracker: extended stats stunts=%zu/%zu hoops=%zu/%zu meditations=%zu/%zu regions=%zu/%zu gang_slots=%zu",
+            "auto_tracker: extended stats stunts=%zu/%zu meditations=%zu/%zu regions=%zu/%zu gang_slots=%zu",
             g_reported_stunts.size(),
             kStuntHashCount,
-            g_reported_hoops.size(),
-            kHoopHashCount,
             g_reported_meditations.size(),
             kMeditationHashCount,
             g_reported_regions.size(),
@@ -906,7 +885,6 @@ void reset_plugin_state() {
     g_reported_robberies.clear();
     g_reported_vehicles.clear();
     g_reported_stunts.clear();
-    g_reported_hoops.clear();
     g_reported_meditations.clear();
     g_reported_regions.clear();
     g_reported_gang_slots.clear();

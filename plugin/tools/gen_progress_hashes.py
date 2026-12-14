@@ -75,7 +75,6 @@ for entry in compendium.CANDIDATES[compendium.T_VEHICLES]:
         known_keys.add(entry["hash"])
 
 stunts = list(completiondata.STUNT_JUMPS) + list(completiondata.BASE_JUMPS) + list(completiondata.BRIDGES_AND_KNIFE_FLIGHTS)
-hoops = [joaat(f"basketballhoop{i}") for i in range(100)]
 meditations = list(activities.SPOTS)
 regions = []
 for n in fogdata.NAMED:
@@ -105,7 +104,6 @@ checklist_specs = [
     ("videogames", 0x40AF8ECA, 0, joaat("arcadegameany")),
     ("pool", joaat("opponentsdefeated"), joaat("pool"), ST),
     ("minigolf", joaat("golfcoursescompleted"), 0, ST),
-    ("hoops", joaat("hoopscored"), joaat("basketballhoopalllocations"), ST),
     ("drones", joaat("droneracesroutescompleted"), 0, ST),
     ("stunts", joaat("uniquestuntscompleted"), joaat("totalstunts"), ST),
     ("challenges", joaat("challengescompleted"), 0, ST),
@@ -132,7 +130,6 @@ lines = [
     "struct ChecklistStatSpec { const char* key; uint32_t base; uint32_t qual; uint32_t owner; };",
     "",
     f"inline constexpr uint32_t kStatBaseCompletionState = 0x{joaat('completionstate'):08X}u;",
-    f"inline constexpr uint32_t kStatBaseHoopScored = 0x{joaat('hoopscored'):08X}u;",
     "inline constexpr uint32_t kStatBaseMeditation = 0xA74BEE3Du;",
     "inline constexpr uint32_t kStatBaseRegionVisited = 0x0F4A0603u;",
     "inline constexpr uint32_t kStatBaseGangSlotTaken = 0x0E3A164Eu;",
@@ -171,15 +168,6 @@ for i in range(0, len(stunts), 8):
 lines += [
     "};",
     f"static constexpr size_t kStuntHashCount = {len(stunts)};",
-    "",
-    f"static constexpr uint32_t kHoopHashes[{len(hoops)}] = {{",
-]
-for i in range(0, len(hoops), 8):
-    chunk = ", ".join(f"0x{h:08X}u" for h in hoops[i : i + 8])
-    lines.append(f"    {chunk},")
-lines += [
-    "};",
-    f"static constexpr size_t kHoopHashCount = {len(hoops)};",
     "",
     f"static constexpr uint32_t kMeditationHashes[{len(meditations)}] = {{",
 ]
@@ -220,6 +208,6 @@ lines += [
 out_path.write_text("\n".join(lines), encoding="utf-8")
 print(
     f"Generated {out_path}: gangs={len(gangs)}, robberies={len(robberies)}, "
-    f"vehicles={len(vehicles)}, stunts={len(stunts)}, hoops={len(hoops)}, "
+    f"vehicles={len(vehicles)}, stunts={len(stunts)}, "
     f"meditations={len(meditations)}, regions={len(regions)}, checklist={len(checklist_specs)}, challenges={len(challenge_specs)}"
 )
