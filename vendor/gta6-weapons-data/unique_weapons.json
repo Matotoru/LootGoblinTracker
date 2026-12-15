@@ -3921,5 +3921,192 @@
     "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-251.webp",
     "wx": 151.9,
     "wy": 3554.5
+  },
+  {
+    "id": "weapon-spawn-252",
+    "name": "Pipe",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "Upstairs behind the cashier, next to the boxes.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-252.webp",
+    "wx": -780,
+    "wy": -267
+  },
+  {
+    "id": "weapon-spawn-253",
+    "name": "Crowbar",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "Take the door next to the Shorefront bank, then down the hallway to the left, by the stairs.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-253.webp",
+    "wx": -777,
+    "wy": -240
+  },
+  {
+    "id": "weapon-spawn-254",
+    "name": "Kozlov KZ-59",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "Go up the stairs to the roof, hit the employee and go to the back. There is ammo too.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-254.webp",
+    "wx": 1866,
+    "wy": 1683
+  },
+  {
+    "id": "weapon-spawn-255",
+    "name": "Football and Mini Football",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "Inside the garage.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-255.webp",
+    "wx": 612.4,
+    "wy": 3781.8
+  },
+  {
+    "id": "weapon-spawn-256",
+    "name": "Flashbang",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "A box full of flashbangs inside the coast guard garage.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-256.webp",
+    "wx": 1103,
+    "wy": -48
+  },
+  {
+    "id": "weapon-spawn-257",
+    "name": "Molotov Cocktails",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "Inside the M7 hideout, in the building in the centre.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-257.webp",
+    "wx": -2492,
+    "wy": -3377
+  },
+  {
+    "id": "weapon-spawn-258",
+    "name": "Sledgehammer",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "In the shed: screwdrivers, a sledgehammer, a first-aid kit, gasoline, propane gas and money.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-258.webp",
+    "wx": -3525,
+    "wy": -4496
+  },
+  {
+    "id": "weapon-spawn-260",
+    "name": "Scorpio Nipper .38",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "In the toilet of the north-east bathroom of the abandoned house.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-260.webp",
+    "wx": -1162.5,
+    "wy": 1318.6
+  },
+  {
+    "id": "weapon-spawn-259",
+    "name": "Shovel",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "Next to the house.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-259.webp",
+    "wx": -2206,
+    "wy": -5460
+  },
+  {
+    "id": "weapon-spawn-261",
+    "name": "Sledgehammer",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "On the 12th floor of the construction site, on the ground next to a red toolbox and a workbench. Use the construction hoist to get there.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-261.webp",
+    "wx": 1950,
+    "wy": 1733
+  },
+  {
+    "id": "weapon-spawn-262",
+    "name": "Shovel",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "Inside the small site cabin at ground level of the construction site, leaning against the wall next to the door.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-262.webp",
+    "wx": 1934,
+    "wy": 1715
+  },
+  {
+    "id": "weapon-spawn-263",
+    "name": "Scorpio Nipper .38",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "Inside the ground-level site cabin of the construction site, on the shelf next to the radio and a trophy.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-263.webp",
+    "wx": 1932.7,
+    "wy": 1709.1
+  },
+  {
+    "id": "weapon-spawn-264",
+    "name": "Wortham WCR-1",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "Under the bridge, by the campfire.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-264.webp",
+    "wx": -486,
+    "wy": 2300
+  },
+  {
+    "id": "weapon-spawn-265",
+    "name": "FF-SR Sniper Rifle",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "Fairview FF-SR combat precision rifle, lying on the ground.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-265.webp",
+    "wx": -4614,
+    "wy": -2897
+  },
+  {
+    "id": "weapon-spawn-266",
+    "name": "Golf Club",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "In the garage.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-266.webp",
+    "wx": -3069,
+    "wy": -6428
+  },
+  {
+    "id": "weapon-spawn-267",
+    "name": "Sticky Bombs & Frag Grenades (IAA Blacksite)",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "On the crate right by the Cold War 556: frag grenades and a black box with sticky bombs.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-267.webp",
+    "wx": -5708,
+    "wy": -1620
+  },
+  {
+    "id": "weapon-spawn-268",
+    "name": "Brass Knuckles",
+    "type": "Weapon pickup",
+    "isUnique": false,
+    "description": "On a couch with a pizza box.",
+    "region": "",
+    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-268.webp",
+    "wx": -1096,
+    "wy": -1427
   }
 ]

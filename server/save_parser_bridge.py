@@ -913,6 +913,19 @@ def build_catalog_meta():
         elif "standard" in (c.get("counts") or ()):
             standard_weapons_out.append({"id": hid, "name": nm, "label": lbl, "weaponClass": w_cls})
 
+    details = json.loads(Path(__file__).with_name("collection_details.json").read_text(encoding="utf-8"))
+    unnamed = json.loads(Path(__file__).with_name("unnamed_collectibles.json").read_text())
+    extras = additional_collectibles()
+    # Resolve formerly anonymous keys only when their game records identify a group.
+    resolved = set()
+    for group, label in (("style", "Magazine Styles"), ("rocks", "Meteorites"), ("kenton", "Kenton's treasures"),
+                         ("magazines", "Reading material")):
+        for key, site in details[group]["items"].items():
+            if key in unnamed and (group == "style" or site.get("resolved")):
+                resolved.add(key)
+                extras.append({"id": key, "group": "Style masks" if site.get("style") == "masks" else label,
+                               "label": site.get("title") or f"Meteorite · {key}"})
+
     return {
         "ok": True,
         "regions": regions_out,
@@ -922,9 +935,9 @@ def build_catalog_meta():
         "vehicles": vehicles_out,
         "standouts": standout_catalog(photos),
         "weaponImages": weapon_images,
-        "collectionDetails": json.loads(Path(__file__).with_name("collection_details.json").read_text(encoding="utf-8")),
-        "extraCollectibles": additional_collectibles(),
-        "unnamedCollectibles": json.loads(Path(__file__).with_name("unnamed_collectibles.json").read_text()),
+        "collectionDetails": details,
+        "extraCollectibles": extras,
+        "unnamedCollectibles": [key for key in unnamed if key not in resolved],
         "weapons": {"unique": unique_weapons_out, "standard": standard_weapons_out},
         "sideMissions": side_missions_out,
     }

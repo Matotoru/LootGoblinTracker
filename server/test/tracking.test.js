@@ -6,7 +6,7 @@ const dgram = require('node:dgram');
 const { once } = require('node:events');
 const { createServer } = require('../index');
 
-async function setup(t) {
+async function setup(t, configPath) {
   const socket = dgram.createSocket('udp4');
   socket.bind(0, '127.0.0.1');
   await once(socket, 'listening');
@@ -15,7 +15,7 @@ async function setup(t) {
   socket.on('message', data => commands.push(JSON.parse(data)));
   const srv = createServer({
     host: '127.0.0.1', httpPort: 0, udpPort: 0, wsPort: 0,
-    commandUdpPort: socket.address().port, enableAutoPluginSync: false, enableSaveWatcher: false,
+    configPath, commandUdpPort: socket.address().port, enableAutoPluginSync: false, enableSaveWatcher: false,
   });
   const info = await srv.start();
   t.after(() => srv.stop());
@@ -36,7 +36,7 @@ async function setup(t) {
     });
     assert.equal(r.status, 200);
   }
-  return { send, until, waypoint, commands };
+  return { send, until, progress, waypoint, commands };
 }
 
 test('arrival clears one tracked GPS only on valid nearby XY telemetry', async t => {
@@ -131,13 +131,21 @@ rows = [x for x in catalog['standouts'] if x['id'] in ep['standouts']]
 assert len(rows)==1 and rows[0]['label']=='Gold Rush Tempesta'
 assert set(rows[0]['locations'])=={'standout-vehicle-090','standout-vehicle-240','standout-vehicle-089'}
 assert not set(ep['standouts']).intersection(ep['vehicles'])
-assert len(catalog['extraCollectibles'])==151
+facial_hair = {'5e1fabd5', 'ddc7ab2b', 'f288d4ad', 'e219f40f', '4e590c48', 'adbf8b5b'}
+resolved = {k for g in ('kenton','rocks') for k,e in catalog['collectionDetails'][g]['items'].items() if e.get('resolved')}
+assert len(resolved)==20 and '3d3c36d9' in resolved
+masks = {'b251a511', '0eab5dc3'}
+publications = {k for k,e in catalog['collectionDetails']['magazines']['items'].items() if e.get('resolved')}
+assert len(publications)==16 and 'bddb04f2' in publications
+assert len(catalog['extraCollectibles'])==194
+assert not publications.intersection(catalog['unnamedCollectibles'])
+assert not facial_hair.intersection(catalog['unnamedCollectibles'])
 assert all(row['locations'] for row in catalog['standouts'] if row['label'] in
            ['Peacock Sovereign', 'Cheshire Rebel', 'Tormentor Street Blazer', "She's All That Blista"])
 locations = [loc for row in catalog['standouts'] for loc in row['locations']]
 assert len(locations)==len(set(locations)) and len(locations)>=256
 assert {row['id'] for row in catalog['extraCollectibles']} == {
-    bridge.norm_hash(k) for k in [*coll.SCAN146,*coll.DOUBLOONS_OCIO,*coll.MAGAZINE_UNNAMED.values()]}
+    bridge.norm_hash(k) for k in [*coll.SCAN146,*coll.DOUBLOONS_OCIO,*coll.MAGAZINE_UNNAMED.values()]} | facial_hair | masks | resolved | publications
 assert len([r for r in catalog['standouts'] if r['label']=='Independence Boomazoom'])==1
 assert bridge.standout_presets()[1]['044a4c13']=='f7f4b8ee'
 import garage, featurelib
@@ -147,6 +155,14 @@ with patch.object(featurelib, 'Save'), patch.object(coll, '_tables', return_valu
 assert binary['standouts']==['52d5b685']
 assert binary['unnamedCollectibles']==['01832c64']
 assert {r['hash'] for r in found if r['category']=='collectible'}=={'01832c64',bridge.norm_hash(coll.SCAN146[0])}
+# A save snapshot must link every GameShape site without needing live telemetry.
+site_keys = [int(h,16) for g in ('wyman','style','scans','kenton','coins','rocks','flamingos','watches')
+             for h,e in catalog['collectionDetails'][g]['items'].items() if 'markerId' in e or 'worldGroup' in e]
+assert len(set(site_keys)) == len(site_keys) == 711
+tabs = {'U': {'pos': {key:[i] for i,key in enumerate(site_keys)}}}
+with patch.object(featurelib,'Save'), patch.object(coll,'_tables',return_value=tabs), patch.object(coll,'_entry',return_value=(1,5)), patch.object(garage,'_view',return_value={'vehicles':[]}):
+    found = bridge.extract_from_jsav_bytes(b'JSAV')[0]
+assert {r['hash'] for r in found if r['category']=='collectible'} == {bridge.norm_hash(k) for k in site_keys}
 print(json.dumps([len(catalog['standouts']), len(ep['standouts'])]))
 `;
   const result = require('node:child_process').execFileSync('python',
@@ -193,4 +209,31 @@ with patch.object(featurelib,'Save'), patch.object(compendium,'_lists',return_va
   assert.deepEqual(Object.fromEntries(Object.entries(groups).map(([k,v])=>[k,v.map(x=>x.id)])),
     {people:['0000000b'],animals:['0000000c'],vehicles:['0000000e'],weapons:['0000000f'],equipment:['00000010']});
   assert.deepEqual(owned, []);
+});
+
+test('offline pickup survives tracker restart without awarding another save', async t => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'loot-pickup-'));
+  const config = path.join(dir,'config.json');
+  try {
+    await t.test('capture local plugin transitions', async child => {
+      const first = await setup(child,config);
+      const event = {type:'progress_update',source:'collectible_pickup',category:'collectibles',pos:{x:-5919,y:-6176}};
+      first.send({...event,item_hash:'0x0000000094CD88A2'});
+      first.send({...event,item_hash:'0x0000000001832C64',source:'runtime_hook'});
+      first.send({...event,item_hash:'0x0000000003B2CE68',pos:{x:0,y:0}});
+      first.send({...event,item_hash:'0x00000000D45BEFC0'});
+      const state = await first.until(s=>s.pickupLocations?.d45befc0);
+      assert.deepEqual(state.pickupLocations,{d45befc0:[-5919,-6176]});
+      assert.ok(!state.items.some(i=>i.hash==='94cd88a2'));
+    });
+    const restarted = await setup(t,config);
+    const state = await restarted.progress();
+    assert.deepEqual(state.pickupLocations,{d45befc0:[-5919,-6176]});
+    assert.equal(state.totalTracked,0);
+    assert.deepEqual(state.items,[]);
+  } finally {
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
 });

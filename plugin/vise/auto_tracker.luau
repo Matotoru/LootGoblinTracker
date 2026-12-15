@@ -17,7 +17,6 @@
 
 local TELEMETRY_INTERVAL_S = 0.15
 local COLLECTABLE_POLL_INTERVAL_S = 0.75
-local ZONE_TYPE_WORLD = 0x9099ABE4 -- joaat32("WORLD")
 
 local COLLECTABLE_CATEGORY_GET_NUM_COLLECTED_ID = "0x750584A25925483D"
 
@@ -87,9 +86,6 @@ local collectable_accum_s = 0.0
 local pending_force_emit = false
 local pending_save_prefs = false
 
--- Reusable 17 * 8-byte script-array buffer for MAP::_GET_ALL_ZONES_OF_TYPE_AT_COORD.
-local zone_buf = buffer.create(17 * 8)
-
 local function format_hex32(val: number): string
     local u = math.floor(val) % 4294967296
     return string.format("0x%08X", u)
@@ -153,28 +149,6 @@ local function is_ped_in_vehicle(ped: string): boolean
     return false
 end
 
-local function query_zone_hash(x: number, y: number, z: number): number
-    buffer.fill(zone_buf, 0, 0, 17 * 8)
-    buffer.writeu32(zone_buf, 0, 16)
-    local ok = pcall(
-        vise.native.call,
-        "MAP::_GET_ALL_ZONES_OF_TYPE_AT_COORD",
-        "v3,u32,buf->",
-        x,
-        y,
-        z,
-        ZONE_TYPE_WORLD,
-        zone_buf
-    )
-    if ok then
-        local h = buffer.readu32(zone_buf, 8)
-        if type(h) == "number" and h ~= 0 then
-            return h
-        end
-    end
-    return 0
-end
-
 local function emit_telemetry(): boolean
     if not vise.native.available() then
         state.online = false
@@ -203,7 +177,8 @@ local function emit_telemetry(): boolean
     state.z = sanitize_num(z)
     state.heading_rad = heading_rad
     state.in_vehicle = is_ped_in_vehicle(ped)
-    state.zone_hash = query_zone_hash(state.x, state.y, state.z)
+    -- The optional zone native can hang VODKA during the loading transition.
+    state.zone_hash = 0
     state.emitted_count += 1
 
     local payload_json = serialize_telemetry()

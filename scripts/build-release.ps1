@@ -89,7 +89,7 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 1. Распакуйте ВСЮ папку из архива куда угодно (например, на рабочий стол или D:\Games\LootGoblinTracker).
    Не запускайте .exe прямо изнутри ZIP!
 2. Запустите LootGoblinTracker.exe.
-   - Автоматически откроется карта в браузере (http://127.0.0.1:8080/), а иконка фиолетового гоблина появится в трее (возле часов).
+   - Автоматически откроется карта в браузере (порт 8080 или свободный порт до 8089), а иконка фиолетового гоблина появится в трее (возле часов).
 3. В окне карты нажмите кнопку "⚙ Setup" (справа сверху):
    - Выберите ваш рантайм: VODKA (mods\) или LARPCity (Larp\bin\).
    - Через "Browse…" укажите папку с VODKA (где лежит vodka.exe) или папку Larp / Larp\bin (где лежит larp.exe).
@@ -135,7 +135,7 @@ Copy-ItemExact "scripts\diagnose.ps1"
 Copy-ItemExact "scripts\deploy.ps1"
 
 # 3. Server (excluding personal configs and test directory)
-Copy-DirRecursive "server" -ExcludeNames @('__pycache__', 'secrets', '.env', '.env.local', 'keys.json', 'credentials.json', 'test', 'config.json', 'calibration.json', 'update_state.json', '.git')
+Copy-DirRecursive "server" -ExcludeNames @('__pycache__', 'secrets', '.env', '.env.local', 'keys.json', 'credentials.json', 'test', 'config.json', 'calibration.json', 'update_state.json', 'pickup-locations.json', 'pickup-locations.json.tmp', '.git')
 foreach ($personal in @('server\config.json', 'server\calibration.json', 'server\update_state.json')) {
     $p = Join-Path $stageDir $personal
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
@@ -200,7 +200,15 @@ foreach ($vf in $vendorFiles) {
 $meta = & $reader -B (Join-Path $stageDir 'server\save_parser_bridge.py') --catalog-meta
 if ($LASTEXITCODE) { throw 'Could not load packaged save reader' }
 $catalog = $meta | ConvertFrom-Json
-if (!$catalog.ok -or !$catalog.animals.Count -or !$catalog.sideMissions.Count -or $catalog.trophies.Count -ne 55 -or $catalog.standouts.Count -ne 280 -or $catalog.collectionDetails.flamingos.places.PSObject.Properties.Name.Count -ne 125 -or $catalog.extraCollectibles.Count -ne 151 -or $catalog.unnamedCollectibles.Count -ne 97) {
+if (!$catalog.ok -or !$catalog.animals.Count -or !$catalog.sideMissions.Count -or $catalog.trophies.Count -ne 55 -or $catalog.standouts.Count -ne 280 -or $catalog.collectionDetails.flamingos.places.PSObject.Properties.Name.Count -ne 125 -or $catalog.extraCollectibles.Count -ne 194 -or $catalog.unnamedCollectibles.Count -ne 54 -or
+    $catalog.collectionDetails.style.items.PSObject.Properties.Name.Count -ne 47 -or
+    $catalog.collectionDetails.scans.items.PSObject.Properties.Name.Count -ne 146 -or
+    $catalog.collectionDetails.flamingos.items.PSObject.Properties.Name.Count -ne 125 -or
+    $catalog.collectionDetails.magazines.items.PSObject.Properties.Name.Count -ne 27 -or
+    $catalog.collectionDetails.watches.items.PSObject.Properties.Name.Count -ne 30 -or
+    $catalog.collectionDetails.rocks.items.PSObject.Properties.Name.Count -ne 311 -or
+    $catalog.collectionDetails.kenton.items.PSObject.Properties.Name.Count -ne 41 -or
+    $catalog.collectionDetails.wyman.items.PSObject.Properties.Name.Count -ne 19) {
     throw 'Incomplete extended catalog in release'
 }
 [System.IO.File]::WriteAllText((Join-Path $stageDir 'server\extended_catalog.json'), $meta, [System.Text.UTF8Encoding]::new($false))

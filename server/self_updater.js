@@ -11,6 +11,7 @@ const PRESERVED_REL_PATHS = [
   'server\\config.json',
   'server\\calibration.json',
   'server\\update_state.json',
+  'server\\pickup-locations.json',
 ];
 
 function isAllowedReleaseUrl(urlStr) {

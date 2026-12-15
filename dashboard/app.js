@@ -9,7 +9,7 @@
   const LAND_WORLD = { xMin: -11344, xMax: 4072, yMin: -9680, yMax: 11216 };
   const MAX_TRAIL_POINTS = 250;
   const CLUSTER_THRESHOLD = 450;
-  const CLUSTER_CELL_PX = 42;
+  const CLUSTER_CELL_PX = 68;
   // Permanent infrastructure & repeatable POIs that NEVER hide under "Hide Found"
   const PERMANENT_SUBCATS = new Set([
     'safehouses', 'garages', 'mod-shops', 'pay-n-spray', 'gas-stations', 'fuel-pumps',
@@ -524,7 +524,7 @@
     const ws = document.getElementById('workspace');
     if (ws && ws.getAttribute('data-view') === 'catalog') {
       ws.setAttribute('data-view', 'split');
-      document.querySelectorAll('.view-switcher button').forEach((b) => {
+      document.querySelectorAll('.view-switcher button[data-view]').forEach((b) => {
         b.classList.toggle('active', b.getAttribute('data-view') === 'split');
       });
       if (state.map) state.map.invalidateSize(false);
@@ -1163,9 +1163,9 @@
           const drawY = cp.y - originContainer.y;
 
           ctx.save();
-          ctx.fillStyle = 'rgba(13, 16, 26, 0.94)';
-          ctx.strokeStyle = '#00f0ff';
-          ctx.lineWidth = 2;
+          ctx.fillStyle = 'rgba(49, 30, 59, 0.92)';
+          ctx.strokeStyle = '#ffe5f2';
+          ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.arc(drawX, drawY, 14, 0, Math.PI * 2);
           ctx.fill();
@@ -1538,10 +1538,12 @@
     if (statusEl) {
       if (cal.matrix || typeof cal.rmse === 'number') {
         const rmse = typeof cal.rmse === 'number' ? cal.rmse.toFixed(4) : 'OK';
+        delete statusEl.dataset.i18n;
         statusEl.textContent = `Calibrated • RMSE: ${rmse}`;
         statusEl.classList.add('calibrated');
       } else {
-        statusEl.textContent = 'Uncalibrated';
+        statusEl.dataset.i18n = 'map_uncalibrated';
+        statusEl.textContent = window.LootI18n.t('map_uncalibrated');
         statusEl.classList.remove('calibrated');
       }
     }
@@ -2035,7 +2037,7 @@
     const allowed = new Set(subcatKeys);
     let n = 0;
     for (const m of state.markers) {
-      if (allowed.has(m.subcatKey || m.catId) && isMarkerFound(m)) n += 1;
+      if (!(m.alternate && m.category==='collectibles') && allowed.has(m.subcatKey || m.catId) && isMarkerFound(m)) n += 1;
     }
     return n;
   }
@@ -2170,7 +2172,7 @@
     }
     if (tKey === 'underwater' || name.includes('underwater')) {
       const cat = state.catalog.collectibles.filter(
-        (c) => /underwater|treasure|dive/i.test(c.sub) && isItemCollected('collectibles', c.hash)
+        (c) => c.markerSubcat==='underwater' && isItemCollected('collectibles', c.hash)
       ).length;
       return Math.max(live('underwater'), live('cat_underwater'), cat, countFoundPinsBySubcats(['underwater']));
     }
@@ -2342,8 +2344,16 @@
       pickupPlaces[item.hash] = id;
       bindCollectible?.(item);
     } else {
-      if (pickupPoints[item.hash] || Object.values(details || {}).some(group=>group.items?.[item.hash])) return;
-      pickupPoints[item.hash] = point;
+      const group = details?.[window.CollectionUI.collectibleGroup(item)];
+      if (group?.items?.[item.hash]?.inferred) {
+        if (pickupPoints[item.hash] && !window.CollectionUI.verifiedEntry(group,item.hash,pickupPoints[item.hash]).inferred) return;
+        if (window.CollectionUI.verifiedEntry(group,item.hash,point).inferred) return;
+        pickupPoints[item.hash] = point;
+        bindCollectible?.(item);
+      } else {
+        if (pickupPoints[item.hash] || Object.values(details || {}).some(g=>g.items?.[item.hash])) return;
+        pickupPoints[item.hash] = point;
+      }
     }
     try { localStorage.setItem(linked ? pickupKey : pointKey,JSON.stringify(linked ? pickupPlaces : pickupPoints)); }
     catch { /* In-memory matching is still available. */ }
@@ -2380,7 +2390,7 @@
     }
     const sorted = Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
     sel.innerHTML =
-      `<option value="all">All categories (${items.length})</option>` +
+      `<option value="all">${escapeHtml(window.LootI18n.t("map_all"))} (${items.length})</option>` +
       sorted
         .map(([k, n]) => `<option value="${escapeHtml(k)}">${escapeHtml(k)} (${n})</option>`)
         .join('');
@@ -2953,15 +2963,17 @@
   }
 
   function syncMapButtons() {
-    for (const [id, key, enabled] of [
-      ['btn-trail', 'trail', state.trailEnabled],
-      ['btn-hide-found', 'hide_found', Boolean(state.hideFound)]
+    for (const [id, enabled] of [
+      ['btn-follow', state.followPlayer],
+      ['btn-route-mode', state.routeMode],
+      ['btn-trail', state.trailEnabled],
+      ['btn-hide-found', Boolean(state.hideFound)]
     ]) {
       const button = document.getElementById(id);
       if (!button) continue;
       button.classList.toggle('active', enabled);
       button.setAttribute('aria-pressed', String(enabled));
-      button.dataset.i18n = key + (enabled ? '_on' : '_off');
+      if (id === 'btn-trail') button.dataset.i18n = enabled ? 'trail_on' : 'trail_off';
       if (window.LootI18n) button.textContent = window.LootI18n.t(button.dataset.i18n);
     }
     document.getElementById('btn-clear-trail').disabled = !state.trailEnabled;
@@ -3379,7 +3391,8 @@
     const soundBtn = document.getElementById('btn-sound-toggle');
     if (soundBtn) {
       const syncSoundUi = () => {
-        soundBtn.textContent = state.soundEnabled ? '🔊' : '🔇';
+        soundBtn.setAttribute('aria-pressed', String(state.soundEnabled));
+        soundBtn.querySelector('[aria-hidden]').textContent = state.soundEnabled ? '🔊' : '🔇';
         soundBtn.classList.toggle('active', state.soundEnabled);
       };
       syncSoundUi();
@@ -3398,8 +3411,7 @@
         renderSavedCollection();
         if (langBtn) langBtn.textContent = window.LootI18n.getLang().toUpperCase();
         syncMapButtons();
-        const rtEl = document.getElementById('btn-route-mode');
-        if (rtEl) rtEl.textContent = window.LootI18n.t(state.routeMode ? 'route_on' : 'route_off');
+        if (state.catalog) updateCatalogSubcatDropdown();
       }
       refreshGameStatusPill();
     };
@@ -3425,10 +3437,7 @@
     if (routeBtn) {
       routeBtn.addEventListener('click', () => {
         state.routeMode = !state.routeMode;
-        routeBtn.classList.toggle('active', state.routeMode);
-        routeBtn.textContent = window.LootI18n
-          ? window.LootI18n.t(state.routeMode ? 'route_on' : 'route_off')
-          : `Route: ${state.routeMode ? 'ON' : 'OFF'}`;
+        syncMapButtons();
         showToast(state.routeMode ? 'Route Planner ON: click markers or map to add stops' : 'Route Planner OFF');
       });
     }
@@ -3686,11 +3695,42 @@
   // --- Event Bindings ---
 
   function bindUiEvents() {
+    const menus = document.querySelectorAll('.tool-menu');
+    const fitMenus = () => {
+      for (const menu of menus) {
+        if (!menu.open) continue;
+        const bottom = document.getElementById('mobile-nav').offsetHeight;
+        const available = innerHeight - bottom - menu.getBoundingClientRect().bottom - 14;
+        menu.style.setProperty('--sheet-height', Math.max(0, available) + 'px');
+      }
+    };
+    for (const menu of menus) menu.addEventListener('toggle', fitMenus);
+    window.addEventListener('resize', fitMenus);
+    document.addEventListener('click', event => {
+      for (const menu of menus) {
+        if (!menu.open) continue;
+        if (!menu.contains(event.target)) {
+          menu.open = false;
+        } else if (event.target.closest('button:not([aria-pressed]):not([data-map-style]), label')) {
+          menu.open = false;
+          if (menu.contains(document.activeElement)) menu.querySelector('summary').focus();
+        }
+      }
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      for (const menu of menus) {
+        if (!menu.open) continue;
+        menu.open = false;
+        menu.querySelector('summary').focus();
+      }
+    });
+
     // View switcher
-    document.querySelectorAll('.view-switcher button').forEach((btn) => {
+    document.querySelectorAll('.view-switcher button[data-view]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const view = btn.getAttribute('data-view');
-        document.querySelectorAll('.view-switcher button').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.view-switcher button[data-view]').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         const ws = document.getElementById('workspace');
         if (ws) ws.setAttribute('data-view', view);
@@ -3716,8 +3756,7 @@
     if (followBtn) {
       followBtn.addEventListener('click', () => {
         state.followPlayer = !state.followPlayer;
-        followBtn.classList.toggle('active', state.followPlayer);
-        followBtn.textContent = `Follow Player: ${state.followPlayer ? 'ON' : 'OFF'}`;
+        syncMapButtons();
       });
     }
 
@@ -4110,7 +4149,7 @@
 
       const vehicleSection = GTA6MAP_SECTIONS.find(s => s.id === 'vehicles');
       vehicleSection.items.push({key:'unassigned-vehicle-pins', icon:'standout_car',
-        label:window.LootI18n.getLang() === 'ru' ? 'Точки без привязки' : 'Unverified locations'});
+        label:'Unverified locations'});
       const parsedMarkers = [];
       const subcatTotals = new Map();
       const cardSetsSeen = new Map();
@@ -4307,16 +4346,61 @@
         }
       }
 
-      // PowerPyx entries 36 and 37 share one dock. Keep one map symbol
-      // and two guide entries without inferring their save IDs from proximity.
-      const dock = parsedMarkers.find(m=>m.subcatKey==='flamingos' && Math.hypot(m.wx+8751,m.wy-495)<12);
-      if (dock) {
-        const ru = window.LootI18n.getLang()==='ru';
-        dock.name = ru ? 'Белпойнт · Два фламинго' : 'Belpoint · Two flamingos';
-        dock.desc = ru ? 'Один под причалом у лестницы, второй в воде у красного ящика.' :
-          'One under the dock stairs, the other in the water by the red crate.';
-        dock.guideOnly = true;
-        subcatTotals.set('flamingos',Object.keys(state.extendedData?.collectionDetails?.flamingos?.places || {}).length || subcatTotals.get('flamingos'));
+      const details = state.extendedData?.collectionDetails;
+      if (details) {
+        const original = new Map(parsedMarkers.map(m=>[m.id,m]));
+        const replaced = new Set();
+        const exact = [];
+        for (const [group,subcat] of Object.entries({
+          flamingos:'flamingos',rocks:'meteorites',scans:'new-discoveries',
+          kenton:'kenton',coins:'doubloons',watches:'watches',style:'clothing-pickups'
+        })) {
+          const label = catIdToItemSpec.get(subcat).item.label;
+          for (const [hash,entry] of Object.entries(details[group]?.items || {})) {
+            if (entry.worldGroup!==subcat) continue;
+            // Each scenario point carries its own game ID and position. Several
+            // points can reference one ID, so only the first counts towards totals.
+            entry.pins.forEach(([,wx,wy,region,id,wz],index)=>{
+              const prior = original.get(id);
+              // Five wreck medallions were filed under ordinary doubloons in the map feed.
+              if (prior?.subcatKey===subcat || (subcat==='kenton' && prior?.subcatKey==='doubloons')) {
+                replaced.add(id);
+              }
+              exact.push({
+                id,wx,wy,wz,region,gameHash:hash,alternate:index>0,category:'collectibles',
+                name:entry.titleRu && window.LootI18n.getLang()==='ru' ? entry.titleRu :
+                  entry.title || prior?.name || label+' · '+hash,
+                subtitle:region,desc:prior?.desc || '',screenshotUrl:prior?.screenshotUrl || '',sectionTitle:'COLLECTIBLES',catName:label,
+                catId:subcat,subcatKey:subcat,
+                x:(wx-LAND_WORLD.xMin)/(LAND_WORLD.xMax-LAND_WORLD.xMin),
+                y:(LAND_WORLD.yMax-wy)/(LAND_WORLD.yMax-LAND_WORLD.yMin)
+              });
+            });
+          }
+        }
+        // The entire flamingo set is known, including both figures at Belpoint.
+        const allFigures = exact.filter(m=>m.subcatKey==='flamingos').length===125;
+        const allOcio = exact.filter(m=>m.subcatKey==='doubloons').length===4;
+        const allTreasures = exact.filter(m=>m.subcatKey==='kenton').length===41;
+        for (let i=parsedMarkers.length-1;i>=0;i--) {
+          const m=parsedMarkers[i];
+          if (replaced.has(m.id) || (allFigures && m.subcatKey==='flamingos') ||
+              (allOcio && /^treasure-05[1-4]$/.test(m.id) && m.subcatKey==='doubloons')) {
+            parsedMarkers.splice(i,1);
+            subcatTotals.set(m.subcatKey,subcatTotals.get(m.subcatKey)-1);
+          } else if (allTreasures && m.subcatKey==='kenton') {
+            // Keep old dive guides available without counting them as extra finds.
+            m.catId = m.subcatKey = 'treasures';
+            m.catName = catIdToItemSpec.get('treasures').item.label;
+            m.guideOnly = true;
+            subcatTotals.set('kenton',subcatTotals.get('kenton')-1);
+            subcatTotals.set('treasures',(subcatTotals.get('treasures') || 0)+1);
+          }
+        }
+        for (const pin of exact) {
+          parsedMarkers.push(pin);
+          if (!pin.alternate) subcatTotals.set(pin.subcatKey,(subcatTotals.get(pin.subcatKey)||0)+1);
+        }
       }
 
       const cardsSection = GTA6MAP_SECTIONS.find((s) => s.dynamicCardSets);
@@ -4383,6 +4467,8 @@
         for (const tabKey of ['collectibles', 'vehicles', 'weapons', 'gang_operations', 'robberies']) {
           for (const it of state.catalog[tabKey] || []) {
             if (it.isStandoutVehicle && !it.markerRef) continue;
+            // Only part markers count on the map. Project completion is independent.
+            if (tabKey==='collectibles' && /wyman/i.test(it.sub)) continue;
             if (!isItemCollected(it.category, it.hash)) continue;
             const sk = mapCatalogSubToSubcatKey(it.category, it.sub);
             if (sk) {
@@ -4411,7 +4497,7 @@
               return (
                 `<button type="button" class="g6-subcat-pill${isOn ? ' is-active' : ''}" data-subcat="${escapeHtml(it.key)}">` +
                 `  <span class="g6-subcat-icon">${iconSvg}</span>` +
-                `  <span class="g6-subcat-label">${escapeHtml(it.label)}</span>` +
+                `  <span class="g6-subcat-label" data-i18n="filter_${escapeHtml(it.key)}" data-default-label="${escapeHtml(it.label)}">${escapeHtml(window.LootI18n.t("filter_" + it.key, it.label))}</span>` +
                 `  <span class="g6-subcat-count">${found}/${total}</span>` +
                 `</button>`
               );
@@ -4421,7 +4507,7 @@
           return (
             `<div class="g6-section" data-sec="${escapeHtml(sec.id)}">` +
             `  <div class="g6-sec-header">` +
-            `    <button type="button" class="g6-sec-toggle" data-sec-collapse="${escapeHtml(sec.id)}"><span class="g6-chevron">▾</span> ${escapeHtml(sec.title)}</button>` +
+            `    <button type="button" class="g6-sec-toggle" data-sec-collapse="${escapeHtml(sec.id)}"><span class="g6-chevron">▾</span> <span data-i18n="map_${escapeHtml(sec.id)}">${escapeHtml(window.LootI18n.t("map_" + sec.id, sec.title))}</span></button>` +
             `    <button type="button" class="g6-eye-btn${anyOn ? ' is-on' : ''}" data-sec-eye="${escapeHtml(sec.id)}" title="Show/Hide all ${escapeHtml(sec.title)}">${eyeSvg}</button>` +
             `  </div>` +
             `  <div class="g6-sec-items">${rowsHtml}</div>` +
@@ -4536,6 +4622,13 @@
       if (!state.gameSync) {
         applyActiveWaypoint(sp.activeWaypoint || null);
         return;
+      }
+      if (sp.pickupLocations) {
+        const byId = new Map(getExtendedTabItems('collectibles').map(row=>[row.hash,row]));
+        for (const [hash,point] of Object.entries(sp.pickupLocations)) {
+          if (!Array.isArray(point) || !byId.has(hash)) continue;
+          rememberPickup(byId.get(hash),{source:'collectible_pickup',hash,pos:{x:point[0],y:point[1]}});
+        }
       }
       if (sp.gangDetails && typeof sp.gangDetails === 'object') {
         state.gangDetails = sp.gangDetails;
@@ -4739,11 +4832,33 @@
     bindCollectible = item => {
       const key = window.CollectionUI.collectibleGroup(item);
       const group = state.extendedData?.collectionDetails?.[key];
-      const entry = group?.items?.[item.hash] || group?.places?.[pickupPlaces[item.hash]];
+      const learned = group?.places?.[pickupPlaces[item.hash]];
+      const entry = window.CollectionUI.verifiedEntry(group,item.hash,pickupPoints[item.hash]) || (learned && !window.CollectionUI.claimedPlace(group,pickupPlaces[item.hash]) ? learned : undefined);
+      // Tentative publication titles can be browsed without marking map pins as collected.
+      if (entry?.inferred) return;
+      if (entry?.worldGroup) {
+        const locations = entry.pins.map(pin=>markersById.get(pin[4])).filter(m=>m?.gameHash===item.hash);
+        const first = locations[0];
+        if (first) Object.assign(item,{locations,markerRef:first,markerSubcat:first.subcatKey,
+          wx:first.wx,wy:first.wy,approximate:false});
+        return;
+      }
+      // GameShape links resolve an exact map marker, including WAiNK sites
+      // and project parts whose sidebar section differs from their save table.
+      if (entry?.markerId) {
+        const pin = markersById.get(entry.markerId);
+        if (pin && (!pin.gameHash || pin.gameHash===item.hash) &&
+            Math.hypot(pin.wx-entry.gameCenter[0],pin.wy-entry.gameCenter[1])<110) {
+          pin.gameHash = item.hash;
+          pin.category = 'collectibles';
+          Object.assign(item,{markerRef:pin,markerSubcat:pin.subcatKey,wx:pin.wx,wy:pin.wy,approximate:false});
+          return;
+        }
+      }
       const subcat = locationGroups[key];
       const pool = markersBySubcat.get(subcat) || [];
       if (entry?.pins?.length) {
-        if (pool.length && !(key==='wyman' && !/shell/i.test(item.name))) {
+        if (!entry.markerId && pool.length && !(key==='wyman' && !/shell/i.test(item.name))) {
           if (!sitesByGroup.has(key)) {
             const sites = [...Object.values(group.items || {}),...Object.values(group.places || {})];
             sitesByGroup.set(key,new Map(sites.flatMap(site=>site.pins.map(pin=>[pin[0],pin]))));

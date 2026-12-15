@@ -16,6 +16,7 @@ const {
   saveCalibration,
 } = require('./calibration');
 const { loadDataCatalog } = require('./catalog');
+const { pickupPoint } = require('../dashboard/collection');
 const { VodkaSaveWatcher, defaultPython } = require('./save_watcher');
 const { startMockPlayer } = require('./mock_player');
 const {
@@ -41,7 +42,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.4.0-beta.1';
+const APP_VERSION = '1.4.0';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -197,6 +198,7 @@ function readJsonBody(req, maxBytes = 1024 * 1024) {
 function createServer(options = {}) {
   const host = options.host || DEFAULT_HOST;
   const httpPort = options.httpPort !== undefined ? options.httpPort : Number(process.env.HTTP_PORT || DEFAULT_HTTP_PORT);
+  const autoPort = options.httpPort === undefined && !process.env.HTTP_PORT;
   const wsPort = options.wsPort !== undefined ? options.wsPort : Number(process.env.WS_PORT || DEFAULT_WS_PORT);
   const udpPort = options.udpPort !== undefined ? options.udpPort : Number(process.env.UDP_PORT || DEFAULT_UDP_PORT);
   const commandUdpPort = options.commandUdpPort !== undefined ? options.commandUdpPort : Number(process.env.CMD_UDP_PORT || DEFAULT_CMD_UDP_PORT);
@@ -316,6 +318,30 @@ function createServer(options = {}) {
   // Progress store keyed by normalized hash (or fallback item id)
   const progressByHash = new Map();
 
+  // Coordinates describe a site, never completion. Retain them across restarts
+  // even when the dashboard was closed at pickup time.
+  const observationPath = path.join(options.configPath ? path.dirname(options.configPath) : __dirname, 'pickup-locations.json');
+  const observations = new Map();
+  function observePickup(entry) {
+    if (entry.category !== 'collectibles' || !/^[0-9a-f]{8}$/.test(entry.hash) ||
+        dataCatalog.ignoredHoops?.has(entry.hash) || observations.has(entry.hash) || observations.size >= 1508) return;
+    const point = pickupPoint(entry,entry);
+    if (!point) return;
+    observations.set(entry.hash,point);
+    return true;
+  }
+  if (fs.existsSync(observationPath)) {
+    try {
+      const saved = JSON.parse(fs.readFileSync(observationPath,'utf8'));
+      for (const [hash,point] of Object.entries(saved)) {
+        if (!Array.isArray(point)) continue;
+        observePickup({hash,category:'collectibles',source:'collectible_pickup',pos:{x:point[0],y:point[1]}});
+      }
+    } catch (error) {
+      console.warn('[collection] Cannot read pickup locations:', error.message);
+    }
+  }
+
   // WebSocket server (binds on options.bindHost || host so LAN companion devices can connect)
   const bindHost = options.bindHost || host;
   const wss = new WebSocketServer({
@@ -378,6 +404,18 @@ function createServer(options = {}) {
     }
 
     if (addedOrUpdated.length > 0 && defaultSource !== 'save_parser') {
+      if (meta.localPlugin) {
+        let changed = false;
+        for (const entry of addedOrUpdated) if (observePickup(entry)) changed = true;
+        if (changed) {
+          try {
+            fs.writeFileSync(observationPath+'.tmp',JSON.stringify(Object.fromEntries(observations)));
+            fs.renameSync(observationPath+'.tmp',observationPath);
+          } catch (error) {
+            console.warn('[collection] Cannot persist pickup locations:',error.message);
+          }
+        }
+      }
       const event = {
         type: 'progress_update',
         source: defaultSource,
@@ -546,7 +584,7 @@ function createServer(options = {}) {
   // UDP Receiver for telemetry & progress_update datagrams from game plugin (1 MB SO_RCVBUF)
   const udpSocket = dgram.createSocket({ type: 'udp4', recvBufferSize: 1024 * 1024 });
 
-  udpSocket.on('message', (buf) => {
+  udpSocket.on('message', (buf, sender) => {
     let msg;
     try {
       msg = JSON.parse(buf.toString('utf8'));
@@ -608,11 +646,9 @@ function createServer(options = {}) {
         // Proximity-based encounter auto-marking disabled per user request
         return;
       }
-      if (Array.isArray(msg.items)) {
-        recordProgressItems(msg.items, source);
-      } else {
-        recordProgressItems([msg], source);
-      }
+      recordProgressItems(Array.isArray(msg.items) ? msg.items : [msg], source, {
+        localPlugin: sender.address === '127.0.0.1'
+      });
     } else if (msg.type === 'gang_slot_update') {
       const ownerHash = normHex8(msg.owner_hash || msg.owner);
       const slotHash = normHex8(msg.slot);
@@ -936,7 +972,9 @@ function createServer(options = {}) {
     }
 
     if (req.method === 'GET' && pathname === '/api/progress') {
-      sendJson(res, 200, remote ? clientProgress() : getProgressSnapshot());
+      sendJson(res, 200, remote ? clientProgress() : {
+        ...getProgressSnapshot(), pickupLocations:Object.fromEntries(observations)
+      });
       return;
     }
 
@@ -1310,6 +1348,12 @@ function createServer(options = {}) {
         pending -= 1;
         if (pending === 0 && !settled) {
           settled = true;
+          const actualPort = httpServer.address().port;
+          // Browser profiles and filters belong to an origin. Reuse a fallback on restart.
+          if (autoPort && actualPort !== (initialCfg.dashboardPort || DEFAULT_HTTP_PORT)) {
+            try { saveConfig({dashboardPort:actualPort},options.configPath); }
+            catch (err) { console.warn('[server] Could not remember dashboard port:',err.message); }
+          }
           if (enableSaveWatcher) {
             saveWatcher.start();
           }
@@ -1330,11 +1374,25 @@ function createServer(options = {}) {
         }
       };
 
-      httpServer.once('error', onError);
+      const ports = autoPort ? Array.from({length:10},(_,i)=>DEFAULT_HTTP_PORT+i) : [httpPort];
+      if (autoPort && ports.includes(initialCfg.dashboardPort)) {
+        ports.splice(ports.indexOf(initialCfg.dashboardPort),1);
+        ports.unshift(initialCfg.dashboardPort);
+      }
+      const onHttpError = err => {
+        if (!settled && ports.length && ['EADDRINUSE','EACCES'].includes(err.code)) {
+          httpServer.listen(ports.shift(),bindHost);
+        } else onError(err);
+      };
+      httpServer.on('error',onHttpError);
+      httpServer.once('listening',()=>{
+        httpServer.off('error',onHttpError);
+        onReady();
+      });
       wss.once('error', onError);
       udpSocket.once('error', onError);
 
-      httpServer.listen(httpPort, bindHost, onReady);
+      httpServer.listen(ports.shift(),bindHost);
       if (wss.address()) {
         onReady();
       } else {

@@ -1,12 +1,15 @@
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
+#include <vector>
 #include <windows.h>
 #include <shellapi.h>
 #include <string>
 #include "resource.h"
 
 #pragma comment(lib, "ws2_32.lib")
+#pragma comment(lib, "iphlpapi.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "user32.lib")
 
@@ -15,7 +18,7 @@ namespace {
 constexpr UINT WM_TRAYICON = WM_APP + 1;
 constexpr UINT ID_TRAY_OPEN = 1001;
 constexpr UINT ID_TRAY_EXIT = 1002;
-constexpr wchar_t kAppUrl[] = L"http://127.0.0.1:8080/";
+constexpr wchar_t kTrayClass[] = L"LootGoblinVodkaTrackerTrayWnd";
 constexpr wchar_t kMutexName[] = L"Local\\LootGoblinVodkaTrackerLauncherMutex";
 
 HANDLE g_serverProcess = nullptr;
@@ -36,42 +39,40 @@ void AddTrayIcon(HWND hwnd) {
     Shell_NotifyIconW(NIM_ADD, &g_nid);
 }
 
-bool IsServerListening(unsigned short port = 8080) {
-    WSADATA wsa{};
-    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return false;
-    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (s == INVALID_SOCKET) {
-        WSACleanup();
-        return false;
+// Only open a listener owned by the Node process we started. Steam and other
+// applications can already be listening on the default port.
+unsigned short DashboardPort() {
+    if (!g_serverProcess || WaitForSingleObject(g_serverProcess, 0) != WAIT_TIMEOUT) return 0;
+    const DWORD pid = GetProcessId(g_serverProcess);
+    wchar_t http[16]{}, ws[16]{};
+    const DWORD httpLength = GetEnvironmentVariableW(L"HTTP_PORT", http, 16);
+    const DWORD wsLength = GetEnvironmentVariableW(L"WS_PORT", ws, 16);
+    if (httpLength >= 16 || wsLength >= 16) return 0;
+    const int httpPort = httpLength ? _wtoi(http) : -1;
+    const int wsPort = wsLength ? _wtoi(ws) : 8765;
+    DWORD size = 0;
+    if (GetExtendedTcpTable(nullptr, &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0)
+        != ERROR_INSUFFICIENT_BUFFER) return 0;
+    std::vector<BYTE> bytes(size);
+    if (GetExtendedTcpTable(bytes.data(), &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0)
+        != NO_ERROR) return 0;
+    const auto* table = reinterpret_cast<const MIB_TCPTABLE_OWNER_PID*>(bytes.data());
+    for (DWORD i = 0; i < table->dwNumEntries; ++i) {
+        const auto& row = table->table[i];
+        if (row.dwOwningPid != pid) continue;
+        const auto port = ntohs(static_cast<unsigned short>(row.dwLocalPort));
+        if (port == wsPort) continue;
+        if (httpPort == 0 || httpPort == port || (httpPort == -1 && port >= 8080 && port <= 8089))
+            return port;
     }
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(port);
-    inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
-
-    u_long nonBlocking = 1;
-    ioctlsocket(s, FIONBIO, &nonBlocking);
-    connect(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
-
-    fd_set writeSet{};
-    FD_ZERO(&writeSet);
-    FD_SET(s, &writeSet);
-    timeval tv{0, 250000}; // 250ms
-    bool ok = select(0, nullptr, &writeSet, nullptr, &tv) > 0;
-    if (ok) {
-        int soErr = 0;
-        int len = sizeof(soErr);
-        if (getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&soErr), &len) != 0 || soErr != 0) {
-            ok = false;
-        }
-    }
-    closesocket(s);
-    WSACleanup();
-    return ok;
+    return 0;
 }
 
 void OpenTrackerInBrowser() {
-    ShellExecuteW(nullptr, L"open", kAppUrl, nullptr, nullptr, SW_SHOWNORMAL);
+    const auto port = DashboardPort();
+    if (!port) return;
+    const auto url = L"http://127.0.0.1:" + std::to_wstring(port) + L"/";
+    ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 std::wstring GetExeDirectory() {
@@ -225,15 +226,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     HANDLE mutex = CreateMutexW(nullptr, TRUE, kMutexName);
     if (mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
-        // Already running: just open the browser tab and exit
-        OpenTrackerInBrowser();
+        // The existing tray instance knows which child process owns the dashboard.
+        if (HWND tray = FindWindowW(kTrayClass, nullptr)) PostMessageW(tray, WM_COMMAND, ID_TRAY_OPEN, 0);
         CloseHandle(mutex);
-        return 0;
-    }
-
-    if (IsServerListening(8080)) {
-        OpenTrackerInBrowser();
-        if (mutex) CloseHandle(mutex);
         return 0;
     }
 
@@ -246,7 +241,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     // Wait up to 6 seconds for HTTP server to accept connections (detect early crash immediately)
     bool serverReady = false;
     for (int i = 0; i < 30; ++i) {
-        if (IsServerListening(8080)) {
+        if (DashboardPort()) {
             serverReady = true;
             break;
         }
@@ -254,7 +249,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             MessageBoxW(
                 nullptr,
                 L"Tracker backend exited unexpectedly on startup.\n"
-                L"Check that port 8080 / 8765 / 8766 is free and Node.js dependencies are installed.",
+                L"Check ports 8080-8089, 8765 and 8766, and verify the Node.js installation.",
                 L"GTA VI (VODKA) Auto-Tracker",
                 MB_OK | MB_ICONERROR);
             StopBackendServer();
@@ -265,6 +260,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     }
     if (serverReady) {
         OpenTrackerInBrowser();
+    } else {
+        MessageBoxW(nullptr, L"The dashboard is taking longer than expected. Try Open from the tray icon.",
+                    L"LootGoblin Tracker", MB_OK | MB_ICONWARNING);
     }
 
     g_msgTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
@@ -284,7 +282,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         GetSystemMetrics(SM_CYSMICON),
         LR_DEFAULTCOLOR));
 
-    const wchar_t kClassName[] = L"LootGoblinVodkaTrackerTrayWnd";
+    const auto kClassName = kTrayClass;
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(WNDCLASSEXW);
     wc.lpfnWndProc = WndProc;

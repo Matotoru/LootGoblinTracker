@@ -29,7 +29,10 @@ test('real catalog retains all matched points and keeps unmapped names out of th
   assert.equal(ids.length,new Set(ids).size);
   assert.deepEqual(ids.sort(),meta.standouts.flatMap(r=>r.locations).sort());
   assert.ok(!ids.includes('standout-vehicle-091'));
-  assert.equal(points.length,316);
+  // The local map updater can install the expanded spawn catalog independently.
+  const expanded = points.some(p=>p.id==='standout-vehicle-322');
+  assert.equal(points.length,expanded ? 321 : 316);
+  if (expanded) for (let n=317;n<=322;n++) assert.ok(ids.includes('standout-vehicle-'+n));
   assert.equal(points.filter(p=>!ids.includes(p.id)).length,38);
   assert.equal(rows.find(r=>r.hash==='757c3544').sub,'Standout • Supercars');
   assert.ok(rows.every(r=>r.aliases.length && !r.sub.includes('No confirmed location')));
@@ -38,10 +41,11 @@ test('real catalog retains all matched points and keeps unmapped names out of th
   assert.equal(new Set(allKeys).size,allKeys.length);
   assert.ok(rows.find(r=>r.hash==='757c3544').aliases.includes('35b11e27'));
   assert.equal(rows.length,280);
-  assert.equal(ids.length,291);
-  assert.equal(rows.filter(x=>x.locations.length).length,271);
+  assert.equal(ids.length,expanded ? 296 : 291);
+  assert.equal(rows.filter(x=>x.locations.length).length,expanded ? 274 : 271);
   const bike = rows.find(r=>r.hash==='62d89a6a');
-  assert.deepEqual([bike.wx,bike.wy],[-6152,3954]);
+  assert.deepEqual(bike.locations.map(p=>[p.wx,p.wy]),expanded
+    ? [[-6196,3961],[-6152,3954]] : [[-6152,3954]]);
   const cheetah = rows.find(r=>r.hash==='757c3544');
   assert.deepEqual(cheetah.details.performance,[7.7,7.1,6.6,3.9,3]);
   assert.deepEqual(cheetah.details.ratings,[283,708]);
@@ -80,8 +84,8 @@ test('real catalog retains all matched points and keeps unmapped names out of th
     meta.unnamedCollectibles.map(hash=>({hash,sub:'Unidentified collectibles'})));
   const sets=groupsFor({vehicles:[],weapons:[],collectibles});
   assert.deepEqual(Object.fromEntries(sets.map(g=>[g.key,g.items.length])),{
-    cards:480,flamingos:125,watches:34,street:112,coins:103,rocks:303,kenton:30,wyman:20,
-    style:39,books:7,magazines:12,scans:146,unknown:97
+    cards:480,flamingos:125,watches:34,street:112,coins:103,rocks:312,kenton:41,wyman:20,
+    style:47,books:7,magazines:27,scans:146,unknown:54
   });
   const all=sets.flatMap(g=>g.items.map(x=>x.hash));
   assert.equal(new Set(all).size,1508);
@@ -115,13 +119,13 @@ test('album keeps place guides separate from save IDs and never reuses approxima
   const flamingos = groups.find(g=>g.key==='flamingos');
   assert.equal(flamingos.items.length,125);
   assert.equal(flamingos.places.length,125);
-  const dock = flamingos.places.filter(r=>r.entry.shared);
+  const dock = flamingos.places.filter(r=>['f6f00eb4','04baaa49'].includes(r.hash));
   assert.equal(dock.length,2);
-  assert.notEqual(dock[0].name,dock[1].name);
-  assert.ok(dock.every(r=>r.locations[0].wx===-8751 && r.locations[0].wy===495));
+  assert.deepEqual(dock.map(r=>[r.locations[0].wx,r.locations[0].wy]).sort(),[[-8749.67,488.48],[-8756.92,498.68]]);
+  assert.ok(flamingos.places.every(r=>!r.guideOnly && r.locations.length===1 && r.locations[0].gameHash===r.hash));
+  assert.equal(new Set(flamingos.places.map(r=>r.locations[0].id)).size,125);
   const {pickupPlace} = require('../../dashboard/collection');
   assert.equal(pickupPlace(flamingos.items[0],{source:'collectible_pickup',pos:{x:-8751,y:495}},collectionDetails),undefined);
-  assert.ok(flamingos.places.every(r=>r.guideOnly && r.locations.every(p=>!p.gameHash)));
   const fake = {hash:'test',name:'A',sub:'Style Magazines',markerRef:{wx:1,wy:2}};
   const [style] = groupsFor({vehicles:[],weapons:[],collectibles:[fake],collectionDetails});
   assert.deepEqual(style.items[0].locations,[]);
@@ -138,9 +142,11 @@ test('album keeps place guides separate from save IDs and never reuses approxima
 
 test('only an unambiguous in-game pickup supplies location evidence', () => {
   const {pickupPlace} = require('../../dashboard/collection');
-  const db = require('../collection_details.json');
+  // Keep the learning path covered with a guide that has no built-in IDs.
+  const source = require('../collection_details.json');
+  const db = {...source,flamingos:{places:source.flamingos.places}};
   const row = {hash:'d45befc0',name:'Cocaine Flamingo #1A',sub:'Cocaine Flamingos'};
-  const event = {source:'collectible_pickup',pos:{x:-5919,y:-6176}};
+  const event = {source:'collectible_pickup',pos:{x:db.flamingos.places.wyz2btby.pins[0][1],y:db.flamingos.places.wyz2btby.pins[0][2]}};
   const id = pickupPlace(row,event,db);
   assert.equal(id,'wyz2btby');
   for (const source of ['runtime_hook','save_parser','manual']) {
@@ -152,7 +158,7 @@ test('only an unambiguous in-game pickup supplies location evidence', () => {
   assert.equal(pickupPlace(close,{...event,pos:{x:-470,y:-5269}},db),undefined);
   const [group] = groupsFor({vehicles:[],weapons:[],collectibles:[row],collectionDetails:db,pickupPlaces:{[row.hash]:id}});
   assert.equal(group.places.find(p=>p.hash===row.hash),group.items[0]);
-  assert.equal(group.items[0].locations[0].wx,-5919);
+  assert.equal(group.items[0].locations[0].wx,event.pos.x);
 });
 
 test('each unique collection entry has an inventory key, with standard entries excluded', () => {
@@ -189,16 +195,63 @@ test('measured pickup positions require a matching live ID and never replace a v
   assert.equal(unknown.locations[0].gameHash,row.hash);
   assert.equal(unknown.locations[0].wx,-4817);
   const known = sets.find(g=>g.key==='flamingos').items[0];
-  assert.equal(known.locations[0].wx,-5919);
+  assert.equal(known.locations[0].wx,-5356.71);
   assert.ok(!known.observed);
 });
 
-test('Wyman pickup learns a part independently from its completed car', () => {
+test('scenario positions are finite, unique by marker and grouped by progress ID', () => {
+  const db = require('../collection_details.json');
+  const seen = new Set();
+  for (const [group,n] of Object.entries({flamingos:125,rocks:311,kenton:41,scans:5,watches:22,coins:4,style:2})) {
+    const rows = Object.values(db[group].items).filter(e=>e.worldGroup);
+    assert.equal(rows.length,n);
+    for (const e of rows) for (const [,x,y,,id,z] of e.pins) {
+      assert.ok([x,y,z].every(Number.isFinite));
+      assert.ok(id && !seen.has(id));
+      seen.add(id);
+    }
+  }
+  assert.equal(seen.size,518);
+  assert.equal(db.rocks.items.d6e3c981.pins.length,2);
+  assert.equal(db.watches.items['567a773d'].pins.length,8);
+});
+
+test('story shape links are unique, complete by site and independent of cached pickup guesses', () => {
+  const db = require('../collection_details.json');
+  const used = new Set();
+  for (const [group,total] of [['scans',141],['style',45],['wyman',15]]) {
+    const {items,places} = db[group];
+    const linked = Object.entries(items).filter(([,v])=>v.markerId);
+    assert.equal(linked.length,total);
+    const siteIds = linked.map(([,v])=>v.pins[0][0]);
+    if (group==='style') siteIds.push('clothing-pickups-006','clothing-pickups-043');
+    assert.deepEqual(siteIds.sort(),Object.keys(places).sort());
+    for (const [hash,v] of linked) {
+      assert.match(hash,/^[a-f0-9]{8}$/);
+      assert.ok(!used.has(v.markerId));
+      used.add(v.markerId);
+      const [id,x,y] = v.pins[0];
+      assert.equal(v.title,places[id].title);
+      assert.ok(Math.hypot(x-v.gameCenter[0],y-v.gameCenter[1]) < {style:2,scans:75,wyman:21}[group]);
+    }
+  }
+  assert.equal(db.scans.items.e1551980.title,'Nuestra Señora del Ocio');
+  assert.equal(db.style.items['5e1fabd5'].title,'Hipster Mustache');
+  assert.equal(db.wyman.items['50c8c888'].title,'Reynolds Kit Car part 4/5');
+  const scan = {hash:'e1551980',sub:'Scan targets',name:'Underwater discovery #46'};
+  const [g] = groupsFor({vehicles:[],weapons:[],collectibles:[scan],
+    collectionDetails:db,pickupPlaces:{e1551980:'mc223x8a'}});
+  assert.equal(g.items[0].locations[0].id,'album-qp0jwx62');
+  assert.equal(g.places.filter(p=>!p.guideOnly).length,1);
+});
+
+test('Wyman game IDs override old pickup guesses independently from completed cars', () => {
   const db = require('../collection_details.json');
   const {pickupPlace} = require('../../dashboard/collection');
   const part = {category:'collectibles',sub:"Wyman's Cars",name:"Wyman's Car Shell #6",hash:'459290fb'};
   const event = {source:'collectible_pickup',pos:{x:-6510,y:3761}};
-  assert.equal(pickupPlace(part,event,db),'js72sye9');
+  assert.equal(pickupPlace(part,event,db),undefined);
+  assert.equal(db.wyman.items[part.hash].pins[0][0],'wtzxfj6v');
   assert.equal(pickupPlace({...part,hash:'d2637ee8'},event,db),undefined);
   const car = {...part,hash:'252dbd4a',name:"Wyman's Transgressor"};
   assert.equal(pickupPlace(car,event,db),undefined);
@@ -207,13 +260,14 @@ test('Wyman pickup learns a part independently from its completed car', () => {
   assert.equal(group.places.length,15);
   assert.equal(group.places.filter(row=>!row.guideOnly).length,1);
   assert.equal(group.places.find(row=>!row.guideOnly).hash,part.hash);
+  assert.equal(group.places.find(row=>!row.guideOnly).locations[0].id,'album-wtzxfj6v');
   assert.equal(group.items.find(row=>row.hash===car.hash).locations.length,3);
 });
 
 test('each locally extracted animal image has a distinct texture and a checked source digest', () => {
   const db = require('../collection_details.json');
   const entries = Object.entries(db.animals.items).filter(([,e])=>e.texture!==undefined);
-  assert.equal(new Set(entries.map(([,e])=>e.texture)).size,47);
+  assert.equal(new Set(entries.map(([,e])=>e.texture)).size,54);
   for (const [hash,e] of entries) {
     assert.equal(e.image,'items/game-'+hash+'.webp');
     assert.match(e.textureSha256,/^[a-f0-9]{64}$/);
@@ -222,4 +276,35 @@ test('each locally extracted animal image has a distinct texture and a checked s
     {category:'animals',hash:'a21653a7',name:'Leonida Bobcat'}
   ],collectionDetails:db});
   assert.equal(group.items[0].locations[0].id,'album-hunting-041');
+});
+
+test('Wreck finds and reading guides use unique inventory records and retain every location', () => {
+  const db = require('../collection_details.json');
+  for (const [group, count] of [['kenton',41], ['magazines',27]]) {
+    const {items, places} = db[group];
+    const rows = Object.values(items);
+    assert.equal(rows.length,count);
+    assert.equal(new Set(rows.map(e=>e.title)).size,count);
+    assert.deepEqual(rows.flatMap(e=>e.pins.map(p=>p[0])).sort(),
+      Object.values(places).flatMap(e=>e.pins.map(p=>p[0])).sort());
+    assert.ok(rows.every(e=>e.image && !e.image.includes('map-thumb-')));
+  }
+  assert.equal(db.magazines.items['71722012'].pins.length,5);
+  assert.equal(db.magazines.items.f117fc1a.title,'Passion B.C.');
+  assert.equal(db.magazines.items['6e69f5f0'].pins.length,4);
+  assert.equal(db.kenton.items['52b83662'].pins[0][4],'treasure-050');
+  assert.equal(db.watches.items['39df059d'].pins[0][4],'1f91lrr');
+  assert.equal(db.rocks.items.f141533c.pins[0][4],'1aq938v');
+});
+
+test('Provisional publications require a matching pickup at an unambiguous site', () => {
+  const {verifiedEntry} = require('../../dashboard/collection');
+  const a = {title:'Book A',pins:[['a',100,200],['b',500,600]]};
+  const b = {title:'Book B',pins:[['c',101,201]]};
+  const group = {items:{abc:{...a,inferred:true}},places:{a,b}};
+  assert.equal(verifiedEntry(group,'abc').inferred,true);
+  assert.equal(verifiedEntry(group,'abc',[100,200]).inferred,true);
+  assert.equal(verifiedEntry(group,'abc',[500,603]).inferred,false);
+  assert.equal(verifiedEntry(group,'abc',[900,600]).inferred,true);
+  assert.equal(group.items.abc.inferred,true);
 });

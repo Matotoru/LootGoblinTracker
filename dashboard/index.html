@@ -17,20 +17,22 @@
 <body>
   <div id="app" class="app-shell">
     <nav id="screen-nav">
+      <span class="map-brand"><img src="goblin-icon.png" alt="" width="32" height="32">LootGoblin</span>
       <button type="button" id="screen-map" aria-pressed="true" data-i18n="mob_map">Map</button>
       <button type="button" id="screen-gallery" aria-pressed="false" data-i18n="collection_nav" disabled>Collection</button>
+      <div class="overall-progress" title="Overall 100% Completion">
+        <div class="overall-label">
+          <span data-i18n="progress_100">100% Progress</span>
+          <strong id="overall-pct">0.0%</strong>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="overall-bar" style="width: 0%"></div>
+        </div>
+      </div>
     </nav>
     <section id="gallery" hidden></section>
     <!-- Top Telemetry & Controls HUD -->
     <header class="topbar">
-      <div class="brand">
-        <img src="goblin-icon.png" alt="LootGoblin" class="brand-badge-img" />
-        <div>
-          <h1 class="brand-title">LEONIDA 100% AUTO-TRACKER</h1>
-          <div class="brand-sub">VODKA Live Telemetry &amp; The Long Road Checklist</div>
-        </div>
-      </div>
-
       <div class="telemetry-strip">
         <div class="ws-pill" id="ws-pill">
           <span class="ws-dot" id="ws-dot"></span>
@@ -40,43 +42,38 @@
           <span class="game-dot" id="game-dot"></span>
           <span id="game-status">Game: Idle</span>
         </div>
-        <div class="telemetry-coords">
-          <span>X <strong id="tel-x">0.0</strong></span>
-          <span>Y <strong id="tel-y">0.0</strong></span>
-          <span>Z <strong id="tel-z">0.0</strong></span>
-          <span>HDG <strong id="tel-hdg">0°</strong></span>
-          <span class="mode-badge" id="tel-mode">ON FOOT</span>
-        </div>
+      </div>
+
+      <div class="view-switcher" role="group" aria-label="Layout Mode">
+        <button class="btn btn-sm active" data-view="split" data-i18n="view_split">Split</button>
+        <button class="btn btn-sm" data-view="map" data-i18n="view_map">Map</button>
+        <button class="btn btn-sm" data-view="catalog" data-i18n="view_catalog">Checklist</button>
       </div>
 
       <div class="topbar-actions">
-        <div class="overall-progress" title="Overall 100% Completion">
-          <div class="overall-label">
-            <span data-i18n="progress_100">100% Progress</span>
-            <strong id="overall-pct">0.0%</strong>
-          </div>
-          <div class="progress-track">
-            <div class="progress-fill" id="overall-bar" style="width: 0%"></div>
-          </div>
-        </div>
-
-        <div class="view-switcher" role="group" aria-label="Layout Mode">
-          <button class="btn btn-sm active" data-view="split" data-i18n="view_split">Split</button>
-          <button class="btn btn-sm" data-view="map" data-i18n="view_map">Map</button>
-          <button class="btn btn-sm" data-view="catalog" data-i18n="view_catalog">Checklist</button>
-        </div>
-
-        <button class="btn btn-sm" id="btn-sound-toggle" title="Toggle discovery sound chime">🔊</button>
         <button class="btn btn-sm" id="btn-lang-toggle" title="Switch language EN / RU">EN</button>
-        <button class="btn btn-sm" id="btn-mock-toggle" data-i18n="btn_demo" title="Test live telemetry without launching GTA VI">▶ Demo</button>
-        <button class="btn btn-sm" id="btn-phone-qr" data-i18n="btn_phone" title="Open live map on phone or tablet over Wi-Fi">📱 Phone</button>
         <button type="button" class="btn btn-sm btn-update-pill hidden" id="btn-app-update" hidden>⬆ Update</button>
         <button class="btn btn-sm btn-accent" id="btn-vodka-setup" data-i18n="btn_setup" title="VODKA &amp; LARPCity Setup, Plugin Installer &amp; Diagnostics">⚙ Setup</button>
-        <button class="btn btn-sm" id="btn-export" data-i18n="btn_export" title="Export progress &amp; settings as JSON">Export JSON</button>
-        <label class="btn btn-sm" for="file-import" title="Import progress from JSON">
-          <span data-i18n="btn_import">Import JSON</span>
-          <input type="file" id="file-import" accept="application/json" hidden />
-        </label>
+        <details class="tool-menu" id="app-tools">
+          <summary data-i18n="more_tools">More</summary>
+          <div class="tool-sheet">
+            <button class="btn btn-sm" id="btn-sound-toggle" title="Toggle discovery sound chime"><span aria-hidden="true">🔊</span> <span data-i18n="sound">Sound</span></button>
+            <button class="btn btn-sm" id="btn-mock-toggle" data-i18n="btn_demo" title="Test live telemetry without launching GTA VI">▶ Demo</button>
+            <button class="btn btn-sm" id="btn-phone-qr" data-i18n="btn_phone" title="Open live map on phone or tablet over Wi-Fi">📱 Phone</button>
+            <button class="btn btn-sm" id="btn-export" data-i18n="btn_export" title="Export progress &amp; settings as JSON">Export JSON</button>
+            <label class="btn btn-sm" for="file-import" title="Import progress from JSON">
+              <span data-i18n="btn_import">Import JSON</span>
+              <input type="file" id="file-import" accept="application/json" hidden />
+            </label>
+            <div class="telemetry-coords">
+              <span>X <strong id="tel-x">0.0</strong></span>
+              <span>Y <strong id="tel-y">0.0</strong></span>
+              <span>Z <strong id="tel-z">0.0</strong></span>
+              <span>HDG <strong id="tel-hdg">0°</strong></span>
+              <span class="mode-badge" id="tel-mode">ON FOOT</span>
+            </div>
+          </div>
+        </details>
       </div>
     </header>
 
@@ -99,7 +96,7 @@
           </div>
 
           <div class="filter-group">
-            <div class="filter-label">Map Categories (<span id="marker-count">0</span>)</div>
+            <div class="filter-label"><span data-i18n="map_categories">Map categories</span> (<span id="marker-count">0</span>)</div>
             <div class="toggle-list" id="category-toggles">
               <div class="empty-hint">Loading GTA VI map categories…</div>
             </div>
@@ -130,22 +127,27 @@
             <input type="search" id="map-global-search" class="map-search-input" data-i18n-placeholder="search_map_ph" placeholder="Search map pins…" autocomplete="off" />
             <div id="map-search-results" class="map-search-results hidden"></div>
           </div>
-          <button class="btn btn-sm" id="btn-follow" data-i18n="follow_off">Follow Player: OFF</button>
-          <button class="btn btn-sm" id="btn-hide-found" data-i18n="hide_found_off" title="Hide collected one-time items while keeping shops, garages &amp; services visible">Hide Found: OFF</button>
-          <button class="btn btn-sm active" id="btn-trail" aria-pressed="true" data-i18n="trail_on">Trail: ON</button>
-          <button class="btn btn-sm" id="btn-route-mode" data-i18n="route_off" title="Click markers or map to build a multi-stop route">Route: OFF</button>
+          <button class="btn btn-sm" id="btn-follow" aria-pressed="false" data-i18n="follow">Follow player</button>
+          <button class="btn btn-sm" id="btn-hide-found" aria-pressed="false" data-i18n="hide_found" title="Hide collected one-time items while keeping shops, garages &amp; services visible">Hide found</button>
+          <button class="btn btn-sm" id="btn-route-mode" aria-pressed="false" data-i18n="route" title="Click markers or map to build a multi-stop route">Route</button>
           <button class="btn btn-sm hidden" id="btn-route-clear" data-i18n="route_clear">Clear Route</button>
+          <details class="tool-menu" id="map-tools">
+            <summary data-i18n="map_tools">Tools</summary>
+            <div class="tool-sheet">
+              <button class="btn btn-sm active" id="btn-trail" aria-pressed="true" data-i18n="trail_on">Trail: ON</button>
+              <button class="btn btn-sm btn-accent" id="btn-calibrate" data-i18n="calibrate">3-Point Calibration</button>
+              <button class="btn btn-sm" id="btn-clear-trail" data-i18n="clear_trail">Clear Trail</button>
+              <div class="view-switcher" role="group" aria-label="Map Style" id="map-style-switcher">
+                <button class="btn btn-sm active" data-map-style="map" data-i18n="style_day">Day</button>
+                <button class="btn btn-sm" data-map-style="night" data-i18n="style_night">Night</button>
+              </div>
+              <span class="calib-status" id="calib-status">World-Aligned</span>
+            </div>
+          </details>
           <span class="waypoint-pill hidden" id="waypoint-pill">
             <span id="waypoint-pill-text">📍 Waypoint</span>
             <button type="button" id="btn-waypoint-clear" class="waypoint-clear-x" title="Clear GPS Waypoint">×</button>
           </span>
-          <button class="btn btn-sm btn-accent" id="btn-calibrate" data-i18n="calibrate">3-Point Calibration</button>
-          <button class="btn btn-sm" id="btn-clear-trail" data-i18n="clear_trail">Clear Trail</button>
-          <div class="view-switcher" role="group" aria-label="Map Style" id="map-style-switcher">
-            <button class="btn btn-sm active" data-map-style="map" data-i18n="style_day">Day</button>
-            <button class="btn btn-sm" data-map-style="night" data-i18n="style_night">Night</button>
-          </div>
-          <span class="calib-status" id="calib-status">World-Aligned</span>
         </div>
 
         <div id="map" class="map-container"></div>
@@ -219,7 +221,7 @@
               id="catalog-search"
               class="search-input"
               data-i18n-placeholder="search_catalog_ph"
-              placeholder="Search collectibles, weapons, cars, gangs…"
+              placeholder="Search…"
               autocomplete="off"
             />
             <select id="catalog-subcat-filter" class="select-input" aria-label="Filter by subcategory">

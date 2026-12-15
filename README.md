@@ -10,12 +10,14 @@ An interactive map of Leonida and a progress tracker for GTA VI on Windows with 
 
 [**Download the stable release**](https://github.com/Matotoru/LootGoblinTracker/releases/latest) · [All releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report a problem](https://github.com/Matotoru/LootGoblinTracker/issues)
 
-## [Download 1.4.0-beta.1 for Windows](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.4.0-beta.1/LootGoblinTracker-Portable.zip)
+## [Download 1.4.0 for Windows](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.4.0/LootGoblinTracker-Portable.zip)
 
-The stable release remains 1.3.6. Export your marks with **Export JSON** first. Extract the beta ZIP to a separate folder, launch the tracker, update the plugin in Setup and restart the game.
+Back up your marks with **More → Export JSON**. Earlier versions have the export button in the top bar. Close the game and tracker, extract the archive, launch the tracker and update the plugin in Setup. Then start the game.
 
+- **Map** and **Collection** share a new design. Open **Layers** for day and night, player trail and calibration. **More** contains sound, demo mode, phone access, coordinates and backups.
+- Collection includes 2,109 entries. 1,884 have map locations and 1,603 have an item or location image. Matches for 13 publications are provisional.
 - **Collection** has 15 categories. Scroll through covers with the mouse wheel. Discovered items appear in color. Select a card with coordinates to set GPS. Choose a destination if the item has multiple locations.
-- Vehicles covers 280 Standout variants. Each variant counts once across all its spawns. Weapons lists unique variants only.
+- The Vehicles section covers 280 Standout variants. Each variant counts once across all its spawns. Weapons lists unique variants only.
 - Two flamingos share a dock in Belpoint. Look under the stairs and in the water by the red crate. Both entries share GPS in the 125-figure guide.
 - The plugin tracks supported pickups during play. Other supported progress imports after saving. Some entries still lack a photo or an exact game ID match. **Locations** lists guide points and **Progress** shows game records. Passing a marker does not count as a pickup.
 - Basketball hoops remain on the map for manual marks. Automatic hoop tracking is disabled. Unidentified IDs remain in the tracker and are hidden from the album.
@@ -23,7 +25,7 @@ The stable release remains 1.3.6. Export your marks with **Export JSON** first. 
 ## First launch
 
 1. Close the game. Download **LootGoblinTracker-Portable.zip** from the release assets and extract the entire archive. Node.js and Python are included.
-2. Run **LootGoblinTracker.exe**. The map opens in your browser. You can reopen it from the purple goblin icon in the Windows system tray or at [127.0.0.1:8080](http://127.0.0.1:8080/).
+2. Run **LootGoblinTracker.exe**. The map opens in your browser. If port 8080 is busy, the tracker looks for a free port through 8089 and remembers it. Use the purple goblin in the Windows tray to reopen the map. Browser storage is separate for each port, so you may need **More → Import JSON** to transfer manual marks.
 3. Open **Setup** on the gaming PC. Choose your runtime and use **Browse…** to select the folders below. Check the detected save folder, especially if you have multiple installations.
 4. Click **Save Paths**, then **Install Plugin** for your runtime. For encrypted saves, select **Connect save import** and confirm the download of the save reader data. The tracker reads saves locally without modifying them.
 5. Enable **Game sync** for the selected profile. Start the game and load your story. Your position should appear on the map.
@@ -60,7 +62,7 @@ The plugin checks 1,608 collectible IDs in six batches. A full pass takes roughl
 - **Map and GPS** — Search by name, filter categories, plan a route, hide found items or turn off the player trail. Open a marker and select **Waypoint** to set a removable GPS destination. The tracker clears it within 20 metres. Right-click the map to add a note.
 - **Checklist** — Browse collectibles, vehicles, gang operations, robberies, weapons, challenges, trophies, animals and side missions. Jump to the map from entries with known locations. Hideout cards also list valuables.
 - **Profiles and backups** — Filters and trail settings are remembered per profile in the current browser. Use **Export JSON** before changing browsers and **Import JSON** in the destination profile. **Reset Manual** clears manual corrections and the playlist count while keeping automatic progress.
-- **Phone and OBS** — Select **Phone** to view the map and progress on your local network. Opening this panel sends the local tracker URL to QRServer to generate the QR code. Use the gaming PC for GPS, calibration and setup. For an OBS browser source, use [the transparent overlay](http://127.0.0.1:8080/overlay).
+- **Phone and OBS** — Select **More → Phone** to view the map and progress on your local network. Opening this panel sends the local tracker URL to QRServer to generate the QR code. Use the gaming PC for GPS, calibration and setup. For an OBS browser source, copy the overlay URL from **Setup**.
 - **Updates** — In **Setup**, use **Check Updates** for the application and **Update Map Data** for locations and catalog data. Enable **Beta Update Notifications** to see prereleases.
 
 ## Troubleshooting

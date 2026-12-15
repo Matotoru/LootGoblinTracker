@@ -205,3 +205,54 @@ test('E2E: HTTP APIs, calibration broadcast, ping/pong, and mock_player UDP -> W
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Dashboard avoids an occupied 8080 and retains its origin after restart', async t => {
+  const { once } = require('node:events');
+  const host = '127.0.0.1';
+  const blocker = require('node:net').createServer(socket => socket.destroy());
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dashboard-port-'));
+  const configPath = path.join(dir, 'config.json');
+  const previous = process.env.HTTP_PORT;
+  delete process.env.HTTP_PORT;
+  t.after(async () => {
+    if (previous !== undefined) process.env.HTTP_PORT = previous;
+    if (blocker.listening) await new Promise(resolve => blocker.close(resolve));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  try {
+    blocker.listen(8080, host);
+    await once(blocker, 'listening');
+  } catch (err) {
+    if (!['EADDRINUSE', 'EACCES'].includes(err.code)) throw err;
+  }
+
+  async function checkDashboard() {
+    const server = createServer({
+      host, configPath, wsPort: 0, udpPort: 0, commandUdpPort: 0,
+      enableAutoPluginSync: false, enableSaveWatcher: false,
+    });
+    let socket;
+    try {
+      const { httpPort, wsPort } = await server.start();
+      assert.ok(httpPort > 8080 && httpPort <= 8089);
+      const origin = 'http://' + host + ':' + httpPort;
+      // Each start creates a new listener. Never reuse the previous process's idle socket.
+      const request = require('node:http').get(origin + '/api/health', { agent: false });
+      const [response] = await once(request, 'response');
+      response.resume();
+      await once(response, 'end');
+      assert.equal(response.statusCode, 200);
+      socket = new WebSocket('ws://' + host + ':' + wsPort, { origin });
+      await once(socket, 'open');
+      return httpPort;
+    } finally {
+      socket?.terminate();
+      await server.stop();
+    }
+  }
+
+  const port = await checkDashboard();
+  assert.equal(JSON.parse(fs.readFileSync(configPath, 'utf8')).dashboardPort, port);
+  if (blocker.listening) await new Promise(resolve => blocker.close(resolve));
+  assert.equal(await checkDashboard(), port);
+});

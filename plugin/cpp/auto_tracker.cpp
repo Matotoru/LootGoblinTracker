@@ -260,6 +260,9 @@ bool query_in_vehicle(const EntityRef& ped) {
 }
 
 uint32_t query_zone_hash(const Vec3& pos) {
+    // Avoid the optional zone call on VODKA during loading and player transitions (#3).
+    static const bool vodka = GetModuleHandleW(L"vodka.exe") != nullptr;
+    if (vodka) return 0u;
     const uint64_t h_zone = natives1021::kGetAllZonesOfTypeAtCoord;
     if (!host_has_native(h_zone)) return 0u;
 

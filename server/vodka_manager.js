@@ -41,6 +41,8 @@ function saveConfig(patch, configPath = DEFAULT_CONFIG_PATH) {
     ...(typeof patch.saveDir === 'string' ? { saveDir: patch.saveDir.trim(), saveDiscoveryDisabled: !patch.saveDir.trim() } : {}),
     ...(typeof patch.autoOpenBrowser === 'boolean' ? { autoOpenBrowser: patch.autoOpenBrowser } : {}),
     ...(typeof patch.lanAccess === 'boolean' ? { lanAccess: patch.lanAccess } : {}),
+    ...(Number.isInteger(patch.dashboardPort) && patch.dashboardPort >= 8080 && patch.dashboardPort <= 8089
+      ? { dashboardPort: patch.dashboardPort } : {}),
     ...(typeof patch.betaChannel === 'boolean' ? { betaChannel: patch.betaChannel } : {}),
   };
   const tmpPath = `${configPath}.tmp`;

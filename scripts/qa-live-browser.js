@@ -201,6 +201,47 @@ async function run() {
     assert.equal(cdp.exceptions.length, 0, `Uncaught exceptions on boot: ${cdp.exceptions.join('; ')}`);
     record('1. Boot & WS & Exclusion check', `ws=${bootState.ws}, markers=${bootState.mc}, catalogJumpBtns=${bootState.rows}, nearestBtns=${nearestButtons}`);
 
+    const layout = await cdp.eval(`
+      const current = () => [document.querySelector('#workspace').dataset.view,
+        [...document.querySelectorAll('button[data-view].active')].map(b=>b.dataset.view),
+        [...document.querySelectorAll('button[data-map-style].active')].map(b=>b.dataset.mapStyle),
+        window.LeonidaHDMap.style, !!document.querySelector('#catalog-pane').offsetWidth];
+      document.querySelector('[data-view="map"]').click();
+      const tools = document.querySelector('#map-tools');
+      tools.querySelector('summary').click();
+      const nightBtn = tools.querySelector('[data-map-style="night"]');
+      const r = nightBtn.getBoundingClientRect();
+      if (document.elementFromPoint(r.x+r.width/2,r.y+r.height/2) !== nightBtn) return 'Night button obstructed';
+      nightBtn.click();
+      if (!tools.open) return 'Menu closed after theme toggle';
+      const night = current();
+      document.querySelector('button[data-view="split"]').click();
+      if (tools.open) return 'Menu stayed open after outside click';
+      const split = current();
+      document.querySelector('[data-map-style="map"]').click();
+      return [night, split, current()];`);
+    assert.deepEqual(layout, [
+      ['map', ['map'], ['night'], 'night', false],
+      ['split', ['split'], ['night'], 'night', true],
+      ['split', ['split'], ['map'], 'map', true],
+    ]);
+    async function checkMenus() {
+      for (const [menu, item] of [['app-tools','btn-export'], ['map-tools','btn-trail']]) {
+        const visible = await cdp.eval(`
+          const menu = document.getElementById('${menu}');
+          const button = document.getElementById('${item}');
+          if (button.offsetWidth || menu.open) return false;
+          menu.querySelector('summary').click();
+          const r = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));`);
+        assert.ok(visible, item + ' must be reachable inside the disclosure');
+        await cdp.call('Input.dispatchKeyEvent', {type:'keyDown',key:'Escape',code:'Escape'});
+        await cdp.call('Input.dispatchKeyEvent', {type:'keyUp',key:'Escape',code:'Escape'});
+        assert.ok(await cdp.eval(`return !document.querySelector('#${menu}').open &&
+          document.activeElement === document.querySelector('#${menu} summary');`));
+      }
+    }
+    await checkMenus();
     // 2. Beta UI Visibility, Clipping & z-index
     const uiBox = await cdp.eval(
       `const ids = ['project-link', 'map-global-search', 'profile-select', 'btn-profile-new', 'btn-reset-manual'];
@@ -228,6 +269,17 @@ async function run() {
     await cdp.waitFor(`return document.querySelector('.album-deck').scrollLeft>40;`,'Collection wheel moves deck');
     await cdp.eval(`document.querySelector('#gallery').dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true,cancelable:true}));`);
     await cdp.waitFor(`return document.querySelector('.album-deck').scrollLeft<4;`,'Wheel returns to first cover');
+    const covers = await cdp.eval(`
+      const posters = [...document.querySelectorAll('.album-cover .item-cover')];
+      return Promise.all(posters.map(async poster => {
+        const image = new Image();
+        image.src = '/covers/' + poster.parentElement.dataset.group + '.webp';
+        await image.decode();
+        return image.naturalWidth >= 900 && image.naturalHeight > image.naturalWidth &&
+          getComputedStyle(poster).backgroundImage.includes(image.src);
+      }));`);
+    assert.equal(covers.length,12);
+    assert.ok(covers.every(Boolean), 'All custom album covers must load in portrait resolution');
     const album = await cdp.eval(`
       document.querySelector('[data-group="vehicles"]').click();
       const cards = [...document.querySelectorAll('.album-tile')];
@@ -260,14 +312,31 @@ async function run() {
     const albumData = await cdp.eval(`
       document.querySelector('#screen-gallery').click();
       document.querySelector('.album-title .album-back').click();
+      for (const [group,hash,title,count] of [
+        ['style','5e1fabd5','Hipster Mustache',47],
+        ['scans','e1551980','Nuestra Señora del Ocio',141],
+        ['wyman','459290fb','Transgressor',15]
+      ]) {
+        document.querySelector('[data-group="'+group+'"]').click();
+        document.querySelector('[data-mode="places"]').click();
+        const tiles = document.querySelectorAll('.album-tile');
+        const tile = document.querySelector('.album-tile[data-id="'+hash+'"]');
+        if (tiles.length!==count || !tile?.title.includes(title) || [...tiles].some(t=>t.classList.contains('guide-only')))
+          throw Error('Game ID missing for '+group);
+        tile.focus();
+        if (!document.querySelector('.album-destination')) throw Error('Missing destination for '+hash);
+        document.querySelector('.album-title .album-back').click();
+      }
       document.querySelector('[data-group="flamingos"]').click();
-      const sites = document.querySelectorAll('.album-tile.guide-only').length;
-      const dock = ['cy67h64j','belpoint-water'].map(id=>{
-        const tile = document.querySelector('[data-id="place-'+id+'"]');
+      document.querySelector('[data-mode="places"]').click();
+      const sites = document.querySelectorAll('.album-tile:not(.guide-only)').length;
+      const dock = ['04baaa49','f6f00eb4'].map(id=>{
+        const tile = document.querySelector('.album-tile[data-id="'+id+'"]');
         tile.focus();
         return [tile.title,document.querySelector('.album-destination').textContent];
       });
-      if (dock[0][0]===dock[1][0] || !dock.every(([,gps])=>gps.includes('-8751, 495'))) throw Error('Belpoint dock guides');
+      if (dock[0][0]===dock[1][0] || !dock[0][1].includes('-8757, 499') || !dock[1][1].includes('-8750, 488'))
+        throw Error('Belpoint dock GPS must be distinct');
       if (!document.querySelector('[data-subcat="flamingos"] .g6-subcat-count').textContent.endsWith('/125')) throw Error('Flamingo map counter');
       document.querySelector('[data-mode="progress"]').click();
       const items = document.querySelectorAll('.album-tile').length;
@@ -431,6 +500,8 @@ async function run() {
        return txt.includes('12/') && txt.includes('2/') && txt.includes('3/') ? txt.slice(0, 140) : null;`,
       '100% Thresholds live checklist counters'
     );
+    const catalogEvents = require('../vendor/gta6-weapons-data/extra_pois.json').filter(p=>p.subcat==='encounters').length;
+    assert.ok([883,1028].includes(catalogEvents), 'Unrecognized encounter catalog');
     const all6Counters = await cdp.waitFor(
       `const pills = Array.from(document.querySelectorAll('.g6-subcat-pill'));
        const getCnt = (lbl) => pills.find((p) => p.querySelector('.g6-subcat-label')?.textContent?.trim() === lbl)?.querySelector('.g6-subcat-count')?.textContent?.trim();
@@ -444,7 +515,7 @@ async function run() {
          encounters: getCnt('Random events'),
        };
        window.__qaDiag = s;
-       return s.stunts === '1/130' && s.bridges === '1/202' && s.knife === '1/40' && s.hoops === '0/100' && s.doubloons === '1/109' && s.watches === '1/39' && s.encounters === '0/883' ? s : null;`,
+       return s.stunts === '1/130' && s.bridges === '1/202' && s.knife === '1/40' && s.hoops === '0/100' && s.doubloons === '1/104' && s.watches === '1/39' && s.encounters === '0/${catalogEvents}' ? s : null;`,
       'Five categories updated, hoops ignored and Random events stays 0/883'
     );
     record('6-7. 5 Exact-Hash Syncs + Manual Hoops + Thresholds + Regions', `region="${liveRegion.txt}", counts=${JSON.stringify(all6Counters)}`);
@@ -519,7 +590,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.4.0-beta.1') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.4.0') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -586,7 +657,7 @@ async function run() {
     const mcAfterHide = await cdp.waitFor(
       `const txt = document.getElementById('btn-hide-found')?.textContent || '';
        const mc = Number(document.getElementById('marker-count')?.textContent || '0');
-       return txt.includes('ON') && mc < ${mcBeforeHide} ? mc : null;`,
+       return txt === 'Hide found' && document.querySelector('#btn-hide-found[aria-pressed=true].active') && mc < ${mcBeforeHide} ? mc : null;`,
       'Hide Found hides collected one-time markers'
     );
     await cdp.eval(`
@@ -596,11 +667,11 @@ async function run() {
       document.getElementById('btn-clear-trail').click();
     `);
     const toolbarAfter = await cdp.eval(`return {
-      follow: document.getElementById('btn-follow')?.textContent?.trim(),
-      hide: document.getElementById('btn-hide-found')?.textContent?.trim(),
+      follow: document.querySelector('#btn-follow.active[aria-pressed=true]')?.textContent?.trim(),
+      hide: document.querySelector('#btn-hide-found:not(.active)[aria-pressed=false]')?.textContent?.trim(),
       nightActive: document.querySelector('#map-style-switcher button[data-map-style="night"]')?.classList.contains('active')
     };`);
-    assert.ok(toolbarAfter.follow.includes('ON') && toolbarAfter.hide.includes('OFF') && toolbarAfter.nightActive);
+    assert.ok(toolbarAfter.follow === 'Follow player' && toolbarAfter.hide === 'Hide found' && toolbarAfter.nightActive);
     await cdp.eval(`
       document.getElementById('btn-follow').click();
       document.querySelector('#map-style-switcher button[data-map-style="map"]').click();
@@ -693,20 +764,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & Zero Console Errors
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.4.0-beta.1', 'Update API must report 1.4.0-beta.1');
+    assert.equal(updateApi.currentVersion, '1.4.0', 'Update API must report 1.4.0');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.4.0-beta.1';
+       pill.textContent = '⬆ Update v1.4.0';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.4.0-beta.1',
-           latestVersion: '1.4.0-beta.1',
+           currentVersion: '1.4.0',
+           latestVersion: '1.4.0',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.4.0-beta.1/LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.4.0-beta.1',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.4.0/LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.4.0',
            canSelfUpdate: true
          });
        }
@@ -735,13 +806,15 @@ async function run() {
 
     await cdp.eval(`document.getElementById('btn-sound-toggle').click();`);
     const soundOffTxt = await cdp.eval(`return document.getElementById('btn-sound-toggle')?.textContent?.trim();`);
-    assert.equal(soundOffTxt, '🔇');
+    assert.equal(soundOffTxt, '🔇 Sound');
     await cdp.eval(`document.getElementById('btn-sound-toggle').click();`);
 
     await cdp.eval(`document.getElementById('btn-lang-toggle').click();`);
     const ruSetupTxt = await cdp.waitFor(
       `const t = document.getElementById('btn-vodka-setup')?.textContent?.trim();
-       return t && t.includes('Настройка') ? t : null;`,
+       return t && t.includes('Настройка') &&
+         document.querySelector('[data-subcat="safehouses"] .g6-subcat-label').textContent === 'Убежища' &&
+         document.querySelector('[data-i18n="map_important"]').textContent === 'Недвижимость' ? t : null;`,
       'EN/RU language switch applies Russian labels'
     );
     await cdp.eval(`document.getElementById('btn-lang-toggle').click();`);
@@ -762,7 +835,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.4.0-beta.1') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.4.0') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -913,7 +986,7 @@ async function run() {
     assert.equal(countParities.nightclubs, 6, 'Nightclubs must be 6');
     assert.ok(countParities.uniqueWeapons >= 117, `Unique weapons >= 117, got ${countParities.uniqueWeapons}`);
     assert.ok(countParities.bars >= 158, `Bars >= 158, got ${countParities.bars}`);
-    assert.ok(countParities.kenton >= 41, `Kenton's treasures >= 41, got ${countParities.kenton}`);
+    assert.equal(countParities.kenton,41, 'Kenton treasure IDs must exclude duplicate dive guides');
     assert.ok(countParities.banks >= 14, `Banks >= 14, got ${countParities.banks}`);
     assert.ok(countParities.golf >= 6, `Golf >= 6, got ${countParities.golf}`);
     assert.equal(countParities.gangTab, '0/40', 'Gang Ops catalog must be 40');
@@ -943,6 +1016,32 @@ async function run() {
       mobile: true,
     });
     await sleep(250);
+    await checkMenus();
+    await cdp.eval("document.querySelector('#app-tools summary').click()");
+    await sleep(100);
+    await cdp.call('Emulation.setDeviceMetricsOverride', {width:640,height:360,deviceScaleFactor:1,mobile:true});
+    await cdp.waitFor(`
+      const sheet = document.querySelector('#app-tools .tool-sheet');
+      const button = document.querySelector('#btn-export');
+      button.scrollIntoView({block:'nearest'});
+      const r = button.getBoundingClientRect();
+      return sheet.getBoundingClientRect().bottom <= document.querySelector('#mobile-nav').getBoundingClientRect().top &&
+        document.elementFromPoint(r.x+r.width/2,r.y+r.height/2) === button;`, 'Export accessible after rotation');
+    await cdp.eval("document.querySelector('#app-tools summary').click()");
+    for (const width of [640, 768]) {
+      await cdp.call('Emulation.setDeviceMetricsOverride', {width, height:360, deviceScaleFactor:1, mobile:true});
+      await cdp.eval("document.querySelector('#map-tools summary').click()");
+      await cdp.waitFor(`
+        const sheet = document.querySelector('#map-tools .tool-sheet');
+        sheet.scrollTop = sheet.scrollHeight;
+        const r = document.querySelector('#btn-clear-trail').getBoundingClientRect();
+        return sheet.clientHeight > 50 && sheet.getBoundingClientRect().bottom <=
+          document.querySelector('#mobile-nav').getBoundingClientRect().top &&
+          document.elementFromPoint(r.x+r.width/2, r.y+r.height/2)?.id === 'btn-clear-trail';`,
+        'Landscape map controls reachable at ' + width);
+      await cdp.eval("document.querySelector('#map-tools summary').click()");
+    }
+    await cdp.call('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:2,mobile:true});
     const mobCheck = await cdp.waitFor(
       `const nav = document.getElementById('mobile-nav');
        const navShown = nav && getComputedStyle(nav).display !== 'none';
@@ -1109,20 +1208,21 @@ async function run() {
       document.querySelector('.album-tile[data-id="d45befc0"]').click();`);
     await cdp.waitFor(`const wp=(await (await fetch('/api/progress',{cache:'no-store'})).json()).activeWaypoint;
       window.__qaDiag={wp,hidden:document.querySelector('#gallery').hidden};
-      return wp?.x===-5919 && wp.y===-6176;`,'Snapshot cannot move pickup GPS',4000);
+      return wp?.x===-5356.71 && wp.y===8099.69;`,'Snapshot cannot move pickup GPS',4000);
     await udp({type:'progress_update',category:'collectibles',source:'collectible_pickup',
       item_hash:'0x7e29435c',pos:{x:-4817,y:3165,z:1}});
     await cdp.eval("document.querySelector('#screen-gallery').click(); document.querySelector('.album-title .album-back')?.click(); if(document.querySelector('[data-group=unknown],[data-group=hoops]')) throw Error('Non-collection group'); document.querySelector('[data-group=flamingos]').click(); document.querySelector('[data-mode=progress]').click();");
-    await cdp.waitFor(`const c=document.querySelector('[data-id="7e29435c"].found canvas');
-      return c && c.getContext('2d').getImageData(200,110,1,1).data[3]===255;`,
-      'Unmatched flamingo pickup has a rendered map preview');
+    await cdp.waitFor(`const c=document.querySelector('[data-id="7e29435c"].found img');
+      c?.scrollIntoView();
+      return c && c.complete && c.naturalWidth>0;`,
+      'Identified flamingo pickup loads its verified picture');
     await cdp.eval("document.querySelector('.album-tile[data-id=\"7e29435c\"]').click();");
     assert.deepEqual(cdp.exceptions,[]);
     await cdp.waitFor(`const resp=await fetch('/api/progress',{cache:'no-store'});
       const json=await resp.json();
       const wp=json.activeWaypoint;
       window.__qaDiag={wp,code:resp.status,err:json.error,hidden:document.querySelector('#gallery').hidden, label:document.querySelector('.album-destination')?.textContent};
-      return wp?.x===-4817 && wp?.y===3165;`,'Recorded pickup sends measured GPS');
+      return wp?.x===-5260.28 && wp?.y===8109.51;`,'Player coordinates cannot override game GPS');
     assert.equal(cdp.exceptions.length, 0, `Uncaught JS exceptions during QA: ${cdp.exceptions.join('; ')}`);
     assert.equal(cdp.consoleErrors.length, 0, `Browser console errors during QA: ${cdp.consoleErrors.join('; ')}`);
 

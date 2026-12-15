@@ -1,13 +1,13 @@
 {
   "easter-eggs": {
     "source": "fbritoferreira",
-    "locations": 238,
+    "locations": 278,
     "places": 63,
     "official": null
   },
   "encounters": {
     "source": "fbritoferreira",
-    "locations": 883,
+    "locations": 1028,
     "places": 497,
     "official": null
   },
@@ -31,13 +31,13 @@
   },
   "safes": {
     "source": "fbritoferreira",
-    "locations": 326,
+    "locations": 334,
     "places": 373,
     "official": 138
   },
   "fishing": {
     "source": "save-garage",
-    "locations": 38,
+    "locations": 39,
     "places": 35,
     "official": 35
   },
@@ -79,7 +79,7 @@
   },
   "gyms": {
     "source": "save-garage",
-    "locations": 9,
+    "locations": 12,
     "places": 10,
     "official": 10
   },
@@ -169,8 +169,8 @@
     "official": 300
   },
   "flamingos": {
-    "source": "fbritoferreira",
-    "locations": 124,
+    "source": "save-garage",
+    "locations": 125,
     "places": 125,
     "official": 124
   },
@@ -195,13 +195,13 @@
   },
   "watches": {
     "source": "save-garage",
-    "locations": 42,
+    "locations": 43,
     "places": 39,
     "official": 38
   },
   "scoops": {
     "source": "save-garage",
-    "locations": 370,
+    "locations": 385,
     "places": 309,
     "official": 189
   },
@@ -231,7 +231,7 @@
   },
   "gas-stations": {
     "source": "save-garage",
-    "locations": 57,
+    "locations": 58,
     "places": 57,
     "official": 57
   },

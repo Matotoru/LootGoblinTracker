@@ -43,7 +43,7 @@
     ['wyman','Машины Уаймана','Wyman’s cars','randy_car',/wyman/i],
     ['style','Стиль','Style','style_mag',/style/i],
     ['books','Книгообмен','Book swaps','book_swap',/book swap/i],
-    ['magazines','Журналы','Magazines','magazine',/magazine|reading/i],
+    ['magazines','Журналы и книги','Magazines & books','magazine',/magazine|reading/i],
     ['scans','Объекты сканирования','Scan targets','underwater',/scan targets/i],
     ['unknown','Без названия','Unidentified','waink_curiosity']
   ];
@@ -77,11 +77,17 @@
     if (validPoint(x,y)) return [x,y];
   }
 
-  // Verified project membership in Save Garage's WYMAN_SHELLS. These sets
-  // do not determine the part order within a project.
-  function shellProject(hash) {
-    if (['459290fb','53c7ad65','b02ce62e'].includes(hash)) return 'Transgressor';
-    if (['d2637ee8','50c8c888'].includes(hash)) return 'Mamba';
+  function claimedPlace(group,id) {
+    return Object.values(group.items || {}).some(entry=>entry.pins?.some(([pin])=>pin===id));
+  }
+
+  function verifiedEntry(group,hash,point) {
+    const entry = group?.items?.[hash];
+    if (!entry?.inferred || !Array.isArray(point) || !validPoint(...point)) return entry;
+    const matches = Object.values(group.places || {}).filter(place=>place.pins.some(([,x,y])=>
+      Math.hypot(point[0]-x,point[1]-y)<=12));
+    if (matches.length!==1 || matches[0].title!==entry.title) return entry;
+    return {...entry,inferred:false};
   }
 
   function pickupPlace(row, event, details) {
@@ -89,25 +95,16 @@
     const key = collectibleGroup(row);
     const group = details?.[key];
     if (!group?.places || group.items?.[row.hash]) return;
-    if (key==='wyman' && !/shell/i.test(row.name)) return;
+    if (key==='wyman' || key==='scans' || key==='style') return;
     if (key==='coins' && !/ocio/i.test(row.sub)) return;
     const nearby = Object.entries(group.places).filter(([,place])=>place.pins.some(([,x,y])=>
       Math.hypot(event.pos.x-x,event.pos.y-y)<=12));
     if (nearby.length!==1) return;
     const [placeId,place] = nearby[0];
-    if (key==='wyman') {
-      // The completed car lists its components as destinations, not as unlocks.
-      const project = shellProject(row.hash);
-      if (project && !place.title.includes(project)) return;
-    } else if (Object.values(group.items || {}).some(entry=>entry.pins?.some(([id])=>id===placeId))) return;
-    if (key==='scans' && /^Underwater/.test(row.name) && place.kind!=='underwater-discovery') return;
+    if (claimedPlace(group,placeId)) return;
     if (key==='watches') {
       const brand = row.name.startsWith('Blanc') ? 'B&G' : row.name.split(' ')[0];
       if (!place.title.startsWith(brand)) return;
-    }
-    if (key==='style' && place.style) {
-      const expected = /tattoo/.test(row.rawName) ? 'tattoo' : /hairstylemale/.test(row.rawName) ? 'Jason' : 'Lucia';
-      if (expected!==place.style) return;
     }
     return placeId;
   }
@@ -120,17 +117,23 @@
       if (seen.has(id)) return;
       const group = groups.get(key);
       const details = catalog.collectionDetails?.[key];
-      const learned = catalog.pickupPlaces?.[item.hash];
-      const site = learned && details?.places?.[learned];
-      const entry = details?.items?.[item.hash] || (site?.shared ? undefined : site);
+      const learned = ['style','scans','wyman'].includes(key) ? null : catalog.pickupPlaces?.[item.hash];
+      const site = learned && details?.places?.[learned] && !claimedPlace(details,learned) && details.places[learned];
+      const entry = verifiedEntry(details,item.hash,catalog.pickupPoints?.[item.hash]) || (site?.shared ? undefined : site);
       const row = {...item};
+      if (key==='magazines' && entry?.title) row.name = entry.title;
       // These legacy pins were assigned by array order, not by item ID.
       if (['style','wyman','magazines'].includes(key)) row.locations = [];
       if (entry) {
         row.entry = entry;
         row.image = entry.image || row.image;
         if (entry.grade) row.sub = entry.grade === 'Rare animal' ? 'Rare Animals' : 'Unique Animals';
-        if (entry.pins?.length && !(key==='weapons' && item.locations?.length)) row.locations = destinations(entry,row,group);
+        if (entry.worldGroup && item.locations?.length===entry.pins.length &&
+            item.locations.every((m,i)=>m.gameHash===item.hash && m.id===entry.pins[i][4])) {
+          row.locations = item.locations;
+        } else if (entry.markerId && item.markerRef?.id===entry.markerId && item.markerRef.gameHash===item.hash) {
+          row.locations = [item.markerRef];
+        } else if (entry.pins?.length && !(key==='weapons' && item.locations?.length)) row.locations = destinations(entry,row,group);
       }
       // A measured player position is evidence of a pickup, not an exact spawn.
       if (item.category === 'collectibles' && !row.locations?.length &&
@@ -165,7 +168,14 @@
         for (const [id] of item.entry?.pins || []) linked.set(id,item);
       }
       group.places = Object.entries(places).map(([id,entry])=>{
-        if (linked.has(id)) return linked.get(id);
+        if (linked.has(id)) {
+          const item = linked.get(id);
+          if (item.entry.worldGroup && item.locations.length>1) {
+            const index = item.entry.pins.findIndex(pin=>pin[0]===id);
+            return {...item,locations:[item.locations[index]],entry,image:entry.image};
+          }
+          return item;
+        }
         const row = {hash:'place-'+id, name:entry.title, entry, image:entry.image, guideOnly:true,
           sub:entry.kind, category:'collectibles'};
         row.locations = destinations(entry,row,group);
@@ -241,10 +251,10 @@
     function art(group, row) {
       const frame = element('div','album-art art-' + group.key);
       const icon = () => { frame.innerHTML = window.GTA6Icons.getIconSvg(group.icon); };
-      if (!row && !['vehicles','weapons','animals'].includes(group.key)) {
-        const cover = [...group.items,...group.places].find(r=>r.image);
-        if (cover) frame.style.backgroundImage = 'url(/api/gallery/'+cover.image+')';
-        if (cover) {frame.classList.add('item-cover');return frame;}
+      if (!row && group.key !== 'unknown' && !['vehicles','weapons','animals'].includes(group.key)) {
+        frame.classList.add('item-cover');
+        frame.style.backgroundImage = 'url(/covers/' + group.key + '.webp)';
+        return frame;
       }
       if (row?.image === '757c3544.png') {
         frame.classList.add('studio');
@@ -349,8 +359,8 @@
         records.sort((a,b)=>Number(!!b.image)-Number(!!a.image));
       }
       const titleFor = row => {
-        const name = row.name;
-        if (!row.guideOnly || window.LootI18n.getLang() !== 'ru') return name;
+        const name = row.entry?.markerId || (showPlaces && row.entry?.title) ? row.entry.title : row.name;
+        if ((!showPlaces && !row.entry?.markerId) || window.LootI18n.getLang() !== 'ru') return name;
         if (row.entry?.titleRu) return row.entry.titleRu;
         return name.replace(/^Cocaine Flamingo:/,'Фламинго ·').replace(/^Meteorite:/,'Метеорит ·')
           .replace(/ part (\d+\/\d+)$/,' · деталь $1').replace(/^(.*) Project$/,'Проект $1');
@@ -375,7 +385,7 @@
       root.append(header,tabs,body,footer);
 
       const sub = row => {
-        if (showPlaces) {
+        if (showPlaces || row.entry?.markerId || row.entry?.style || (group.key==='scans' && row.entry?.kind)) {
           if (group.key==='style') return row.entry?.style;
           if (group.key==='scans') return row.entry?.kind;
           return '';
@@ -384,7 +394,7 @@
         return row.cardSet || (row.sub || '').replace(/^(Standout|Unique) • /,'');
       };
       const categories = {
-        tattoo:t('Татуировки','Tattoos'),Jason:t('Джейсон','Jason'),Lucia:t('Люсия','Lucia'),
+        masks:t('Маски','Masks'),tattoo:t('Татуировки','Tattoos'),Jason:t('Джейсон','Jason'),Lucia:t('Люсия','Lucia'),
         'waink-curiosity':t('Диковинки','Curiosities'), 'waink-landmark':t('Достопримечательности','Landmarks'),
         'waink-sculpture':t('Скульптуры','Sculptures'), 'underwater-discovery':t('Под водой','Underwater'),
         'noflusher-tag':t('Теги NoFlusher','NoFlusher tags'), 'peewee-billboard':t('Щиты Peewee','Peewee billboards'),
@@ -484,7 +494,7 @@
             Teal:'Бирюзовая',Yellow:'Жёлтая','Bright Orange':'Ярко-оранжевая',Green:'Зелёная'};
           fact(t('Вариант','Variant'),t(colors[data.variant] || data.variant,data.variant));
         }
-        if (group.key==='animals' || group.key==='weapons' || (row.guideOnly && group.key==='scans'))
+        if (group.key==='animals' || group.key==='weapons' || (row.entry && group.key==='scans'))
           fact(t('Категория','Category'),caption(sub(row)));
         if (data.environment) {
           const words = {Forest:'Лес',Coastal:'Побережье',Urban:'Город',Wetland:'Болота',
@@ -505,7 +515,6 @@
             if (choices.length) panel.append(button('album-places',t('Показать возможные места','Browse possible locations'),()=>{
               filter = group.key==='style' ? sub(row) : group.key==='scans' && /^Underwater/.test(row.name) ? 'underwater-discovery' : '';
               query = focusHash = '';
-              if (group.key==='wyman') query = shellProject(row.hash) || '';
               if (group.key==='watches') query = row.name.startsWith('Blanc') ? 'B&G' : row.name.split(' ')[0];
               showPlaces = true;
               render();
@@ -587,7 +596,10 @@
         const pins = targets(row);
         info.append(element('h2','',titleFor(row)),
           element('p','album-status',status(row)));
-        if (row.entry?.title && row.name!==row.entry.title) info.append(element('p','',row.entry.title));
+        if (row.entry?.title && !row.entry.markerId && !showPlaces && row.name!==row.entry.title) info.append(element('p','',row.entry.title));
+        if (row.entry?.inferred) info.append(element('p','album-note',t(
+          'Предварительное сопоставление издания с игровым ID. Требуется проверка при подборе.',
+          'Provisional title for this game ID. Pickup verification is pending.')));
         if (row.observed) info.append(element('p','album-note',t(
           'Место подбора по данным игры. Точка показывает позицию персонажа в момент регистрации.',
           'Recorded pickup. The pin shows the player position when the game reported the pickup.')));
@@ -689,7 +701,7 @@
       } else refreshContent?.();
     }};
   }
-  const api={standoutRows, groupsFor, collectibleGroup, pickupPlace, pickupPoint, mount};
+  const api={standoutRows, groupsFor, collectibleGroup, claimedPlace, pickupPlace, pickupPoint, verifiedEntry, mount};
   if (typeof module !== 'undefined') module.exports=api;
   else window.CollectionUI=api;
 })();

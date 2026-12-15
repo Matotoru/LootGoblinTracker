@@ -21,7 +21,7 @@ if not exist "server\node_modules\ws" (
 )
 
 echo Starting GTA VI (VODKA) 100%% Auto-Tracker...
-echo Your browser will open automatically at http://127.0.0.1:8080/
+echo The server will print the dashboard URL below.
 echo Close this window to stop the tracker.
 echo.
 "%NODE_BIN%" server\index.js
