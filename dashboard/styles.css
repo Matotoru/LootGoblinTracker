@@ -1119,7 +1119,7 @@ body {
   cursor:pointer;
   transition:background .15s;
 }
-.g6-subcat-pill:not(.is-active) .g6-subcat-icon {filter:grayscale(1);opacity:.65}
+.g6-subcat-pill:not(.is-active) .g6-subcat-icon {opacity:.72}
 .g6-subcat-pill.is-active {color:white;border-color:var(--neon-magenta);background:#ffffff09}
 .g6-subcat-pill:hover {background:#ffffff16}
 .g6-subcat-icon {

@@ -4,13 +4,15 @@
 
 LootGoblin Tracker is a companion map and completion checklist for **GTA VI story mode on Windows**. It works with **VODKA** and **LARPCity**. Follow your character across Leonida, see what you missed in a neighborhood and send the next stop to the in-game GPS. You can start halfway through a playthrough by connecting your existing save.
 
-[**Download v1.5.0 for Windows**](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.5.0/LootGoblinTracker-Portable.zip) · [Release notes](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report a problem](https://github.com/Matotoru/LootGoblinTracker/issues)
+[**Download v1.5.1 for Windows**](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.5.1/LootGoblinTracker-Portable.zip) · [Release notes](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report a problem](https://github.com/Matotoru/LootGoblinTracker/issues)
 
 ![Day map with player position, filters and chapter checklist](media/map.jpg)
 
 ## Plan a route through Leonida
 
 Search for a place or turn on just the categories you want. Hide found items, switch between day and night, add a note with a right-click or build a route with several stops. **Follow Player** lets you pan away while standing still and centers the map again when you move. You can turn the trail off in **Layers**.
+
+A gold diamond marks a Standout vehicle, a white circle marks an ordinary vehicle and a diamond with a question mark indicates an unverified location. **R**, **M** and **W** identify requests from Randy, Moses and Wyman. A pink shield with a star marks a unique weapon. The filters use the same symbols as the map.
 
 Select **Waypoint** on a marker to send it to the game. Clear it manually or let the tracker dismiss it when you get within 20 metres. The split view keeps your checklist next to the map. You can also give either one the full window.
 

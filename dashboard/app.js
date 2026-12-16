@@ -1704,6 +1704,10 @@
 
   function getCatalogIconKind(item) {
     const sub = String(item.sub || '').toLowerCase();
+    if (item.markerRef?.catId && window.GTA6Icons) {
+      const kind = window.GTA6Icons.classifyMarker(item.markerRef);
+      if (kind !== 'landmark') return kind;
+    }
     if (item.category === 'weapons') return 'unique_weapon';
     if (item.category === 'vehicles') return 'standout_car';
     if (item.category === 'gang_operations') return 'gang_operation';
@@ -4071,7 +4075,7 @@
             { key: 'under-bridges', label: 'Under the bridges', catIds: ['under-bridges'], icon: 'under_bridge' },
             { key: 'knife-flights', label: 'Knife flights', catIds: ['knife-flights'], icon: 'knife_flight' },
             { key: 'base-jumps', label: 'BASE jumps', catIds: ['base-jumps'], icon: 'base_jump' },
-            { key: 'parachuting', label: 'Parachuting', catIds: ['parachuting'], icon: 'base_jump' }
+            { key: 'parachuting', label: 'Parachuting', catIds: ['parachuting'], icon: 'parachuting' }
           ]
         },
         {
@@ -4081,8 +4085,8 @@
             { key: 'landmarks', label: 'WAiNK landmarks', catIds: ['landmarks'], icon: 'waink_landmark', defaultOn: true },
             { key: 'sculptures', label: 'WAiNK sculptures', catIds: ['sculptures'], icon: 'waink_sculpture' },
             { key: 'curiosities', label: 'WAiNK curiosities', catIds: ['curiosities'], icon: 'waink_curiosity' },
-            { key: 'billboards', label: 'Peewees billboards', catIds: ['billboards'], icon: 'waink_landmark' },
-            { key: 'no-flusher', label: 'No Flusher tags', catIds: ['no-flusher'], icon: 'waink_landmark' },
+            { key: 'billboards', label: 'Peewees billboards', catIds: ['billboards'], icon: 'billboard' },
+            { key: 'no-flusher', label: 'No Flusher tags', catIds: ['no-flusher'], icon: 'tag' },
             { key: 'book-swaps', label: 'Book swaps', catIds: ['book-swaps'], icon: 'book_swap' },
             { key: 'reading', label: 'Magazines', catIds: ['reading'], icon: 'magazine' },
             { key: 'playlists', label: 'Unique playlists', catIds: ['playlists'], icon: 'playlist' },
@@ -4092,17 +4096,17 @@
             { key: 'street-art', label: 'Ahol street art', catIds: ['street-art'], icon: 'street_art' },
             { key: 'effigies', label: "Skunk Ape Effigies (Kirk's)", catIds: ['effigies'], icon: 'effigy' },
             { key: 'kenton', label: "Kenton's treasures", catIds: ['kenton'], icon: 'kenton' },
-            { key: 'treasures', label: 'Treasures & Stashes', catIds: ['treasures'], icon: 'kenton' },
+            { key: 'treasures', label: 'Treasures & Stashes', catIds: ['treasures'], icon: 'treasure' },
             { key: 'underwater', label: 'Underwater discoveries', catIds: ['underwater'], icon: 'underwater' },
             { key: 'watches', label: 'Luxury watches', catIds: ['watches'], icon: 'watch' },
-            { key: 'doubloons', label: 'Doubloons', catIds: ['doubloons'], icon: 'loot_box' },
+            { key: 'doubloons', label: 'Doubloons', catIds: ['doubloons'], icon: 'doubloon' },
             { key: 'yellow-loot-boxes', label: 'Yellow loot boxes', catIds: ['yellow-loot-boxes'], icon: 'loot_box' },
             { key: 'scoops', label: 'Scoop containers', catIds: ['scoops'], icon: 'scoop' },
             { key: 'hidden-packages', label: 'Hidden packages', catIds: ['hidden-packages'], icon: 'hidden_pkg' },
             { key: 'clothing-pickups', label: 'Clothing pickups', catIds: ['clothing-pickups'], icon: 'clothing_pickup' },
             { key: 'bottles', label: 'Message in a bottle', catIds: ['bottles'], icon: 'bottle' },
             { key: 'style-magazines', label: 'Style magazines', catIds: ['style-magazines', 'tattoo-magazines'], icon: 'style_mag' },
-            { key: 'new-discoveries', label: 'New upstream discoveries', catIds: ['new-discoveries'], icon: 'waink_curiosity' }
+            { key: 'new-discoveries', label: 'New upstream discoveries', catIds: ['new-discoveries'], icon: 'discovery' }
           ]
         },
         {
@@ -4127,7 +4131,7 @@
             { key: 'mod-shops', label: 'Vehicle mod shops', catIds: ['mod-shops'], icon: 'mod_shop' },
             { key: 'pay-n-spray', label: "Pay 'n' Sprays", catIds: ['pay-n-spray'], icon: 'pay_n_spray' },
             { key: 'gas-stations', label: 'Gas stations', catIds: ['gas-stations'], icon: 'gas_station' },
-            { key: 'fuel-pumps', label: 'Fuel pumps', catIds: ['fuel-pumps'], icon: 'gas_station' },
+            { key: 'fuel-pumps', label: 'Fuel pumps', catIds: ['fuel-pumps'], icon: 'fuel_pump' },
             { key: 'car-washes', label: 'Car washes', catIds: ['car-washes'], icon: 'car_wash' },
             { key: 'chargers', label: 'Electric chargers', catIds: ['chargers'], icon: 'ev_charger' },
             { key: 'bus-stops', label: 'Bus stops', catIds: ['bus-stops'], icon: 'bus_stop' },
@@ -4198,7 +4202,7 @@
       }
 
       const vehicleSection = GTA6MAP_SECTIONS.find(s => s.id === 'vehicles');
-      vehicleSection.items.push({key:'unassigned-vehicle-pins', icon:'standout_car',
+      vehicleSection.items.push({key:'unassigned-vehicle-pins', icon:'unverified_car',
         label:'Unverified locations'});
       const parsedMarkers = [];
       const subcatTotals = new Map();

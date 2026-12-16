@@ -590,7 +590,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.5.0') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.5.1') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -842,20 +842,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & Zero Console Errors
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.5.0', 'Update API must report 1.5.0');
+    assert.equal(updateApi.currentVersion, '1.5.1', 'Update API must report 1.5.1');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.5.0';
+       pill.textContent = '⬆ Update v1.5.1';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.5.0',
-           latestVersion: '1.5.0',
+           currentVersion: '1.5.1',
+           latestVersion: '1.5.1',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.5.0/LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.5.0',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.5.1/LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.5.1',
            canSelfUpdate: true
          });
        }
@@ -933,7 +933,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.5.0') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.5.1') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -1338,7 +1338,18 @@ async function run() {
         return document.querySelector('#catalog-tbody').textContent.includes('Gone Fishing');`));
       assert.ok(await cdp.eval(`const icons=Object.values(GTA6Icons.ICON_SVGS);
         await Promise.all(icons.map(svg=>{const img=new Image();img.src='data:image/svg+xml,'+encodeURIComponent(svg);return img.decode();}));
-        return icons.length>=95;`));
+        const markers = ['standouts','vehicle-spawns','randy-wishlist','moses-vehicles','wyman',
+          'unique-weapons','weapon-pickups','gun-stores','armor-spawns'].map(catId=>({catId}));
+        markers.push({catId:'standouts',subcatKey:'unassigned-vehicle-pins'});
+        const pins=markers.map(m=>GTA6Icons.getMarkerSvg(m));
+        const holder=document.createElement('span');
+        for (const btn of document.querySelectorAll('.g6-subcat-pill')) {
+          const key=btn.dataset.subcat;
+          holder.innerHTML=GTA6Icons.getMarkerSvg({catId:key,subcatKey:key});
+          if (btn.querySelector('svg')?.outerHTML!==holder.firstElementChild.outerHTML) return false;
+        }
+        return icons.length>=95 && new Set(pins).size===pins.length &&
+          !pins.includes(GTA6Icons.getIconSvg('landmark'));`));
       assert.deepEqual(cdp.exceptions,[]);
       assert.deepEqual(cdp.consoleErrors,[]);
     }
