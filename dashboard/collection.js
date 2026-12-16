@@ -203,7 +203,7 @@
     const app = document.getElementById('app');
     const map = document.getElementById('screen-map');
     const gallery = document.getElementById('screen-gallery');
-    const t = (ru,en) => window.LootI18n.getLang() === 'ru' ? ru : en;
+    const t = (ru,en) => window.LootI18n.getLang() === 'ru' ? ru : window.LootI18n.ui(en);
     const typesRu = {
       Bicycle:'Велосипед', Chopper:'Чоппер', Coupe:'Купе', 'Dirt Bike':'Кроссовый мотоцикл',
       Helicopter:'Вертолёт', Jet:'Реактивный самолёт', Muscle:'Маслкар', 'Off-Road':'Вездеход',

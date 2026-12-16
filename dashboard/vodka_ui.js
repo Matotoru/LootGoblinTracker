@@ -5,7 +5,7 @@
   let currentRuntimeMode = 'vodka';
   let savedDirectory = '';
   const ru = () => window.LootI18n.getLang() === 'ru';
-  const text = (en, russian) => ru() ? russian : en;
+  const text = (en, russian) => ru() ? russian : window.LootI18n.ui(en);
   const wizardText = {
     runtime:['1 · Runtime','1 · Запуск'], folders:['2 · Folders','2 · Папки'],
     plugin:['3 · Plugin','3 · Плагин'], sync:['4 · Sync','4 · Прогресс'], tools:['Tools','Сервис'],
