@@ -590,7 +590,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.4.0') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.5.0') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -700,6 +700,14 @@ async function run() {
         return [map.getZoom(),followQA.moves,!!document.querySelector('.leaflet-tile-loaded')];`),
         [zoom,0,true], 'Repeated stationary packets must leave the map still');
     }
+    const panned = await cdp.eval(`
+      const map=LeonidaHDMap.layer._map;
+      map.panBy([138,90],{animate:false});
+      followQA.moves=0;
+      return map.getCenter().lng;`);
+    await sendUdpJson(UDP_PORT,'127.0.0.1',{type:'telemetry',x:120.6,y:-340.2,z:7,heading_rad:2});
+    await cdp.waitFor("return document.querySelector('#tel-z').textContent==='7.0';",'Stationary player turned');
+    assert.deepEqual(await cdp.eval('return [LeonidaHDMap.layer._map.getCenter().lng,followQA.moves];'),[panned,0]);
     await sendUdpJson(UDP_PORT,'127.0.0.1',{type:'telemetry',x:500,y:-340.2,z:5});
     await cdp.waitFor(`const map=LeonidaHDMap.layer._map;
       return followQA.moves>0 && Math.abs(map.getCenter().lng*64-500)<4;`, 'Follow resumes when player moves');
@@ -723,18 +731,10 @@ async function run() {
 
     await cdp.eval(`document.getElementById('btn-vodka-setup').click();`);
     await cdp.waitFor(`return !document.getElementById('vodka-modal')?.classList.contains('hidden') && (document.getElementById('vodka-status-pills')?.children?.length || 0) > 0;`, 'Setup modal opened & loaded');
-    await sleep(250);
-    assert.ok(await cdp.eval(`
-      const btn = document.getElementById('btn-connect-saves');
-      btn.scrollIntoView({block: 'center', behavior: 'instant'});
-      const r = btn.getBoundingClientRect();
-      if (!btn.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2))) return false;
-      const previous = window.confirm;
-      let asked = false;
-      window.confirm = text => { asked = !!text; return false; };
-      try { btn.click(); } finally { window.confirm = previous; }
-      return asked && !btn.disabled && !!document.getElementById('save-import-status').textContent.trim();
-    `), 'Local save import is visible and cancellation leaves it idle');
+    await cdp.waitFor("return !document.querySelector('#btn-vodka-save').disabled;",'Setup is interactive');
+    await cdp.eval("document.querySelector('[data-runtime-mode=larpcity]').click()");
+    const larpSwitchOk = await cdp.waitFor("return document.querySelector('#btn-vodka-deploy').textContent.includes('LARPCity');",'LARPCity selected');
+    await cdp.eval("document.querySelector('[data-runtime-mode=vodka]').click(); document.querySelector('#btn-vodka-save').click()");
     await cdp.eval(`document.querySelector('[data-browse-target="input-vodka-dir"]')?.click();`);
     const fpOpened = await cdp.waitFor(
       `const fp = document.getElementById('folder-picker-modal');
@@ -748,9 +748,87 @@ async function run() {
     await cdp.waitFor(`return document.getElementById('folder-picker-modal')?.classList.contains('hidden');`, 'Folder picker closes on Select');
     const vodkaPathAfterBrowse = await cdp.eval(`return document.getElementById('input-vodka-dir')?.value?.trim() || '';`);
     assert.ok(vodkaPathAfterBrowse.length > 0, 'Browse folder picker must populate input-vodka-dir');
-    await cdp.eval(`document.querySelector('#runtime-mode-switcher [data-runtime-mode="larpcity"]')?.click();`);
-    const larpSwitchOk = await cdp.waitFor(`return document.getElementById('btn-vodka-deploy')?.textContent?.includes('LARPCity');`, 'Switch runtime to LARPCity in Setup modal');
-    await cdp.eval(`document.querySelector('#runtime-mode-switcher [data-runtime-mode="vodka"]')?.click(); document.getElementById('btn-vodka-close').click();`);
+    if (process.env.QA_ISOLATED) {
+      const fixture=JSON.stringify(process.env.QA_SETUP_DIR);
+      assert.ok(await cdp.eval(`
+        const field=document.querySelector('#input-vodka-dir');
+        field.value=${fixture}+'/missing';
+        field.dispatchEvent(new Event('input'));
+        const previous=window.confirm;
+        let asked=false;
+        window.confirm=()=>{asked=true;return false;};
+        try { document.querySelector('#btn-vodka-close').click(); } finally { window.confirm=previous; }
+        return asked && !document.querySelector('#vodka-modal').classList.contains('hidden') &&
+          field.value===${fixture}+'/missing' && [2,3].every(n=>document.querySelector('[data-step="'+n+'"]').disabled);`));
+      await cdp.eval(`
+        document.querySelector('#btn-vodka-save').click();`);
+      await cdp.waitFor(`return document.querySelector('#vodka-output.is-error')?.offsetWidth &&
+        !document.querySelector('[data-page="1"]').hidden;`, 'Invalid paths block Next');
+      assert.equal(await cdp.eval("return (await (await fetch('/api/vodka/config',{cache:'no-store'})).json()).config.vodkaDir;"),'');
+      await cdp.eval(`
+        document.querySelector('#input-vodka-dir').value=${fixture};
+        document.querySelector('#input-save-dir').value='';
+        document.querySelector('#btn-vodka-save').click();`);
+      await cdp.waitFor(`return !document.querySelector('[data-page="2"]').hidden;`, 'Auto-discovery preserved');
+      assert.ok(await cdp.eval(`const config=(await (await fetch('/api/vodka/config',{cache:'no-store'})).json()).config;
+        return !config.saveDiscoveryDisabled && !config.saveDir;`));
+      await cdp.eval(`
+        document.querySelector('#wizard-back').click();
+        document.querySelector('#input-save-dir').value=${fixture};
+        document.querySelector('#btn-vodka-save').click();`);
+      await cdp.waitFor(`return !document.querySelector('[data-page="2"]').hidden;`, 'Paths saved before plugin step');
+      assert.ok(await cdp.eval(`const config=(await (await fetch('/api/vodka/config',{cache:'no-store'})).json()).config;
+        return config.vodkaDir===${fixture} && config.saveDir===${fixture};`));
+      await cdp.waitFor(`return document.querySelector('#plugin-compatibility').innerText.includes('Menyoo');`, 'Menyoo warning');
+      await cdp.eval("document.querySelector('#btn-vodka-deploy').click()");
+      await cdp.waitFor("return !document.querySelector('#btn-plugin-pause').hidden;",'Installed temporary plugin');
+      for (const paused of ['true','false']) {
+        await cdp.eval(`const old=window.confirm;window.confirm=()=>true;
+          try {document.querySelector('#btn-plugin-pause').click();}finally{window.confirm=old;}`);
+        await cdp.waitFor(`return document.querySelector('#btn-plugin-pause').dataset.paused==='${paused}' &&
+          document.querySelector('#btn-vodka-deploy').disabled===${paused};`,'Pause state '+paused);
+      }
+      const larp=path.join(process.env.QA_SETUP_DIR,'Larp');
+      const bridge=path.join(larp,'plugins','LootGoblinScriptHookVI.asi');
+      async function changeRuntime(mode,dir) {
+        await cdp.eval(`document.querySelector('[data-step="0"]').click();
+          document.querySelector('[data-runtime-mode=${mode}]').click();
+          document.querySelector('#btn-vodka-save').click();
+          document.querySelector('#input-vodka-dir').value=${JSON.stringify(dir)};
+          document.querySelector('#btn-vodka-save').click();`);
+        await cdp.waitFor(`return !document.querySelector('[data-page="2"]').hidden;`, 'Runtime switched to '+mode);
+      }
+      await changeRuntime('larpcity',larp);
+      for (const accept of [false,true]) {
+        assert.ok(await cdp.eval(`let asked=false;
+          const old=window.confirm;window.confirm=msg=>{asked=msg.includes('VISE');return ${accept};};
+          try {document.querySelector('#btn-vodka-deploy').click();}finally{window.confirm=old;}
+          return asked;`));
+        if (!accept) assert.equal(fs.existsSync(bridge),false);
+      }
+      await cdp.waitFor("return !document.querySelector('#btn-plugin-pause').hidden;",'VISE installation complete');
+      assert.equal(fs.readFileSync(path.join(larp,'xinput1_4.dll'),'utf8'),'vise_core_bootstrap');
+      assert.ok(fs.readFileSync(bridge).equals(fs.readFileSync(path.resolve(__dirname,'../runtime/scripthook-vi/runner/runner/shvi/ScriptHookVI.dll'))));
+      await changeRuntime('vodka',process.env.QA_SETUP_DIR);
+      await cdp.eval("document.querySelector('#btn-vodka-save').click()");
+    } else {
+      await cdp.eval("document.querySelector('#btn-vodka-close').click()");
+      await cdp.eval("document.querySelector('#btn-vodka-setup').click()");
+      await cdp.waitFor("return !document.querySelector('[data-step=\"3\"]').disabled;",'Configured sync');
+      await cdp.eval("document.querySelector('[data-step=\"3\"]').click()");
+    }
+    assert.ok(await cdp.eval(`
+      const btn = document.getElementById('btn-connect-saves');
+      btn.scrollIntoView({block: 'center', behavior: 'instant'});
+      const r = btn.getBoundingClientRect();
+      if (!btn.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2))) return false;
+      const previous = window.confirm;
+      let asked = false;
+      window.confirm = text => { asked = !!text; return false; };
+      try { btn.click(); } finally { window.confirm = previous; }
+      return asked && !btn.disabled && !!document.getElementById('save-import-status').textContent.trim();
+    `), 'Local save import is visible and cancellation leaves it idle');
+    await cdp.eval("document.getElementById('btn-vodka-close').click()");
 
     await cdp.eval(`document.getElementById('btn-phone-qr').click();`);
     const lanUrl = await cdp.waitFor(
@@ -764,20 +842,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & Zero Console Errors
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.4.0', 'Update API must report 1.4.0');
+    assert.equal(updateApi.currentVersion, '1.5.0', 'Update API must report 1.5.0');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.4.0';
+       pill.textContent = '⬆ Update v1.5.0';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.4.0',
-           latestVersion: '1.4.0',
+           currentVersion: '1.5.0',
+           latestVersion: '1.5.0',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.4.0/LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.4.0',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.5.0/LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.5.0',
            canSelfUpdate: true
          });
        }
@@ -797,6 +875,8 @@ async function run() {
     record('14. Update Check API & Self-Update Modal', `version=${updateApi.currentVersion}, betaChannel=${updateApi.betaChannel}, modalOk=${pillRect.okModal}`);
 
     // 15. v1.3.0 Interactive UI Features (Game: Live, Sound, EN/RU, Setup Beta+OBS, Filter Presets, Trail, GPS Waypoint, Route Mode, 4 Extended Tabs)
+    // Setup can outlast the ten-second telemetry window. Exercise the live pill with a fresh packet.
+    await sendUdpJson(UDP_PORT, '127.0.0.1', {type:'telemetry', x:500, y:-340.2, z:5});
     const gameLive = await cdp.waitFor(
       `const gp = document.getElementById('game-pill');
        const txt = document.getElementById('game-status')?.textContent?.trim();
@@ -824,6 +904,24 @@ async function run() {
     );
 
     await cdp.eval(`document.getElementById('btn-vodka-setup').click();`);
+    await cdp.waitFor("return !document.querySelector('#btn-vodka-save').disabled;", 'Setup ready again');
+    if (process.env.QA_ISOLATED) assert.equal(await cdp.eval("return document.querySelector('#input-vodka-dir').value;"), process.env.QA_SETUP_DIR);
+    await cdp.eval(`document.querySelector('[data-step="4"]').click();`);
+    await cdp.call('Emulation.setDeviceMetricsOverride',{width:640,height:360,deviceScaleFactor:1,mobile:false});
+    assert.ok(await cdp.eval(`
+      const log=document.querySelector('#vodka-output');
+      log.classList.remove('hidden');
+      log.textContent='long'.repeat(10000);
+      const visible=['#wizard-back','#btn-vodka-save','#btn-vodka-close'].every(id=>{
+        const el=document.querySelector(id), r=el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      });
+      log.scrollTop=100;
+      const scrollable=log.scrollTop>0 && log.clientWidth>=log.scrollWidth;
+      log.textContent='';
+      log.classList.add('hidden');
+      return visible && scrollable;`));
+    await cdp.call('Emulation.clearDeviceMetricsOverride');
     const betaObsCheck = await cdp.waitFor(
       `const modal = document.getElementById('vodka-modal');
        const chk = document.getElementById('chk-beta-updates');
@@ -835,7 +933,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.4.0') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.5.0') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -1226,6 +1324,24 @@ async function run() {
     assert.equal(cdp.exceptions.length, 0, `Uncaught JS exceptions during QA: ${cdp.exceptions.join('; ')}`);
     assert.equal(cdp.consoleErrors.length, 0, `Browser console errors during QA: ${cdp.consoleErrors.join('; ')}`);
 
+    if (process.env.QA_ISOLATED) {
+      await cdp.eval(`document.querySelector('button[data-tab=story]').click();
+        await fetch('/qa-story',{method:'POST'});`);
+      await cdp.waitFor(`
+        const table=document.querySelector('#catalog-tbody');
+        return document.querySelector('#tab-cnt-story').textContent==='12.34%' &&
+          table.querySelectorAll('tr.is-collected').length===1 &&
+          table.querySelector('tr.is-collected').textContent.includes('Prologue') &&
+          table.textContent.includes('Undiscovered mission') && !table.textContent.includes('Gone Fishing');`,
+        'Story groups duplicate completions and hides spoilers');
+      assert.ok(await cdp.eval(`document.querySelector('#story-spoilers').click();
+        return document.querySelector('#catalog-tbody').textContent.includes('Gone Fishing');`));
+      assert.ok(await cdp.eval(`const icons=Object.values(GTA6Icons.ICON_SVGS);
+        await Promise.all(icons.map(svg=>{const img=new Image();img.src='data:image/svg+xml,'+encodeURIComponent(svg);return img.decode();}));
+        return icons.length>=95;`));
+      assert.deepEqual(cdp.exceptions,[]);
+      assert.deepEqual(cdp.consoleErrors,[]);
+    }
     fs.mkdirSync(path.dirname(SCREENSHOT_PATH), { recursive: true });
 
     fs.writeFileSync(SCREENSHOT_PATH, Buffer.from(shot.data, 'base64'));

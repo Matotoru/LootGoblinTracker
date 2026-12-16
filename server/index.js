@@ -22,10 +22,12 @@ const { startMockPlayer } = require('./mock_player');
 const {
   loadConfig,
   saveConfig,
+  validateSetupPaths,
   detectVodkaEnvironment,
   autoSyncInstalledPlugin,
   getLanUrls,
   runDeploy,
+  setPluginPaused,
   runDiagnose,
   listDirectories,
   browseFolderDialog,
@@ -42,7 +44,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -466,7 +468,7 @@ function createServer(options = {}) {
     if (fs.existsSync(catalogFile)) {
       try {
         const parsed = JSON.parse(fs.readFileSync(catalogFile, 'utf8'));
-        if (parsed.ok && ['animals', 'sideMissions', 'trophies', 'standouts', 'extraCollectibles'].every(k => parsed[k]?.length)) {
+        if (parsed.ok && ['animals', 'sideMissions', 'story', 'trophies', 'standouts', 'extraCollectibles'].every(k => parsed[k]?.length)) {
           extendedCatalogCache = parsed;
           return Promise.resolve(parsed);
         }
@@ -1014,17 +1016,18 @@ function createServer(options = {}) {
     if (req.method === 'POST' && pathname === '/api/vodka/config') {
       try {
         const body = await readJsonBody(req);
+        if (body.setupStep === 'paths') validateSetupPaths(body);
         saveConfig(body, options.configPath);
         delete updateCheckCache.stable;
         delete updateCheckCache.beta;
-        const syncRes = enableAutoPluginSync ? runAutoPluginSync(true) : pluginSyncState;
+        const syncRes = enableAutoPluginSync && body.setupStep !== 'paths' ? runAutoPluginSync(true) : pluginSyncState;
         const env = detectVodkaEnvironment(options.configPath, options.rootDir || ROOT_DIR);
         if (enableSaveWatcher && typeof body.saveDir === 'string' &&
             (saveWatcher.saveDirs.length !== (env.detected.saveDir ? 1 : 0) ||
              saveWatcher.saveDirs[0] !== (env.detected.saveDir || undefined))) {
           await saveWatcher.setDirectory(env.detected.saveDir);
         }
-        sendJson(res, 200, { ok: true, ...env, pluginSync: syncRes });
+        sendJson(res, 200, { ok: true, ...env, pluginSync: syncRes, importStatus: saveWatcher.importStatus });
       } catch (err) {
         sendJson(res, 400, { ok: false, error: err.message });
       }
@@ -1053,20 +1056,35 @@ function createServer(options = {}) {
       return;
     }
 
+    if (req.method === 'POST' && pathname === '/api/vodka/plugin-pause') {
+      try {
+        const {paused} = await readJsonBody(req);
+        if (typeof paused !== 'boolean') return sendJson(res,400,{error:'Expected paused flag'});
+        const env = setPluginPaused(options.configPath, paused);
+        sendJson(res,200,{ok:true,env});
+      } catch (err) {
+        sendJson(res,409,{error:err.message});
+      }
+      return;
+    }
+
     if (req.method === 'POST' && pathname === '/api/vodka/deploy') {
       try {
         const body = await readJsonBody(req);
-        const env = detectVodkaEnvironment();
+        const env = detectVodkaEnvironment(options.configPath);
         const vodkaDir = body.vodkaDir || env.detected.vodkaDir;
         const runtimeMode = body.runtimeMode || env.detected.runtimeMode || 'vodka';
         if (!vodkaDir) {
           sendJson(res, 400, { ok: false, error: 'VODKA / LARPCity folder is not set. Pick your folder first.' });
           return;
         }
+        validateSetupPaths({runtimeMode, vodkaDir});
         const result = await runDeploy({
+          configPath: options.configPath,
           vodkaDir,
           runtimeMode,
           mode: body.mode || 'all',
+          useVise: body.useVise === true,
           dryRun: Boolean(body.dryRun),
         });
         sendJson(res, 200, result);

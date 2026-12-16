@@ -5,6 +5,8 @@
 #include <vector>
 #include <windows.h>
 #include <shellapi.h>
+#include <shlwapi.h>
+#pragma comment(lib, "shlwapi.lib")
 #include <string>
 #include "resource.h"
 
@@ -18,6 +20,7 @@ namespace {
 constexpr UINT WM_TRAYICON = WM_APP + 1;
 constexpr UINT ID_TRAY_OPEN = 1001;
 constexpr UINT ID_TRAY_EXIT = 1002;
+constexpr UINT ID_TRAY_BROWSER = 1003;
 constexpr wchar_t kTrayClass[] = L"LootGoblinVodkaTrackerTrayWnd";
 constexpr wchar_t kMutexName[] = L"Local\\LootGoblinVodkaTrackerLauncherMutex";
 
@@ -68,10 +71,26 @@ unsigned short DashboardPort() {
     return 0;
 }
 
-void OpenTrackerInBrowser() {
+// Reuse the registered browser profile and the exact dashboard origin so
+// IndexedDB and per-profile filters remain available in the app window.
+bool OpenAppWindow(const std::wstring& url) {
+    wchar_t exe[MAX_PATH]{};
+    DWORD length = ARRAYSIZE(exe);
+    if (AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE, L"http", L"open",
+                          exe, &length) != S_OK) return false;
+    const auto name = PathFindFileNameW(exe);
+    if (_wcsicmp(name, L"msedge.exe") && _wcsicmp(name, L"chrome.exe") &&
+        _wcsicmp(name, L"brave.exe") && _wcsicmp(name, L"vivaldi.exe")) return false;
+    const auto args = L"--app=" + url;
+    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", exe, args.c_str(),
+                                                  nullptr, SW_SHOWNORMAL)) > 32;
+}
+
+void OpenTrackerInBrowser(bool regularTab = false) {
     const auto port = DashboardPort();
     if (!port) return;
     const auto url = L"http://127.0.0.1:" + std::to_wstring(port) + L"/";
+    if (!regularTab && OpenAppWindow(url)) return;
     ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
@@ -163,7 +182,8 @@ void ShowTrayMenu(HWND hwnd) {
     POINT pt{};
     GetCursorPos(&pt);
     HMENU menu = CreatePopupMenu();
-    AppendMenuW(menu, MF_STRING, ID_TRAY_OPEN, L"Open GTA VI Map (Browser)");
+    AppendMenuW(menu, MF_STRING, ID_TRAY_OPEN, L"Open LootGoblin Tracker");
+    AppendMenuW(menu, MF_STRING, ID_TRAY_BROWSER, L"Open in browser");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, ID_TRAY_EXIT, L"Stop & Exit Tracker");
     SetForegroundWindow(hwnd);
@@ -188,6 +208,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         case WM_COMMAND:
             if (LOWORD(wParam) == ID_TRAY_OPEN) {
                 OpenTrackerInBrowser();
+            } else if (LOWORD(wParam) == ID_TRAY_BROWSER) {
+                OpenTrackerInBrowser(true);
             } else if (LOWORD(wParam) == ID_TRAY_EXIT) {
                 DestroyWindow(hwnd);
             }

@@ -1,154 +1,148 @@
-/* Complete gta6map.io-style GTA Vector Marker Icons (thick black outlines, exact category colors) */
+/* Compact, high-contrast symbols shared by map pins, filters and catalog rows. */
 (() => {
   'use strict';
 
-  const sq = (fill, inner) =>
-    `<svg viewBox="0 0 28 28" width="24" height="24" xmlns="http://www.w3.org/2000/svg"><rect x="2" y="2" width="24" height="24" rx="5" fill="${fill}" stroke="#080a0f" stroke-width="2.2"/>${inner}</svg>`;
-  const circ = (fill, inner) =>
-    `<svg viewBox="0 0 28 28" width="24" height="24" xmlns="http://www.w3.org/2000/svg"><circle cx="14" cy="14" r="11.5" fill="${fill}" stroke="#080a0f" stroke-width="2.2"/>${inner}</svg>`;
-  const raw = (inner) =>
-    `<svg viewBox="0 0 28 28" width="24" height="24" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+  const car = 'M2 14V9L5 4H15L18 9V14ZM3 9H17M5 14V16M15 14V16M5 11.5H6M14 11.5H15';
+  const star = 'M10 1L12.5 7L19 8L14 12L15.5 18L10 15L4.5 18L6 12L1 8L7.5 7Z';
+  const shield = 'M10 2L17 5V10Q17 15 10 18Q3 15 3 10V5Z';
+  const bag = 'M4 7H16L17 17H3ZM7 8V5A3 3 0 0 1 13 5V8';
+  const page = 'M4 2H16V18H4Z';
+  const flag = 'M4 18V3H16L13 7L16 11H4';
+  const ICON_SVGS = Object.create(null);
 
-  const petalStar = (fill) =>
-    raw(`<g fill="${fill}" stroke="#080a0f" stroke-width="1.7" stroke-linejoin="round">
-      <ellipse cx="14" cy="7.2" rx="2.1" ry="4.5"/>
-      <ellipse cx="14" cy="20.8" rx="2.1" ry="4.5"/>
-      <ellipse cx="14" cy="7.2" rx="2.1" ry="4.5" transform="rotate(60 14 14)"/>
-      <ellipse cx="14" cy="20.8" rx="2.1" ry="4.5" transform="rotate(60 14 14)"/>
-      <ellipse cx="14" cy="7.2" rx="2.1" ry="4.5" transform="rotate(120 14 14)"/>
-      <ellipse cx="14" cy="20.8" rx="2.1" ry="4.5" transform="rotate(120 14 14)"/>
-      <circle cx="14" cy="14" r="2.2" fill="#080a0f"/>
-    </g>`);
+  function family(color, symbols) {
+    for (const [key, path] of Object.entries(symbols)) {
+      ICON_SVGS[key] = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">
+        <rect x="1" y="1" width="26" height="26" rx="9" stroke="#fff" stroke-opacity=".85" fill="#24172f"/>
+        <rect x="3" y="3" width="22" height="22" rx="7" fill="${color}"/>
+        <path transform="translate(4 4)" d="${path}" fill="none" stroke="#24172f" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+    }
+  }
 
-  const ICON_SVGS = {
-    // IMPORTANT
-    safehouse: sq('#181c24', '<path d="M14 6.5L6.5 13h2.2v7.5h4v-4.5h2.6v4.5h4V13h2.2L14 6.5z" fill="#32e875"/>'),
-    garage: sq('#181c24', '<path d="M5.5 11.5L14 6.8l8.5 4.7V21h-2.5v-7.2H8V21H5.5v-9.5z" fill="#2ee6d6"/><rect x="9.5" y="15.2" width="9" height="1.8" rx="0.5" fill="#2ee6d6"/><rect x="9.5" y="18.2" width="9" height="1.8" rx="0.5" fill="#2ee6d6"/>'),
+  family('#7de7cf', {
+    safehouse: 'M2 9L10 2L18 9M4 8V17H8V12H12V17H16V8',
+    garage: 'M2 17V6L10 2L18 6V17M6 17V9H14V17M6 13H14',
+    business: 'M2 7H18V17H2ZM7 7V3H13V7M2 11H18M10 11V13',
+    hospital: 'M7 2H13V7H18V13H13V18H7V13H2V7H7Z',
+    police_station: shield + 'M7 9L9 11L13 7',
+    fire_station: 'M10 2Q11 7 6 9L5 6Q-1 17 10 18Q20 17 16 7L13 10Q14 5 10 2Z',
+    local_landmark: 'M4 17H16M6 17L8 7H12L14 17M6 7L10 2L14 7ZM2 9L5 8M15 8L18 9',
+    city_town: 'M2 17V8H8V17H18V6H13M8 8V2H13V17M2 17H8',
+    landmark: 'M10 18Q-3 3 10 2Q23 3 10 18ZM8 8A2 2 0 1 0 12 8A2 2 0 1 0 8 8',
+  });
 
-    // MISSIONS
-    random_event: sq('#d92638', '<path d="M14 6.4l2.15 4.65 5.1.62-3.78 3.52.98 5.05L14 17.75l-4.45 2.49.98-5.05-3.78-3.52 5.1-.62z" fill="#ffffff"/>'),
-    side_mission: sq('#e86c2c', '<path d="M12.2 7h3.6v9h-3.6V7zm0 11.2h3.6V21h-3.6v-2.8z" fill="#ffffff"/>'),
-    portal: sq('#b68cff', '<circle cx="14" cy="14" r="6.5" fill="none" stroke="#10141a" stroke-width="2.2"/><circle cx="14" cy="14" r="2.6" fill="#10141a"/>'),
-    contact: sq('#7fb2ff', '<circle cx="14" cy="10.5" r="3.2" fill="#10141a"/><path d="M8.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5z" fill="#10141a"/>'),
-    easter_egg: raw('<path d="M14 3.5c-4.4 0-7.6 6.2-7.6 11.8 0 5.1 3.3 9.2 7.6 9.2s7.6-4.1 7.6-9.2C21.6 9.7 18.4 3.5 14 3.5z" fill="#f2f4f8" stroke="#080a0f" stroke-width="2.2"/><path d="M7.8 14.2l3.1-2.2 3.1 2.2 3.1-2.2 3.1 2.2M8.4 18.4l2.8-1.8 2.8 1.8 2.8-1.8 2.8 1.8" fill="none" stroke="#181c24" stroke-width="1.6"/>'),
+  family('#ffbc82', {
+    story: 'M2 8H18V17H2ZM2 8L1 5L17 2L18 5ZM6 4L9 7M12 3L15 6M8 12H12',
+    random_event: 'M6 6Q6 2 10 2C16 2 16 8 12 9Q10 10 10 12M10 16V17',
+    side_mission: flag,
+    portal: 'M3 17H17M5 17V4H15V17M8 17V7L15 4M11 12V13',
+    contact: 'M6 6A4 4 0 1 0 14 6A4 4 0 1 0 6 6M3 17Q4 12 10 12T17 17Z',
+    easter_egg: 'M10 2C3 2 -1 18 10 18S17 2 10 2ZM4 11L7 9L10 11L13 9L16 11',
+  });
 
-    // ROBBERIES
-    smash_grab: circ('#4fd175', '<circle cx="14" cy="15.5" r="5" fill="none" stroke="#10141a" stroke-width="2.2"/><path d="M11 8.8h6l1.4 2.2-4.4 2.2-4.4-2.2L11 8.8z" fill="#10141a"/>'),
-    atm: sq('#e9edf5', '<rect x="6" y="7" width="9" height="11" rx="1.5" fill="none" stroke="#10141a" stroke-width="2"/><path d="M9 10h3M9 13h3M15.5 13.5l5 2.5v4.5h-5.5v-3.5" fill="#10141a"/>'),
-    payday: circ('#6ee38b', '<path d="M14 7.5v8M11.5 10c0-1.1 1.1-1.8 2.5-1.8s2.5.7 2.5 1.8-1.1 1.6-2.5 1.9c-1.4.3-2.5.8-2.5 1.9s1.1 1.8 2.5 1.8 2.5-.7 2.5-1.8" fill="none" stroke="#10141a" stroke-width="1.8" stroke-linecap="round"/><path d="M7.5 18.5h13v2.2h-13z" fill="#10141a"/>'),
-    bank: circ('#68de86', '<path d="M14 7l-6.8 3.6v1.6h13.6v-1.6L14 7zm-4.8 6.4v4.6h2v-4.6h-2zm3.8 0v4.6h2v-4.6h-2zm3.8 0v4.6h2v-4.6h-2zM7 19.2V21h14v-1.8H7z" fill="#10141a"/>'),
-    big_bank: circ('#33c963', '<path d="M14 6.5L6.5 10.2v1.6h15v-1.6L14 6.5zM8 13v5.2h1.8V13H8zm3.3 0v5.2h1.8V13h-1.8zm3.6 0v5.2h1.8V13h-1.8zm3.3 0v5.2H20V13h-1.8zM6.5 19.4v2h15v-2h-15z" fill="#10141a"/>'),
-    gang_operation: circ('#f5b938', '<path d="M14 7.4c-3.6 0-6.2 2.4-6.2 5.6 0 2 1.1 3.7 2.7 4.6v2.2h7v-2.2c1.6-.9 2.7-2.6 2.7-4.6 0-3.2-2.6-5.6-6.2-5.6z" fill="#101217"/><circle cx="11.6" cy="13.2" r="1.5" fill="#f5b938"/><circle cx="16.4" cy="13.2" r="1.5" fill="#f5b938"/>'),
-    kitty_lab: circ('#d6ff6a', '<path d="M11.5 7.5h5v1.6h-1v2.6l3.7 6.3c.5.9-.1 2-1.2 2H10c-1.1 0-1.7-1.1-1.2-2l3.7-6.3V9.1h-1V7.5z" fill="#10141a"/><path d="M10.8 16.5h6.4l1 1.7H9.8l1-1.7z" fill="#d6ff6a"/>'),
-    effigy: circ('#a3d977', '<path d="M14 6.5l5.2 6h-2.5l3 4.8h-4.4v3.2h-2.6v-3.2H8.3l3-4.8H8.8L14 6.5z" fill="#10141a"/>'),
-    fence: sq('#98e8ad', '<path d="M6.5 11.5h15v9h-15zM7.5 8h13l1.5 3.5h-16z" fill="#10141a"/><rect x="11.5" y="14.5" width="5" height="6" fill="#98e8ad"/>'),
-    safe: sq('#eef2f8', '<rect x="6.5" y="6.5" width="15" height="15" rx="2" fill="none" stroke="#10141a" stroke-width="2"/><circle cx="14" cy="14" r="3.4" fill="none" stroke="#10141a" stroke-width="2"/><circle cx="14" cy="14" r="1.1" fill="#10141a"/>'),
+  family('#ff8c91', {
+    robbery: 'M2 6Q10 3 18 6Q18 19 10 13Q2 19 2 6ZM6 9L7 10M13 10L14 9',
+    smash_grab: 'M2 3H18V17H2ZM12 3L8 9L12 11L7 17M8 9L2 7M12 11L18 9',
+    atm: 'M2 8V3H18V8M5 7H15M6 7V17H14V7M10 11V13',
+    payday: 'M16 5H6C2 5 2 10 6 10H14C18 10 18 15 14 15H4M10 2V18',
+    bank: 'M2 7L10 2L18 7ZM5 10V14M10 10V14M15 10V14M2 17H18',
+    big_bank: 'M2 17H18M4 17V8H16V17M7 8V3H13V8M8 12V17M12 12V17',
+    gang_operation: 'M3 9A7 7 0 1 1 17 9L14 13V17H6V13ZM7 9H8M12 9H13M10 15V17',
+    kitty_lab: 'M6 2H14M8 2V8L3 17H17L12 8V2M6 12H14',
+    effigy: 'M10 8V18M3 6L10 10L17 6M7 5A3 3 0 1 0 13 5A3 3 0 1 0 7 5',
+    fence: 'M2 7H18L10 17ZM2 7L6 3H14L18 7M7 7L10 17L13 7',
+    safe: 'M2 3H18V17H2ZM5 10A3 3 0 1 0 11 10A3 3 0 1 0 5 10M15 8V12',
+    gang_compound: 'M3 3V17H17V3L13 7L10 3L7 7ZM8 17V12H12V17',
+  });
 
-    // ACTIVITIES
-    hunting: circ('#f5b938', '<circle cx="14" cy="14" r="6" fill="none" stroke="#10141a" stroke-width="2"/><path d="M14 5.5v3.5M14 19v3.5M5.5 14H9M19 14h3.5" stroke="#10141a" stroke-width="2"/><circle cx="14" cy="14" r="2.2" fill="#10141a"/>'),
-    gang_compound: circ('#b47cff', '<text x="14" y="18" text-anchor="middle" font-size="12" font-weight="900" fill="#10141a" font-family="Arial">W</text>'),
-    fishing: raw('<path d="M23 14c-2.8-3.8-7.4-5.4-11.8-3.5L6.5 7.8v12.4l4.7-2.7c4.4 1.9 9 .3 11.8-3.5z" fill="#7c9bff" stroke="#080a0f" stroke-width="2.1" stroke-linejoin="round"/><circle cx="18.2" cy="13.2" r="1.3" fill="#080a0f"/>'),
-    golf: sq('#7c92e8', '<path d="M11 20.5V7l8.5 3.5L11 14" fill="#101217" stroke="#101217" stroke-width="1.6" stroke-linejoin="round"/><ellipse cx="11.5" cy="20.5" rx="4.2" ry="1.4" fill="#101217"/>'),
-    hoops: raw('<rect x="5" y="5" width="18" height="10" rx="2" fill="#f2f4f8" stroke="#080a0f" stroke-width="2"/><path d="M10.5 15h7l-1.3 7.5h-4.4L10.5 15z" fill="#f2f4f8" stroke="#080a0f" stroke-width="1.8"/>'),
-    pool: circ('#f4f6fa', '<circle cx="14" cy="14" r="6.5" fill="#10141a"/><text x="14" y="17.5" text-anchor="middle" font-size="10" font-weight="900" fill="#ffffff" font-family="Arial">8</text>'),
-    race: sq('#7c92e8', '<rect x="7" y="7" width="4.5" height="4.5" fill="#10141a"/><rect x="16" y="7" width="4.5" height="4.5" fill="#10141a"/><rect x="11.5" y="11.5" width="4.5" height="4.5" fill="#10141a"/><rect x="7" y="16" width="4.5" height="4.5" fill="#10141a"/><rect x="16" y="16" width="4.5" height="4.5" fill="#10141a"/>'),
-    shooting: sq('#7c92e8', '<circle cx="14" cy="14" r="6.2" fill="none" stroke="#10141a" stroke-width="2"/><circle cx="14" cy="14" r="2.2" fill="#10141a"/><path d="M14 5.5v3M14 19.5v3M5.5 14h3M19.5 14h3" stroke="#10141a" stroke-width="2"/>'),
-    arcade: raw('<rect x="5" y="16" width="18" height="7" rx="2" fill="#f2f4f8" stroke="#080a0f" stroke-width="2"/><path d="M14 16V9" stroke="#080a0f" stroke-width="3"/><circle cx="14" cy="8" r="3.6" fill="#f2f4f8" stroke="#080a0f" stroke-width="2"/>'),
-    drone: sq('#7c92e8', '<path d="M8.5 8.5l11 11M19.5 8.5l-11 11" stroke="#10141a" stroke-width="2.2"/><circle cx="8.5" cy="8.5" r="2.3" fill="#10141a"/><circle cx="19.5" cy="8.5" r="2.3" fill="#10141a"/><circle cx="8.5" cy="19.5" r="2.3" fill="#10141a"/><circle cx="19.5" cy="19.5" r="2.3" fill="#10141a"/>'),
-    gym: sq('#7c92e8', '<path d="M7 10.5v7M21 10.5v7M9.5 9v10M18.5 9v10M9.5 14h9" stroke="#10141a" stroke-width="2.4" stroke-linecap="round"/>'),
-    nightclub: sq('#7c92e8', '<circle cx="14" cy="14" r="7" fill="#10141a"/><circle cx="14" cy="14" r="2.2" fill="#7c92e8"/>'),
-    meditation: sq('#7c92e8', '<circle cx="14" cy="9" r="2.3" fill="#10141a"/><path d="M14 12.2c-3.2 0-5.8 3.2-6.2 6.8h12.4c-.4-3.6-3-6.8-6.2-6.8z" fill="#10141a"/>'),
-    activity: sq('#7c92e8', '<circle cx="14" cy="14" r="5.5" fill="#10141a"/>'),
+  family('#c6afff', {
+    hunting: 'M3 3Q2 10 10 10T17 3M6 3L7 9M14 3L13 9M6 10L10 18L14 10',
+    fishing: 'M2 10Q7 1 14 9L18 6V14L14 11Q7 19 2 10ZM7 9V10',
+    golf: flag + 'M8 14Q22 17 8 18',
+    hoops: 'M2 6H18M4 6L7 17H13L16 6M6 7L14 15M14 7L6 15M6 3H14',
+    pool: 'M2 11Q4 9 6 11T10 11T14 11T18 11M2 16Q4 14 6 16T10 16T14 16T18 16M5 8V4Q5 1 8 3M12 8V4Q12 1 15 3M5 6H12',
+    race: flag + 'M8 3V11M12 3V11M4 7H13',
+    shooting: 'M3 10A7 7 0 1 0 17 10A7 7 0 1 0 3 10M10 1V5M10 15V19M1 10H5M15 10H19M10 10h.1',
+    arcade: 'M6 5H14Q18 5 18 15Q17 18 13 13H7Q3 18 2 15Q2 5 6 5ZM5 9H9M7 7V11M13 9H14',
+    drone: 'M5 5L15 15M5 15L15 5M2 6V2H6M14 2H18V6M18 14V18H14M6 18H2V14',
+    gym: 'M2 8V12M5 5V15M5 10H15M15 5V15M18 8V12',
+    nightclub: 'M3 10V9A7 7 0 0 1 17 9V10M3 10H6V16H3ZM17 10H14V16H17Z',
+    meditation: 'M2 8Q10 9 10 17Q2 16 2 8ZM18 8Q10 9 10 17Q18 16 18 8ZM7 7L10 2L13 7',
+    activity: 'M2 10H6L9 3L12 17L15 10H18',
+    stunt_jump: 'M2 17L12 11V17ZM5 8L17 3M12 2L17 3L16 8',
+    under_bridge: 'M2 15V7H18V15M5 15Q10 3 15 15M2 4H18',
+    knife_flight: 'M2 16L18 2L12 18L9 12ZM9 12L18 2',
+    base_jump: 'M2 10A8 8 0 0 1 18 10ZM2 10L10 18L18 10M10 10V18',
+    stunt: 'M3 13L10 6L17 13M3 18L10 11L17 18M6 5L10 1L14 5',
+    cinema: 'M2 4H18V16H2ZM8 7L13 10L8 13Z',
+  });
 
-    // STUNTS
-    stunt_jump: raw('<path d="M4.5 21.5L23.5 8.5v13h-19z" fill="#ffffff" stroke="#080a0f" stroke-width="2.2" stroke-linejoin="round"/>'),
-    under_bridge: raw('<path d="M4 9h20v11h-4v-5a6 6 0 00-12 0v5H4V9z" fill="#ffffff" stroke="#080a0f" stroke-width="2"/><path d="M14 14l4 4.5-4 1.5-4-1.5L14 14z" fill="#ffffff" stroke="#080a0f" stroke-width="1.6"/>'),
-    knife_flight: raw('<path d="M14 3.5l2.6 8.5 6.4 2.5-6.4 2.2-1 6.8-1.6-3.2-1.6 3.2-1-6.8-6.4-2.2 6.4-2.5L14 3.5z" fill="#ffffff" stroke="#080a0f" stroke-width="2" stroke-linejoin="round"/>'),
-    base_jump: raw('<path d="M6 12.5a8 8 0 0116 0H6z" fill="#ffffff" stroke="#080a0f" stroke-width="2"/><path d="M8 12.5l6 6.5 6-6.5M14 19v5.5" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="18.2" r="2" fill="#ffffff" stroke="#080a0f" stroke-width="1.4"/>'),
+  family('#ffa7d4', {
+    collectible: star,
+    waink_landmark: 'M2 16L8 4L12 12L15 7L18 16ZM6 9H10',
+    waink_sculpture: 'M4 17H16M6 14H14L12 10Q19 2 10 2T8 10Z',
+    waink_curiosity: 'M2 10Q10 -1 18 10Q10 21 2 10ZM8 10A2 2 0 1 0 12 10A2 2 0 1 0 8 10',
+    book_swap: 'M2 4Q6 3 10 6Q14 3 18 4V16Q14 15 10 18Q6 15 2 16ZM10 6V18',
+    magazine: page + 'M7 6H13M7 10H13M7 14H10',
+    playlist: 'M7 14V5L16 3V12M7 14A2.5 2.5 0 1 1 2 14A2.5 2.5 0 1 1 7 14M16 12A2.5 2.5 0 1 1 11 12A2.5 2.5 0 1 1 16 12',
+    mural: 'M2 4H18V16H2ZM2 14L7 9L11 13L14 10L18 14M13 7H14',
+    meteorite: 'M2 10L10 2M8 10L15 3M5 14Q6 18 11 17L18 9M9 13H10',
+    flamingo: 'M2 10H12C19 10 11 2 15 2Q18 2 18 5L16 4M2 10Q7 17 12 10M8 14V18M8 14L12 16L10 18',
+    street_art: 'M6 8H14V18H6ZM6 8L8 5H12L14 8M9 2H11V5M15 3L18 2',
+    kenton: 'M2 6H6L8 3H12L14 6H18V16H2ZM7 11A3 3 0 1 0 13 11A3 3 0 1 0 7 11',
+    underwater: 'M3 11Q4 17 10 17T17 11M10 17V7M6 9H14M7 5A3 3 0 1 0 13 5A3 3 0 1 0 7 5',
+    watch: 'M4 10A6 6 0 1 0 16 10A6 6 0 1 0 4 10M7 4V2H13V4M7 16V18H13V16M10 7V10L12 11',
+    loot_box: 'M2 9Q2 4 6 4H14Q18 4 18 9V16H2ZM2 9H18M10 9V12',
+    scoop: 'M2 8H6L16 3V15L6 11H2ZM6 11L8 17M6 8V11',
+    style_mag: page + 'M7 7L10 5L13 7L10 12ZM8 15H12',
+    card: 'M6 3H17V16H6ZM3 6V18H13M9 9L12 6L14 9L12 12Z',
+    footwear: 'M2 7L6 3L12 10Q18 10 18 16H2ZM2 13H17M8 10L10 8',
+    hidden_pkg: 'M2 6L10 2L18 6V14L10 18L2 14ZM2 6L10 10L18 6M10 10V18M6 4L14 8',
+    clothing_pickup: 'M8 5Q8 1 11 2Q15 4 10 8V10L18 15H2L10 10',
+    bottle: 'M8 2H12V7L15 10V18H5V10L8 7ZM6 12H14',
+    unique_weapon: shield + 'M7 8L10 11L13 8M10 11V14',
+    weapon_pickup: 'M3 11V17H17V11M10 2V12M6 8L10 12L14 8',
+    armor: shield,
+    weapon: bag + 'M8 12H12',
+  });
 
-    // COLLECTIBLES
-    waink_landmark: petalStar('#e6ebf5'),
-    waink_sculpture: petalStar('#b47cff'),
-    waink_curiosity: petalStar('#49c6ff'),
-    book_swap: raw('<path d="M4.5 7.5h8.2c1.2 0 1.3.8 1.3 1.5v12.5c0-.8-.8-1.4-2-1.4H4.5V7.5zm19 0h-8.2c-1.2 0-1.3.8-1.3 1.5v12.5c0-.8.8-1.4 2-1.4h7.5V7.5z" fill="#f0f3f8" stroke="#080a0f" stroke-width="2" stroke-linejoin="round"/>'),
-    magazine: raw('<path d="M4.5 7.5h8.2c1.2 0 1.3.8 1.3 1.5v12.5c0-.8-.8-1.4-2-1.4H4.5V7.5zm19 0h-8.2c-1.2 0-1.3.8-1.3 1.5v12.5c0-.8.8-1.4 2-1.4h7.5V7.5z" fill="#b47cff" stroke="#080a0f" stroke-width="2" stroke-linejoin="round"/>'),
-    playlist: raw('<path d="M13 6v12.2a3.4 3.4 0 11-2-3.1V6h9v3.6h-7z" fill="#ffffff" stroke="#080a0f" stroke-width="2" stroke-linejoin="round"/>'),
-    mural: raw('<rect x="4" y="8" width="20" height="14" rx="2.5" fill="#ffffff" stroke="#080a0f" stroke-width="2"/><path d="M9.5 8l1.6-2.8h5.8L18.5 8" fill="#ffffff" stroke="#080a0f" stroke-width="2"/><circle cx="14" cy="15" r="3.6" fill="#10141a"/>'),
-    meteorite: raw('<path d="M11 5.5l8.5 1.8 4.2 6.8-3.6 7.8-9.8 1.2-5.6-6.2 2.2-8.2z" fill="#f5c63d" stroke="#080a0f" stroke-width="2.1" stroke-linejoin="round"/>'),
-    flamingo: raw('<path d="M15.5 4.2c-2.2 0-3.4 1.5-3.4 3.4 0 1.4.8 2.4 1.4 3.3-2.6.5-4.7 2.2-5.2 4.6-.3 1.6.8 3.2 2.9 3.6l1.7.3v5.4h2.2v-5.2l1.8-.3c2.5-.5 4.2-2.2 4.2-4.4 0-2.1-1.5-3.7-3.9-4.1-.5-.9-1.1-1.7-1.1-2.6 0-.8.5-1.4 1.3-1.4.8 0 1.2.6 1.4 1.3l2.1-.6c-.4-2-1.8-3.3-3.4-3.3z" fill="#ff4fa3" stroke="#080a0f" stroke-width="2" stroke-linejoin="round"/>'),
-    street_art: circ('#eef2f8', '<path d="M6 12h16M6 16h16M14 5.5v17" stroke="#10141a" stroke-width="1.8"/>'),
-    kenton: raw('<rect x="4" y="8" width="20" height="14" rx="2.5" fill="#b47cff" stroke="#080a0f" stroke-width="2.1"/><path d="M4 13h20" stroke="#080a0f" stroke-width="2"/><rect x="11.5" y="10.8" width="5" height="4.4" rx="1" fill="#ffffff" stroke="#080a0f" stroke-width="1.5"/>'),
-    underwater: raw('<circle cx="12.5" cy="12.5" r="6.8" fill="#182233" stroke="#ffffff" stroke-width="2.4"/><path d="M17.5 17.5l6 6" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>'),
-    watch: raw('<rect x="10.5" y="3.5" width="7" height="21" rx="1.8" fill="#eef2f8" stroke="#080a0f" stroke-width="2"/><circle cx="14" cy="14" r="6.2" fill="#ffffff" stroke="#080a0f" stroke-width="2"/><path d="M14 10.5V14l2.4 1.6" stroke="#10141a" stroke-width="1.8" stroke-linecap="round"/>'),
-    loot_box: raw('<rect x="4" y="7" width="20" height="15" rx="2.5" fill="#f7cf47" stroke="#080a0f" stroke-width="2.2"/><path d="M4 12.2h20" stroke="#080a0f" stroke-width="2"/><rect x="11.5" y="10.4" width="5" height="3.8" rx="0.8" fill="#10141a"/>'),
-    scoop: raw('<path d="M5 9h18v7.5a5.5 5.5 0 01-5.5 5.5h-7A5.5 5.5 0 015 16.5V9z" fill="#f7cf47" stroke="#080a0f" stroke-width="2.2"/><path d="M10.5 9v6.5h12.5" fill="none" stroke="#080a0f" stroke-width="1.8"/>'),
-    style_mag: raw('<path d="M14 6.5a2.2 2.2 0 112 2.8c0 1-2 1.4-2 2.7l9.5 6.8H4.5L14 12" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'),
+  family('#ffda79', {
+    standout_car: car + 'M8 2H12',
+    randy_car: car + 'M8 9L10 4',
+    moses_car: car + 'M10 4V9',
+    wyman_car: car + 'M8 4L10 9L12 4',
+    helipad: 'M7 4V16M13 4V16M7 10H13',
+    airport: 'M10 2V18M2 11L10 6L18 11M6 18L10 15L14 18',
+    v_spawn: car,
+    vehicle: car,
+    marina: 'M10 2V13H3ZM10 5L17 13H10M2 16Q10 19 18 16',
+    mod_shop: 'M12 2Q6 2 7 9L2 15L5 18L11 12Q18 13 18 6L14 9L10 6Z',
+    pay_n_spray: 'M3 3H17V8H3ZM17 6H19V11H10V17',
+    gas_station: 'M2 17H13M4 17V3H12V17M4 9H12M12 11Q15 10 15 14T18 14V7L15 4',
+    car_wash: 'M2 16H18V11L15 8H5L2 11ZM5 3V5M10 2V5M15 3V5M5 13H6M14 13H15',
+    ev_charger: 'M12 2L4 11H10L8 18L16 8H10Z',
+    bus_stop: 'M4 3H16V15H4ZM4 10H16M7 13h.1M13 13h.1M6 15V17M14 15V17',
+    train: 'M4 3H16V13H4ZM4 9H16M10 3V9M7 13L3 18M13 13L17 18M6 16H14',
+    ferry: 'M2 11L10 8L18 11L15 16H5ZM5 10V5H15V10M10 5V2M10 8V15',
+    rental: 'M2 7A4 4 0 1 0 10 7A4 4 0 1 0 2 7M9 10L17 18M13 14L16 11M16 17L18 15',
+    car_meet: 'M2 6H12V12H2ZM4 6L5 3H9L10 6M8 15H18V9H15',
+    dealership: 'M2 4H11L18 11L11 18L2 9ZM6 8H7',
+    parking: 'M6 17V3H11A4 4 0 1 1 11 11H6',
+  });
 
-    // COLLECTIBLE CARDS
-    card: raw('<rect x="6" y="7.5" width="11.5" height="15" rx="2" transform="rotate(-10 11 15)" fill="#f5c63d" stroke="#080a0f" stroke-width="2"/><rect x="10.5" y="5.5" width="11.5" height="15" rx="2" transform="rotate(8 16 13)" fill="#ffd859" stroke="#080a0f" stroke-width="2"/>'),
-
-    // VEHICLES
-    standout_car: raw('<path d="M7.2 11.2L9.5 7.4h9l2.3 3.8 2.4.8c.9.3 1.4 1.1 1.4 2v4.6h-2.3a2.6 2.6 0 01-5.1 0h-6.4a2.6 2.6 0 01-5.1 0H3.4V14c0-.9.5-1.7 1.4-2l2.4-.8z" fill="#f7c948" stroke="#080a0f" stroke-width="2.1" stroke-linejoin="round"/><path d="M10.4 9.2h7.2l1.3 2.2H9.1l1.3-2.2z" fill="#181c24"/>'),
-    randy_car: circ('#f5c63d', '<path d="M8 13l1.6-3h8.8L20 13v4.5h-1.8v-1.2H9.8v1.2H8V13z" fill="#10141a"/>'),
-    moses_car: circ('#b47cff', '<path d="M8 13l1.6-3h8.8L20 13v4.5h-1.8v-1.2H9.8v1.2H8V13z" fill="#10141a"/>'),
-    wyman_car: raw('<path d="M7.2 11.2L9.5 7.4h9l2.3 3.8 2.4.8c.9.3 1.4 1.1 1.4 2v4.6h-2.3a2.6 2.6 0 01-5.1 0h-6.4a2.6 2.6 0 01-5.1 0H3.4V14c0-.9.5-1.7 1.4-2l2.4-.8z" fill="#c792ff" stroke="#080a0f" stroke-width="2.1" stroke-linejoin="round"/><path d="M10.4 9.2h7.2l1.3 2.2H9.1l1.3-2.2z" fill="#181c24"/>'),
-    helipad: circ('#eef2f8', '<path d="M9.6 8.2h2.8v4.5h3.2V8.2h2.8v11.6h-2.8v-4.6h-3.2v4.6H9.6V8.2z" fill="#10141a"/>'),
-    airport: sq('#dfe8f5', '<path d="M14 6l2.2 6.2 5.8 2.2v2.2l-5.8-1.2v4l2 1.6v1.6l-4.2-1-4.2 1V21l2-1.6v-4L6 16.6v-2.2l5.8-2.2L14 6z" fill="#10141a"/>'),
-    v_spawn: sq('#9aa8be', '<path d="M7.5 13.2l1.8-3.2h9.4l1.8 3.2v5.3h-2v-1.4h-9v1.4h-2v-5.3z" fill="#10141a"/>'),
-    footwear: sq('#f0c8c0', '<path d="M6.5 16.5l3-4.5 2.5 2.5 5 1c2 .4 3.5 1.3 3.5 2.8v1.2h-14v-3z" fill="#10141a"/>'),
-    hidden_pkg: raw('<rect x="5" y="7" width="18" height="14" rx="2.5" fill="#e59a45" stroke="#080a0f" stroke-width="2.1"/><path d="M5 12h18M14 7v14" stroke="#080a0f" stroke-width="1.8"/>'),
-    clothing_pickup: sq('#c8a2ff', '<path d="M9.5 7.5L6 10.5l2.2 2.5 1.8-1.4v9h8v-9l1.8 1.4 2.2-2.5-3.5-3h-2.5a2 2 0 01-4 0H9.5z" fill="#10141a"/>'),
-    bottle: raw('<path d="M12 5h4v4l2.5 3.5V22h-9v-9.5L12 9V5z" fill="#49c6ff" stroke="#080a0f" stroke-width="2.1"/>'),
-
-    // LOCAL PLACES (orange circular badges matching gta6map.io screenshot)
-    marina: circ('#f08a24', '<path d="M14 7v12M10 10.5h8M8 15.5a6 6 0 0012 0" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="7.5" r="1.5" fill="#ffffff"/>'),
-    cinema: circ('#f08a24', '<rect x="7" y="9" width="14" height="10" rx="1.8" fill="#ffffff"/><path d="M7 11.5h14" stroke="#f08a24" stroke-width="1.6"/>'),
-    city_town: circ('#f08a24', '<path d="M7.5 20V11h4v9h-4zm4.5 0V7.5h4.5V20H12zm5 0v-6.5h3.5V20H17z" fill="#ffffff"/>'),
-    fire_station: circ('#f08a24', '<path d="M14 6.5c2.8 3.2 4.8 5.6 4.8 8.7a4.8 4.8 0 01-9.6 0c0-1.6.7-3.2 1.8-4.7.3 1.4 1.1 2 1.7 2.2-.3-2.2.4-4.2 1.3-6.2z" fill="#ffffff"/>'),
-    hospital: circ('#f08a24', '<path d="M11.8 7.5h4.4v4.3h4.3v4.4h-4.3v4.3h-4.4v-4.3H7.5v-4.4h4.3V7.5z" fill="#ffffff"/>'),
-    local_landmark: circ('#f08a24', '<path d="M14 6.8l2 5.2 5.2 2-5.2 2-2 5.2-2-5.2-5.2-2 5.2-2z" fill="#ffffff"/>'),
-    police_station: circ('#f08a24', '<path d="M14 6.8l6.2 2.4v5.1c0 3.7-2.6 6.4-6.2 7.6-3.6-1.2-6.2-3.9-6.2-7.6V9.2L14 6.8z" fill="#ffffff"/>'),
-    mod_shop: sq('#f0c8c0', '<circle cx="14" cy="14" r="6.5" fill="none" stroke="#10141a" stroke-width="2.2" stroke-dasharray="3 2"/><rect x="9.5" y="11.5" width="9" height="5" rx="1.5" fill="#10141a"/>'),
-    pay_n_spray: sq('#f0c8c0', '<path d="M10 10h6v4h-3v7h-3v-7H8v-2h2v-2zm8-1l4-2v10l-4-2V9z" fill="#10141a"/>'),
-    gas_station: sq('#dfe8f5', '<rect x="8" y="7" width="9" height="14" rx="1.5" fill="#10141a"/><rect x="10" y="9" width="5" height="4" fill="#dfe8f5"/><path d="M17 10h2.2v8.5a1.5 1.5 0 003 0V12l-2-2" fill="none" stroke="#10141a" stroke-width="1.8"/>'),
-    car_wash: sq('#dfe8f5', '<path d="M7.5 15h13v4.5h-13zM9.5 11.5h9l1.5 3.5h-12z" fill="#10141a"/><circle cx="10" cy="8.5" r="1.4" fill="#10141a"/><circle cx="14" cy="7.5" r="1.6" fill="#10141a"/><circle cx="18" cy="8.5" r="1.4" fill="#10141a"/>'),
-    ev_charger: sq('#dfe8f5', '<path d="M13 6.5L8 15h4.5l-1 6.5L18.5 12h-4.5l1-5.5z" fill="#10141a"/>'),
-    bus_stop: sq('#eef2f8', '<rect x="7" y="7" width="14" height="12.5" rx="2" fill="#10141a"/><rect x="9" y="9" width="10" height="5" fill="#eef2f8"/><circle cx="10" cy="16.5" r="1.2" fill="#eef2f8"/><circle cx="18" cy="16.5" r="1.2" fill="#eef2f8"/>'),
-    train: sq('#dfe8f5', '<rect x="8" y="6.5" width="12" height="13" rx="3" fill="#10141a"/><rect x="10" y="8.5" width="8" height="4.5" fill="#dfe8f5"/><path d="M9 21l2-2h6l2 2" stroke="#10141a" stroke-width="1.8"/>'),
-    ferry: sq('#dfe8f5', '<path d="M6 16l2.5 4.5h11L22 16H6zm4-6h8v5h-8v-5zm2-3h4v3h-4V7z" fill="#10141a"/>'),
-    rental: sq('#dfe8f5', '<circle cx="11" cy="14" r="3.5" fill="none" stroke="#10141a" stroke-width="2"/><path d="M14.5 14h7M19 14v2.8M21 14v2" stroke="#10141a" stroke-width="2" stroke-linecap="round"/>'),
-
-    // WEAPONS
-    unique_weapon: raw('<path d="M4 9.5h20v4.4h-7.4l-1.3 2.5h-3.1l-.9 5.3H7l1.4-7.8H4V9.5z" fill="#f7c948" stroke="#080a0f" stroke-width="2.2" stroke-linejoin="round"/>'),
-    weapon_pickup: raw('<path d="M4 9.5h20v4.4h-7.4l-1.3 2.5h-3.1l-.9 5.3H7l1.4-7.8H4V9.5z" fill="#f2f5fa" stroke="#080a0f" stroke-width="2.2" stroke-linejoin="round"/>'),
-    armor: raw('<path d="M9 6h10l3 4v4l-2 1v7H8v-7l-2-1v-4l3-4z" fill="#49c6ff" stroke="#080a0f" stroke-width="2.1" stroke-linejoin="round"/>'),
-    weapon: sq('#f0c8c0', '<path d="M6 10.5h16v3.8h-6.2l-1 2h-2.5l-.8 4.4H8.2l1.2-6.4H6v-3.8z" fill="#10141a"/>'),
-    car_meet: sq('#7c92e8', '<path d="M7 14l2-3.5h10L21 14v4.5h-2v-1.2H9v1.2H7V14z" fill="#10141a"/>'),
-    dealership: sq('#dfe8f5', '<path d="M6.5 12h15v8.5h-15V12zm1-4h13l1.5 4h-16L7.5 8z" fill="#10141a"/><rect x="10" y="14.5" width="8" height="3.5" fill="#dfe8f5"/>'),
-    parking: circ('#f08a24', '<text x="14" y="18.5" text-anchor="middle" font-size="13" font-weight="900" fill="#ffffff" font-family="Arial">P</text>'),
-
-    // STYLE
-    clothes: sq('#f0c8c0', '<path d="M9.5 7.5L6 10.5l2.2 2.5 1.8-1.4v9h8v-9l1.8 1.4 2.2-2.5-3.5-3h-2.5a2 2 0 01-4 0H9.5z" fill="#10141a"/>'),
-    hair: sq('#f0c8c0', '<circle cx="10" cy="18.5" r="2.5" fill="none" stroke="#10141a" stroke-width="2"/><circle cx="18" cy="18.5" r="2.5" fill="none" stroke="#10141a" stroke-width="2"/><path d="M11.5 16.5L18 8M16.5 16.5L10 8" stroke="#10141a" stroke-width="2" stroke-linecap="round"/>'),
-    tattoo: sq('#f0c8c0', '<path d="M14 20.5s-6.5-4.1-6.5-8.5a3.7 3.7 0 016.5-2.4A3.7 3.7 0 0120.5 12c0 4.4-6.5 8.5-6.5 8.5z" fill="#10141a"/>'),
-    electronics: sq('#f0c8c0', '<path d="M7.5 15v-1a6.5 6.5 0 0113 0v1" fill="none" stroke="#10141a" stroke-width="2.2"/><rect x="6.5" y="14.5" width="3.5" height="6" rx="1.5" fill="#10141a"/><rect x="18" y="14.5" width="3.5" height="6" rx="1.5" fill="#10141a"/>'),
-
-    // FOOD & DRINK
-    convenience: sq('#dfe8f5', '<path d="M7 11.5h14l-1.5 8.5h-11L7 11.5zm3-1.5l2-3.5m6 3.5l-2-3.5" fill="none" stroke="#10141a" stroke-width="2" stroke-linejoin="round"/>'),
-    fast_food: sq('#dfe8f5', '<path d="M7 13a7 4.5 0 0114 0H7zm0 2.5h14v2H7zm1 3.5h12a2 2 0 01-2 2h-8a2 2 0 01-2-2z" fill="#10141a"/>'),
-    cafe: sq('#dfe8f5', '<path d="M9.5 7v14M7.5 7v5h4V7M17.5 7v14M17.5 7c2.2 0 3 2 3 4.5s-.8 3.5-3 3.5" fill="none" stroke="#10141a" stroke-width="2" stroke-linecap="round"/>'),
-    liquor: sq('#dfe8f5', '<path d="M12 6.5h4v3l2 2.5v8.5h-8V12l2-2.5v-3z" fill="#10141a"/>'),
-    bar: sq('#dfe8f5', '<path d="M7.5 8h13l-5.6 6.4V20h3v1.6h-7.8V20h3v-5.6L7.5 8z" fill="#10141a"/>'),
-    street_food: sq('#dfe8f5', '<rect x="6.5" y="9" width="15" height="9.5" rx="1.8" fill="#10141a"/><rect x="8.5" y="11" width="11" height="4" fill="#dfe8f5"/><circle cx="10" cy="20" r="1.6" fill="#10141a"/><circle cx="18" cy="20" r="1.6" fill="#10141a"/>'),
-
-    // Fallbacks
-    landmark: petalStar('#e6ebf5'),
-    business: sq('#f0c8c0', '<path d="M8 11h12l1 9.5H7L8 11zm3-1a3 3 0 016 0" fill="none" stroke="#10141a" stroke-width="2"/>'),
-    collectible: raw('<rect x="4" y="7" width="20" height="15" rx="2.5" fill="#f7cf47" stroke="#080a0f" stroke-width="2.2"/><path d="M4 12.2h20" stroke="#080a0f" stroke-width="2"/>'),
-    robbery: circ('#68de86', '<path d="M14 7l-6.8 3.6v1.6h13.6v-1.6L14 7zM7 19.2V21h14v-1.8H7z" fill="#10141a"/>'),
-    vehicle: raw('<path d="M7.2 11.2L9.5 7.4h9l2.3 3.8 2.4.8c.9.3 1.4 1.1 1.4 2v4.6H3.4V14c0-.9.5-1.7 1.4-2l2.4-.8z" fill="#f7c948" stroke="#080a0f" stroke-width="2.1"/>'),
-    stunt: raw('<path d="M4.5 21.5L23.5 8.5v13h-19z" fill="#ffffff" stroke="#080a0f" stroke-width="2.2"/>'),
-  };
+  family('#8bd6ff', {
+    clothes: 'M2 6L7 3Q10 7 13 3L18 6L16 10L14 9V17H6V9L4 10Z',
+    hair: 'M3 14A3 3 0 1 0 9 14A3 3 0 1 0 3 14M11 14A3 3 0 1 0 17 14A3 3 0 1 0 11 14M8 12L16 2M12 12L4 2',
+    tattoo: 'M10 17C-7 6 6 -1 10 6C14 -1 27 6 10 17ZM4 17L16 3',
+    electronics: 'M5 2H15V18H5ZM9 15H11',
+    convenience: bag,
+    fast_food: 'M2 9Q3 3 10 3T18 9ZM2 12H18M3 15Q10 19 17 15',
+    cafe: 'M3 7H14V12Q14 16 10 16H7Q3 16 3 12ZM14 8Q21 8 16 13H14M6 2V4M11 2V4',
+    liquor: 'M5 3H15L14 10Q10 14 6 10ZM10 12V17M6 17H14M6 7H14',
+    bar: 'M2 4H18L10 12ZM10 12V17M6 17H14M12 8L16 2',
+    street_food: 'M2 8L5 3H15L18 8ZM4 8V15H16V8M6 15V17M14 15V17M4 12H16',
+  });
 
   const CAT_ID_TO_ICON = {
     safehouses: 'safehouse',
@@ -222,6 +216,7 @@
     watches: 'watch',
     doubloons: 'loot_box',
     scoops: 'scoop',
+    'tattoo-magazines': 'style_mag',
     'style-magazines': 'style_mag',
     cards: 'card',
     standouts: 'standout_car',

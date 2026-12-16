@@ -16,6 +16,13 @@ const urls = [
 
 async function run() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lootgoblin-qa-'));
+  fs.writeFileSync(path.join(dir,'vodka.exe'),'');
+  fs.writeFileSync(path.join(dir,'dxgi.dll'),'Menyoo DX12');
+  const larp = path.join(dir,'Larp');
+  fs.mkdirSync(larp);
+  fs.writeFileSync(path.join(larp,'larp.exe'),'stub');
+  fs.writeFileSync(path.join(larp,'xinput1_4.dll'),'vise_core_bootstrap');
+  fs.writeFileSync(path.join(larp,'vise_core.dll'),'stub');
   const server = createServer({
     host: '127.0.0.1', httpPort: 0, wsPort: 0, udpPort: 0, commandUdpPort: 0,
     enableSaveWatcher: false, enableAutoPluginSync: false,
@@ -29,6 +36,16 @@ async function run() {
     server.httpServer.removeListener('request', serve);
     server.httpServer.on('request', (req, res) => {
       const url = req.url;
+      if (url === '/qa-story' && req.method === 'POST') {
+        for (const ws of server.wss.clients) {
+          ws.send(JSON.stringify({type:'extended_progress_update',extendedProgress:{
+            story:[{title:'Prologue',chapter:1,ids:['98c85f2a','62131f35']}]
+          }}));
+          ws.send(JSON.stringify({type:'checklist_update',checklist:{checklist:{lines:[{key:'story',pct:12.34}]}}}));
+        }
+        res.end('ok');
+        return;
+      }
       if (url === '/qa-disconnect' && req.method === 'POST') {
         for (const ws of server.wss.clients) ws.terminate();
         res.end('ok');
@@ -66,7 +83,7 @@ async function run() {
     const test = spawn(process.execPath, [path.join(__dirname, 'qa-live-browser.js'), ...process.argv.slice(2)], {
       stdio: 'inherit',
       env: {
-        ...process.env, QA_ISOLATED: '1', QA_URL: 'http://127.0.0.1:' + info.httpPort + '/seed',
+        ...process.env, QA_ISOLATED: '1', QA_SETUP_DIR: dir, QA_URL: 'http://127.0.0.1:' + info.httpPort + '/seed',
         QA_UDP_PORT: String(info.udpPort),
       },
     });

@@ -72,6 +72,7 @@
     renderedRowsLimit: 300,
 
     followPlayer: false,
+    followAnchor: null,
     tilesEnabled: true,
     calibration: null,
     calibrating: false,
@@ -1344,6 +1345,14 @@
     // RAGE GET_ENTITY_HEADING is counter-clockwise from North (+Y); CSS rotate() is clockwise
     const deg = ((-headingRad * 180) / Math.PI + 360) % 360;
 
+    // Accumulate small steps from the last follow position. Heading and GPS jitter
+    // must not pull the view back while the player is inspecting another area.
+    const anchor = state.followAnchor;
+    const follow = state.followPlayer && !state.map?._animatingZoom && (!anchor ||
+      Math.hypot((mapPos.u-anchor.u)*(LAND_WORLD.xMax-LAND_WORLD.xMin),
+                 (mapPos.v-anchor.v)*(LAND_WORLD.yMax-LAND_WORLD.yMin)) >= 0.75);
+    if (follow) state.followAnchor = mapPos;
+
     // Append to breadcrumb trail if moved meaningfully
     const prev = state.trail[state.trail.length - 1];
     const trailChanged = state.trailEnabled && (!prev || Math.hypot(prev.u - mapPos.u, prev.v - mapPos.v) > 0.001);
@@ -1353,7 +1362,7 @@
     }
 
     if (!state.useLeaflet) {
-      if (state.followPlayer) {
+      if (follow) {
         state.cam.x = mapPos.u;
         state.cam.y = mapPos.v;
       }
@@ -1381,7 +1390,7 @@
     }
 
     const map = state.map;
-    if (state.followPlayer && map && !map._animatingZoom) {
+    if (follow && map) {
       // Leaflet emits moveend even for a zero-distance pan. Ignore pixel rounding
       // at fractional zooms and avoid restarting a pan animation on every tick.
       // At low zoom the viewport may be wider than maxBounds. Compare the
@@ -1701,6 +1710,7 @@
     if (item.category === 'challenges') return 'stunt_jump';
     if (item.category === 'trophies') return 'kenton';
     if (item.category === 'animals') return 'hunting';
+    if (item.category === 'story') return 'story';
     if (item.category === 'side_missions') return 'side_mission';
     if (item.category === 'robberies') return sub.includes('bank') ? 'bank' : 'robbery';
     if (sub.includes('flamingo')) return 'flamingo';
@@ -1970,6 +1980,25 @@
           wy: pin ? pin.wy : undefined,
           wz: pin && Number.isFinite(pin.wz) ? pin.wz : undefined
         };
+      });
+    }
+
+    if (tabKey === 'story') {
+      const t = window.LootI18n.t;
+      const ru = window.LootI18n.getLang() === 'ru';
+      const hide = document.getElementById('story-spoilers').checked;
+      const records = ep.story || [];
+      const completed = new Set(records.flatMap(row => row.ids));
+      const catalog = ed.story || [];
+      const known = new Set(catalog.flatMap(row => row.ids));
+      return [...catalog, ...records.filter(row => !row.ids.some(id => known.has(id)))].map((row, i) => {
+        const autoDone = row.ids.some(id => completed.has(id));
+        const hidden = hide && !autoDone;
+        return {category:'story', hash:row.ids[0], autoDone,
+          name:hidden ? t('story_hidden') : (ru && row.ru || row.title),
+          rawName:hidden ? '' : row.title,
+          sub:row.chapter ? t('story_chapter') + ' ' + row.chapter : t('story_other'),
+          order:(row.chapter || 99) * 1000 + i};
       });
     }
 
@@ -2359,7 +2388,19 @@
     catch { /* In-memory matching is still available. */ }
     gallery?.rebuild();
   }
+  function renderStoryStatus() {
+    const t = window.LootI18n.t;
+    const story = state.extendedProgress?.story;
+    const pct = state.liveChecklist?.checklist?.lines?.find(line => line.key === 'story')?.pct;
+    const count = story?.reduce((sum, item) => sum + item.ids.length, 0);
+    document.getElementById('tab-cnt-story').textContent = Number.isFinite(pct)
+      ? Number(pct.toFixed(2)) + '%' : count ?? '—';
+    document.getElementById('story-options').hidden = state.activeTab !== 'story';
+    document.getElementById('story-note').textContent = story ? t('story_records') + ' · ' + count : t('story_missing');
+  }
+
   function updateTabCounts() {
+    renderStoryStatus();
     gallery?.refresh();
     renderSavedCollection();
     for (const tabKey of [
@@ -2403,6 +2444,7 @@
   function renderCatalogTable(resetLimit = false) {
     const tbody = document.getElementById('catalog-tbody');
     if (!tbody) return;
+    renderStoryStatus();
     const details = document.getElementById('unknown-finds');
     if (details) {
       const known = new Set(getExtendedTabItems('collectibles').map(item => item.hash));
@@ -2444,6 +2486,7 @@
 
     // Group cleanly by subcategory so Collectibles/Vehicles/etc. are never jumbled together
     const sorted = [...filtered].sort((a, b) => {
+      if (a.category === 'story') return a.order - b.order;
       if (a.isChallengeCategory && !b.isChallengeCategory) return -1;
       if (!a.isChallengeCategory && b.isChallengeCategory) return 1;
       if (a.isChallengeCategory && b.isChallengeCategory) return 0;
@@ -2480,7 +2523,7 @@
       cb.type = 'checkbox';
       cb.checked = collected;
       cb.setAttribute('aria-label', `Mark ${item.name}`);
-      if (item.isChallengeCategory) {
+      if (item.isChallengeCategory || item.category === 'story') {
         cb.disabled = true;
         cb.title = 'Live in-game & save progress';
       } else {
@@ -2824,7 +2867,7 @@
         }
         updateTabCounts();
         renderThresholdsAndOverall();
-        if (['weapons', 'vehicles', 'challenges', 'trophies', 'animals', 'side_missions'].includes(state.activeTab)) {
+        if (['weapons', 'vehicles', 'challenges', 'trophies', 'animals', 'side_missions', 'story'].includes(state.activeTab)) {
           renderCatalogTable(false);
         }
       } else if (msg.type === 'waypoint_updated') {
@@ -3411,6 +3454,10 @@
         renderSavedCollection();
         if (langBtn) langBtn.textContent = window.LootI18n.getLang().toUpperCase();
         syncMapButtons();
+        if (state.activeTab === 'story') {
+          state.subcatFilter = 'all';
+          renderCatalogTable();
+        }
         if (state.catalog) updateCatalogSubcatDropdown();
       }
       refreshGameStatusPill();
@@ -3756,6 +3803,8 @@
     if (followBtn) {
       followBtn.addEventListener('click', () => {
         state.followPlayer = !state.followPlayer;
+        state.followAnchor = null;
+        if (state.followPlayer && state.lastTelemetry) updatePlayerOnMap(state.lastTelemetry);
         syncMapButtons();
       });
     }
@@ -3798,6 +3847,7 @@
     });
     document.getElementById('btn-calib-submit')?.addEventListener('click', submitCalibration);
 
+    document.getElementById('story-spoilers').addEventListener('change', () => renderCatalogTable(true));
     // Catalog tabs, subcategory filter, search & smooth infinite scroll
     document.querySelectorAll('#catalog-tabs .tab').forEach((tab) => {
       tab.addEventListener('click', () => {

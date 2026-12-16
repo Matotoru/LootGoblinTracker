@@ -4,13 +4,32 @@
 
   let currentRuntimeMode = 'vodka';
   let savedDirectory = '';
+  const ru = () => window.LootI18n.getLang() === 'ru';
+  const text = (en, russian) => ru() ? russian : en;
+  const wizardText = {
+    runtime:['1 · Runtime','1 · Запуск'], folders:['2 · Folders','2 · Папки'],
+    plugin:['3 · Plugin','3 · Плагин'], sync:['4 · Sync','4 · Прогресс'], tools:['Tools','Сервис'],
+    choose:['How do you launch the game?', 'Как вы запускаете игру?'],
+    runtimeHelp:['Select the runtime you use to start the game. You can change this before saving.', 'Выберите программу, через которую запускаете игру. Выбор можно изменить до сохранения.'],
+    find:['Locate your files','Укажите папки'],
+    pathsHelp:['Next checks and saves your folders. Select the folder containing your story slots to import earlier progress.', 'Кнопка «Сохранить и далее» проверит и запомнит пути. Для импорта пройденного выберите папку с файлами сюжетных сохранений.'],
+    game:['Game folder (optional)', 'Папка игры (необязательно)'],
+    saves:['Story saves · 7952987A', 'Сюжетные сохранения · 7952987A'],
+    browse:['Browse…','Выбрать…'], back:['Back','Назад'],
+    install:['Connect the game','Подключите игру'],
+    installHelp:['Close the game before installing. If the plugin is ready, continue to sync.', 'Закройте игру перед установкой. Если плагин уже установлен и актуален, перейдите к проверке прогресса.'],
+    verify:['Check your progress','Проверьте прогресс'],
+    syncHelp:['Load a story slot. Encrypted saves require a one-time connection. The tracker checks for changes every five seconds.', 'Загрузите сюжетное сохранение. Для зашифрованных сохранений один раз подключите импорт. Трекер проверяет изменения каждые пять секунд.'],
+    enable:['Sync this profile with the game','Синхронизация этого профиля с игрой'],
+  };
 
   async function apiJson(url, opts = {}) {
     const res = await fetch(url, {
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
       ...opts,
-    });
+    }).catch(() => null);
+    if (!res) return {ok:false, data:{error:text('Tracker unavailable','Нет связи с трекером')}};
     const data = await res.json().catch(() => ({}));
     if (!res.ok && !data.error) {
       data.error = `HTTP ${res.status}`;
@@ -36,23 +55,50 @@
     const saveInput = document.getElementById('input-save-dir');
     const deployBtn = document.getElementById('btn-vodka-deploy');
 
-    if (currentRuntimeMode === 'larpcity') {
-      if (labelEl) labelEl.innerHTML = 'LARPCity Folder (<code>Larp\\</code> or <code>Larp\\bin\\</code> with <code>larp.exe</code>)';
-      if (vodkaInput) vodkaInput.placeholder = 'C:\\Games\\Larp (or Larp\\bin)';
-      if (saveInput) saveInput.placeholder = '%LOCALAPPDATA%\\larp\\data\\7952987A';
-      if (deployBtn) deployBtn.textContent = 'Install Plugin to LARPCity';
-    } else {
-      if (labelEl) labelEl.innerHTML = 'VODKA Folder (contains <code>vodka.exe</code> &amp; <code>mods\\</code>)';
-      if (vodkaInput) vodkaInput.placeholder = 'C:\\Games\\VODKA';
-      if (saveInput) saveInput.placeholder = 'C:\\Games\\VODKA\\data\\7952987A';
-      if (deployBtn) deployBtn.textContent = 'Install Plugin to VODKA';
-    }
+    const larp = currentRuntimeMode === 'larpcity';
+    const name = larp ? 'LARPCity' : 'VODKA';
+    labelEl.textContent = text('Folder with ', 'Папка с ') + (larp ? 'larp.exe (Larp / bin)' : 'vodka.exe');
+    vodkaInput.placeholder = larp ? 'C:\\Games\\Larp' : 'C:\\Games\\VODKA';
+    saveInput.placeholder = larp ? '%LOCALAPPDATA%\\larp\\data\\7952987A' : 'C:\\Games\\data\\7952987A';
+    deployBtn.textContent = text('Install plugin for ', 'Установить плагин для ') + name;
   }
 
   function renderBadges(detected, pluginSync = null) {
     const host = document.getElementById('vodka-status-pills');
     if (!host || !detected) return;
     const isLarp = (detected.runtimeMode || currentRuntimeMode) === 'larpcity';
+    const deploy = document.getElementById('btn-vodka-deploy');
+    const pause = document.getElementById('btn-plugin-pause');
+    const warning = document.getElementById('plugin-compatibility');
+    const messages = [];
+    if (detected.bridgeConflict) messages.push(text(
+      'Another LootGoblinScriptHookVI.asi is already installed. No files replaced.',
+      'Найден другой LootGoblinScriptHookVI.asi. Файлы не заменены.'));
+    if (detected.proxyConflict) messages.push(text(
+      'Installation blocked. Another loader owns xinput1_4.dll or VISE is incomplete. Restore the original VISE files before retrying.',
+      'Установка остановлена. Найден чужой xinput1_4.dll или неполный VISE. Восстановите оригинальные файлы VISE.'));
+    if (detected.customPlugins) messages.push(text(
+      'This build supports only the default VISE plugins folder.',
+      'Поддерживается только стандартная папка plugins в VISE.'));
+    else if (detected.viaVise) messages.push(text(
+      'Experimental VISE mode keeps xinput1_4.dll and loads ScriptHook VI through VISE. Check plugins/shvi/shvi.log after restarting.',
+      'Экспериментальный режим VISE сохраняет xinput1_4.dll и загружает ScriptHook VI через VISE. После перезапуска проверьте plugins/shvi/shvi.log.'));
+    if (detected.menyoo) messages.push(text(
+      'Possible Menyoo DX12 conflict. Crashes reported with the tracker plugin. Close the game and pause the plugin to test.',
+      'Возможен конфликт с Menyoo DX12. Есть сообщения о вылетах. Закройте игру и приостановите плагин для проверки.'));
+    if (detected.pluginPaused) messages.push(text(
+      'Plugin paused. Save import remains available. Live position, pickups and GPS require the plugin.',
+      'Плагин на паузе. Импорт сохранений доступен. Для позиции игрока, подбора в реальном времени и GPS включите плагин.'));
+    warning.textContent = messages.join(' ');
+    warning.hidden = !messages.length;
+    deploy.dataset.vise = String(detected.viaVise);
+    deploy.disabled = !!(detected.bridgeConflict || detected.proxyConflict || detected.customPlugins || detected.pluginPaused);
+    deploy.textContent = detected.viaVise ? text('Install via VISE','Установить через VISE') :
+      text('Install plugin for ', 'Установить плагин для ') + (isLarp ? 'LARPCity' : 'VODKA');
+    pause.hidden = !detected.asiInstalled && !detected.pluginPaused;
+    pause.dataset.paused = String(detected.pluginPaused);
+    pause.textContent = detected.pluginPaused ? text('Resume plugin','Включить плагин') :
+      text('Pause plugin','Приостановить плагин');
     const lockedPending = Boolean(pluginSync && pluginSync.status === 'locked');
     const asiWarnText = detected.asiInstalled && detected.pluginOutdated
       ? (lockedPending ? 'Auto-update pending (close game)' : 'Outdated — click Install Plugin!')
@@ -60,7 +106,7 @@
     const pills = isLarp
       ? [
           { label: 'larp.exe', ok: detected.larpExeExists },
-          { label: 'xinput1_4.dll', ok: detected.proxyDllInstalled },
+          { label: detected.viaVise ? 'VISE' : 'xinput1_4.dll', ok: detected.proxyDllInstalled || detected.viaVise },
           { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
           { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: asiWarnText },
         ]
@@ -75,7 +121,7 @@
       .map(
         (p) =>
           `<span class="status-pill ${p.ok ? 'pill-ok' : 'pill-warn'}">${p.label}: <strong>${
-            p.warnText || (p.ok ? 'Ready' : 'Not installed')
+            p.warnText || (p.ok ? text('Ready','Готово') : text('Not installed','Нет'))
           }</strong></span>`
       )
       .join('');
@@ -105,10 +151,10 @@
     const gameInput = document.getElementById('input-game-dir');
     const saveInput = document.getElementById('input-save-dir');
 
-    if (vodkaInput && !vodkaInput.value) vodkaInput.value = det.vodkaDir || '';
-    if (gameInput && !gameInput.value) gameInput.value = det.gameDir || '';
+    if (vodkaInput) vodkaInput.value = det.vodkaDir || '';
+    if (gameInput) gameInput.value = det.gameDir || '';
     savedDirectory = det.saveDir || '';
-    if (saveInput && !saveInput.value) saveInput.value = savedDirectory;
+    if (saveInput) saveInput.value = savedDirectory;
 
     applyRuntimeModeUI(det.runtimeMode || 'vodka');
     renderBadges(det, data.pluginSync || null);
@@ -193,25 +239,122 @@
     const phoneClose = document.getElementById('btn-qr-close');
     const mockBtn = document.getElementById('btn-mock-toggle');
 
-    if (setupBtn && setupModal) {
-      setupBtn.addEventListener('click', () => {
-        setupModal.classList.remove('hidden');
-        const reqMode = currentRuntimeMode;
-        refreshVodkaConfig().then(() => {
-          if (currentRuntimeMode !== reqMode) {
-            applyRuntimeModeUI(currentRuntimeMode);
-          }
-        });
-      });
+    const next = document.getElementById('btn-vodka-save');
+    const back = document.getElementById('wizard-back');
+    const note = document.getElementById('wizard-status');
+    const profile = document.getElementById('profile-sync');
+    const sync = document.getElementById('wizard-sync');
+    const output = document.getElementById('vodka-output');
+    const fields = ['vodka','game','save'].map(name=>document.getElementById('input-'+name+'-dir'));
+    const readPaths = () => ({runtimeMode:currentRuntimeMode, vodkaDir:fields[0].value.trim(),
+      gameDir:fields[1].value.trim(), saveDir:fields[2].value.trim()});
+    let step = 0, saved = '', autoSearch = false, busy = false, pluginReady = false, timer;
+    const dirty = () => saved && saved !== JSON.stringify(readPaths());
+    const ready = d => d.asiInstalled && !d.pluginOutdated && d.shviDllInstalled &&
+      (d.runtimeMode === 'larpcity' ? d.larpExeExists && (d.proxyDllInstalled || d.viaVise) : d.vodkaExeExists && !d.larpNoMods);
+    function refreshControls() {
+      back.disabled = busy || step === 0;
+      next.disabled = busy || (!saved && step < 3);
+      next.textContent = step === 1 ? text('Save & next','Сохранить и далее') :
+        step === 2 && !pluginReady ? text('Skip for now','Пропустить') :
+        step >= 3 ? text('Done','Готово') : text('Next','Далее');
+      note.textContent = busy ? text('Checking…','Проверка…') :
+        dirty() ? text('Unsaved changes','Есть изменения') :
+        !saved ? text('Settings unavailable','Настройки недоступны') :
+        !fields[0].value ? text('Paths required','Укажите пути') :
+        step===2 && !pluginReady ? text('Plugin not ready','Плагин не готов') :
+        autoSearch ? text('Auto-detect saves','Автопоиск сохранений') :
+        !savedDirectory ? text('No save folder','Нет папки сохранений') : text('Paths saved','Пути сохранены');
+      for (const tab of setupModal.querySelectorAll('[data-step]')) {
+        const n = Number(tab.dataset.step);
+        tab.disabled = busy || ([2,3].includes(n) && (!fields[0].value || !saved || !!dirty()));
+        tab.setAttribute('aria-current',n===step?'step':'false');
+      }
     }
-    if (setupClose && setupModal) {
-      setupClose.addEventListener('click', () => setupModal.classList.add('hidden'));
+    function page(n) {
+      step=n;
+      output.classList.add('hidden');
+      for (const pane of setupModal.querySelectorAll('[data-page]')) pane.hidden = Number(pane.dataset.page)!==n;
+      setupModal.querySelector('.modal-body').scrollTop=0;
+      sync.checked=profile.checked;
+      refreshControls();
+      clearInterval(timer);
+      if (step === 3) {
+        const refresh = async () => {
+          if (document.getElementById('btn-connect-saves').disabled) return;
+          const {ok,data} = await apiJson('/api/vodka/config');
+          if (step===3) showSaveStatus(ok ? data.importStatus : 'error');
+        };
+        refresh();
+        timer=setInterval(refresh,5000);
+      }
     }
-    if (setupModal) {
-      setupModal.addEventListener('click', (e) => {
-        if (e.target === setupModal) setupModal.classList.add('hidden');
-      });
+    function closeSetup() {
+      if (busy || (dirty() && !window.confirm(text('Discard unsaved folder changes?', 'Отменить несохранённые изменения путей?')))) return;
+      clearInterval(timer);
+      setupModal.classList.add('hidden');
+      setupBtn.focus();
     }
+    setupBtn.addEventListener('click', async () => {
+      if (busy) return;
+      setupModal.classList.remove('hidden');
+      document.getElementById('vodka-modal-title').textContent = text('Setup','Настройка');
+      for (const el of setupModal.querySelectorAll('[data-wiz]')) el.textContent = text(...wizardText[el.dataset.wiz]);
+      document.getElementById('btn-vodka-diagnose').textContent = text('Run diagnostics','Диагностика');
+      document.getElementById('btn-update-mapdata').textContent = text('Update map data','Обновить данные карты');
+      busy=true;
+      page(0);
+      setupModal.querySelector('.modal-body').inert=true;
+      const config = await refreshVodkaConfig();
+      setupModal.querySelector('.modal-body').inert=false;
+      busy=false;
+      saved=config ? JSON.stringify(readPaths()) : '';
+      autoSearch=!!config && !savedDirectory && !config.config?.saveDiscoveryDisabled;
+      pluginReady=!!config && ready(config.detected);
+      refreshControls();
+      if (!config) setOutput(text('Could not load settings. Reopen Setup.', 'Не удалось загрузить настройки. Откройте окно заново.'),true);
+    });
+    setupClose.addEventListener('click',closeSetup);
+    setupModal.addEventListener('click', e => { if (e.target===setupModal) closeSetup(); });
+    setupModal.addEventListener('keydown', e => { if (e.key==='Escape') closeSetup(); });
+    for (const tab of setupModal.querySelectorAll('[data-step]')) tab.addEventListener('click',()=>page(Number(tab.dataset.step)));
+    back.addEventListener('click',()=>page(step===4?0:step-1));
+    sync.addEventListener('change',()=>{ if (sync.checked!==profile.checked) profile.click(); });
+    for (const field of fields) field.addEventListener('input',refreshControls);
+    next.addEventListener('click',async () => {
+      if (busy) return;
+      if (step>=3) return closeSetup();
+      if (step!==1) return page(step+1);
+      const paths = readPaths();
+      busy=true;
+      refreshControls();
+      setupModal.querySelector('.modal-body').inert=true;
+      const patch = {...paths,setupStep:'paths'};
+      // An explicit empty saveDir disables discovery. Preserve it for untouched auto mode.
+      if (autoSearch && !paths.saveDir) delete patch.saveDir;
+      const {ok,data} = await apiJson('/api/vodka/config',{method:'POST',
+        body:JSON.stringify(patch)});
+      busy=false;
+      setupModal.querySelector('.modal-body').inert=false;
+      if (!ok || !data.ok) {
+        const errors = {
+          'vodka.exe':text('Choose the folder containing vodka.exe.', 'Выберите папку с vodka.exe.'),
+          'larp.exe':text('Choose the Larp folder or its bin folder.', 'Выберите папку Larp или Larp/bin.'),
+          gameDir:text('Game folder not found.', 'Папка игры не найдена.'),
+          saveDir:text('Save folder not found.', 'Папка сохранений не найдена.')
+        };
+        setOutput(errors[data.error] || data.error || text('Save failed','Ошибка сохранения'), true);
+        refreshControls();
+        return;
+      }
+      saved=JSON.stringify(paths);
+      savedDirectory=data.detected.saveDir;
+      autoSearch=autoSearch && !savedDirectory;
+      pluginReady=ready(data.detected);
+      renderBadges(data.detected,data.pluginSync);
+      showSaveStatus(data.importStatus);
+      page(2);
+    });
 
     if (phoneBtn) {
       phoneBtn.addEventListener('click', openPhoneModal);
@@ -260,11 +403,11 @@
 
     async function loadFolderPickerDir(dirPath) {
       if (!fpList) return;
-      fpList.innerHTML = '<div class="empty-hint">Loading folders…</div>';
+      fpList.textContent = text('Loading folders…','Загрузка папок…');
       const q = dirPath ? `?dir=${encodeURIComponent(dirPath)}` : '';
       const { ok, data } = await apiJson(`/api/vodka/list-dirs${q}`);
       if (!ok || !data || !data.ok) {
-        fpList.innerHTML = `<div class="empty-hint">Failed to open path: ${(data && data.error) || 'Error'}</div>`;
+        fpList.textContent = text('Cannot open folder. ','Не удалось открыть папку. ') + (data?.error || '');
         return;
       }
       fpState.currentDir = data.currentDir || '';
@@ -290,14 +433,19 @@
 
       if (fpCurrentBadges) {
         const badges = Array.isArray(data.currentBadges) ? data.currentBadges : [];
-        fpCurrentBadges.innerHTML = badges.length
-          ? badges.map((b) => `<span class="fp-badge">✓ ${b} detected here</span>`).join('')
-          : '<span class="muted" style="font-size:11px;">Open a folder or click "Select This Folder" to use the current path.</span>';
+        fpCurrentBadges.textContent = badges.length ? '' :
+          text('Open a subfolder or select this folder.', 'Откройте вложенную папку или выберите текущую.');
+        for (const badge of badges) {
+          const label = document.createElement('span');
+          label.className = 'fp-badge';
+          label.textContent = '✓ ' + badge;
+          fpCurrentBadges.appendChild(label);
+        }
       }
 
       const dirs = Array.isArray(data.dirs) ? data.dirs : [];
       if (!dirs.length) {
-        fpList.innerHTML = `<div class="empty-hint">${data.error ? `Cannot list folder: ${data.error}` : 'No subfolders inside this directory.'}</div>`;
+        fpList.textContent = data.error || text('No subfolders here.','Вложенных папок нет.');
         return;
       }
       fpList.innerHTML = '';
@@ -328,7 +476,18 @@
     function openFolderPicker(targetId, title, initialPath) {
       if (!fpModal) return;
       fpState.targetId = targetId;
-      fpState.title = title || 'Select Folder';
+      const runtime = currentRuntimeMode === 'larpcity' ? 'LARPCity' : 'VODKA';
+      const names = {
+        'input-vodka-dir': text(runtime + ' folder','Папка ' + runtime),
+        'input-save-dir': text('Story saves · 7952987A','Сюжетные сохранения · 7952987A'),
+        'input-game-dir': text('Game folder','Папка игры'),
+      };
+      fpState.title = names[targetId] || title || text('Select Folder','Выберите папку');
+      fpUpBtn.textContent = text('↑ Up','↑ Вверх');
+      document.getElementById('btn-fp-go').textContent = text('Go','Перейти');
+      document.getElementById('btn-fp-native').textContent = text('Windows Dialog','Окно Windows');
+      document.getElementById('btn-fp-cancel').textContent = text('Cancel','Отмена');
+      document.getElementById('btn-fp-select').textContent = text('Select This Folder','Выбрать папку');
       if (fpTitle) fpTitle.textContent = fpState.title;
       fpModal.classList.remove('hidden');
       loadFolderPickerDir(initialPath || '');
@@ -362,6 +521,7 @@
       const chosen = (fpPathInput && fpPathInput.value.trim()) || fpState.currentDir;
       if (input && chosen) {
         input.value = chosen;
+        refreshControls();
         input.dispatchEvent(new Event('change', { bubbles: true }));
       }
       closeFolderPicker();
@@ -370,7 +530,7 @@
     nativeBtn?.addEventListener('click', async () => {
       nativeBtn.disabled = true;
       const prev = nativeBtn.textContent;
-      nativeBtn.textContent = 'Opening…';
+      nativeBtn.textContent = text('Opening…','Открытие…');
       const { data } = await apiJson('/api/vodka/browse', {
         method: 'POST',
         body: JSON.stringify({ title: fpState.title, initialPath: fpState.currentDir }),
@@ -380,6 +540,7 @@
       if (data && data.path) {
         const input = document.getElementById(fpState.targetId);
         if (input) input.value = data.path;
+        refreshControls();
         closeFolderPicker();
       }
     });
@@ -400,60 +561,51 @@
         const nextMode = btn.getAttribute('data-runtime-mode') || 'vodka';
         currentRuntimeMode = nextMode;
         applyRuntimeModeUI(nextMode);
-        refreshVodkaConfigBadgesOnly(nextMode);
+        refreshControls();
       });
     });
 
-    async function refreshVodkaConfigBadgesOnly(mode) {
-      const { ok, data } = await apiJson('/api/vodka/config', {
-        method: 'POST',
-        body: JSON.stringify({ runtimeMode: mode }),
-      });
-      if (ok && data && data.detected) renderBadges(data.detected);
-    }
-
-    // Save paths
-    const saveBtn = document.getElementById('btn-vodka-save');
-    if (saveBtn) {
-      saveBtn.addEventListener('click', async () => {
-        const vodkaDir = document.getElementById('input-vodka-dir')?.value || '';
-        const gameDir = document.getElementById('input-game-dir')?.value || '';
-        const saveDir = document.getElementById('input-save-dir')?.value || '';
-        const { ok, data } = await apiJson('/api/vodka/config', {
-          method: 'POST',
-          body: JSON.stringify({ runtimeMode: currentRuntimeMode, vodkaDir, gameDir,
-            ...(saveDir.trim() || savedDirectory ? {saveDir} : {}) }),
-        });
-        if (ok) {
-          savedDirectory = data.detected.saveDir || '';
-          renderBadges(data.detected, data.pluginSync || null);
-          const syncNote = data.pluginSync && data.pluginSync.status === 'updated'
-            ? ` Auto-updated: ${data.pluginSync.updatedFiles.join(', ')}.`
-            : data.pluginSync && data.pluginSync.status === 'locked'
-              ? ' Close the game to auto-update auto_tracker.asi.'
-              : '';
-          setOutput(`Configuration saved (${currentRuntimeMode.toUpperCase()}). Save watcher updated.${syncNote}`);
-        } else {
-          setOutput(`Failed to save config: ${data.error || 'Unknown error'}`, true);
-        }
-      });
-    }
+    const pauseBtn = document.getElementById('btn-plugin-pause');
+    pauseBtn.addEventListener('click',async () => {
+      if (busy || !window.confirm(text('Close the game first. Change the plugin state for the next launch?',
+        'Сначала закройте игру. Изменить состояние плагина для следующего запуска?'))) return;
+      const paused = pauseBtn.dataset.paused !== 'true';
+      busy=true;
+      refreshControls();
+      const {ok,data} = await apiJson('/api/vodka/plugin-pause',{method:'POST',body:JSON.stringify({paused})});
+      busy=false;
+      if (ok && data.env) {
+        pluginReady=ready(data.env.detected);
+        renderBadges(data.env.detected);
+        output.classList.add('hidden');
+      } else setOutput(data.error,true);
+      refreshControls();
+    });
 
     // One-click Install Plugin to VODKA or LARPCity
     const deployBtn = document.getElementById('btn-vodka-deploy');
     if (deployBtn) {
       deployBtn.addEventListener('click', async () => {
+        if (busy) return;
+        const useVise = deployBtn.dataset.vise === 'true';
+        if (useVise && !window.confirm(text('Install experimental ScriptHook VI support in VISE plugins?',
+          'Установить экспериментальную поддержку ScriptHook VI в папку plugins VISE?'))) return;
         const vodkaDir = document.getElementById('input-vodka-dir')?.value || '';
+        busy=true;
+        refreshControls();
         deployBtn.disabled = true;
         setOutput(`Installing auto_tracker.asi & ScriptHook VI runtime (${currentRuntimeMode.toUpperCase()})…`);
         const { ok, data } = await apiJson('/api/vodka/deploy', {
           method: 'POST',
-          body: JSON.stringify({ vodkaDir, runtimeMode: currentRuntimeMode, mode: 'all' }),
+          body: JSON.stringify({ vodkaDir, runtimeMode: currentRuntimeMode, mode: 'all', useVise }),
         });
+        busy=false;
         deployBtn.disabled = false;
         if (data && data.env && data.env.detected) {
+          pluginReady=ready(data.env.detected);
           renderBadges(data.env.detected);
         }
+        refreshControls();
         setOutput(data.output || data.error || (ok ? 'Plugin installed!' : 'Deploy failed'), !ok || !data.ok);
       });
     }
@@ -584,8 +736,9 @@
       });
     }
 
-    // Initial config & mock status sync
-    refreshVodkaConfig();
+    apiJson('/api/vodka/config').then(({ok,data}) => {
+      if (ok) updateMockButton(Boolean(data.mockRunning));
+    });
   }
 
   document.addEventListener('DOMContentLoaded', initVodkaUI);

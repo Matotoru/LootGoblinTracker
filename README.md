@@ -1,79 +1,67 @@
-<p align="center">
-  <img src="dashboard/goblin-icon.png" alt="" width="88" height="88">
-</p>
-
 # LootGoblin Tracker
 
 **English** · [Русский](README.ru.md)
 
-An interactive map of Leonida and a progress tracker for GTA VI on Windows with **VODKA** or **LARPCity**. See your position, find missing collectibles and send a destination to the in-game GPS. If you’re partway through a playthrough, the tracker can read your existing story save.
+LootGoblin Tracker is a companion map and completion checklist for **GTA VI story mode on Windows**. It works with **VODKA** and **LARPCity**. Follow your character across Leonida, see what you missed in a neighborhood and send the next stop to the in-game GPS. You can start halfway through a playthrough by connecting your existing save.
 
-[**Download the stable release**](https://github.com/Matotoru/LootGoblinTracker/releases/latest) · [All releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report a problem](https://github.com/Matotoru/LootGoblinTracker/issues)
+[**Download v1.5.0 for Windows**](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.5.0/LootGoblinTracker-Portable.zip) · [Release notes](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report a problem](https://github.com/Matotoru/LootGoblinTracker/issues)
 
-## [Download 1.4.0 for Windows](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.4.0/LootGoblinTracker-Portable.zip)
+![Day map with player position, filters and chapter checklist](media/map.jpg)
 
-Back up your marks with **More → Export JSON**. Earlier versions have the export button in the top bar. Close the game and tracker, extract the archive, launch the tracker and update the plugin in Setup. Then start the game.
+## Plan a route through Leonida
 
-- **Map** and **Collection** share a new design. Open **Layers** for day and night, player trail and calibration. **More** contains sound, demo mode, phone access, coordinates and backups.
-- Collection includes 2,109 entries. 1,884 have map locations and 1,603 have an item or location image. Matches for 13 publications are provisional.
-- **Collection** has 15 categories. Scroll through covers with the mouse wheel. Discovered items appear in color. Select a card with coordinates to set GPS. Choose a destination if the item has multiple locations.
-- The Vehicles section covers 280 Standout variants. Each variant counts once across all its spawns. Weapons lists unique variants only.
-- Two flamingos share a dock in Belpoint. Look under the stairs and in the water by the red crate. Both entries share GPS in the 125-figure guide.
-- The plugin tracks supported pickups during play. Other supported progress imports after saving. Some entries still lack a photo or an exact game ID match. **Locations** lists guide points and **Progress** shows game records. Passing a marker does not count as a pickup.
-- Basketball hoops remain on the map for manual marks. Automatic hoop tracking is disabled. Unidentified IDs remain in the tracker and are hidden from the album.
+Search for a place or turn on just the categories you want. Hide found items, switch between day and night, add a note with a right-click or build a route with several stops. **Follow Player** lets you pan away while standing still and centers the map again when you move. You can turn the trail off in **Layers**.
 
-## First launch
+Select **Waypoint** on a marker to send it to the game. Clear it manually or let the tracker dismiss it when you get within 20 metres. The split view keeps your checklist next to the map. You can also give either one the full window.
 
-1. Close the game. Download **LootGoblinTracker-Portable.zip** from the release assets and extract the entire archive. Node.js and Python are included.
-2. Run **LootGoblinTracker.exe**. The map opens in your browser. If port 8080 is busy, the tracker looks for a free port through 8089 and remembers it. Use the purple goblin in the Windows tray to reopen the map. Browser storage is separate for each port, so you may need **More → Import JSON** to transfer manual marks.
-3. Open **Setup** on the gaming PC. Choose your runtime and use **Browse…** to select the folders below. Check the detected save folder, especially if you have multiple installations.
-4. Click **Save Paths**, then **Install Plugin** for your runtime. For encrypted saves, select **Connect save import** and confirm the download of the save reader data. The tracker reads saves locally without modifying them.
-5. Enable **Game sync** for the selected profile. Start the game and load your story. Your position should appear on the map.
+## Browse the collection
 
-| Runtime | Installation folder | Typical save folder |
+![Collection categories](media/collection.jpg)
+
+Scroll through 15 categories with the mouse wheel. Open a category to compare discovered items in color with missing ones in grayscale. Cards include photos, directions, stats and map locations where available. Choose a location to set GPS directly from the album.
+
+- **280 Standout vehicles** each count once, even when they have several spawn points. A known variant can be recognized in the saved collection or garage. Driving a standard model does not unlock its variants.
+- **Unique weapons** have their own checklist. Seeing an item in a shop is insufficient to confirm ownership.
+- **125 flamingos** are covered alongside cards, publications, watches and other collectibles. Use **Progress** for game records and **Locations** for guide points.
+
+![Standout vehicle gallery with stats and a GPS destination](media/vehicles.jpg)
+
+## How progress works
+
+| Source | What you see |
+| --- | --- |
+| Live plugin | Player position and supported pickups during play. Walking past a marker does not mark it found. |
+| Story save | Completed missions by chapter, the game's story percentage, known collection entries and supported activities. The tracker checks the most recently written story slot at startup and every five seconds. |
+| Manual marks | Correct a checklist entry, record a location without a confirmed game ID or enter the completed playlist count. Random events still require manual marks. |
+
+**Story** hides future titles by default. Some missions have several completion records, so the percentage comes from the game. The checklist also covers gang operations, robberies, challenges, trophies, animals and side missions. Some items still lack a confirmed location, image or automatic match.
+
+## Set up the tracker
+
+1. Close the game. Download **LootGoblinTracker-Portable.zip** and extract the entire folder. Node.js and Python are bundled. The source archive omits required runtime files.
+2. Launch **LootGoblinTracker.exe**. Supported browsers open a separate app window. Use the purple goblin in the Windows tray to reopen it or select **Open in browser** for a regular tab.
+3. On the gaming PC, open **Setup → Runtime**. Choose your runtime, then select the folders and click **Save & next**.
+
+| Runtime | Installation folder | Typical story saves |
 | --- | --- | --- |
 | VODKA | Folder containing `vodka.exe` | `data\7952987A` under the game folder |
 | LARPCity | `Larp` or `Larp\bin` | `%LOCALAPPDATA%\larp\data\7952987A` |
 
-## What counts automatically?
+4. Install the plugin with the game closed. Under **Sync**, enable **Game sync** for the selected profile. For encrypted saves, select **Connect save import** and confirm the one-time download of reader data. Saves are read locally and remain unchanged.
+5. Start the game and load a story slot. Check the import status under **Sync**. If an item is missing, save the game and wait for the next check.
 
-| When | What the tracker records |
-| --- | --- |
-| During play | The plugin reports player position, supported pickups and recognized base vehicles you drive. Walking past a marker does not mark it as found. |
-| After a save | The tracker checks for the most recently written story save at startup and every five seconds. It imports supported discoveries and activities, including items the plugin cannot report live. Progress from different story slots is kept separate. |
-| By hand | You can correct individual marks and track locations without a confirmed game ID. Enter the number of completed playlists separately from the posters you found. |
+## Profiles, second screens and updates
 
-**Standout vehicles** count when a known variant appears in the saved vehicle collection or garage. A car already listed in the collection does not need to stay in the garage. Driving the base model alone does not unlock its Standout variants.
+- Filters and manual marks are stored per profile in your browser. The tracker uses an available port from 8080 to 8089. Before switching browsers or ports, or updating the tracker, use **More → Export JSON**. Restore marks with **Import JSON**.
+- Open **More → Phone** to view the map on another device on your network. Generating the QR code sends the local tracker URL to QRServer. Keep GPS, setup and calibration on the gaming PC. For OBS, copy the overlay URL from **Setup → Tools**.
+- Use **Tools** for diagnostics, application updates and map data updates. When updating manually, close the game and tracker, extract the complete ZIP and check the plugin status before restarting.
 
-**Discovery and ownership** are tracked separately. Seeing a unique weapon in a shop does not by itself confirm ownership. The 35 completion goals have their own requirements, so the number of entries in a catalog can differ from the number that counts toward 100%.
+## Mod compatibility
 
-### [1.3.6](https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.6) · Map hotfix
+- **VISE on LARPCity** requires the original working VISE loader and the default `plugins` folder. Restore VISE first if an older installer replaced its `xinput1_4.dll`. Select **Install via VISE** to try the experimental loader. Check `vise.log` and `plugins/shvi/shvi.log` after launch. Unknown proxies block installation. Look for backup files ending in `.lootgoblin.bak` or numbered variants.
+- **Menyoo DX12** users have reported crashes with the tracker plugin. Close the game and use **Setup → Plugin → Pause plugin** to compare launches. Save import remains available while paused. Live position, pickups and GPS require the plugin. In-game compatibility with these mods is still under investigation.
 
-Follow Player now keeps the map still when repeated position updates land on the same pixel. Local map tiles appear without fading during zoom changes. The plugin and save format are unchanged. Restart the tracker and refresh the browser tab after updating from 1.3.5.
-
-### New in [1.3.5](https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.3.5)
-
-The plugin checks 1,608 collectible IDs in six batches. A full pass takes roughly one second. A pickup appears before saving only when the game updates its individual counter. Other supported finds appear after the game writes a story save.
-
-**Game collection** above the checklist lists people, animals, vehicles, weapons and equipment discovered in the latest story save. Entries with no known name show their ID. Check the installed version and open GitHub at the bottom of the filter sidebar.
-
-## Using the tracker
-
-- **Map and GPS** — Search by name, filter categories, plan a route, hide found items or turn off the player trail. Open a marker and select **Waypoint** to set a removable GPS destination. The tracker clears it within 20 metres. Right-click the map to add a note.
-- **Checklist** — Browse collectibles, vehicles, gang operations, robberies, weapons, challenges, trophies, animals and side missions. Jump to the map from entries with known locations. Hideout cards also list valuables.
-- **Profiles and backups** — Filters and trail settings are remembered per profile in the current browser. Use **Export JSON** before changing browsers and **Import JSON** in the destination profile. **Reset Manual** clears manual corrections and the playlist count while keeping automatic progress.
-- **Phone and OBS** — Select **More → Phone** to view the map and progress on your local network. Opening this panel sends the local tracker URL to QRServer to generate the QR code. Use the gaming PC for GPS, calibration and setup. For an OBS browser source, copy the overlay URL from **Setup**.
-- **Updates** — In **Setup**, use **Check Updates** for the application and **Update Map Data** for locations and catalog data. Enable **Beta Update Notifications** to see prereleases.
-
-## Troubleshooting
-
-| Symptom | What to check |
-| --- | --- |
-| The map opens but the player is missing | Check the selected runtime and installation folder. Close the game, reinstall the plugin and restart the game. |
-| Existing progress is missing | Check **Game sync**, the save folder and the import status in **Setup**. If the save is encrypted, connect save import. |
-| A pickup hasn’t appeared | Make a story save, wait for the next check and look in the catalog. A known item may still lack a confirmed map location. |
-
-If the problem persists, run **Setup → Run Diagnostics** and [open an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new). Include your tracker version, runtime, steps to reproduce and the relevant diagnostic lines. Remove private paths and never attach keys or saves.
+If you [open an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new), include the version, runtime, steps to reproduce and relevant diagnostic lines. Remove private paths and keep keys and save files private.
 
 ## Development
 

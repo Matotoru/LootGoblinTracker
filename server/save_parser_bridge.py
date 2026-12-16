@@ -260,6 +260,35 @@ def owned_variant_ids(save):
     return {norm_hash(key) for key in kits}
 
 
+def story_catalog():
+    # Chapter order from the local story flow. IDs are completion records, not flow nodes.
+    return json.loads(Path(__file__).with_name("story_missions.json").read_text(encoding="utf-8"))
+
+
+def read_story(raw):
+    import tasks
+    return story_progress(tasks.records(tasks.fl.Save(raw)))
+
+
+def story_progress(records):
+    # A title may have several parts or mutually exclusive variants. Keep the
+    # actual records and let the game supply the percentage independently.
+    import tasks
+    completed = {norm_hash(h) for h, kind in records if kind in (1, 3)}
+    completed.discard(None)
+    rows = []
+    for mission in story_catalog():
+        matches = [h for h in mission["ids"] if h in completed]
+        if matches:
+            rows.append({**mission, "ids": matches})
+            completed.difference_update(matches)
+    if completed:
+        titles = tasks._titles()
+        for h in sorted(completed):
+            rows.append({"title": titles.get(int(h, 16)) or "0x" + h, "ids": [h], "chapter": 0})
+    return rows
+
+
 def extract_from_jsav_bytes(jsav_bytes):
     items = []
     unnamed = []
@@ -616,6 +645,13 @@ def extract_from_jsav_bytes(jsav_bytes):
     except Exception:
         pass
 
+    try:
+        extended_progress["story"] = read_story(jsav_bytes)
+    except Exception as exc:
+        # Keep other categories available on older saves with no story block.
+        extended_progress["storyError"] = type(exc).__name__
+        extended_progress["storyUnavailable"] = True
+
     # Inventory ownership does not depend on a second, optional compendium read.
     for group, keys in (
         ("weapons", sorted(owned_kits)),
@@ -940,6 +976,7 @@ def build_catalog_meta():
         "unnamedCollectibles": [key for key in unnamed if key not in resolved],
         "weapons": {"unique": unique_weapons_out, "standard": standard_weapons_out},
         "sideMissions": side_missions_out,
+        "story": story_catalog(),
     }
 
 

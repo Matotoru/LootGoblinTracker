@@ -89,16 +89,14 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 1. Распакуйте ВСЮ папку из архива куда угодно (например, на рабочий стол или D:\Games\LootGoblinTracker).
    Не запускайте .exe прямо изнутри ZIP!
 2. Запустите LootGoblinTracker.exe.
-   - Автоматически откроется карта в браузере (порт 8080 или свободный порт до 8089), а иконка фиолетового гоблина появится в трее (возле часов).
-3. В окне карты нажмите кнопку "⚙ Setup" (справа сверху):
-   - Выберите ваш рантайм: VODKA (mods\) или LARPCity (Larp\bin\).
-   - Через "Browse…" укажите папку с VODKA (где лежит vodka.exe) или папку Larp / Larp\bin (где лежит larp.exe).
-   - Напротив Saves укажите папку сейвов (data\7952987A или %LOCALAPPDATA%\larp\data\7952987A).
-   - Нажмите "Save Paths" -> "Install Plugin to VODKA / LARPCity".
-4. Запустите игру через VODKA или LARPCity (series-x.cmd / series-s.cmd).
-   - Плагин отслеживает перемещение и проверяет 1 608 предметов. Подбор засчитывается до сохранения,
-     если игра сразу сообщает количество найденных предметов с этим ID.
-   - Блок «Коллекция в игре», Standout и находки без такого сигнала обновляются только после сохранения.
+   Карта откроется в отдельном окне или вкладке. Значок трекера появится в трее Windows.
+3. Откройте Setup / Настройка. Выберите VODKA или LARPCity.
+   На шаге «Папки» укажите папку с vodka.exe или Larp\bin и папку сюжетных сохранений.
+   Обычно это data\7952987A для VODKA или %LOCALAPPDATA%\larp\data\7952987A для LARPCity.
+   Нажмите «Сохранить и далее» (Save & next). Устанавливайте плагин при закрытой игре.
+   Если уже используете VISE с LARPCity, режим установки через VISE экспериментальный.
+4. На шаге «Прогресс» включите синхронизацию с игрой. Запустите игру и загрузите сюжет.
+   Плагин передаёт позицию и поддерживаемые находки. Сюжет и часть коллекций обновляются после сохранения.
 5. Если сохранение зашифровано, нажмите «Подключить сохранения» в настройках трекера на игровом ПК.
    Подтвердите загрузку проверенных данных формата. Сохранения остаются на вашем ПК.
    Уже настроенный Save Garage распознаётся автоматически. Трекер читает последний сюжетный слот.
@@ -107,9 +105,8 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
    Standout засчитываются по известным идентификаторам вариантов в справочнике и гараже.
    После автосохранения прогресс обновляется. Часть достижений отмечается вручную.
 
-По желанию:
-- В "⚙ Setup" кнопка "↻ Update Map Data" обновляет точки карты напрямую с GitHub.
-- Если что-то не работает, там же нажмите "Run Diagnostics" и скиньте текст отчёта.
+В разделе «Сервис» доступны обновление карты и диагностика.
+Перед отправкой отчёта удалите личные пути. Не публикуйте сохранения или ключи.
 "@
 [System.IO.File]::WriteAllText((Join-Path $stageDir "README-Инструкция.txt"), $readmeText, [System.Text.UTF8Encoding]::new($true))
 
@@ -117,6 +114,7 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 Copy-DirRecursive "dashboard"
 Copy-ItemExact "README.md"
 Copy-ItemExact "README.ru.md"
+foreach ($preview in @('map','collection','vehicles')) { Copy-ItemExact "media\$preview.jpg" }
 Copy-ItemExact "runtime\gallery\covers.png"
 Copy-ItemExact "vendor\save-garage\ui\art\texture-sunset-palms-1600.webp"
 Copy-ItemExact "vendor\save-garage\ui\art\pictures.js"
@@ -200,7 +198,7 @@ foreach ($vf in $vendorFiles) {
 $meta = & $reader -B (Join-Path $stageDir 'server\save_parser_bridge.py') --catalog-meta
 if ($LASTEXITCODE) { throw 'Could not load packaged save reader' }
 $catalog = $meta | ConvertFrom-Json
-if (!$catalog.ok -or !$catalog.animals.Count -or !$catalog.sideMissions.Count -or $catalog.trophies.Count -ne 55 -or $catalog.standouts.Count -ne 280 -or $catalog.collectionDetails.flamingos.places.PSObject.Properties.Name.Count -ne 125 -or $catalog.extraCollectibles.Count -ne 194 -or $catalog.unnamedCollectibles.Count -ne 54 -or
+if (!$catalog.ok -or $catalog.story.Count -ne 94 -or !$catalog.animals.Count -or !$catalog.sideMissions.Count -or $catalog.trophies.Count -ne 55 -or $catalog.standouts.Count -ne 280 -or $catalog.collectionDetails.flamingos.places.PSObject.Properties.Name.Count -ne 125 -or $catalog.extraCollectibles.Count -ne 194 -or $catalog.unnamedCollectibles.Count -ne 54 -or
     $catalog.collectionDetails.style.items.PSObject.Properties.Name.Count -ne 47 -or
     $catalog.collectionDetails.scans.items.PSObject.Properties.Name.Count -ne 146 -or
     $catalog.collectionDetails.flamingos.items.PSObject.Properties.Name.Count -ne 125 -or

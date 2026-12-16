@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GTA VI (VODKA) — 100% Auto-Tracker &amp; Leonida Map</title>
+  <title>LootGoblin Tracker · Leonida</title>
   <link rel="icon" type="image/x-icon" href="favicon.ico" />
   <link rel="icon" type="image/png" sizes="128x128" href="goblin-icon.png" />
   <link
@@ -205,8 +205,13 @@
             <button class="tab" data-tab="side_missions">
               <span data-i18n="tab_sidemissions">Side Missions</span> <span class="tab-count" id="tab-cnt-side_missions">0/0</span>
             </button>
+            <button class="tab" data-tab="story"><span data-i18n="story_tab">Story</span> <span class="tab-count" id="tab-cnt-story">—</span></button>
           </div>
 
+          <div id="story-options" hidden>
+            <label><input type="checkbox" id="story-spoilers" checked> <span data-i18n="story_hide">Hide future titles</span></label>
+            <span id="story-note" role="status"></span>
+          </div>
           <details id="saved-collection" hidden>
             <summary></summary>
             <div></div>
@@ -292,55 +297,77 @@
   <div class="modal-backdrop hidden" id="vodka-modal" role="dialog" aria-modal="true" aria-labelledby="vodka-modal-title">
     <div class="modal-card modal-card-lg">
       <div class="modal-header">
-        <h3 id="vodka-modal-title">⚙ VODKA / LARPCity Setup, Plugin Installer &amp; Diagnostics</h3>
+        <h3 id="vodka-modal-title">Setup</h3>
         <button class="btn-icon" id="btn-vodka-close" aria-label="Close">×</button>
       </div>
+      <div class="wizard-tabs">
+        <button type="button" data-step="0" data-wiz="runtime">1 · Runtime</button>
+        <button type="button" data-step="1" data-wiz="folders">2 · Folders</button>
+        <button type="button" data-step="2" data-wiz="plugin">3 · Plugin</button>
+        <button type="button" data-step="3" data-wiz="sync">4 · Sync</button>
+        <button type="button" data-step="4" data-wiz="tools">Tools</button>
+      </div>
       <div class="modal-body">
-        <p class="modal-desc">
-          Manage your <strong>VODKA</strong> or <strong>LARPCity</strong> installation without PowerShell or CMD. Choose your runtime below, pick your folders, install the telemetry plugin in one click, or run diagnostics.
-        </p>
-
+        <section data-page="0">
+          <h4 data-wiz="choose"></h4>
+          <p data-wiz="runtimeHelp"></p>
         <div class="runtime-switcher" role="group" aria-label="Runtime Mode" id="runtime-mode-switcher">
           <button type="button" class="btn btn-sm active" data-runtime-mode="vodka">VODKA (mods\)</button>
           <button type="button" class="btn btn-sm" data-runtime-mode="larpcity">LARPCity (Larp\bin\)</button>
         </div>
 
-        <div class="status-pills" id="vodka-status-pills"></div>
-
+        </section>
+        <section data-page="1" hidden>
+          <h4 data-wiz="find"></h4>
+          <p data-wiz="pathsHelp"></p>
         <div class="setup-grid">
           <label class="setup-field">
             <span id="label-runtime-dir">VODKA Folder (contains <code>vodka.exe</code> &amp; <code>mods\</code>)</span>
             <div class="setup-input-row">
               <input type="text" id="input-vodka-dir" placeholder="C:\Games\VODKA" />
-              <button class="btn btn-sm" type="button" data-browse-target="input-vodka-dir" data-browse-title="Select VODKA / LARPCity folder">Browse…</button>
+              <button class="btn btn-sm" type="button" data-wiz="browse" data-browse-target="input-vodka-dir" data-browse-title="Select VODKA / LARPCity folder">Browse…</button>
             </div>
           </label>
 
           <label class="setup-field">
-            <span>GTA VI Game Folder (optional, for <code>ttdb_graphics.ttpf</code> check)</span>
+            <span data-wiz="game">Game folder (optional)</span>
             <div class="setup-input-row">
               <input type="text" id="input-game-dir" placeholder="F:\Games\GTA VI" />
-              <button class="btn btn-sm" type="button" data-browse-target="input-game-dir" data-browse-title="Select GTA VI game folder">Browse…</button>
+              <button class="btn btn-sm" type="button" data-wiz="browse" data-browse-target="input-game-dir" data-browse-title="Select GTA VI game folder">Browse…</button>
             </div>
           </label>
 
           <label class="setup-field">
-            <span>VODKA Saves Folder (auto-detected <code>7952987A</code>)</span>
+            <span data-wiz="saves">Story saves</span>
             <div class="setup-input-row">
               <input type="text" id="input-save-dir" placeholder="%LOCALAPPDATA%\larp\data\7952987A" />
-              <button class="btn btn-sm" type="button" data-browse-target="input-save-dir" data-browse-title="Select VODKA 7952987A save folder">Browse…</button>
+              <button class="btn btn-sm" type="button" data-wiz="browse" data-browse-target="input-save-dir" data-browse-title="Select VODKA 7952987A save folder">Browse…</button>
             </div>
           </label>
         </div>
 
+        </section>
+        <section data-page="2" hidden>
+          <h4 data-wiz="install"></h4>
+          <p data-wiz="installHelp"></p>
+          <div class="status-pills" id="vodka-status-pills"></div>
+          <p id="plugin-compatibility" role="status" hidden></p>
+          <button type="button" class="btn btn-sm" id="btn-plugin-pause" hidden></button>
+
+          <button class="btn btn-sm btn-accent" id="btn-vodka-deploy">Install Plugin to VODKA</button>
+        </section>
+        <section data-page="3" hidden>
+          <h4 data-wiz="verify"></h4>
+          <p data-wiz="syncHelp"></p>
+          <label><input id="wizard-sync" type="checkbox"> <span data-wiz="enable"></span></label>
         <div class="setup-actions-row">
           <button class="btn btn-sm" id="btn-connect-saves" data-i18n="save_connect">Connect save import</button>
           <span id="save-import-status" role="status"></span>
         </div>
         <small>Based on Save Garage by NotHGM (<a href="https://github.com/NotHGM/save-garage" target="_blank" rel="noopener">https://github.com/NotHGM/save-garage</a>)</small>
-        <div class="setup-actions-row">
-          <button class="btn btn-sm" id="btn-vodka-save">Save Paths</button>
-          <button class="btn btn-sm btn-accent" id="btn-vodka-deploy">Install Plugin to VODKA</button>
+        </section>
+        <section data-page="4" hidden>
+          <div class="setup-actions-row">
           <button class="btn btn-sm" id="btn-vodka-diagnose">Run Diagnostics</button>
           <button class="btn btn-sm" id="btn-update-mapdata" title="Fetch latest locations, screenshots, descriptions &amp; hashes from GitHub">↻ Update Map Data</button>
           <button class="btn btn-sm" id="btn-check-app-update" data-i18n="btn_check_updates" title="Check GitHub for new tracker updates right now">↻ Check Updates</button>
@@ -369,7 +396,15 @@
           </div>
         </div>
 
-        <pre class="setup-output hidden" id="vodka-output"></pre>
+        </section>
+      </div>
+      <div class="wizard-bottom">
+        <pre class="setup-output hidden" id="vodka-output" tabindex="0"></pre>
+        <div class="wizard-controls">
+          <button class="btn" id="wizard-back" data-wiz="back">Back</button>
+          <span id="wizard-status" role="status"></span>
+          <button class="btn active" id="btn-vodka-save">Next</button>
+        </div>
       </div>
     </div>
   </div>
