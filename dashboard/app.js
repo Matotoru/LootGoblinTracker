@@ -250,7 +250,7 @@
     const map = L.map(container, {
       crs: L.CRS.Simple,
       minZoom: -0.5,
-      maxZoom: 6,
+      maxZoom: 9,
       zoomSnap: 0.25,
       // Local canvas tiles are painted synchronously. Do not fade the background through them.
       fadeAnimation: false,
