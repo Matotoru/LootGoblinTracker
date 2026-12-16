@@ -815,6 +815,20 @@
     };
     renderKvHost();
 
+    if (visitRadii.has(m.subcatKey)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'preset-btn gta6-visit-btn';
+      button.title = window.LootI18n.t('visit_hint');
+      button.dataset.visitKey = visitKey(m);
+      refreshVisitButton(m, button);
+      button.addEventListener('click', () => {
+        if (state.switchingProfile || button.dataset.visitKey !== visitKey(m)) return;
+        void saveVisit(m, !isVisited(m), 'manual');
+      });
+      popupEl.querySelector('.gta6-meta-table').appendChild(button);
+    }
+
     const foundBtn = popupEl.querySelector('.gta6-found-btn');
     if (m.guideOnly) foundBtn?.remove();
     else if (foundBtn) {
@@ -1130,7 +1144,7 @@
           const cp = map.latLngToContainerPoint(latlng);
           const drawX = cp.x - originContainer.x;
           const drawY = cp.y - originContainer.y;
-          const isFound = isMarkerFound(m);
+          const isFound = isMarkerFound(m) || isVisited(m);
           const kind = window.GTA6Icons ? window.GTA6Icons.classifyMarker(m) : 'landmark';
           const sprite = this._atlas.get(kind);
           const imgCanvas = sprite && sprite.ready ? (isFound ? sprite.found : sprite.normal) : null;
@@ -2707,7 +2721,107 @@
     txt.textContent = window.LootI18n ? window.LootI18n.t(i18nKey, fallback) : fallback;
   }
 
+  // Visits are independent of purchases, robberies and collectible progress.
+  const visitRadii = new Map();
+  for (const key of ['safehouses', 'garages', 'mod-shops', 'pay-n-spray', 'gas-stations',
+    'car-washes', 'car-dealerships', 'parking-garages', 'marinas', 'hospitals',
+    'fire-stations', 'police-stations', 'airports', 'trains', 'ferries', 'helipads']) {
+    visitRadii.set(key, 18);
+  }
+  for (const key of ['clothes', 'footwear', 'hair', 'tattoos', 'electronics', 'gun-stores',
+    'convenience', 'fast-food', 'cafes', 'liquor', 'bars', 'street-food', 'gyms', 'clubs',
+    'cinemas', 'bus-stops', 'local-landmarks', 'rentals']) {
+    visitRadii.set(key, 10);
+  }
+  for (const key of ['chargers', 'fuel-pumps']) visitRadii.set(key, 5);
+
+  let visitMarkers = [];
+  let visitCandidate = null;
+  let lastVisitSample = 0;
+
+  function visitKey(marker) {
+    return ['visits', state.slotId || 'local', marker.subcatKey, marker.id].join(':');
+  }
+
+  function isVisited(marker) {
+    return visitRadii.has(marker.subcatKey) && !!state.progressMap.get(visitKey(marker))?.collected;
+  }
+
+  function refreshVisitButton(marker, button) {
+    const checked = isVisited(marker);
+    button.classList.toggle('active', checked);
+    button.setAttribute('aria-pressed', String(checked));
+    button.textContent = (checked ? '☑ ' : '☐ ') + window.LootI18n.t('visited');
+  }
+
+  async function saveVisit(marker, collected, source) {
+    const itemKey = visitKey(marker);
+    const previous = state.progressMap.get(itemKey);
+    const record = {
+      itemKey, category: 'visits', item_hash: marker.id, item_name: marker.name,
+      slotId: state.slotId || null, collected, source, updatedAt: Date.now()
+    };
+    state.progressMap.set(itemKey, record);
+    try {
+      await window.VodkaDB.setProgressItem(record);
+    } catch {
+      if (state.progressMap.get(itemKey) !== record) return;
+      if (previous) state.progressMap.set(itemKey, previous);
+      else state.progressMap.delete(itemKey);
+      showToast(window.LootI18n.t('visit_error'));
+    }
+    if (visitKey(marker) !== itemKey) return;
+    const button = document.querySelector('.gta6-visit-btn');
+    if (button?.dataset.visitKey === itemKey) refreshVisitButton(marker, button);
+    state.refreshSidebarCounts?.();
+    renderMarkers();
+  }
+
+  function trackVisit(msg) {
+    if (!localDashboard || !state.gameSync || state.switchingProfile || msg.source === 'mock_player' ||
+        !Number.isFinite(msg.x) || !Number.isFinite(msg.y) || !visitMarkers.length) {
+      visitCandidate = null;
+      return;
+    }
+    const now = performance.now();
+    if (now - lastVisitSample < 200) return;
+    if (now - lastVisitSample > 1500) visitCandidate = null;
+    lastVisitSample = now;
+    let nearest = null;
+    let bestDistance = Infinity;
+    for (const marker of visitMarkers) {
+      const dx = marker.wx - msg.x;
+      const dy = marker.wy - msg.y;
+      const distance = dx * dx + dy * dy;
+      if (distance > visitRadii.get(marker.subcatKey) ** 2 || distance >= bestDistance) continue;
+      if (Number.isFinite(marker.wz) && Number.isFinite(msg.z) && Math.abs(marker.wz - msg.z) > 10) continue;
+      nearest = marker;
+      bestDistance = distance;
+    }
+    if (!nearest || state.progressMap.has(visitKey(nearest))) {
+      visitCandidate = null;
+      return;
+    }
+    const pin = state.progressMap.get(makeItemKey(nearest.category, nearest.id));
+    if (pin?.source === 'manual' && !pin.collected) {
+      visitCandidate = null;
+      return;
+    }
+    const driving = Boolean(msg.in_vehicle);
+    const drift = driving ? 3 : 7;
+    if (visitCandidate?.marker !== nearest || visitCandidate.driving !== driving ||
+        Math.hypot(msg.x - visitCandidate.x, msg.y - visitCandidate.y) > drift) {
+      visitCandidate = { marker: nearest, driving, x: msg.x, y: msg.y, since: now };
+      return;
+    }
+    if (now - visitCandidate.since >= (driving ? 6000 : 4000)) {
+      visitCandidate = null;
+      void saveVisit(nearest, true, 'visit');
+    }
+  }
+
   function handleTelemetry(msg) {
+    trackVisit(msg);
     state.lastTelemetry = msg;
     state.lastTelemetryAt = Date.now();
     refreshGameStatusPill();
@@ -2896,6 +3010,7 @@
     };
 
     state.ws.onclose = () => {
+      visitCandidate = null;
       if (state.wsPingTimer) {
         clearInterval(state.wsPingTimer);
         state.wsPingTimer = null;
@@ -2967,7 +3082,7 @@
         btn.type = 'button';
         btn.className = 'map-search-item';
         const svgHtml = window.GTA6Icons ? window.GTA6Icons.getMarkerSvg(m) : '';
-        const foundBadge = isMarkerFound(m) ? '<span class="map-search-found">✓</span>' : '';
+        const foundBadge = (isMarkerFound(m) || isVisited(m)) ? '<span class="map-search-found">✓</span>' : '';
         btn.innerHTML = `
           <span class="map-search-item-icon">${svgHtml}</span>
           <span class="map-search-item-text">
@@ -3122,6 +3237,7 @@
       const current = ++revision;
       setProfileSync();
       state.switchingProfile = true;
+      visitCandidate = null;
       select.setAttribute('aria-busy','true');
       state.map?.closePopup?.();
       try {
@@ -4514,6 +4630,9 @@
         for (const m of state.markers) {
           if (!m.alternate && isMarkerFound(m)) {
             foundBySubcat.set(m.subcatKey, (foundBySubcat.get(m.subcatKey) || 0) + 1);
+          } else if (!m.alternate && isVisited(m)) {
+            // A visit counts in the sidebar without marking the activity completed.
+            foundBySubcat.set(m.subcatKey, (foundBySubcat.get(m.subcatKey) || 0) + 1);
           }
         }
         // Also merge live synced catalog counts (collectibles, vehicles, weapons, gang_operations, robberies)
@@ -4613,6 +4732,9 @@
     }
     renderMarkers();
 
+    visitMarkers = state.markers.filter(marker => visitRadii.has(marker.subcatKey) &&
+      Number.isFinite(marker.wx) && Number.isFinite(marker.wy) && marker.id);
+
     // Thresholds
     state.thresholds = Array.isArray(thresholdsData) ? thresholdsData : thresholdsData?.thresholds || [];
 
@@ -4654,9 +4776,14 @@
       if (!sp) return;
       if (sp.appVersion) document.getElementById('project-version').textContent = 'v' + sp.appVersion;
       state.lastServerProgress = sp;
+
+      if (state.slotId !== (sp.slotId || null)) {
+        visitCandidate = null;
+        state.map?.closePopup?.();
+      }
       state.slotId = sp.slotId || null;
       for (const [key, item] of state.progressMap) {
-        if (item.source === 'manual' || item.source === 'import') continue;
+        if (item.category === 'visits' || item.source === 'manual' || item.source === 'import') continue;
         if (item.source === 'backup' && (!state.gameSync || item.slotId === state.slotId)) continue;
         if (!state.gameSync || item.source === 'save_parser' || item.source === 'server' ||
             (item.slotId || null) !== state.slotId) state.progressMap.delete(key);
