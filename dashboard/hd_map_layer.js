@@ -124,28 +124,24 @@ const engine = {
 
     const VectorTileLayer = L.GridLayer.extend({
       createTile(coords) {
-        const tile = document.createElement('canvas');
         const size = this.getTileSize();
         const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         cacheStats.lastDpr = dpr;
+        const hasData = Boolean(self.P.mm || self.P.land);
+        const cacheKey = [self.style,dpr,coords.z,coords.x,coords.y].join(':');
+        // Only detached tiles enter the cache. Reuse their backing store directly.
+        const cached = tileCache.get(cacheKey);
+        if (cached) {
+          tileCache.delete(cacheKey);
+          cacheStats.hits++;
+          cached.className = '';
+          cached.removeAttribute('style');
+          return cached;
+        }
+        const tile = document.createElement('canvas');
         tile.width = Math.round(size.x * dpr);
         tile.height = Math.round(size.y * dpr);
-        tile.style.width = `${size.x}px`;
-        tile.style.height = `${size.y}px`;
-
         const ctx = tile.getContext('2d');
-        const hasData = Boolean(self.P.mm || self.P.land);
-        const cacheKey = `${self.style}:${dpr}:${coords.z}:${coords.x}:${coords.y}`;
-
-        if (hasData && tileCache.has(cacheKey)) {
-          const cached = tileCache.get(cacheKey);
-          tileCache.delete(cacheKey);
-          tileCache.set(cacheKey, cached);
-          cacheStats.hits += 1;
-          ctx.drawImage(cached, 0, 0);
-          return tile;
-        }
-
         const look = self.getLook();
         const scale = Math.pow(2, coords.z);
         const worldSpan = (size.x / scale) * WORLD_PER_CRS;
@@ -156,23 +152,7 @@ const engine = {
         if (hasData) {
           cacheStats.misses += 1;
           paint(ctx, self.P, x0, y1, mpp, tile.width, tile.height, dpr, look);
-          const off = document.createElement('canvas');
-          off.width = tile.width;
-          off.height = tile.height;
-          const offCtx = off.getContext('2d');
-          if (offCtx) {
-            offCtx.drawImage(tile, 0, 0);
-            tileCache.set(cacheKey, off);
-            if (tileCache.size > MAX_TILE_CACHE) {
-              const oldestKey = tileCache.keys().next().value;
-              const oldestCanvas = tileCache.get(oldestKey);
-              tileCache.delete(oldestKey);
-              if (oldestCanvas) {
-                oldestCanvas.width = 0;
-                oldestCanvas.height = 0;
-              }
-            }
-          }
+          tile.mapCacheKey = cacheKey;
         } else {
           ctx.fillStyle = self.getOceanColor();
           ctx.fillRect(0, 0, tile.width, tile.height);
@@ -186,14 +166,21 @@ const engine = {
       minZoom: -1,
       maxZoom: 6,
       noWrap: true,
-      updateWhenIdle: true,
+      updateWhenIdle: false,
+      updateInterval: 65,
       updateWhenZooming: false,
-      keepBuffer: 5,
+      keepBuffer: 2,
     });
     this.layer.on('tileunload', (e) => {
-      if (e.tile) {
-        e.tile.width = 0;
-        e.tile.height = 0;
+      const tile = e.tile;
+      const key = tile?.mapCacheKey;
+      if (!key || !key.startsWith(self.style + ':')) return;
+      tileCache.set(key,tile);
+      if (tileCache.size > MAX_TILE_CACHE) {
+        const first = tileCache.keys().next().value;
+        const oldest = tileCache.get(first);
+        tileCache.delete(first);
+        oldest.width = oldest.height = 0;
       }
     });
     this.loadAssets();
