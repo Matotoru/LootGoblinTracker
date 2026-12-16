@@ -88,6 +88,7 @@
             <div class="filter-presets" id="filter-presets">
               <button type="button" class="preset-btn" data-preset="100" data-i18n="preset_100">100% Only</button>
               <button type="button" class="preset-btn" data-preset="all" data-i18n="preset_all">All</button>
+              <button type="button" class="preset-btn" data-preset="none" data-i18n="preset_none">Hide all</button>
               <button type="button" class="preset-btn" data-preset="weapons" data-i18n="preset_weapons">Weapons</button>
               <button type="button" class="preset-btn" data-preset="robberies" data-i18n="preset_robberies">Robberies</button>
               <button type="button" class="preset-btn" data-preset="stunts" data-i18n="preset_stunts">Stunts</button>
@@ -96,7 +97,10 @@
           </div>
 
           <div class="filter-group">
-            <div class="filter-label"><span data-i18n="map_categories">Map categories</span> (<span id="marker-count">0</span>)</div>
+            <div class="section-header filter-label">
+              <span><span data-i18n="map_categories">Map categories</span> (<span id="marker-count">0</span>)</span>
+              <button type="button" class="preset-btn" id="toggle-sections" aria-controls="category-toggles" hidden></button>
+            </div>
             <div class="toggle-list" id="category-toggles">
               <div class="empty-hint">Loading GTA VI map categories…</div>
             </div>
