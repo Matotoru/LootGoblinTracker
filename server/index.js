@@ -54,7 +54,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.6.0-beta.4';
+const APP_VERSION = '1.6.0-beta.5';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -268,9 +268,10 @@ function createServer(options = {}) {
     forceShow: false,
     clusterEnabled: true,
     syncDelayMs: -1,
-    minimapBlips: true,
+    minimapBlips: false,
     syncFilters: false,
     activeCategories: [],
+    lowGpuMode: false,
     lang: 'en',
   };
   const VALID_OVERLAY_PRESETS = new Set([
@@ -283,6 +284,7 @@ function createServer(options = {}) {
     'meteorites',
     'yellow-loot-boxes',
     'collectibles',
+    '100only',
     'all',
     'off',
   ]);
@@ -316,17 +318,25 @@ function createServer(options = {}) {
       minimapBlips: typeof src.minimapBlips === 'boolean' ? src.minimapBlips : DEFAULT_OVERLAY_CONFIG.minimapBlips,
       syncFilters: typeof src.syncFilters === 'boolean' ? src.syncFilters : DEFAULT_OVERLAY_CONFIG.syncFilters,
       activeCategories,
+      lowGpuMode: typeof src.lowGpuMode === 'boolean' ? src.lowGpuMode : DEFAULT_OVERLAY_CONFIG.lowGpuMode,
       lang: src.lang === 'ru' ? 'ru' : (src.lang === 'en' ? 'en' : DEFAULT_OVERLAY_CONFIG.lang),
     };
   }
   const bootCfg = loadConfig(options.configPath);
   let overlayMode = bootCfg.overlayMode === 'native' ? 'native' : 'companion';
-  let overlayConfig = normalizeOverlayConfig(bootCfg.overlayConfig);
+  let overlayConfig = normalizeOverlayConfig({
+    ...(bootCfg.overlayConfig || {}),
+    minimapBlips: false,
+  });
   let gameMapOpen = false;
   let nativeBlipsActive = 0;
   let lastNativeBlipSyncKey = '';
   let lastNativeBlipSyncPos = null;
   let lastNativeTelemetryRecoverAt = 0;
+  let cachedFullOverlayPinsPayload = null;
+  function invalidateOverlayPinsCache() {
+    cachedFullOverlayPinsPayload = null;
+  }
   const sseClients = new Set();
 
   let overlayAtlasCatMap = {};
@@ -508,8 +518,10 @@ function createServer(options = {}) {
     const store = loadLiveActionStore();
     const saved = store[key];
     if (!saved || typeof saved !== 'object') return;
+    let dirty = false;
     for (const [pinKey, rec] of Object.entries(saved)) {
       if (!rec || typeof rec !== 'object' || progressByHash.has(pinKey)) continue;
+      dirty = true;
       progressByHash.set(pinKey, {
         hash: pinKey,
         item_hash: pinKey,
@@ -525,6 +537,7 @@ function createServer(options = {}) {
         ...(rec.pos ? { pos: rec.pos } : {}),
       });
     }
+    if (dirty) invalidateOverlayPinsCache();
   }
 
   // Coordinates describe a site, never completion. Retain them across restarts
@@ -628,10 +641,22 @@ function createServer(options = {}) {
         payload.type === 'overlay_config' ||
         payload.type === 'overlay_blips_ack' ||
         payload.type === 'overlay_manual_toggle' ||
-        payload.type === 'map_open' ||
-        payload.type === 'progress_update'
+        payload.type === 'overlay_pins_delta' ||
+        payload.type === 'waypoint_updated' ||
+        payload.type === 'map_open'
       ) {
         broadcastSse(payload.type, payload);
+      } else if (payload.type === 'progress_update') {
+        if (Array.isArray(payload.items) && payload.items.length > 0 && payload.items.length <= 10) {
+          broadcastSse('overlay_pins_delta', {
+            items: payload.items
+              .map((it) => ({ id: it.pinId || it.hash || it.item_hash || '', found: it.collected !== false }))
+              .filter((it) => it.id),
+            ts: payload.ts || Date.now(),
+          });
+        } else {
+          broadcastSse('overlay_pins_refresh', { ts: payload.ts || Date.now() });
+        }
       } else if (payload.type === 'telemetry') {
         const now = Date.now();
         if (now - lastSseTelemetryAt >= 200) {
@@ -690,6 +715,7 @@ function createServer(options = {}) {
       }
     }
 
+    if (addedOrUpdated.length > 0) invalidateOverlayPinsCache();
     if (addedOrUpdated.length > 0 && defaultSource !== 'save_parser') {
       if (meta.localPlugin) {
         let changed = false;
@@ -778,6 +804,33 @@ function createServer(options = {}) {
     if (preset === 'collectibles') {
       return cat.startsWith('cardset:') || OVERLAY_COLLECTIBLE_SUBCATS.has(cat);
     }
+    if (preset === '100only') {
+      return (
+        cat.startsWith('cardset:') ||
+        cat === 'standouts' ||
+        cat === 'unique-weapons' ||
+        cat === 'flamingos' ||
+        cat === 'watches' ||
+        cat === 'kenton' ||
+        cat === 'treasures' ||
+        cat === 'underwater' ||
+        cat === 'landmarks' ||
+        cat === 'sculptures' ||
+        cat === 'curiosities' ||
+        cat === 'billboards' ||
+        cat === 'no-flusher' ||
+        cat === 'book-swaps' ||
+        cat === 'reading' ||
+        cat === 'playlists' ||
+        cat === 'style-magazines' ||
+        cat === 'wyman' ||
+        cat === 'stunt-jumps' ||
+        cat === 'under-bridges' ||
+        cat === 'knife-flights' ||
+        cat === 'operations' ||
+        cat === 'side-missions'
+      );
+    }
     return true;
   }
 
@@ -859,7 +912,7 @@ function createServer(options = {}) {
   }
 
   async function syncNativeInGameBlips(force = false) {
-    if (overlayMode !== 'native' || overlayConfig.preset === 'off' || overlayConfig.minimapBlips === false) {
+    if (overlayMode !== 'native' || overlayConfig.preset === 'off' || overlayConfig.minimapBlips !== true) {
       if (force || lastNativeBlipSyncKey !== '' || nativeBlipsActive > 0) {
         lastNativeBlipSyncKey = '';
         lastNativeBlipSyncPos = null;
@@ -1188,6 +1241,7 @@ function createServer(options = {}) {
         for (const key of Object.keys(obj)) delete obj[key];
       }
       hasParsedFirstSave = false;
+      invalidateOverlayPinsCache();
       notificationEngine.resetForSlot();
       restoreLiveActionSlot(saveWatcher.slotId || 'default');
       broadcastSse('progress_update', { ts: Date.now() });
@@ -1222,6 +1276,7 @@ function createServer(options = {}) {
         }
       }
       hasParsedFirstSave = true;
+      invalidateOverlayPinsCache();
       broadcastSse('progress_update', { ts: Date.now() });
       broadcast({type: 'state_snapshot', progress: clientProgress()});
       if (overlayMode === 'native') void syncNativeInGameBlips(true);
@@ -2011,7 +2066,19 @@ function createServer(options = {}) {
 
     if (req.method === 'GET' && pathname === '/api/overlay/pins') {
       const isFull = parsedUrl.searchParams.get('full') === '1';
-      const out = buildOverlayPinsList({ isFull });
+      if (isFull) {
+        if (!cachedFullOverlayPinsPayload) {
+          const out = buildOverlayPinsList({ isFull: true });
+          cachedFullOverlayPinsPayload = JSON.stringify({ ok: true, count: out.length, pins: out });
+        }
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end(cachedFullOverlayPinsPayload);
+        return;
+      }
+      const out = buildOverlayPinsList({ isFull: false });
       sendJson(res, 200, { ok: true, count: out.length, pins: out });
       return;
     }
@@ -2050,7 +2117,8 @@ function createServer(options = {}) {
           if (gh) progressByHash.delete(gh);
         }
         broadcast({ type: 'overlay_manual_toggle', id: matched ? matched.id : pinIdRaw, found, ts: Date.now() });
-        broadcastSse('progress_update', { ts: Date.now() });
+        invalidateOverlayPinsCache();
+        broadcastSse('overlay_pins_delta', { items: [{ id: matched ? matched.id : pinIdRaw, found }], ts: Date.now() });
         if (overlayMode === 'native') void syncNativeInGameBlips(true);
         sendJson(res, 200, { ok: true, id: matched ? matched.id : pinIdRaw, found });
       } catch (err) {
@@ -2072,6 +2140,7 @@ function createServer(options = {}) {
           nativeBlipsActive,
           config: overlayConfig,
           notifications: notificationEngine.getConfig(),
+          waypoint: activeWaypoint || null,
           telemetry: lastTelemetry ? { x: lastTelemetry.x, y: lastTelemetry.y, mapOpen: gameMapOpen } : null,
         })}\n\n`
       );

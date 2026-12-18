@@ -1,29 +1,97 @@
-/* HiDPI GTA VI Vector Map Engine for Leaflet (powered by Save Garage minimap.bin + world.bin + land.webp) */
+/* HiDPI GTA VI Vector Map Engine for Leaflet (OffscreenCanvas Web Worker + main-thread fallback) */
 import { gunzip, parseMinimap, parseWorld, loadImage } from '/api/map3d/data.js';
 import { paint, prepareRoads, MM_PAL, MM_PAL_NIGHT } from '/api/map3d/paint.js';
 
 const WORLD_PER_CRS = 64; // 1 Leaflet CRS unit = 64 world metres
 const LAND_FALLBACK = { xMin: -11344, xMax: 4072, yMin: -9680, yMax: 11216 };
-const MAX_TILE_CACHE = 180;
+const MAX_TILE_CACHE = 240;
 
 const tileCache = new Map();
-const cacheStats = { hits: 0, misses: 0, lastDpr: 1 };
+const cacheStats = { hits: 0, misses: 0, lastDpr: 1, workerActive: false };
+
+function disposeCachedTile(entry) {
+  if (!entry) return;
+  if (typeof entry.close === 'function') {
+    try {
+      entry.close();
+    } catch {
+      // ignore already-closed ImageBitmap
+    }
+  } else if ('width' in entry && 'height' in entry) {
+    entry.width = 0;
+    entry.height = 0;
+  }
+}
 
 function clearTileCache() {
   for (const c of tileCache.values()) {
-    c.width = 0;
-    c.height = 0;
+    disposeCachedTile(c);
   }
   tileCache.clear();
+}
+
+function putTileCache(key, value) {
+  if (tileCache.has(key)) {
+    const prev = tileCache.get(key);
+    if (prev !== value) disposeCachedTile(prev);
+    tileCache.delete(key);
+  }
+  tileCache.set(key, value);
+  if (tileCache.size > MAX_TILE_CACHE) {
+    const oldestKey = tileCache.keys().next().value;
+    const oldestVal = tileCache.get(oldestKey);
+    tileCache.delete(oldestKey);
+    disposeCachedTile(oldestVal);
+  }
+}
+
+async function fetchBinary(primaryUrl, gzFallbackUrl) {
+  try {
+    const res = await fetch(primaryUrl, { credentials: 'same-origin' });
+    if (res.ok) {
+      const buf = await res.arrayBuffer();
+      if (buf && buf.byteLength >= 4) return buf;
+    }
+  } catch {
+    // fallback to .bin.gz
+  }
+  try {
+    const res2 = await fetch(gzFallbackUrl, { credentials: 'same-origin' });
+    if (!res2.ok) return null;
+    const gz = await res2.arrayBuffer();
+    return gz && gz.byteLength >= 2 ? await gunzip(gz) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function loadLandImage(url) {
+  try {
+    return await loadImage(url);
+  } catch {
+    return await new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+  }
 }
 
 const engine = {
   WORLD_PER_CRS,
   meta: null,
   P: { mm: null, land: null, roads: null, game: null },
+  hasMm: false,
+  hasLand: false,
   style: 'map', // 'map' | 'night'
   layer: null,
   readyPromise: null,
+  _mainAssetsPromise: null,
+  _worker: null,
+  _workerReady: false,
+  _workerJobSeq: 1,
+  _pendingTiles: new Map(),
 
   getStats() {
     return {
@@ -31,6 +99,7 @@ const engine = {
       cacheHits: cacheStats.hits,
       cacheMisses: cacheStats.misses,
       dpr: cacheStats.lastDpr,
+      workerActive: cacheStats.workerActive,
     };
   },
 
@@ -63,46 +132,12 @@ const engine = {
     return { style: 'map', night: false, blocks: true };
   },
 
-  loadAssets() {
-    if (this.readyPromise) return this.readyPromise;
-    const fetchBinary = async (primaryUrl, gzFallbackUrl) => {
-      try {
-        const res = await fetch(primaryUrl, { credentials: 'same-origin' });
-        if (res.ok) {
-          const buf = await res.arrayBuffer();
-          if (buf && buf.byteLength >= 4) return buf;
-        }
-      } catch {
-        // fallback to .bin.gz
-      }
-      try {
-        const res2 = await fetch(gzFallbackUrl, { credentials: 'same-origin' });
-        if (!res2.ok) return null;
-        const gz = await res2.arrayBuffer();
-        return gz && gz.byteLength >= 2 ? await gunzip(gz) : null;
-      } catch {
-        return null;
-      }
-    };
-
-    const loadLandImage = async (url) => {
-      try {
-        return await loadImage(url);
-      } catch {
-        return await new Promise((resolve) => {
-          const img = new Image();
-          img.onload = () => resolve(img);
-          img.onerror = () => resolve(null);
-          img.src = url;
-        });
-      }
-    };
-
-    this.readyPromise = (async () => {
-      const [metaRes, mmBuf, worldBuf, landImg] = await Promise.all([
+  _loadMainThreadAssets() {
+    if (this._mainAssetsPromise) return this._mainAssetsPromise;
+    this._mainAssetsPromise = (async () => {
+      const [metaRes, mmBuf, landImg] = await Promise.all([
         fetch('/api/map/leonida.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         fetchBinary('/api/map/minimap-data', '/api/map/minimap.bin.gz'),
-        fetchBinary('/api/map/world-data', '/api/map/world.bin.gz'),
         loadLandImage('/api/map/land.webp'),
       ]);
 
@@ -114,38 +149,156 @@ const engine = {
           console.warn('[LeonidaHDMap] parseMinimap failed:', err?.message || err);
         }
       }
-      if (worldBuf) {
-        try {
-          const w = parseWorld(worldBuf);
-          const gridX0 = (metaRes && metaRes.ground && metaRes.ground.xMin) ?? -9840;
-          const gridY1 = (metaRes && metaRes.ground && metaRes.ground.yMax) ?? 9712;
-          this.P.roads = prepareRoads(w, gridX0, gridY1);
-        } catch (err) {
-          console.warn('[LeonidaHDMap] parseWorld failed:', err?.message || err);
+      // Lazy fallback: load world road data ONLY if minimap vectors failed
+      if (!this.P.mm) {
+        const worldBuf = await fetchBinary('/api/map/world-data', '/api/map/world.bin.gz');
+        if (worldBuf) {
+          try {
+            const w = parseWorld(worldBuf);
+            const gridX0 = (metaRes && metaRes.ground && metaRes.ground.xMin) ?? -9840;
+            const gridY1 = (metaRes && metaRes.ground && metaRes.ground.yMax) ?? 9712;
+            this.P.roads = prepareRoads(w, gridX0, gridY1);
+          } catch (err) {
+            console.warn('[LeonidaHDMap] parseWorld failed:', err?.message || err);
+          }
         }
       }
       if (landImg) {
         const L = (metaRes && metaRes.land) || LAND_FALLBACK;
         this.P.land = { img: landImg, xMin: L.xMin, xMax: L.xMax, yMin: L.yMin, yMax: L.yMax };
       }
+      this.hasMm = Boolean(this.P.mm);
+      this.hasLand = Boolean(this.P.land);
       clearTileCache();
       if (this.layer) {
         this.layer.redraw();
       }
       return true;
     })();
+    return this._mainAssetsPromise;
+  },
+
+  loadAssets() {
+    if (this.readyPromise) return this.readyPromise;
+    const canUseWorker =
+      typeof Worker !== 'undefined' &&
+      typeof OffscreenCanvas !== 'undefined' &&
+      typeof createImageBitmap === 'function';
+
+    if (!canUseWorker) {
+      this.readyPromise = this._loadMainThreadAssets();
+      return this.readyPromise;
+    }
+
+    this.readyPromise = new Promise((resolve) => {
+      let settled = false;
+      const finish = (ok) => {
+        if (!settled) {
+          settled = true;
+          resolve(ok);
+        }
+      };
+
+      try {
+        const worker = new Worker('/hd_map_worker.js', { type: 'module' });
+        this._worker = worker;
+        cacheStats.workerActive = true;
+
+        const fallbackToMain = () => {
+          cacheStats.workerActive = false;
+          this._workerReady = false;
+          if (this._worker === worker) {
+            try {
+              worker.terminate();
+            } catch {
+              // ignore
+            }
+            this._worker = null;
+          }
+          for (const [id, pending] of this._pendingTiles) {
+            this._pendingTiles.delete(id);
+            pending.done(null, pending.tile);
+          }
+          this._loadMainThreadAssets().then(finish);
+        };
+
+        worker.addEventListener('message', (ev) => {
+          const msg = ev.data;
+          if (!msg || typeof msg !== 'object') return;
+          if (msg.type === 'ready') {
+            this.meta = msg.meta || null;
+            this.hasMm = Boolean(msg.hasMm);
+            this.hasLand = Boolean(msg.hasLand);
+            this._workerReady = true;
+            clearTileCache();
+            if (this.layer) {
+              this.layer.redraw();
+            }
+            finish(true);
+            return;
+          }
+
+          if (msg.type === 'tile') {
+            const job = this._pendingTiles.get(msg.id);
+            if (!job) {
+              msg.bitmap?.close?.();
+              return;
+            }
+            this._pendingTiles.delete(msg.id);
+            if (job.tile._unloaded) {
+              msg.bitmap?.close?.();
+              job.done(null, job.tile);
+              return;
+            }
+            if (msg.bitmap) {
+              putTileCache(job.cacheKey, msg.bitmap);
+              job.ctx.drawImage(msg.bitmap, 0, 0);
+            }
+            job.done(null, job.tile);
+            return;
+          }
+
+          if (msg.type === 'tile_empty' || msg.type === 'tile_cancelled') {
+            const job = this._pendingTiles.get(msg.id);
+            if (job) {
+              this._pendingTiles.delete(msg.id);
+              job.done(null, job.tile);
+            }
+          }
+        });
+
+        worker.addEventListener('error', () => {
+          if (!this._workerReady) {
+            fallbackToMain();
+          } else {
+            // Drain any pending jobs smoothly
+            for (const [id, pending] of this._pendingTiles) {
+              this._pendingTiles.delete(id);
+              pending.done(null, pending.tile);
+            }
+          }
+        });
+
+        worker.postMessage({ type: 'init' });
+      } catch {
+        this._worker = null;
+        cacheStats.workerActive = false;
+        this._loadMainThreadAssets().then(finish);
+      }
+    });
+
     return this.readyPromise;
   },
 
-  async drawPreview(canvas,x,y) {
-    await this.loadAssets();
+  async drawPreview(canvas, x, y) {
+    await this._loadMainThreadAssets();
     if (!canvas.isConnected || !(this.P.mm || this.P.land)) return;
     const ctx = canvas.getContext('2d');
-    const {width,height} = canvas;
+    const { width, height } = canvas;
     const scale = 360 / width;
-    paint(ctx,this.P,x - width*scale/2,y + height*scale/2,scale,width,height,1,this.getLook('map'));
+    paint(ctx, this.P, x - width * scale / 2, y + height * scale / 2, scale, width, height, 1, this.getLook('map'));
     ctx.beginPath();
-    ctx.arc(width/2,height/2,9,0,Math.PI*2);
+    ctx.arc(width / 2, height / 2, 9, 0, Math.PI * 2);
     ctx.fillStyle = '#ff3178';
     ctx.fill();
     ctx.lineWidth = 3;
@@ -158,7 +311,7 @@ const engine = {
     const self = this;
 
     const VectorTileLayer = L.GridLayer.extend({
-      createTile(coords) {
+      createTile(coords, done) {
         const tile = document.createElement('canvas');
         const size = this.getTileSize();
         const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -169,9 +322,11 @@ const engine = {
         tile.style.height = `${size.y}px`;
 
         const ctx = tile.getContext('2d');
-        const hasData = Boolean(self.P.mm || self.P.land);
+        const hasData = Boolean(self.hasMm || self.hasLand || self.P.mm || self.P.land);
         const baseLook = self.getLook();
-        const look = (!self.P.mm && self.P.land) ? { ...baseLook, style: 'terrain' } : baseLook;
+        const look = (!(self.hasMm || self.P.mm) && (self.hasLand || self.P.land))
+          ? { ...baseLook, style: 'terrain' }
+          : baseLook;
         const cacheKey = `${look.style}:${self.style}:${dpr}:${coords.z}:${coords.x}:${coords.y}`;
 
         if (hasData && tileCache.has(cacheKey)) {
@@ -180,6 +335,7 @@ const engine = {
           tileCache.set(cacheKey, cached);
           cacheStats.hits += 1;
           ctx.drawImage(cached, 0, 0);
+          done(null, tile);
           return tile;
         }
 
@@ -189,8 +345,33 @@ const engine = {
         const y1 = -coords.y * worldSpan;
         const mpp = worldSpan / tile.width;
 
-        if (hasData) {
-          cacheStats.misses += 1;
+        if (!hasData) {
+          ctx.fillStyle = self.getOceanColor();
+          ctx.fillRect(0, 0, tile.width, tile.height);
+          done(null, tile);
+          return tile;
+        }
+
+        cacheStats.misses += 1;
+        if (self._worker && self._workerReady) {
+          const jobId = self._workerJobSeq++;
+          tile._workerJobId = jobId;
+          self._pendingTiles.set(jobId, { tile, ctx, cacheKey, done });
+          self._worker.postMessage({
+            type: 'tile',
+            id: jobId,
+            x0,
+            y1,
+            mpp,
+            width: tile.width,
+            height: tile.height,
+            dpr,
+            look,
+          });
+          return tile;
+        }
+
+        if (self.P.mm || self.P.land) {
           paint(ctx, self.P, x0, y1, mpp, tile.width, tile.height, dpr, look);
           const off = document.createElement('canvas');
           off.width = tile.width;
@@ -198,21 +379,10 @@ const engine = {
           const offCtx = off.getContext('2d');
           if (offCtx) {
             offCtx.drawImage(tile, 0, 0);
-            tileCache.set(cacheKey, off);
-            if (tileCache.size > MAX_TILE_CACHE) {
-              const oldestKey = tileCache.keys().next().value;
-              const oldestCanvas = tileCache.get(oldestKey);
-              tileCache.delete(oldestKey);
-              if (oldestCanvas) {
-                oldestCanvas.width = 0;
-                oldestCanvas.height = 0;
-              }
-            }
+            putTileCache(cacheKey, off);
           }
-        } else {
-          ctx.fillStyle = self.getOceanColor();
-          ctx.fillRect(0, 0, tile.width, tile.height);
         }
+        done(null, tile);
         return tile;
       },
     });
@@ -224,15 +394,19 @@ const engine = {
       noWrap: true,
       updateWhenIdle: true,
       updateWhenZooming: false,
-      keepBuffer: 5,
+      keepBuffer: 4,
     });
     this.layer.on('add', () => {
-      if (self.P.mm || self.P.land) {
+      if (self.hasMm || self.hasLand || self.P.mm || self.P.land) {
         self.layer.redraw();
       }
     });
     this.layer.on('tileunload', (e) => {
       if (e.tile) {
+        e.tile._unloaded = true;
+        if (e.tile._workerJobId && self._worker) {
+          self._worker.postMessage({ type: 'cancel', id: e.tile._workerJobId });
+        }
         e.tile.width = 0;
         e.tile.height = 0;
       }
@@ -243,9 +417,6 @@ const engine = {
 
   setStyle(nextStyle, mapContainer) {
     const normalized = nextStyle === 'night' ? 'night' : 'map';
-    if (this.style !== normalized) {
-      clearTileCache();
-    }
     this.style = normalized;
     if (mapContainer) {
       mapContainer.style.background = this.getOceanColor(normalized);

@@ -2,6 +2,31 @@
 
 const RELEASES = [
   {
+    version: '1.6.0-beta.5',
+    date: '2026-12-18',
+    channel: 'beta',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: false,
+    reinstallNoteEn: '',
+    reinstallNoteRu: '',
+    titleEn: 'Clean HUD/Map Overlay, Off-Thread Web Map & Performance Overhaul',
+    titleRu: 'Чистый оверлей без лишних блипов, Web Worker карты и ускорение',
+    highlightsEn: [
+      'Disabled legacy native RAGE minimap blips (minimapBlips) by default and sent automatic clear_overlay_blips, removing the pink HUD perimeter dots, minimap clutter, and duplicate white/weapon markers.',
+      'Locked the Native overlay drawer visibility strictly to active Pause Map shared-memory state so it never lingers during 3D gameplay.',
+      'Added Direct2D dirty-frame skipping, zero-alloc world clustering, HUD-safe clip mask, cluster hover previews, active GPS reticle, 100% Only preset, category progress counter, and 30 FPS Eco mode.',
+      'Moved HD vector map tile painting to an OffscreenCanvas Web Worker (lazy world-data, preserved Day/Night cache) with a 512m spatial grid and world-space clustering on the web map.',
+      'Added pre-TEMP save statSync skipping, persistent Python --daemon save parser, cached /api/overlay/pins?full=1, and SSE overlay_pins_delta updates.',
+    ],
+    highlightsRu: [
+      'Нативные блипы RAGE (minimapBlips) отключены по умолчанию с принудительной очисткой clear_overlay_blips — исчезли розовый ободок по HUD, мусор на миникарте и дубли пустых/оружейных меток на карте паузы.',
+      'Шторка [N] при активной общей памяти жёстко привязана только к карте паузы и никогда не остаётся поверх геймплея.',
+      'Добавлены пропуск статичных кадров (dirty-render), zero-alloc кластеры, отсечение от HUD игры, тултипы на кластерах, активный GPS-прицел, фильтр Только 100%, счётчик прогресса и режим Эко 30 FPS.',
+      'Отрисовка тайлов веб-карты вынесена в Web Worker (OffscreenCanvas, ленивый world-data, общий кэш День/Ночь), добавлена пространственная сетка 512м и мировая кластеризация.',
+      'Нулевая запись в %TEMP% при простое save_watcher, постоянный Python-парсер (--daemon), кэш /api/overlay/pins?full=1 и инкрементальные SSE-дельты.',
+    ],
+  },
+  {
     version: '1.6.0-beta.4',
     date: '2026-12-18',
     channel: 'beta',

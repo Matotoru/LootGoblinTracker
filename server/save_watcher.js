@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 
 const TITLE_ID = '7952987A';
 const BRIDGE_SCRIPT = path.join(__dirname, 'save_parser_bridge.py');
@@ -126,6 +126,143 @@ function runParserBridge(tempFilePath, options = {}) {
   });
 }
 
+class PersistentParserBridge {
+  constructor(options = {}) {
+    this.pythonExe = options.pythonExe || defaultPython;
+    this.proc = null;
+    this.buf = '';
+    this.nextId = 1;
+    this.pending = new Map();
+    this.stopped = false;
+    this._onProcExit = () => this.stopProcOnly();
+  }
+
+  _setIdleRef(active) {
+    const child = this.proc;
+    if (!child) return;
+    if (active) {
+      child.ref?.();
+      child.stdin?.ref?.();
+      child.stdout?.ref?.();
+      child.stderr?.ref?.();
+    } else {
+      child.unref?.();
+      child.stdin?.unref?.();
+      child.stdout?.unref?.();
+      child.stderr?.unref?.();
+    }
+  }
+
+  _ensureProcess() {
+    if (this.stopped) return null;
+    if (this.proc && !this.proc.killed && this.proc.exitCode === null) {
+      return this.proc;
+    }
+    try {
+      const child = spawn(this.pythonExe, [BRIDGE_SCRIPT, '--daemon'], {
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+      this.proc = child;
+      this.buf = '';
+      process.off('exit', this._onProcExit);
+      process.once('exit', this._onProcExit);
+      if (child.stdout) {
+        child.stdout.on('data', (chunk) => {
+          this.buf += chunk.toString('utf8');
+          let nl;
+          while ((nl = this.buf.indexOf('\n')) !== -1) {
+            const line = this.buf.slice(0, nl).trim();
+            this.buf = this.buf.slice(nl + 1);
+            if (!line) continue;
+            try {
+              const msg = JSON.parse(line);
+              const entry = this.pending.get(msg.id);
+              if (entry) {
+                clearTimeout(entry.timer);
+                this.pending.delete(msg.id);
+                if (this.pending.size === 0) this._setIdleRef(false);
+                entry.resolve(msg.result || { ok: false, error: 'Empty daemon response', items: [] });
+              }
+            } catch {
+              // ignore non-JSON line
+            }
+          }
+        });
+      }
+      if (child.stderr) {
+        child.stderr.on('data', () => {});
+      }
+      const failPending = () => {
+        if (this.proc === child) this.proc = null;
+        for (const [, entry] of this.pending) {
+          clearTimeout(entry.timer);
+          entry.resolve(null);
+        }
+        this.pending.clear();
+      };
+      child.on('error', failPending);
+      child.on('exit', failPending);
+      return child;
+    } catch {
+      this.proc = null;
+      return null;
+    }
+  }
+
+  async parse(tempFilePath, keysPath, timeoutMs = 15000) {
+    if (this.stopped) return null;
+    const child = this._ensureProcess();
+    if (!child || !child.stdin || child.stdin.destroyed) return null;
+    const id = this.nextId++;
+    const payload = JSON.stringify({ id, save_file: tempFilePath, keys: keysPath || null }) + '\n';
+    this._setIdleRef(true);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        this.stopProcOnly();
+        resolve(null);
+      }, timeoutMs);
+      this.pending.set(id, { resolve, timer });
+      try {
+        child.stdin.write(payload, 'utf8');
+      } catch {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        this.stopProcOnly();
+        resolve(null);
+      }
+    });
+  }
+
+  stopProcOnly() {
+    process.off('exit', this._onProcExit);
+    if (this.proc) {
+      try {
+        this.proc.stdin?.end();
+      } catch {
+        // ignore
+      }
+      try {
+        this.proc.kill();
+      } catch {
+        // ignore
+      }
+      this.proc = null;
+    }
+  }
+
+  stop() {
+    this.stopped = true;
+    this.stopProcOnly();
+    for (const [, entry] of this.pending) {
+      clearTimeout(entry.timer);
+      entry.resolve(null);
+    }
+    this.pending.clear();
+  }
+}
+
 /**
  * Read-only VODKA save watcher.
  * Polls configured/discovered save folders, copies committed save blobs to a
@@ -139,12 +276,15 @@ class VodkaSaveWatcher {
     this.pollIntervalMs = options.pollIntervalMs || 5000;
     this.keysPath = options.keysPath || process.env.GTA6_SAVE_KEYS || null;
     this.pythonExe = options.pythonExe || defaultPython;
+    this.persistentParser = Boolean(options.persistentParser);
     this.catalog = options.catalog || null;
     this.onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
     this.onSaveParsed = typeof options.onSaveParsed === 'function' ? options.onSaveParsed : () => {};
 
     this.fileFingerprints = new Map();
+    this.manifestCache = new Map();
     this.knownHashes = new Set();
+    this._parserDaemon = new PersistentParserBridge({ pythonExe: this.pythonExe });
     this.lastScanAt = null;
     this.importStatus = 'waiting';
     this.lastSaveHeader = null;
@@ -175,6 +315,9 @@ class VodkaSaveWatcher {
     if (this._timer) {
       clearInterval(this._timer);
       this._timer = null;
+    }
+    if (this._parserDaemon) {
+      this._parserDaemon.stop();
     }
   }
 
@@ -267,16 +410,48 @@ class VodkaSaveWatcher {
   }
 
   async _processTarget(target) {
+    let blobSrcPath = null;
+    let fingerprintKey = null;
+    let label = null;
+    let cachedManifest = null;
+    let manifestCacheKey = null;
+    let manifestFp = null;
+
+    if (target.kind === 'vodka_container') {
+      const mst = fs.statSync(target.manifestPath, { throwIfNoEntry: false });
+      if (!mst || !mst.isFile()) return null;
+      manifestFp = `${mst.size}:${mst.mtimeMs}`;
+      manifestCacheKey = `${target.containerDir}|v${target.version}`;
+      const hit = this.manifestCache.get(manifestCacheKey);
+      if (hit && hit.manifestFp === manifestFp) {
+        cachedManifest = hit;
+        blobSrcPath = path.join(target.versionDir, String(hit.blobIdx));
+        fingerprintKey = `${manifestCacheKey}|${hit.blobIdx}`;
+        label = hit.label;
+      }
+    } else {
+      blobSrcPath = target.filePath;
+      fingerprintKey = target.filePath;
+      label = path.basename(target.filePath);
+    }
+
+    // Fast pre-check BEFORE touching %TEMP% so idle polling creates zero disk churn
+    if (blobSrcPath && fingerprintKey) {
+      const preStat = fs.statSync(blobSrcPath, { throwIfNoEntry: false });
+      if (preStat && preStat.isFile()) {
+        const preFp = `${preStat.size}:${preStat.mtimeMs}`;
+        if (this.fileFingerprints.get(fingerprintKey) === preFp) {
+          return null;
+        }
+      }
+    }
+
     const tempDir = fs.mkdtempSync(
       path.join(os.tmpdir(), `loot-goblin-save-${crypto.randomBytes(4).toString('hex')}-`)
     );
 
     try {
-      let blobSrcPath = null;
-      let fingerprintKey = null;
-      let label = null;
-
-      if (target.kind === 'vodka_container') {
+      if (target.kind === 'vodka_container' && !cachedManifest) {
         // Always copy manifest to temp before reading
         const copiedManifest = copyToTemp(target.manifestPath, tempDir, 'manifest');
         const manifestBuf = fs.readFileSync(copiedManifest);
@@ -306,12 +481,9 @@ class VodkaSaveWatcher {
 
         blobSrcPath = path.join(target.versionDir, String(blobIdx));
         if (!fs.existsSync(blobSrcPath)) return null;
-        fingerprintKey = `${target.containerDir}|v${target.version}|${blobIdx}`;
+        fingerprintKey = `${manifestCacheKey}|${blobIdx}`;
         label = `${manifest.containerName} (v${target.version})`;
-      } else {
-        blobSrcPath = target.filePath;
-        fingerprintKey = target.filePath;
-        label = path.basename(target.filePath);
+        this.manifestCache.set(manifestCacheKey, { manifestFp, blobIdx, label });
       }
 
       let stat;
@@ -335,10 +507,16 @@ class VodkaSaveWatcher {
 
       // Copy save blob to isolated temp directory BEFORE invoking parser
       const copiedBlob = copyToTemp(blobSrcPath, tempDir, 'save_blob.bin');
-      const parsed = await runParserBridge(copiedBlob, {
-        pythonExe: this.pythonExe,
-        keysPath: this.keysPath,
-      });
+      const useDaemon = Boolean(this._timer || this.persistentParser);
+      let parsed = (useDaemon && this._parserDaemon)
+        ? await this._parserDaemon.parse(copiedBlob, this.keysPath)
+        : null;
+      if (!parsed) {
+        parsed = await runParserBridge(copiedBlob, {
+          pythonExe: this.pythonExe,
+          keysPath: this.keysPath,
+        });
+      }
 
       if (!parsed || !parsed.ok) {
         this.importStatus = 'error';
@@ -410,6 +588,7 @@ class VodkaSaveWatcher {
   resetSlot(slotId) {
     this.slotId = slotId;
     this.fileFingerprints.clear();
+    if (this.manifestCache) this.manifestCache.clear();
     this.knownHashes.clear();
     this.lastSaveHeader = this.lastChecklist = this.lastExploredRegions = this.lastExtendedProgress = null;
     this.lastGangDetails = {};
@@ -427,6 +606,7 @@ class VodkaSaveWatcher {
   async refreshSave() {
     while (this.activeScan) await this.activeScan;
     this.fileFingerprints.clear();
+    if (this.manifestCache) this.manifestCache.clear();
     return this.scanNow();
   }
 

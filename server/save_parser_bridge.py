@@ -1112,12 +1112,38 @@ def connect_save_reader():
         output.write(xboxsave.keys_json(keys))
 
 
+def run_daemon(default_keys=None):
+    """Long-lived JSON-lines parser mode to avoid Python cold-start overhead on each save."""
+    while True:
+        line = sys.stdin.readline()
+        if not line:
+            break
+        trimmed = line.strip()
+        if not trimmed:
+            continue
+        req_id = None
+        try:
+            req = json.loads(trimmed)
+            req_id = req.get("id")
+            save_file = req.get("save_file")
+            keys = req.get("keys") if req.get("keys") is not None else default_keys
+            if not save_file:
+                res = {"ok": False, "error": "Missing save_file argument", "items": []}
+            else:
+                res = parse_save_file(save_file, keys)
+        except Exception as exc:
+            res = {"ok": False, "error": str(exc), "items": []}
+        sys.stdout.write(json.dumps({"id": req_id, "result": res}) + "\n")
+        sys.stdout.flush()
+
+
 def main():
     parser = argparse.ArgumentParser(description="Read-only GTA VI save parser bridge")
     parser.add_argument("save_file", nargs="?", default=None, help="Path to copied save file to parse")
     parser.add_argument("--keys", default=None, help="Optional path to save-garage keys file")
     parser.add_argument("--catalog-meta", action="store_true", help="Output extended trophies, challenges, animals, regions & side missions catalog JSON")
     parser.add_argument("--connect-saves", action="store_true")
+    parser.add_argument("--daemon", action="store_true", help="Run persistent stdin/stdout JSON-lines parser loop")
     args = parser.parse_args()
     if args.connect_saves:
         try:
@@ -1126,6 +1152,10 @@ def main():
             print(json.dumps({"ok": False, "reason": type(error).__name__}))
             return
         print(json.dumps({"ok": True}))
+        return
+
+    if args.daemon:
+        run_daemon(args.keys)
         return
 
     if args.catalog_meta:

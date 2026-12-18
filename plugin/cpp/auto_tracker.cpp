@@ -1579,7 +1579,7 @@ void start_map_cam_worker() {
                         std::chrono::steady_clock::now().time_since_epoch()).count());
                 lootgoblin_map::write_shared_map_cam(g_map_cam_view, snap, pid, cachedHwnd, us);
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(snap.mapMgrOpen ? 4 : 30));
+            std::this_thread::sleep_for(std::chrono::milliseconds(snap.mapMgrOpen ? 4 : 65));
         }
     });
 #endif

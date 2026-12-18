@@ -590,7 +590,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.6.0-beta.4') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.6.0-beta.5') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -842,20 +842,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & What's New Modal
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.6.0-beta.4', 'Update API must report 1.6.0-beta.4');
+    assert.equal(updateApi.currentVersion, '1.6.0-beta.5', 'Update API must report 1.6.0-beta.5');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.6.0-beta.4';
+       pill.textContent = '⬆ Update v1.6.0-beta.5';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.6.0-beta.4',
-           latestVersion: '1.6.0-beta.4',
+           currentVersion: '1.6.0-beta.5',
+           latestVersion: '1.6.0-beta.5',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.0-beta.4/LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.6.0-beta.4',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.0-beta.5/LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.6.0-beta.5',
            canSelfUpdate: true,
            requiresPluginReinstall: true,
            highlightsEn: ["Automatic What's New modal", 'Plugin reinstall warning'],
@@ -881,7 +881,7 @@ async function run() {
        const wnModal = document.getElementById('whats-new-modal');
        const wnLatest = document.getElementById('wn-latest-section');
        const wnCards = document.querySelectorAll('#wn-history-list .wn-release-card').length;
-       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.6.0-beta.4') && wnCards >= 5);
+       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.6.0-beta.5') && wnCards >= 5);
        document.getElementById('btn-wn-ack')?.click();
        await new Promise((res) => setTimeout(res, 100));
        const okWhatsNewClosed = Boolean(wnModal && wnModal.classList.contains('hidden'));
@@ -952,7 +952,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.6.0-beta.4') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.6.0-beta.5') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);

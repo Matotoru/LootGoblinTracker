@@ -521,14 +521,24 @@ test('Native mode dispatches real in-game blip UDP commands (<= 48) and clears o
     const info = await srv.start();
     const baseUrl = `http://127.0.0.1:${info.httpPort}`;
 
-    // Switch to Native mode -> expects set_overlay_blips with default preset (flamingos) & <= 40 blips
-    const setPromise = nextCmd((c) => c.cmd === 'set_overlay_blips');
+    // Switch to Native mode with default minimapBlips: false -> clears stale engine blips instead of spamming HUD
+    const defaultClearPromise = nextCmd((c) => c.cmd === 'clear_overlay_blips');
     const modeRes = await fetch(`${baseUrl}/api/overlay/mode`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: baseUrl },
       body: JSON.stringify({ mode: 'native' }),
     });
     assert.equal(modeRes.status, 200);
+    await defaultClearPromise;
+
+    // Opt in to minimapBlips: true -> expects set_overlay_blips capped at <= 40
+    const setPromise = nextCmd((c) => c.cmd === 'set_overlay_blips');
+    const optInRes = await fetch(`${baseUrl}/api/overlay/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ minimapBlips: true }),
+    });
+    assert.equal(optInRes.status, 200);
     const setCmd = await setPromise;
     assert.ok(Array.isArray(setCmd.blips) && setCmd.blips.length > 0 && setCmd.blips.length <= 40);
 

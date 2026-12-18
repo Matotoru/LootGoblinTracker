@@ -993,6 +993,11 @@
     const LayerClass = L.Layer.extend({
       initialize() {
         this._markers = [];
+        this._spatialGrid = new Map();
+        this._fallbackNoWorld = [];
+        this._gridCellMeters = 512;
+        this._clusterActive = false;
+        this._clusterCellMeters = 0;
         this._canvas = null;
         this._ctx = null;
         this._tooltip = null;
@@ -1059,6 +1064,40 @@
 
       setMarkers(markers) {
         this._markers = Array.isArray(markers) ? markers : [];
+        this._spatialGrid.clear();
+        this._fallbackNoWorld = [];
+        const cellM = this._gridCellMeters;
+        for (const m of this._markers) {
+          const hasWorld = Number.isFinite(m.wx) && Number.isFinite(m.wy);
+          if (!m._latlng) {
+            m._latlng = hasWorld ? worldToLatLng(m.wx, m.wy) : uvToLatLng(m.x, m.y);
+          }
+          if (!Number.isFinite(m._wx) || !Number.isFinite(m._wy)) {
+            if (hasWorld) {
+              m._wx = m.wx;
+              m._wy = m.wy;
+            } else if (m._latlng) {
+              m._wx = m._latlng[1] * WORLD_PER_CRS;
+              m._wy = m._latlng[0] * WORLD_PER_CRS;
+            }
+          }
+          if (!m._iconKind && window.GTA6Icons) {
+            m._iconKind = window.GTA6Icons.classifyMarker(m);
+          }
+          if (Number.isFinite(m._wx) && Number.isFinite(m._wy)) {
+            const gx = Math.floor(m._wx / cellM);
+            const gy = Math.floor(m._wy / cellM);
+            const key = `${gx},${gy}`;
+            let bucket = this._spatialGrid.get(key);
+            if (!bucket) {
+              bucket = [];
+              this._spatialGrid.set(key, bucket);
+            }
+            bucket.push(m);
+          } else {
+            this._fallbackNoWorld.push(m);
+          }
+        }
         this.redrawNow();
       },
 
@@ -1096,7 +1135,7 @@
         const padH = Math.round(size.y * CANVAS_PAD);
         const cssW = size.x + padW * 2;
         const cssH = size.y + padH * 2;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
         const targetW = Math.max(1, Math.round(cssW * dpr));
         const targetH = Math.max(1, Math.round(cssH * dpr));
@@ -1126,13 +1165,42 @@
         const candidates = [];
         let inViewCount = 0;
 
-        for (const m of this._markers) {
-          const latlng = Number.isFinite(m.wx) && Number.isFinite(m.wy)
-            ? worldToLatLng(m.wx, m.wy)
-            : uvToLatLng(m.x, m.y);
-          if (!drawBounds.contains(latlng)) continue;
-          if (viewBounds.contains(latlng)) inViewCount += 1;
-          candidates.push({ m, latlng });
+        const sw = drawBounds.getSouthWest();
+        const ne = drawBounds.getNorthEast();
+        const cellM = this._gridCellMeters;
+        const minGx = Math.floor((sw.lng * WORLD_PER_CRS) / cellM);
+        const maxGx = Math.floor((ne.lng * WORLD_PER_CRS) / cellM);
+        const minGy = Math.floor((sw.lat * WORLD_PER_CRS) / cellM);
+        const maxGy = Math.floor((ne.lat * WORLD_PER_CRS) / cellM);
+
+        if ((maxGx - minGx + 1) * (maxGy - minGy + 1) <= this._spatialGrid.size * 1.5 + 16) {
+          for (let gx = minGx; gx <= maxGx; gx += 1) {
+            for (let gy = minGy; gy <= maxGy; gy += 1) {
+              const bucket = this._spatialGrid.get(`${gx},${gy}`);
+              if (!bucket) continue;
+              for (const m of bucket) {
+                const latlng = m._latlng;
+                if (!drawBounds.contains(latlng)) continue;
+                if (viewBounds.contains(latlng)) inViewCount += 1;
+                candidates.push({ m, latlng });
+              }
+            }
+          }
+          for (const m of this._fallbackNoWorld) {
+            const latlng = m._latlng;
+            if (!drawBounds.contains(latlng)) continue;
+            if (viewBounds.contains(latlng)) inViewCount += 1;
+            candidates.push({ m, latlng });
+          }
+        } else {
+          for (const m of this._markers) {
+            const latlng = m._latlng || (Number.isFinite(m.wx) && Number.isFinite(m.wy)
+              ? worldToLatLng(m.wx, m.wy)
+              : uvToLatLng(m.x, m.y));
+            if (!drawBounds.contains(latlng)) continue;
+            if (viewBounds.contains(latlng)) inViewCount += 1;
+            candidates.push({ m, latlng });
+          }
         }
 
         const addHit = (entry) => {
@@ -1156,7 +1224,7 @@
           const drawX = cp.x - originContainer.x;
           const drawY = cp.y - originContainer.y;
           const isFound = isMarkerFound(m);
-          const kind = window.GTA6Icons ? window.GTA6Icons.classifyMarker(m) : 'landmark';
+          const kind = m._iconKind || (window.GTA6Icons ? window.GTA6Icons.classifyMarker(m) : 'landmark');
           const sprite = this._atlas.get(kind);
           const imgCanvas = sprite && sprite.ready ? (isFound ? sprite.found : sprite.normal) : null;
 
@@ -1209,11 +1277,43 @@
         };
 
         const zoom = map.getZoom();
-        if (inViewCount > CLUSTER_THRESHOLD && zoom < 2.25) {
+        if (!this._clusterActive) {
+          if (inViewCount > CLUSTER_THRESHOLD && zoom < 2.25) this._clusterActive = true;
+        } else if (inViewCount < 320 || zoom >= 2.35) {
+          this._clusterActive = false;
+          this._clusterCellMeters = 0;
+        }
+
+        if (this._clusterActive) {
+          const centerLatLng = map.getCenter();
+          const cPt = map.latLngToContainerPoint(centerLatLng);
+          const stepLatLng = map.containerPointToLatLng([cPt.x + 100, cPt.y]);
+          const metersPerPx = Math.max(0.05, Math.abs(stepLatLng.lng - centerLatLng.lng) * WORLD_PER_CRS / 100);
+          const desiredMeters = metersPerPx * CLUSTER_CELL_PX;
+          if (!this._clusterCellMeters) {
+            const tiers = [32, 64, 128, 256, 512, 1024, 2048, 4096];
+            let chosen = 4096;
+            for (const tier of tiers) {
+              if (tier >= desiredMeters * 0.85) {
+                chosen = tier;
+                break;
+              }
+            }
+            this._clusterCellMeters = chosen;
+          } else {
+            while (desiredMeters > this._clusterCellMeters * 1.38 && this._clusterCellMeters < 4096) {
+              this._clusterCellMeters *= 2;
+            }
+            while (desiredMeters < this._clusterCellMeters * 0.64 && this._clusterCellMeters > 32) {
+              this._clusterCellMeters *= 0.5;
+            }
+          }
+          const clusterCellM = this._clusterCellMeters;
           const cells = new Map();
           for (const item of candidates) {
-            const pt = map.latLngToLayerPoint(item.latlng);
-            const cellKey = `${Math.floor(pt.x / CLUSTER_CELL_PX)},${Math.floor(pt.y / CLUSTER_CELL_PX)}`;
+            const wx = Number.isFinite(item.m._wx) ? item.m._wx : item.latlng[1] * WORLD_PER_CRS;
+            const wy = Number.isFinite(item.m._wy) ? item.m._wy : item.latlng[0] * WORLD_PER_CRS;
+            const cellKey = `${Math.floor(wx / clusterCellM)},${Math.floor(wy / clusterCellM)}`;
             let bucket = cells.get(cellKey);
             if (!bucket) {
               bucket = [];
@@ -1379,11 +1479,15 @@
     if (follow) state.followAnchor = mapPos;
 
     // Append to breadcrumb trail if moved meaningfully
+    let trailTrimmed = false;
     const prev = state.trail[state.trail.length - 1];
     const trailChanged = state.trailEnabled && (!prev || Math.hypot(prev.u - mapPos.u, prev.v - mapPos.v) > 0.001);
     if (trailChanged) {
       state.trail.push({ u: mapPos.u, v: mapPos.v });
-      if (state.trail.length > MAX_TRAIL_POINTS) state.trail.shift();
+      if (state.trail.length > MAX_TRAIL_POINTS) {
+        state.trail.shift();
+        trailTrimmed = true;
+      }
     }
 
     if (!state.useLeaflet) {
@@ -1411,7 +1515,11 @@
     }
 
     if (trailChanged && state.trailPolyline) {
-      state.trailPolyline.setLatLngs(state.trail.map((p) => uvToLatLng(p.u, p.v)));
+      if (!trailTrimmed && state.trailPolyline.getLatLngs().length === state.trail.length - 1) {
+        state.trailPolyline.addLatLng(latlng);
+      } else {
+        state.trailPolyline.setLatLngs(state.trail.map((p) => uvToLatLng(p.u, p.v)));
+      }
     }
 
     const map = state.map;

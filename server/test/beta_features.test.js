@@ -17,6 +17,7 @@ const {
   buildUpdaterScript,
 } = require('../self_updater');
 const { parseReleaseMetadataFromNotes } = require('../changelog');
+const { VodkaSaveWatcher } = require('../save_watcher');
 
 function waitForWsMessage(ws, predicate, timeoutMs = 5000) {
   return new Promise((resolve, reject) => {
@@ -80,13 +81,13 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
-    assert.equal(health.version, '1.6.0-beta.4');
+    assert.equal(health.version, '1.6.0-beta.5');
     assert.ok(health.pluginSync && typeof health.pluginSync.status === 'string');
 
     const updRes = await fetch(`${baseUrl}/api/app/update-check?force=1`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.6.0-beta.4');
+    assert.equal(upd.currentVersion, '1.6.0-beta.5');
     assert.equal(typeof upd.updateAvailable, 'boolean');
     assert.equal(upd.betaChannel, false);
     assert.equal(typeof upd.canSelfUpdate, 'boolean');
@@ -103,7 +104,7 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     assert.equal(selfUpdStatusRes.status, 200);
     const selfUpdStatus = await selfUpdStatusRes.json();
     assert.equal(selfUpdStatus.state, 'idle');
-    assert.equal(selfUpdStatus.currentVersion, '1.6.0-beta.4');
+    assert.equal(selfUpdStatus.currentVersion, '1.6.0-beta.5');
 
     // 1c. GET /api/vodka/list-dirs returns pure-Node drives & directories without hanging
     const repoRoot = path.resolve(__dirname, '..', '..');
@@ -444,7 +445,7 @@ test('Changelog & reinstall warnings: parseReleaseMetadataFromNotes + /api/app/w
   assert.equal(freshRes.status, 200);
   const freshJson = await freshRes.json();
   assert.equal(freshJson.ok, true);
-  assert.equal(freshJson.currentVersion, '1.6.0-beta.4');
+  assert.equal(freshJson.currentVersion, '1.6.0-beta.5');
   assert.equal(freshJson.shouldAutoOpen, false);
   assert.ok(Array.isArray(freshJson.releases) && freshJson.releases.length >= 6);
 
@@ -473,20 +474,88 @@ test('Changelog & reinstall warnings: parseReleaseMetadataFromNotes + /api/app/w
   assert.equal(upgJson.shouldAutoOpen, true);
   assert.equal(upgJson.updatedFrom, '1.5.1');
   assert.equal(upgJson.reinstall.requiresPluginReinstall, true);
-  assert.ok(upgJson.currentRelease && upgJson.currentRelease.version === '1.6.0-beta.4');
+  assert.ok(upgJson.currentRelease && upgJson.currentRelease.version === '1.6.0-beta.5');
 
   const ackRes = await fetch(`${upgOrigin}/api/app/whats-new/ack`, {
     method: 'POST',
     headers: { origin: upgOrigin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ version: '1.6.0-beta.4' }),
+    body: JSON.stringify({ version: '1.6.0-beta.5' }),
   });
   assert.equal(ackRes.status, 200);
   const ackJson = await ackRes.json();
   assert.equal(ackJson.ok, true);
-  assert.equal(ackJson.lastSeenVersion, '1.6.0-beta.4');
+  assert.equal(ackJson.lastSeenVersion, '1.6.0-beta.5');
 
   const afterAckJson = await (await fetch(`${upgOrigin}/api/app/whats-new`)).json();
   assert.equal(afterAckJson.shouldAutoOpen, false);
   const savedCfg = JSON.parse(fs.readFileSync(upgConfigPath, 'utf8'));
-  assert.equal(savedCfg.lastSeenVersion, '1.6.0-beta.4');
+  assert.equal(savedCfg.lastSeenVersion, '1.6.0-beta.5');
+});
+
+test('Perf & UX optimizations: VodkaSaveWatcher skip + PersistentParserBridge shutdown + 100only/lowGpuMode + /pins cache', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'perf-opt-test-'));
+  const saveDir = path.join(root, 'saves');
+  fs.mkdirSync(saveDir, { recursive: true });
+  const jsavPath = path.join(saveDir, 'slot01.jsav');
+  fs.writeFileSync(
+    jsavPath,
+    JSON.stringify({
+      CodeSaveBlocks: [{ Name: 'dbf71c51', Data: { Discoverables: [{ DiscoverableType: 3, NameHashes: ['c1e908d2'], Flags: [1] }] } }],
+    }),
+    'utf8'
+  );
+
+  const watcher = new VodkaSaveWatcher({ saveDirs: [saveDir], persistentParser: true });
+  t.after(() => {
+    watcher.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  const firstRun = await watcher.scanNow();
+  assert.equal(firstRun.length, 1);
+  assert.ok(firstRun[0].parsed && firstRun[0].parsed.ok);
+  const secondRun = await watcher.scanNow();
+  assert.equal(secondRun.length, 0, 'Unchanged save must skip without re-parsing');
+  watcher.stop();
+
+  const srv = createServer({
+    host: '127.0.0.1',
+    httpPort: 0,
+    wsPort: 0,
+    udpPort: 0,
+    commandUdpPort: 0,
+    enableSaveWatcher: false,
+    enableAutoPluginSync: false,
+    configPath: path.join(root, 'config.json'),
+  });
+  t.after(async () => {
+    await srv.stop();
+  });
+  const origin = `http://127.0.0.1:${(await srv.start()).httpPort}`;
+
+  const initSt = await (await fetch(`${origin}/api/overlay/state`)).json();
+  assert.equal(initSt.config.minimapBlips, false, 'minimapBlips must default to false');
+
+  const cfgRes = await fetch(`${origin}/api/overlay/config`, {
+    method: 'POST',
+    headers: { origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ preset: '100only', lowGpuMode: true }),
+  });
+  assert.equal(cfgRes.status, 200);
+  const cfgJson = await cfgRes.json();
+  assert.equal(cfgJson.config.preset, '100only');
+  assert.equal(cfgJson.config.lowGpuMode, true);
+
+  // Verify /api/overlay/pins?full=1 cache is warmed and invalidated immediately on /pin-toggle
+  const pins1 = await (await fetch(`${origin}/api/overlay/pins?full=1`)).json();
+  const samplePin = pins1.pins.find((p) => p.c === 'flamingos');
+  assert.ok(samplePin);
+  await fetch(`${origin}/api/overlay/pin-toggle`, {
+    method: 'POST',
+    headers: { origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: samplePin.id, found: true }),
+  });
+  const pins2 = await (await fetch(`${origin}/api/overlay/pins?full=1`)).json();
+  const updatedPin = pins2.pins.find((p) => p.id === samplePin.id);
+  assert.equal(updatedPin?.f, 1, 'Cached /api/overlay/pins payload must invalidate on pin-toggle');
 });
