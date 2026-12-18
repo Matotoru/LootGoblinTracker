@@ -201,6 +201,68 @@ async function run() {
     assert.equal(cdp.exceptions.length, 0, `Uncaught exceptions on boot: ${cdp.exceptions.join('; ')}`);
     record('1. Boot & WS & Exclusion check', `ws=${bootState.ws}, markers=${bootState.mc}, catalogJumpBtns=${bootState.rows}, nearestBtns=${nearestButtons}`);
 
+    // 1b. First-Run Interactive Quick Guide + Dedicated Settings Button
+    await cdp.waitFor(
+      `const m = document.getElementById('onboarding-modal');
+       return m && !m.classList.contains('hidden') ? true : null;`,
+      'First-run onboarding guide modal auto-opens on fresh launch',
+      10000
+    );
+    const guideImgCheck = [];
+    for (let slideIdx = 0; slideIdx < 5; slideIdx++) {
+      const slideInfo = await cdp.waitFor(
+        `const img = document.getElementById('ob-slide-img');
+         const cnt = document.getElementById('ob-step-counter')?.textContent?.trim();
+         if (!img || !img.complete || img.naturalWidth <= 0) return null;
+         const finishVis = !document.getElementById('btn-ob-finish')?.classList.contains('hidden');
+         const setupVis = !document.getElementById('btn-ob-setup')?.classList.contains('hidden');
+         return { src: img.getAttribute('src'), cnt, nw: img.naturalWidth, finishVis, setupVis };`,
+        `Onboarding slide ${slideIdx + 1} illustration loaded`
+      );
+      guideImgCheck.push(slideInfo);
+      if (slideIdx < 4) {
+        await cdp.eval(`document.getElementById('btn-ob-next').click();`);
+      }
+    }
+    assert.equal(guideImgCheck[4].cnt, '5 / 5');
+    assert.equal(guideImgCheck[4].finishVis, true, 'Finish button visible on final onboarding slide');
+    assert.equal(guideImgCheck[4].setupVis, true, 'Setup button visible on final onboarding slide');
+    await cdp.eval(`document.getElementById('btn-ob-finish').click();`);
+    await cdp.waitFor(
+      `const m = document.getElementById('onboarding-modal');
+       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1' ? true : null;`,
+      'Onboarding modal closes and persists seen flag'
+    );
+
+    // Dedicated topbar Settings button opens modal directly on step 4 (Updates / Beta / Notifications)
+    await cdp.eval(`document.getElementById('btn-open-settings').click();`);
+    const settingsState = await cdp.waitFor(
+      `const m = document.getElementById('vodka-modal');
+       const p4 = m?.querySelector('section[data-page="4"]');
+       const body = m?.querySelector('.modal-body');
+       const upd = document.getElementById('btn-check-app-update');
+       const beta = document.getElementById('chk-beta-updates');
+       const title = document.getElementById('vodka-modal-title')?.textContent?.trim();
+       return m && !m.classList.contains('hidden') && p4 && !p4.hidden && body && !body.inert && upd && beta ? { title, ok: true } : null;`,
+      'Topbar Settings button opens step 4 directly'
+    );
+    await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
+    await cdp.waitFor(
+      `return document.getElementById('vodka-modal')?.classList.contains('hidden') ? true : null;`,
+      'Settings modal closes cleanly'
+    );
+
+    // Reopen guide via More -> Quick Guide
+    await cdp.eval(`document.querySelector('#app-tools summary').click(); document.getElementById('btn-open-guide').click();`);
+    await cdp.waitFor(
+      `const m = document.getElementById('onboarding-modal');
+       return m && !m.classList.contains('hidden') && document.getElementById('ob-step-counter')?.textContent?.trim() === '1 / 5' ? true : null;`,
+      'More -> Quick Guide reopens onboarding modal on slide 1'
+    );
+    await cdp.eval(`document.getElementById('btn-ob-close').click();`);
+    await cdp.waitFor(`return document.getElementById('onboarding-modal')?.classList.contains('hidden') ? true : null;`, 'Guide closes cleanly');
+    record('1b. First-Run Quick Guide & Settings Button', `slides=5 (all SVG loaded), settingsTitle="${settingsState.title}"`);
+
     const layout = await cdp.eval(`
       const current = () => [document.querySelector('#workspace').dataset.view,
         [...document.querySelectorAll('button[data-view].active')].map(b=>b.dataset.view),
@@ -590,7 +652,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.6.0-beta.5') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.6.0-beta.6') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -842,20 +904,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & What's New Modal
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.6.0-beta.5', 'Update API must report 1.6.0-beta.5');
+    assert.equal(updateApi.currentVersion, '1.6.0-beta.6', 'Update API must report 1.6.0-beta.6');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.6.0-beta.5';
+       pill.textContent = '⬆ Update v1.6.0-beta.6';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.6.0-beta.5',
-           latestVersion: '1.6.0-beta.5',
+           currentVersion: '1.6.0-beta.6',
+           latestVersion: '1.6.0-beta.6',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.0-beta.5/LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.6.0-beta.5',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.0-beta.6/LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.6.0-beta.6',
            canSelfUpdate: true,
            requiresPluginReinstall: true,
            highlightsEn: ["Automatic What's New modal", 'Plugin reinstall warning'],
@@ -881,7 +943,7 @@ async function run() {
        const wnModal = document.getElementById('whats-new-modal');
        const wnLatest = document.getElementById('wn-latest-section');
        const wnCards = document.querySelectorAll('#wn-history-list .wn-release-card').length;
-       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.6.0-beta.5') && wnCards >= 5);
+       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.6.0-beta.6') && wnCards >= 5);
        document.getElementById('btn-wn-ack')?.click();
        await new Promise((res) => setTimeout(res, 100));
        const okWhatsNewClosed = Boolean(wnModal && wnModal.classList.contains('hidden'));
@@ -952,7 +1014,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.6.0-beta.5') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.6.0-beta.6') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);

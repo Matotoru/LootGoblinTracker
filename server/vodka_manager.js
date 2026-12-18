@@ -19,6 +19,7 @@ const DEFAULT_CONFIG = {
   autoOpenBrowser: true,
   lanAccess: true,
   betaChannel: false,
+  onboardingSeen: false,
 };
 
 function loadConfig(configPath = DEFAULT_CONFIG_PATH) {
@@ -46,6 +47,7 @@ function saveConfig(patch, configPath = DEFAULT_CONFIG_PATH) {
     ...(Number.isInteger(patch.dashboardPort) && patch.dashboardPort >= 8080 && patch.dashboardPort <= 8089
       ? { dashboardPort: patch.dashboardPort } : {}),
     ...(typeof patch.betaChannel === 'boolean' ? { betaChannel: patch.betaChannel } : {}),
+    ...(typeof patch.onboardingSeen === 'boolean' ? { onboardingSeen: patch.onboardingSeen } : {}),
     ...(typeof patch.lastSeenVersion === 'string' ? { lastSeenVersion: patch.lastSeenVersion.trim() } : {}),
     ...(patch.overlayMode === 'native' || patch.overlayMode === 'companion' ? { overlayMode: patch.overlayMode } : {}),
     ...(patch.overlayConfig && typeof patch.overlayConfig === 'object' && !Array.isArray(patch.overlayConfig)

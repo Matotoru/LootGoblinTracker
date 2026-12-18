@@ -1251,7 +1251,7 @@
           }
         };
 
-        const drawCluster = (center, count) => {
+        const drawCluster = (center, count, summary = '') => {
           const cp = map.latLngToContainerPoint(center);
           const drawX = cp.x - originContainer.x;
           const drawY = cp.y - originContainer.y;
@@ -1273,7 +1273,7 @@
           ctx.restore();
 
           drawnClusters += 1;
-          addHit({ type: 'cluster', cx: cp.x, cy: cp.y, r: 16, latlng: center, count });
+          addHit({ type: 'cluster', cx: cp.x, cy: cp.y, r: 16, latlng: center, count, summary });
         };
 
         const zoom = map.getZoom();
@@ -1327,11 +1327,20 @@
             } else {
               let sumLat = 0;
               let sumLng = 0;
+              const catCounts = new Map();
               for (const it of bucket) {
                 sumLat += it.latlng[0];
                 sumLng += it.latlng[1];
+                const label = String(it.m?.catName || it.m?.category || '').trim();
+                if (label) catCounts.set(label, (catCounts.get(label) || 0) + 1);
               }
-              drawCluster([sumLat / bucket.length, sumLng / bucket.length], bucket.length);
+              let summary = '';
+              if (catCounts.size > 0) {
+                const sorted = Array.from(catCounts.entries()).sort((a, b) => b[1] - a[1]);
+                const top = sorted.slice(0, 2).map(([label, cnt]) => `${label} (${cnt})`).join(', ');
+                summary = sorted.length > 2 ? `${top} +${sorted.length - 2}` : top;
+              }
+              drawCluster([sumLat / bucket.length, sumLng / bucket.length], bucket.length, summary);
             }
           }
         } else {
@@ -1384,9 +1393,15 @@
           }
           if (container) container.style.cursor = 'pointer';
           if (this._tooltip) {
-            this._tooltip.textContent = hit.type === 'cluster'
-              ? `${hit.count} markers (click to zoom)`
-              : (hit.m?.name || 'Marker');
+            const isRu = window.LootI18n?.getLang() === 'ru';
+            if (hit.type === 'cluster') {
+              const sumPart = hit.summary ? ` — ${hit.summary}` : '';
+              this._tooltip.textContent = isRu
+                ? `${hit.count} меток${sumPart} (клик — приблизить)`
+                : `${hit.count} markers${sumPart} (click to zoom)`;
+            } else {
+              this._tooltip.textContent = hit.m?.name || (isRu ? 'Метка' : 'Marker');
+            }
             const oe = ev.originalEvent;
             if (oe && Number.isFinite(oe.clientX) && Number.isFinite(oe.clientY)) {
               this._tooltip.style.left = `${oe.clientX}px`;
@@ -4200,9 +4215,9 @@
   }
 
   async function checkWhatsNew() {
-    if (!localDashboard) return;
+    if (!localDashboard) return false;
     const data = await fetchJsonSafe('/api/app/whats-new');
-    if (!data || !data.currentVersion) return;
+    if (!data || !data.currentVersion) return false;
     state.whatsNewData = data;
 
     const warnPill = document.getElementById('btn-plugin-reinstall');
@@ -4222,11 +4237,261 @@
       try {
         localStorage.setItem('lootgoblin_last_seen_version', data.currentVersion);
       } catch {}
-      return;
+      return false;
     }
     if (shouldOpen) {
       await openWhatsNewModal(data);
+      return true;
     }
+    return false;
+  }
+
+  const ONBOARDING_SLIDES = [
+    {
+      img: 'guide/guide-setup.svg',
+      kickerEn: 'Step 1 · Setup',
+      kickerRu: 'Шаг 1 · Подключение',
+      titleEn: 'Connect Your Game & Saves in a Minute',
+      titleRu: 'Подключение игры и сохранений за минуту',
+      descEn: 'Pick your runtime once — the tracker installs auto_tracker.asi and automatically watches your story save folder for completed progress.',
+      descRu: 'Выберите способ запуска один раз — трекер установит плагин auto_tracker.asi и начнёт автоматически подхватывать прогресс из сохранений.',
+      bulletsEn: [
+        'Supports VODKA, LARPCity, and VIctory / Suspect.',
+        'Read-only save monitoring every 5 seconds (never modifies saves).',
+        'Use “⚙ Setup” in the top bar anytime to check plugin health.',
+      ],
+      bulletsRu: [
+        'Поддержка VODKA, LARPCity и VIctory / Suspect.',
+        'Чтение сохранений только на просмотр каждые 5 секунд.',
+        'Кнопка «⚙ Настройка» сверху всегда откроет мастер установки.',
+      ],
+    },
+    {
+      img: 'guide/guide-map.svg',
+      kickerEn: 'Step 2 · HD Interactive Map',
+      kickerRu: 'Шаг 2 · HD-карта Леониды',
+      titleEn: 'Day / Night Vector Map, Filters & GPS Waypoints',
+      titleRu: 'Векторная карта День / Ночь, фильтры и GPS-метки',
+      descEn: 'Explore Leonida with crisp vector tiles, smooth marker clustering, global search, and one-click GPS waypoints that drop a clean removable route in game.',
+      descRu: 'Исследуйте Леониду на чёткой векторной карте с кластеризацией, глобальным поиском и установкой съёмных GPS-маршрутов прямо в игре.',
+      bulletsEn: [
+        'Switch Day / Night styles, “Hide Found”, and “100% Only” presets.',
+        'Follow player live position with an optional movement trail.',
+        'Click “Show on map” from any checklist item to jump & open its card.',
+      ],
+      bulletsRu: [
+        'Переключение тем День / Ночь, «Скрыть найденное» и фильтр «100%».',
+        'Следование за игроком в реальном времени и необязательный след пути.',
+        'Кнопка «Показать на карте» открывает точку и её карточку сразу.',
+      ],
+    },
+    {
+      img: 'guide/guide-native.svg',
+      kickerEn: 'Step 3 · Native 3D Overlay',
+      kickerRu: 'Шаг 3 · Нативный оверлей в игре',
+      titleEn: 'Pins Directly Over the Pause Map & Live Toasts',
+      titleRu: 'Метки прямо поверх игровой карты и живые уведомления',
+      descEn: 'Switch to Native mode to project tracked icons directly onto the in-game Pause Map, with green checkmarks on completed finds and sleek corner discovery popups.',
+      descRu: 'В режиме Native значки и зелёные галочки отображаются прямо поверх игровой карты паузы, а находки сопровождаются аккуратными уведомлениями.',
+      bulletsEn: [
+        'Press [N] on the Pause Map to toggle the compact filter drawer.',
+        'Hover any pin: [F7] sets GPS waypoint, [F8] toggles found status.',
+        'Customize toast position, size, sound, and duration in Settings.',
+      ],
+      bulletsRu: [
+        '[N] на карте паузы открывает/скрывает компактную панель фильтров.',
+        'Наведение на метку: [F7] — поставить GPS, [F8] — отметить найденным.',
+        'Позиция, размер, звук и длительность уведомлений настраиваются в «Настройках».',
+      ],
+    },
+    {
+      img: 'guide/guide-collection.svg',
+      kickerEn: 'Step 4 · Collection & 2nd Screen',
+      kickerRu: 'Шаг 4 · Коллекция и второй экран',
+      titleEn: 'Visual Collection Album, Checklist & Phone Companion',
+      titleRu: 'Альбом коллекций, чеклист и второй экран на телефоне',
+      descEn: 'Browse collectible cards, vehicles, weapons, animals, and story progress in a clean album, or open the live synced map on your phone or tablet over Wi-Fi.',
+      descRu: 'Просматривайте коллекции, транспорт, оружие, животных и сюжет в удобном альбоме или откройте синхронную карту на телефоне/планшете по Wi-Fi.',
+      bulletsEn: [
+        'Separate profiles let you track multiple playthroughs independently.',
+        'Standalone Collection URL fits nicely on a second monitor.',
+        'Open More → Phone for an instant QR code on your local network.',
+      ],
+      bulletsRu: [
+        'Раздельные профили для нескольких независимых прохождений.',
+        'Отдельная ссылка на альбом удобна для второго монитора.',
+        'Меню «Ещё → Телефон» сразу показывает QR-код для локальной сети.',
+      ],
+    },
+    {
+      img: 'guide/guide-settings.svg',
+      kickerEn: 'Step 5 · Settings & Auto-Update',
+      kickerRu: 'Шаг 5 · Настройки и автообновление',
+      titleEn: 'Updates, Beta Channel & Diagnostics in One Click',
+      titleRu: 'Обновления, бета-канал и диагностика в один клик',
+      descEn: 'The dedicated “🎛 Settings” button in the top bar opens local auto-update checks, beta notifications, map data refresh, notification controls, and OBS URLs.',
+      descRu: 'Отдельная кнопка «🎛 Настройки» в верхней панели сразу открывает проверку обновлений, бета-канал, обновление данных карты, уведомления и ссылки для OBS.',
+      bulletsEn: [
+        'In-app updater verifies SHA-256 locally and preserves your configs.',
+        'Turn on Beta Update Notifications to receive v1.x.0-beta.N releases.',
+        'Reopen this tour anytime via More → Quick Guide.',
+      ],
+      bulletsRu: [
+        'Локальное автообновление проверяет SHA-256 и сохраняет ваши настройки.',
+        'Включите «Бета-обновления», чтобы получать сборки v1.x.0-beta.N.',
+        'Вернуться к этому гайду можно через «Ещё → Гайд».',
+      ],
+    },
+  ];
+
+  let onboardingIndex = 0;
+
+  function renderOnboardingSlide(idx) {
+    const safeIdx = Math.max(0, Math.min(ONBOARDING_SLIDES.length - 1, idx));
+    onboardingIndex = safeIdx;
+    const slide = ONBOARDING_SLIDES[safeIdx];
+    const isRu = window.LootI18n && window.LootI18n.getLang() === 'ru';
+
+    const imgEl = document.getElementById('ob-slide-img');
+    const kickerEl = document.getElementById('ob-slide-kicker');
+    const titleEl = document.getElementById('ob-slide-title');
+    const descEl = document.getElementById('ob-slide-desc');
+    const bulletsEl = document.getElementById('ob-slide-bullets');
+    const counterEl = document.getElementById('ob-step-counter');
+    const dotsEl = document.getElementById('ob-dots');
+    const prevBtn = document.getElementById('btn-ob-prev');
+    const nextBtn = document.getElementById('btn-ob-next');
+    const finishBtn = document.getElementById('btn-ob-finish');
+    const setupCta = document.getElementById('btn-ob-setup');
+
+    if (imgEl) {
+      imgEl.src = slide.img;
+      imgEl.alt = isRu ? slide.titleRu : slide.titleEn;
+    }
+    if (kickerEl) kickerEl.textContent = isRu ? slide.kickerRu : slide.kickerEn;
+    if (titleEl) titleEl.textContent = isRu ? slide.titleRu : slide.titleEn;
+    if (descEl) descEl.textContent = isRu ? slide.descRu : slide.descEn;
+    if (counterEl) counterEl.textContent = `${safeIdx + 1} / ${ONBOARDING_SLIDES.length}`;
+
+    if (bulletsEl) {
+      bulletsEl.replaceChildren();
+      const items = isRu ? slide.bulletsRu : slide.bulletsEn;
+      for (const line of items) {
+        const li = document.createElement('li');
+        li.textContent = line;
+        bulletsEl.appendChild(li);
+      }
+    }
+
+    if (dotsEl) {
+      dotsEl.replaceChildren();
+      ONBOARDING_SLIDES.forEach((_, i) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = `ob-dot${i === safeIdx ? ' active' : ''}`;
+        dot.setAttribute('role', 'tab');
+        dot.setAttribute('aria-selected', i === safeIdx ? 'true' : 'false');
+        dot.setAttribute('aria-label', `${i + 1} / ${ONBOARDING_SLIDES.length}`);
+        dot.addEventListener('click', () => renderOnboardingSlide(i));
+        dotsEl.appendChild(dot);
+      });
+    }
+
+    const isFirst = safeIdx === 0;
+    const isLast = safeIdx === ONBOARDING_SLIDES.length - 1;
+    if (prevBtn) prevBtn.disabled = isFirst;
+    if (nextBtn) nextBtn.classList.toggle('hidden', isLast);
+    if (finishBtn) finishBtn.classList.toggle('hidden', !isLast);
+    if (setupCta) setupCta.classList.toggle('hidden', !isLast);
+  }
+
+  function openOnboardingModal(startIdx = 0) {
+    const modal = document.getElementById('onboarding-modal');
+    if (!modal) return;
+    renderOnboardingSlide(startIdx);
+    modal.classList.remove('hidden');
+  }
+  window.openOnboardingModal = openOnboardingModal;
+
+  async function closeOnboardingModal(markSeen = true) {
+    const modal = document.getElementById('onboarding-modal');
+    if (modal) modal.classList.add('hidden');
+    if (!markSeen) return;
+    try {
+      localStorage.setItem('lootgoblin_onboarding_seen', '1');
+    } catch {}
+    if (localDashboard) {
+      try {
+        await fetch('/api/vodka/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ onboardingSeen: true }),
+        });
+      } catch {}
+    }
+  }
+
+  function initOnboardingModal() {
+    const modal = document.getElementById('onboarding-modal');
+    if (!modal) return;
+    const openBtn = document.getElementById('btn-open-guide');
+    const closeBtn = document.getElementById('btn-ob-close');
+    const skipBtn = document.getElementById('btn-ob-skip');
+    const prevBtn = document.getElementById('btn-ob-prev');
+    const nextBtn = document.getElementById('btn-ob-next');
+    const finishBtn = document.getElementById('btn-ob-finish');
+    const setupCta = document.getElementById('btn-ob-setup');
+
+    openBtn?.addEventListener('click', () => {
+      const sheet = document.getElementById('app-tools');
+      if (sheet) sheet.open = false;
+      openOnboardingModal(0);
+    });
+    closeBtn?.addEventListener('click', () => void closeOnboardingModal(true));
+    skipBtn?.addEventListener('click', () => void closeOnboardingModal(true));
+    finishBtn?.addEventListener('click', () => void closeOnboardingModal(true));
+    setupCta?.addEventListener('click', () => {
+      void closeOnboardingModal(true);
+      document.getElementById('btn-vodka-setup')?.click();
+    });
+    prevBtn?.addEventListener('click', () => renderOnboardingSlide(onboardingIndex - 1));
+    nextBtn?.addEventListener('click', () => renderOnboardingSlide(onboardingIndex + 1));
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) void closeOnboardingModal(true);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (modal.classList.contains('hidden')) return;
+      if (e.key === 'Escape') {
+        void closeOnboardingModal(true);
+      } else if (e.key === 'ArrowRight' && onboardingIndex < ONBOARDING_SLIDES.length - 1) {
+        renderOnboardingSlide(onboardingIndex + 1);
+      } else if (e.key === 'ArrowLeft' && onboardingIndex > 0) {
+        renderOnboardingSlide(onboardingIndex - 1);
+      }
+    });
+    window.addEventListener('lootgoblin:lang-changed', () => {
+      if (!modal.classList.contains('hidden')) renderOnboardingSlide(onboardingIndex);
+    });
+  }
+
+  async function checkOnboardingFirstRun(isStandalone = false) {
+    if (!localDashboard || isStandalone) return false;
+    let seenLocal = false;
+    try {
+      seenLocal = localStorage.getItem('lootgoblin_onboarding_seen') === '1';
+    } catch {}
+    if (seenLocal) return false;
+
+    const cfgPayload = await fetchJsonSafe('/api/vodka/config');
+    if (cfgPayload?.config?.onboardingSeen === true) {
+      try {
+        localStorage.setItem('lootgoblin_onboarding_seen', '1');
+      } catch {}
+      return false;
+    }
+
+    openOnboardingModal(0);
+    return true;
   }
 
   async function checkAppUpdates(forceHide = false, prefetched = null, forceFresh = false) {
@@ -5818,7 +6083,13 @@
     }
     checkAppUpdates();
     initWhatsNewModal();
-    void checkWhatsNew();
+    initOnboardingModal();
+    void (async () => {
+      const openedWhatsNew = await checkWhatsNew();
+      if (!openedWhatsNew) {
+        await checkOnboardingFirstRun(standaloneCollection);
+      }
+    })();
 
     // 3. Connect live telemetry WebSocket
     connectWebSocket();

@@ -323,8 +323,15 @@
         tab.setAttribute('aria-current',n===step?'step':'false');
       }
     }
+    const settingsBtn = document.getElementById('btn-open-settings');
+    let setupOpener = setupBtn;
+    const updateSetupTitle = (n) => {
+      const titleEl = document.getElementById('vodka-modal-title');
+      if (titleEl) titleEl.textContent = n === 4 ? text('Settings', 'Настройки') : text('Setup', 'Настройка');
+    };
     function page(n) {
       step=n;
+      updateSetupTitle(n);
       output.classList.add('hidden');
       for (const pane of setupModal.querySelectorAll('[data-page]')) pane.hidden = Number(pane.dataset.page)!==n;
       setupModal.querySelector('.modal-body').scrollTop=0;
@@ -345,17 +352,17 @@
       if (busy || (dirty() && !window.confirm(text('Discard unsaved folder changes?', 'Отменить несохранённые изменения путей?')))) return;
       clearInterval(timer);
       setupModal.classList.add('hidden');
-      setupBtn.focus();
+      (setupOpener || setupBtn)?.focus();
     }
-    setupBtn.addEventListener('click', async () => {
+    async function openSetupModal(initialStep = 0, opener = setupBtn) {
       if (busy) return;
+      setupOpener = opener || setupBtn;
       setupModal.classList.remove('hidden');
-      document.getElementById('vodka-modal-title').textContent = text('Setup','Настройка');
       for (const el of setupModal.querySelectorAll('[data-wiz]')) el.textContent = text(...wizardText[el.dataset.wiz]);
       document.getElementById('btn-vodka-diagnose').textContent = window.LootI18n.t('btn_diagnose');
       document.getElementById('btn-update-mapdata').textContent = window.LootI18n.t('btn_update_mapdata');
       busy=true;
-      page(0);
+      page(initialStep);
       setupModal.querySelector('.modal-body').inert=true;
       const config = await refreshVodkaConfig();
       setupModal.querySelector('.modal-body').inert=false;
@@ -365,7 +372,9 @@
       pluginReady=!!config && ready(config.detected);
       refreshControls();
       if (!config) setOutput(text('Could not load settings. Reopen Setup.', 'Не удалось загрузить настройки. Откройте окно заново.'),true);
-    });
+    }
+    setupBtn.addEventListener('click', () => void openSetupModal(0, setupBtn));
+    settingsBtn?.addEventListener('click', () => void openSetupModal(4, settingsBtn));
     setupClose.addEventListener('click',closeSetup);
     setupModal.addEventListener('click', e => { if (e.target===setupModal) closeSetup(); });
     setupModal.addEventListener('keydown', e => { if (e.key==='Escape') closeSetup(); });
@@ -866,7 +875,7 @@
     }
 
     window.addEventListener('lootgoblin:lang-changed', () => {
-      document.getElementById('vodka-modal-title').textContent = text('Setup', 'Настройка');
+      updateSetupTitle(step);
       for (const el of setupModal.querySelectorAll('[data-wiz]')) {
         if (wizardText[el.dataset.wiz]) el.textContent = text(...wizardText[el.dataset.wiz]);
       }

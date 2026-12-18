@@ -45,6 +45,10 @@ function putTileCache(key, value) {
   }
 }
 
+function finishTileAsync(done, tile) {
+  queueMicrotask(() => done(null, tile));
+}
+
 async function fetchBinary(primaryUrl, gzFallbackUrl) {
   try {
     const res = await fetch(primaryUrl, { credentials: 'same-origin' });
@@ -91,7 +95,53 @@ const engine = {
   _worker: null,
   _workerReady: false,
   _workerJobSeq: 1,
+  _inflightWorkerJobs: 0,
   _pendingTiles: new Map(),
+  _pendingPreviews: new Map(),
+  _tileQueue: [],
+  _previewQueue: [],
+
+  _pumpWorkerQueue() {
+    while (this._worker && this._workerReady && this._inflightWorkerJobs < 2) {
+      if (this._tileQueue.length > 0) {
+        const job = this._tileQueue.shift();
+        if (job.tile._unloaded) {
+          finishTileAsync(job.done, job.tile);
+          continue;
+        }
+        if (tileCache.has(job.cacheKey)) {
+          const cached = tileCache.get(job.cacheKey);
+          tileCache.delete(job.cacheKey);
+          tileCache.set(job.cacheKey, cached);
+          cacheStats.hits += 1;
+          job.ctx.drawImage(cached, 0, 0);
+          finishTileAsync(job.done, job.tile);
+          continue;
+        }
+        const jobId = this._workerJobSeq++;
+        job.tile._workerJobId = jobId;
+        this._pendingTiles.set(jobId, { tile: job.tile, ctx: job.ctx, cacheKey: job.cacheKey, done: job.done });
+        this._inflightWorkerJobs += 1;
+        this._worker.postMessage({ ...job.payload, id: jobId });
+        continue;
+      }
+
+      if (this._previewQueue.length > 0) {
+        const pjob = this._previewQueue.shift();
+        if (!pjob.canvas.isConnected) {
+          pjob.resolve(null);
+          continue;
+        }
+        const jobId = this._workerJobSeq++;
+        this._pendingPreviews.set(jobId, pjob.resolve);
+        this._inflightWorkerJobs += 1;
+        this._worker.postMessage({ ...pjob.payload, id: jobId });
+        continue;
+      }
+
+      break;
+    }
+  },
 
   getStats() {
     return {
@@ -215,9 +265,20 @@ const engine = {
             }
             this._worker = null;
           }
+          this._inflightWorkerJobs = 0;
+          for (const job of this._tileQueue.splice(0)) {
+            job.done(null, job.tile);
+          }
+          for (const pjob of this._previewQueue.splice(0)) {
+            pjob.resolve(null);
+          }
           for (const [id, pending] of this._pendingTiles) {
             this._pendingTiles.delete(id);
             pending.done(null, pending.tile);
+          }
+          for (const [id, resolvePreview] of this._pendingPreviews) {
+            this._pendingPreviews.delete(id);
+            resolvePreview(null);
           }
           this._loadMainThreadAssets().then(finish);
         };
@@ -234,20 +295,24 @@ const engine = {
             if (this.layer) {
               this.layer.redraw();
             }
+            this._pumpWorkerQueue();
             finish(true);
             return;
           }
 
           if (msg.type === 'tile') {
+            this._inflightWorkerJobs = Math.max(0, this._inflightWorkerJobs - 1);
             const job = this._pendingTiles.get(msg.id);
             if (!job) {
               msg.bitmap?.close?.();
+              this._pumpWorkerQueue();
               return;
             }
             this._pendingTiles.delete(msg.id);
             if (job.tile._unloaded) {
               msg.bitmap?.close?.();
               job.done(null, job.tile);
+              this._pumpWorkerQueue();
               return;
             }
             if (msg.bitmap) {
@@ -255,15 +320,43 @@ const engine = {
               job.ctx.drawImage(msg.bitmap, 0, 0);
             }
             job.done(null, job.tile);
+            this._pumpWorkerQueue();
             return;
           }
 
           if (msg.type === 'tile_empty' || msg.type === 'tile_cancelled') {
+            this._inflightWorkerJobs = Math.max(0, this._inflightWorkerJobs - 1);
             const job = this._pendingTiles.get(msg.id);
             if (job) {
               this._pendingTiles.delete(msg.id);
               job.done(null, job.tile);
             }
+            this._pumpWorkerQueue();
+            return;
+          }
+
+          if (msg.type === 'preview') {
+            this._inflightWorkerJobs = Math.max(0, this._inflightWorkerJobs - 1);
+            const resolvePreview = this._pendingPreviews.get(msg.id);
+            if (!resolvePreview) {
+              msg.bitmap?.close?.();
+              this._pumpWorkerQueue();
+              return;
+            }
+            this._pendingPreviews.delete(msg.id);
+            resolvePreview(msg.bitmap || null);
+            this._pumpWorkerQueue();
+            return;
+          }
+
+          if (msg.type === 'preview_empty') {
+            this._inflightWorkerJobs = Math.max(0, this._inflightWorkerJobs - 1);
+            const resolvePreview = this._pendingPreviews.get(msg.id);
+            if (resolvePreview) {
+              this._pendingPreviews.delete(msg.id);
+              resolvePreview(null);
+            }
+            this._pumpWorkerQueue();
           }
         });
 
@@ -272,9 +365,20 @@ const engine = {
             fallbackToMain();
           } else {
             // Drain any pending jobs smoothly
+            this._inflightWorkerJobs = 0;
+            for (const job of this._tileQueue.splice(0)) {
+              job.done(null, job.tile);
+            }
+            for (const pjob of this._previewQueue.splice(0)) {
+              pjob.resolve(null);
+            }
             for (const [id, pending] of this._pendingTiles) {
               this._pendingTiles.delete(id);
               pending.done(null, pending.tile);
+            }
+            for (const [id, resolvePreview] of this._pendingPreviews) {
+              this._pendingPreviews.delete(id);
+              resolvePreview(null);
             }
           }
         });
@@ -291,19 +395,56 @@ const engine = {
   },
 
   async drawPreview(canvas, x, y) {
-    await this._loadMainThreadAssets();
-    if (!canvas.isConnected || !(this.P.mm || this.P.land)) return;
+    const drawPinDot = (ctx, width, height) => {
+      ctx.beginPath();
+      ctx.arc(width / 2, height / 2, 9, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff3178';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+    };
+
+    await this.loadAssets();
+    if (!canvas.isConnected) return;
     const ctx = canvas.getContext('2d');
+    if (!ctx) return;
     const { width, height } = canvas;
     const scale = 360 / width;
-    paint(ctx, this.P, x - width * scale / 2, y + height * scale / 2, scale, width, height, 1, this.getLook('map'));
-    ctx.beginPath();
-    ctx.arc(width / 2, height / 2, 9, 0, Math.PI * 2);
-    ctx.fillStyle = '#ff3178';
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#fff';
-    ctx.stroke();
+    const x0 = x - width * scale / 2;
+    const y1 = y + height * scale / 2;
+    const baseLook = this.getLook('map');
+    const look = (!this.hasMm && this.hasLand) ? { ...baseLook, style: 'terrain' } : baseLook;
+
+    if (this._worker && this._workerReady) {
+      const bitmap = await new Promise((resolve) => {
+        this._previewQueue.push({
+          canvas,
+          payload: { type: 'preview', x0, y1, mpp: scale, width, height, look },
+          resolve,
+        });
+        this._pumpWorkerQueue();
+      });
+      if (bitmap) {
+        try {
+          if (canvas.isConnected) {
+            ctx.clearRect(0, 0, width, height);
+            ctx.drawImage(bitmap, 0, 0);
+            drawPinDot(ctx, width, height);
+          }
+        } finally {
+          bitmap.close?.();
+        }
+        return;
+      }
+      if (!canvas.isConnected) return;
+    }
+
+    await this._loadMainThreadAssets();
+    if (!canvas.isConnected || !(this.P.mm || this.P.land)) return;
+    const fallbackLook = (!this.P.mm && this.P.land) ? { ...baseLook, style: 'terrain' } : baseLook;
+    paint(ctx, this.P, x0, y1, scale, width, height, 1, fallbackLook);
+    drawPinDot(ctx, width, height);
   },
 
   createLeafletLayer(L, initialStyle = 'map') {
@@ -335,7 +476,7 @@ const engine = {
           tileCache.set(cacheKey, cached);
           cacheStats.hits += 1;
           ctx.drawImage(cached, 0, 0);
-          done(null, tile);
+          finishTileAsync(done, tile);
           return tile;
         }
 
@@ -348,26 +489,29 @@ const engine = {
         if (!hasData) {
           ctx.fillStyle = self.getOceanColor();
           ctx.fillRect(0, 0, tile.width, tile.height);
-          done(null, tile);
+          finishTileAsync(done, tile);
           return tile;
         }
 
         cacheStats.misses += 1;
         if (self._worker && self._workerReady) {
-          const jobId = self._workerJobSeq++;
-          tile._workerJobId = jobId;
-          self._pendingTiles.set(jobId, { tile, ctx, cacheKey, done });
-          self._worker.postMessage({
-            type: 'tile',
-            id: jobId,
-            x0,
-            y1,
-            mpp,
-            width: tile.width,
-            height: tile.height,
-            dpr,
-            look,
+          self._tileQueue.push({
+            tile,
+            ctx,
+            cacheKey,
+            done,
+            payload: {
+              type: 'tile',
+              x0,
+              y1,
+              mpp,
+              width: tile.width,
+              height: tile.height,
+              dpr,
+              look,
+            },
           });
+          self._pumpWorkerQueue();
           return tile;
         }
 
@@ -382,7 +526,7 @@ const engine = {
             putTileCache(cacheKey, off);
           }
         }
-        done(null, tile);
+        finishTileAsync(done, tile);
         return tile;
       },
     });

@@ -52,6 +52,7 @@ struct ToastItem {
 
 struct OverlayPin {
     std::string id;
+    std::string gameHash;
     std::string cat;
     std::string iconKey;
     std::wstring nameW;
@@ -60,6 +61,26 @@ struct OverlayPin {
     double wy = 0.0;
     bool found = false;
 };
+
+inline std::string NormalizePinMatchKey(const std::string& raw) {
+    size_t start = 0;
+    size_t end = raw.size();
+    while (start < end && std::isspace(static_cast<unsigned char>(raw[start]))) ++start;
+    while (end > start && std::isspace(static_cast<unsigned char>(raw[end - 1]))) --end;
+    std::string out = raw.substr(start, end - start);
+    if (out.size() >= 2 && out[0] == '0' && (out[1] == 'x' || out[1] == 'X')) {
+        out.erase(0, 2);
+    }
+    for (char& ch : out) {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    return out;
+}
+
+inline bool PinMatchesKey(const OverlayPin& p, const std::string& normKey) {
+    return !normKey.empty() &&
+        (NormalizePinMatchKey(p.id) == normKey || (!p.gameHash.empty() && p.gameHash == normKey));
+}
 
 struct AtlasSpriteRect {
     float normX = 0.0f;
@@ -363,6 +384,7 @@ inline void ParsePinsJson(const std::string& json, std::vector<OverlayPin>& out)
         OverlayPin pin;
         pin.id = JsonExtractString(json, "id", objStart, objEnd);
         if (pin.id.empty()) continue;
+        pin.gameHash = NormalizePinMatchKey(JsonExtractString(json, "gameHash", objStart, objEnd));
         std::string nm = JsonExtractString(json, "name", objStart, objEnd);
         pin.cat = JsonExtractString(json, "c", objStart, objEnd);
         for (char& ch : pin.cat) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
@@ -691,12 +713,16 @@ private:
 
     void HandleDrawerClick(float x, float y) {
         bool toggledTab = false;
+        bool nowOpen = false;
+        HWND gameHwnd = nullptr;
         int hitAction = 0;
         {
             std::lock_guard<std::mutex> lk(mu_);
             if (x >= tabRect_.X && x <= (tabRect_.X + tabRect_.Width) &&
                 y >= tabRect_.Y && y <= (tabRect_.Y + tabRect_.Height)) {
                 drawerOpen_ = !drawerOpen_;
+                nowOpen = drawerOpen_;
+                gameHwnd = lastGameHwnd_;
                 toggledTab = true;
             } else if (drawerOpen_) {
                 for (const auto& b : drawerButtons_) {
@@ -709,6 +735,9 @@ private:
         }
         if (toggledTab) {
             RenderDrawerWindow();
+            if (!nowOpen && gameHwnd && IsWindow(gameHwnd) && GetForegroundWindow() != gameHwnd) {
+                SetForegroundWindow(gameHwnd);
+            }
             return;
         }
         if (!hitAction) return;
@@ -852,10 +881,12 @@ private:
     void RenderToastWindow() {
         if (!toastHwnd_ || !IsWindow(toastHwnd_)) return;
         OverlayState st;
+        HWND anchorHwnd = nullptr;
         std::vector<ToastItem> list;
         {
             std::lock_guard<std::mutex> lk(mu_);
             st = state_;
+            anchorHwnd = lastGameHwnd_;
             for (const auto& t : toasts_) {
                 if (list.size() >= 3) break;
                 list.push_back(t);
@@ -873,12 +904,18 @@ private:
         const int winW = cardW + pad * 2;
         const int winH = static_cast<int>(list.size()) * (cardH + gap) + pad * 2;
 
-        const int sw = GetSystemMetrics(SM_CXSCREEN);
-        const int sh = GetSystemMetrics(SM_CYSCREEN);
+        if (!anchorHwnd || !IsWindow(anchorHwnd)) {
+            anchorHwnd = GetForegroundWindow();
+        }
+        HMONITOR hMon = MonitorFromWindow(anchorHwnd, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO mi{ sizeof(mi) };
+        const RECT monRc = (hMon && GetMonitorInfoW(hMon, &mi))
+            ? mi.rcWork
+            : RECT{ 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
         const bool isLeft = (st.notifPosition == "top-left" || st.notifPosition == "bottom-left");
         const bool isBottom = (st.notifPosition == "bottom-left" || st.notifPosition == "bottom-right");
-        const int wx = isLeft ? 8 : (sw - winW - 8);
-        const int wy = isBottom ? (sh - winH - 20) : 12;
+        const int wx = isLeft ? (monRc.left + 8) : (monRc.right - winW - 8);
+        const int wy = isBottom ? (monRc.bottom - winH - 20) : (monRc.top + 12);
 
         struct ToastCtx {
             std::vector<ToastItem>* items;
@@ -1384,8 +1421,9 @@ private:
         auto copy = std::make_shared<std::vector<OverlayPin>>(*pinsSnapshot_);
         bool changed = false;
         for (const auto& upd : updates) {
+            const std::string normUpd = NormalizePinMatchKey(upd.first);
             for (auto& p : *copy) {
-                if (_stricmp(p.id.c_str(), upd.first.c_str()) == 0 && p.found != upd.second) {
+                if (PinMatchesKey(p, normUpd) && p.found != upd.second) {
                     p.found = upd.second;
                     changed = true;
                 }
@@ -1434,13 +1472,13 @@ private:
             } else if (evName == "progress_update" || evName == "overlay_pins_refresh") {
                 needPinsRefresh = true;
             } else if (evName == "overlay_manual_toggle") {
-                const std::string tid = JsonExtractString(data, "id");
+                const std::string normTid = NormalizePinMatchKey(JsonExtractString(data, "id"));
                 const bool found = JsonExtractBool(data, "found", false);
-                if (!tid.empty() && pinsSnapshot_) {
+                if (!normTid.empty() && pinsSnapshot_) {
                     auto copy = std::make_shared<std::vector<OverlayPin>>(*pinsSnapshot_);
                     bool changed = false;
                     for (auto& p : *copy) {
-                        if (_stricmp(p.id.c_str(), tid.c_str()) == 0 && p.found != found) {
+                        if (PinMatchesKey(p, normTid) && p.found != found) {
                             p.found = found;
                             changed = true;
                         }
@@ -1787,6 +1825,7 @@ private:
         bool lastDrawnCheckmarks = true;
         bool lastDrawnClusterEn = true;
         bool lastDrawnSyncFilters = false;
+        std::unordered_set<std::string> lastDrawnActiveCats;
         double lastDrawnPinSize = 1.0;
         std::string lastDrawnLang = "en";
         bool lastDrawnHasWp = false;
@@ -1851,9 +1890,12 @@ private:
             if (dcompUnavailable || w < 64 || h < 64) return false;
             if (!mapHwnd_ || !IsWindow(mapHwnd_)) {
                 mapHwnd_ = CreateWindowExW(
-                    WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                    WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                     kMapClass, L"LootGoblin 3D Map Overlay", WS_POPUP,
                     0, 0, w, h, nullptr, nullptr, hInst_, nullptr);
+                if (mapHwnd_) {
+                    SetLayeredWindowAttributes(mapHwnd_, 0, 255, LWA_ALPHA);
+                }
                 pumpMapMessages();
                 mapHwndIsFallback = false;
                 if (!mapHwnd_) return false;
@@ -2094,7 +2136,7 @@ private:
             }
 
             if (!mapHwndVisible || tl.x != lastWinX || tl.y != lastWinY || cw != lastWinW || ch != lastWinH) {
-                SetWindowPos(mapHwnd_, HWND_TOPMOST, tl.x, tl.y, cw, ch, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                SetWindowPos(mapHwnd_, HWND_TOPMOST, tl.x, tl.y, cw, ch, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED);
                 pumpMapMessages();
                 lastWinX = tl.x;
                 lastWinY = tl.y;
@@ -2362,6 +2404,7 @@ private:
                 lastDrawnCheckmarks != st.showCheckmarks ||
                 lastDrawnClusterEn != st.clusterEnabled ||
                 lastDrawnSyncFilters != st.syncFilters ||
+                (st.syncFilters && lastDrawnActiveCats != st.activeCategories) ||
                 std::fabs(lastDrawnPinSize - st.pinSize) > 1e-3 ||
                 lastDrawnLang != st.lang ||
                 lastDrawnHasWp != st.hasWaypoint ||
@@ -2530,6 +2573,7 @@ private:
                         lastDrawnCheckmarks = st.showCheckmarks;
                         lastDrawnClusterEn = st.clusterEnabled;
                         lastDrawnSyncFilters = st.syncFilters;
+                        lastDrawnActiveCats = st.activeCategories;
                         lastDrawnPinSize = st.pinSize;
                         lastDrawnLang = st.lang;
                         lastDrawnHasWp = st.hasWaypoint;
@@ -2573,7 +2617,7 @@ private:
                     Gdiplus::Pen penPink(Gdiplus::Color(255, 255, 121, 174), 2.2f * ds);
                     Gdiplus::Pen penMint(Gdiplus::Color(255, 46, 242, 165), 1.8f * ds);
 
-                    g.SetClip(Gdiplus::RectF(0.0f, 68.0f * ds, c->viewW, (std::max)(80.0f * ds, c->viewH - 56.0f * ds)));
+                    g.SetClip(Gdiplus::RectF(0.0f, 68.0f * ds, c->viewW, (std::max)(80.0f * ds, c->viewH - 124.0f * ds)));
 
                     for (const auto& sp : *c->singles) {
                         const auto* p = sp.pin;

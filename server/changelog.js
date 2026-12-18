@@ -2,6 +2,31 @@
 
 const RELEASES = [
   {
+    version: '1.6.0-beta.6',
+    date: '2026-12-18',
+    channel: 'beta',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: false,
+    reinstallNoteEn: '',
+    reinstallNoteRu: '',
+    titleEn: 'Pause Map Click-Through Fix, Settings Button, First-Run Guide & Web Map Fixes',
+    titleRu: 'Фикс кликов на карте паузы, кнопка Настройки, гайд при запуске и фиксы карты',
+    highlightsEn: [
+      'Fixed Pause Map mouse click interception, wheel blocking, and Windows cursor appearing over the game by adding WS_EX_LAYERED + SetLayeredWindowAttributes to the DirectComposition overlay window and restoring game focus when collapsing the [N] drawer.',
+      'Added a dedicated topbar “Settings” button for one-click access to Check Updates, Beta Update Notifications, Live Notifications, Map Data refresh, Diagnostics, and OBS / 2nd-screen URLs.',
+      'Added a bilingual (EN/RU) illustrated 5-step First-Run Quick Guide (reopenable anytime via More → Quick Guide) persisted in config.json.',
+      'Fixed cached web-map tiles turning invisible on Night/Day switches and pan-backs (async Leaflet tile completion via queueMicrotask) and added a bounded priority Web Worker queue so map tiles always preempt collection previews.',
+      'Offloaded collection card map previews to the Web Worker (avoiding duplicate minimap-data downloads), localized web-map cluster hover tooltips with category summaries, fixed hash-based live delta matching and Sync Filters dirty-redraw in the Native overlay, anchored toasts to the game monitor on multi-monitor setups, and fixed GDI+ fallback HUD clip height.',
+    ],
+    highlightsRu: [
+      'Исправлен перехват кликов, колеса и появление белого курсора Windows поверх карты паузы: в DirectComposition-окно оверлея добавлены WS_EX_LAYERED + SetLayeredWindowAttributes, а закрытие панели [N] возвращает фокус игре.',
+      'Добавлена отдельная кнопка «Настройки» в верхней панели — прямой доступ в один клик к проверке обновлений, бета-каналу, уведомлениям, обновлению данных карты, диагностике и ссылкам OBS / второго экрана.',
+      'Добавлен двуязычный (EN/RU) иллюстрированный гайд из 5 шагов при первом запуске (всегда доступен через «Ещё → Гайд», состояние сохраняется в config.json).',
+      'Исправлены невидимые кэшированные тайлы веб-карты при переключении День/Ночь и возврате камеры (асинхронный finishTileAsync через queueMicrotask) и добавлена очередь Web Worker с приоритетом тайлов над превью.',
+      'Превью карты в альбоме перенесены в Web Worker (без повторного скачивания minimap-data), тултипы кластеров локализованы с показом категорий, в нативном оверлее исправлены матчинг live-дельт по хэшу и перерисовка при смене фильтров Sync, привязка уведомлений к монитору игры и высота отсечения в GDI+ fallback.',
+    ],
+  },
+  {
     version: '1.6.0-beta.5',
     date: '2026-12-18',
     channel: 'beta',

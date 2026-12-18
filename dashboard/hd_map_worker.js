@@ -9,6 +9,8 @@ const cancelled = new Set();
 let initPromise = null;
 let offCanvas = null;
 let offCtx = null;
+let previewCanvas = null;
+let previewCtx = null;
 let metaCache = null;
 
 async function fetchBinary(primaryUrl, gzFallbackUrl) {
@@ -127,5 +129,27 @@ self.addEventListener('message', async (ev) => {
       return;
     }
     self.postMessage({ type: 'tile', id, bitmap }, [bitmap]);
+    return;
+  }
+
+  if (msg.type === 'preview') {
+    const { id, x0, y1, mpp, width, height, look } = msg;
+    const info = await initAssets();
+    if (!info.hasMm && !info.hasLand) {
+      self.postMessage({ type: 'preview_empty', id });
+      return;
+    }
+
+    if (!previewCanvas || previewCanvas.width !== width || previewCanvas.height !== height) {
+      previewCanvas = new OffscreenCanvas(width, height);
+      previewCtx = previewCanvas.getContext('2d');
+    } else {
+      previewCtx.setTransform(1, 0, 0, 1, 0, 0);
+      previewCtx.clearRect(0, 0, width, height);
+    }
+
+    paint(previewCtx, P, x0, y1, mpp, width, height, 1, look);
+    const bitmap = previewCanvas.transferToImageBitmap();
+    self.postMessage({ type: 'preview', id, bitmap }, [bitmap]);
   }
 });

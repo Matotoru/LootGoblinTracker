@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 220" width="480" height="220">
+  <defs>
+    <linearGradient id="bg5" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#171022"/>
+      <stop offset="100%" stop-color="#0f0a17"/>
+    </linearGradient>
+    <linearGradient id="updBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ff4d9e"/>
+      <stop offset="100%" stop-color="#2ef2a5"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="220" rx="14" fill="url(#bg5)"/>
+
+  <!-- Topbar mockup highlighting Settings & Update -->
+  <rect x="28" y="20" width="424" height="36" rx="10" fill="#211630" stroke="#5b4875" stroke-width="1.3"/>
+  <circle cx="48" cy="38" r="5" fill="#2ef2a5"/>
+  <rect x="60" y="34" width="54" height="8" rx="4" fill="#cfc2d6" opacity="0.45"/>
+
+  <!-- Update pill -->
+  <rect x="210" y="27" width="84" height="22" rx="7" fill="#173830" stroke="#2ef2a5" stroke-width="1.5"/>
+  <text x="252" y="42" text-anchor="middle" fill="#a8ffde" font-family="Segoe UI,sans-serif" font-size="10" font-weight="700">⬆ Update</text>
+
+  <!-- Dedicated Settings button -->
+  <rect x="302" y="27" width="82" height="22" rx="7" fill="#3a1c3f" stroke="#ff79ae" stroke-width="1.8"/>
+  <text x="343" y="42" text-anchor="middle" fill="#ffe5f2" font-family="Segoe UI,sans-serif" font-size="10" font-weight="700">⚙ Settings</text>
+
+  <rect x="392" y="27" width="48" height="22" rx="7" fill="#181224" stroke="#6f5885" stroke-width="1"/>
+  <rect x="403" y="35" width="26" height="6" rx="3" fill="#cfc2d6" opacity="0.5"/>
+
+  <!-- Main Settings / Update card -->
+  <rect x="52" y="76" width="376" height="122" rx="12" fill="#211630" stroke="#ff79ae" stroke-opacity="0.5" stroke-width="1.4"/>
+
+  <!-- Update progress bar -->
+  <rect x="74" y="96" width="132" height="8" rx="4" fill="#f2f5ff" opacity="0.88"/>
+  <rect x="330" y="92" width="76" height="16" rx="8" fill="#14322a" stroke="#2ef2a5" stroke-width="1"/>
+  <text x="368" y="103" text-anchor="middle" fill="#a8ffde" font-family="Consolas,monospace" font-size="8.5" font-weight="700">SHA-256 ✓</text>
+  <rect x="74" y="114" width="332" height="10" rx="5" fill="#120c1a" stroke="#423159" stroke-width="1"/>
+  <rect x="74" y="114" width="262" height="10" rx="5" fill="url(#updBar)"/>
+
+  <!-- Bottom feature tiles: Beta toggle + Bell notifications -->
+  <rect x="74" y="138" width="158" height="44" rx="9" fill="#181224" stroke="#4f3d66" stroke-width="1"/>
+  <text x="90" y="157" fill="#ffe5f2" font-family="Segoe UI,sans-serif" font-size="10" font-weight="700">BETA</text>
+  <rect x="90" y="164" width="76" height="6" rx="3" fill="#cfc2d6" opacity="0.4"/>
+  <rect x="180" y="149" width="38" height="20" rx="10" fill="#2ef2a5"/>
+  <circle cx="208" cy="159" r="7" fill="#0d1f19"/>
+
+  <rect x="248" y="138" width="158" height="44" rx="9" fill="#181224" stroke="#4f3d66" stroke-width="1"/>
+  <circle cx="272" cy="160" r="11" fill="#3a1c3f" stroke="#ff79ae" stroke-width="1.4"/>
+  <path d="M272 153C269 153 267 155 267 158V162L265 164H279L277 162V158C277 155 275 153 272 153Z" fill="#ff79ae"/>
+  <rect x="292" y="151" width="90" height="7" rx="3.5" fill="#f2f5ff" opacity="0.85"/>
+  <rect x="292" y="163" width="64" height="5" rx="2.5" fill="#cfc2d6" opacity="0.42"/>
+</svg>
