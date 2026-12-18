@@ -1,0 +1,344 @@
+'use strict';
+
+const RELEASES = [
+  {
+    version: '1.6.0-beta.4',
+    date: '2026-12-18',
+    channel: 'beta',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: false,
+    reinstallNoteEn: '',
+    reinstallNoteRu: '',
+    titleEn: 'Update Summary, Reinstall Warnings & 3D Overlay Stability',
+    titleRu: 'Сводка обновлений, предупреждения и стабильность 3D-оверлея',
+    highlightsEn: [
+      'Automatic bilingual What\'s New summary dialog opens after every version update and stays accessible from More -> What\'s New.',
+      'Smart Reinstall / Plugin Update warnings before updating (in the Update dialog) and after launch whenever auto_tracker.asi needs updating or unlocking.',
+      'Fixed LootGoblinTracker.exe freeze ("Not Responding") and mouse click blocking on the Pause Map via Win32 message pumping, lock-free pin filtering, and compact gear tab.',
+      'Pan-invariant world-space clustering (WorldClusterGrid with zoom hysteresis), sprite cache, and linear D2D scaling stop cluster/icon flickering on All.',
+      'Persistent overlay mode, filter/language config, notification preferences, and live-action collectible progress across restarts and updates.',
+    ],
+    highlightsRu: [
+      'Автоматическая сводка обновлений и фич на русском/английском появляется при каждом апдейте (также доступна в Ещё -> Обновления).',
+      'Предупреждения о необходимости переустановки или обновления плагина auto_tracker.asi до и после апдейта с переходом в Настройку.',
+      'Исправлены зависания LootGoblinTracker.exe («не отвечает») и перехват кликов мыши на карте игры (прокачка сообщений Win32, кэш пинов без блокировок, компактный ярлык шторки).',
+      'Мировая кластеризация WorldClusterGrid с гистерезисом масштаба убирает «дискотеку» значков и просадку FPS на фильтре All.',
+      'Настройки режима оверлея, языка, фильтров, уведомлений и прогресса live-коллекций теперь сохраняются между перезапусками и обновлениями.',
+    ],
+  },
+  {
+    version: '1.6.0-beta.3',
+    date: '2026-12-18',
+    channel: 'beta',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: true,
+    reinstallNoteEn: 'Update auto_tracker.asi in Setup -> Plugin (game closed) to enable 3D Pause Map camera shared-memory streaming.',
+    reinstallNoteRu: 'Обновите плагин auto_tracker.asi (Настройка -> Установить плагин при закрытой игре), чтобы заработала 3D-синхронизация оверлея.',
+    titleEn: 'True 3D-Synced Native Map Overlay',
+    titleRu: '3D-синхронизированный нативный оверлей карты',
+    highlightsEn: [
+      'Direct2D + DirectComposition transparent overlay locked 1-to-1 to the in-game 3D map pan, zoom, and tilt via auto_tracker.asi shared memory.',
+      'All 111 custom main-map icon sprites with green found checkmarks, 68px screen-space clusters with live counts, and mouse/controller hover cards.',
+      'In-game hotkeys: [F7] Set removable GPS route, [F8] Toggle Found (synced with dashboard), [N] Filter Drawer, [/] Camera Sync Delay, and Sync Main Map Filters.',
+      'Fixes for startup Standout hash warming, save-reload resync, Pause Map detection, coordinate dedup, and DPI scaling.',
+    ],
+    highlightsRu: [
+      'Прозрачный слой Direct2D + DirectComposition поверх 3D-карты игры, намертво привязанный к зуму, наклону и движению через auto_tracker.asi.',
+      'Все 111 фирменных значков с галочками, кластеры со счётчиком и карточка объекта при наведении мышью или геймпадом.',
+      'Горячие клавиши в игре: [F7] GPS-маршрут, [F8] Найдено (синхронно с веб-картой), [N] меню фильтров слева, [/] задержка кадра и зеркало фильтров карты.',
+      'Исправлены хэши Standout на старте, ресинк при загрузке сохранения, детектор карты и DPI-масштабирование.',
+    ],
+  },
+  {
+    version: '1.6.0-beta.2',
+    date: '2026-12-18',
+    channel: 'beta',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: true,
+    reinstallNoteEn: 'Reinstall auto_tracker.asi via Setup -> Plugin to receive native engine blip commands.',
+    reinstallNoteRu: 'Обновите auto_tracker.asi через Настройка -> Плагин для поддержки нативных блипов движка.',
+    titleEn: 'In-Game Blips Hotfix & Left Drawer',
+    titleRu: 'Хотфикс нативных меток движка и панель слева',
+    highlightsEn: [
+      'Replaced static 2D dot cloud with real engine map blips tied cleanly to 3D map movement.',
+      'Redesigned compact left-edge control drawer and WebSocket/HTTP stability improvements.',
+    ],
+    highlightsRu: [
+      'Замена статичного 2D-облака точек на нативные метки движка и компактная шторка настроек слева.',
+    ],
+  },
+  {
+    version: '1.6.0-beta.1',
+    date: '2026-12-18',
+    channel: 'beta',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: true,
+    reinstallNoteEn: 'Reinstall auto_tracker.asi via Setup -> Plugin for 9 new collectible hooks, VIctory/Suspect support, and map-open telemetry.',
+    reinstallNoteRu: 'Переустановите плагин auto_tracker.asi для автотрекинга 9 новых категорий, поддержки VIctory/Suspect и телеметрии.',
+    titleEn: 'Native Overlay, Live Notifications & VIctory / Suspect',
+    titleRu: 'Нативный режим, Live-уведомления и VIctory / Suspect',
+    highlightsEn: [
+      'Companion / Native top switcher with separate Collection Album (/collection) for a second screen.',
+      'Native Live Discovery Notifications (corner, size, duration, sound, 100% completion card) without duplicate save-load spam.',
+      'VIctory / Victory Suspect runtime support, found checkmarks on map pins, 9 extra live collectibles, fixed 112 Ahol street art spots, and 114/114 weapon photos.',
+    ],
+    highlightsRu: [
+      'Переключатель Компаньон / Нативный в шапке и отдельный экран Коллекции (/collection) для второго монитора.',
+      'Живые всплывающие уведомления о находках поверх игры с настройкой угла, размера, длительности и звука.',
+      'Поддержка VIctory / Suspect, зелёные галочки на карте, 9 новых категорий автотрекинга, 112 граффити Ahol и 114/114 фото оружия.',
+    ],
+  },
+  {
+    version: '1.5.1',
+    date: '2026-12-12',
+    channel: 'stable',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: true,
+    reinstallNoteEn: 'Reinstall auto_tracker.asi when upgrading from v1.4.x or earlier for clean removable GPS waypoints.',
+    reinstallNoteRu: 'При обновлении с v1.4.x и ниже обновите плагин auto_tracker.asi для корректного съёмного GPS-маршрута.',
+    titleEn: 'Clean Removable GPS Waypoints & Full Collection Parity',
+    titleRu: 'Чистый съёмный GPS и расширение каталога',
+    highlightsEn: [
+      'Single removable GPS waypoint locked strictly to in-game route behavior without permanent pink dots.',
+      '280 Standout vehicles (276 pinned) with class breakdown, 114 unique weapons, encrypted JSAV save reader, and full EN/RU localization.',
+    ],
+    highlightsRu: [
+      'Корректная постановка и снятие единичного GPS-маршрута в игре без неудаляемых точек.',
+      '280 машин Standout по классам, 114 уникальных оружий, чтение зашифрованных сохранений и полный перевод EN/RU.',
+    ],
+  },
+  {
+    version: '1.4.0',
+    date: '2026-12-10',
+    channel: 'beta',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: true,
+    reinstallNoteEn: 'Includes updated auto_tracker.asi pickup natives and VODKA/LARPCity save sync.',
+    reinstallNoteRu: 'Содержит обновлённый плагин auto_tracker.asi и синхронизацию сохранений VODKA/LARPCity.',
+    titleEn: 'LARPCity Support & Save Sync Overhaul',
+    titleRu: 'Поддержка LARPCity и обновление импорта сохранений',
+    highlightsEn: [
+      'Added LARPCity (Larp\\bin) deployment, diagnostics, and automatic plugin sync on startup.',
+      'Added Collection album view, multi-profile save isolation, and in-app self-updater with SHA-256 verification.',
+    ],
+    highlightsRu: [
+      'Добавлена поддержка LARPCity, диагностика окружения и авто-обновление плагина при запуске.',
+      'Альбом коллекций, изоляция профилей и встроенное самообновление с проверкой SHA-256.',
+    ],
+  },
+  {
+    version: '1.3.2',
+    date: '2026-12-08',
+    channel: 'stable',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: true,
+    reinstallNoteEn: 'Update auto_tracker.asi for real in-game GPS waypoint clearing.',
+    reinstallNoteRu: 'Обновите плагин auto_tracker.asi для корректного снятия GPS-метки.',
+    titleEn: 'GPS Stability, Auto-Centering & System Tray Launcher',
+    titleRu: 'Стабильный GPS, автоцентрирование и трей-лаунчер',
+    highlightsEn: [
+      'Added Windows tray launcher (LootGoblinTracker.exe), auto-center + popup open on Search / Show on Map, and pure Day/Night map mode.',
+      'Removed proximity-based encounter auto-marking per community feedback.',
+    ],
+    highlightsRu: [
+      'Лаунчер в трее Windows, автоцентрирование с открытием карточки по «Показать на карте» и режимы карты День / Ночь.',
+    ],
+  },
+];
+
+function compareSemver(remoteTag, localTag) {
+  const parse = (v) => {
+    const cleaned = String(v || '').trim().replace(/^v/i, '');
+    const dashIdx = cleaned.indexOf('-');
+    const core = dashIdx >= 0 ? cleaned.slice(0, dashIdx) : cleaned;
+    const preRaw = dashIdx >= 0 ? cleaned.slice(dashIdx + 1) : '';
+    const parts = core.split('.').map((n) => parseInt(n, 10) || 0);
+    const preParts = preRaw
+      ? preRaw.split('.').map((tok) => (/^\d+$/.test(tok) ? Number(tok) : tok.toLowerCase()))
+      : [];
+    return { major: parts[0] || 0, minor: parts[1] || 0, patch: parts[2] || 0, pre: Boolean(preRaw), preParts };
+  };
+  const r = parse(remoteTag);
+  const l = parse(localTag);
+  if (r.major !== l.major) return r.major > l.major ? 1 : -1;
+  if (r.minor !== l.minor) return r.minor > l.minor ? 1 : -1;
+  if (r.patch !== l.patch) return r.patch > l.patch ? 1 : -1;
+  if (r.pre !== l.pre) return r.pre ? -1 : 1;
+  const maxLen = Math.max(r.preParts.length, l.preParts.length);
+  for (let i = 0; i < maxLen; i += 1) {
+    if (i >= r.preParts.length) return -1;
+    if (i >= l.preParts.length) return 1;
+    const rp = r.preParts[i];
+    const lp = l.preParts[i];
+    if (rp === lp) continue;
+    if (typeof rp === 'number' && typeof lp === 'number') return rp > lp ? 1 : -1;
+    if (typeof rp === 'number') return -1;
+    if (typeof lp === 'number') return 1;
+    return rp > lp ? 1 : -1;
+  }
+  return 0;
+}
+
+function cleanBulletLine(line) {
+  return String(line || '')
+    .replace(/^\s*[-*•]\s+/, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim();
+}
+
+function extractBulletsFromSection(body, headingRegex) {
+  if (!body || typeof body !== 'string') return [];
+  const lines = body.split(/\r?\n/);
+  let inSection = false;
+  let sectionLevel = 0;
+  const out = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const headingMatch = trimmed.match(/^(#{2,3})\s+/);
+    if (headingMatch) {
+      if (headingRegex.test(trimmed)) {
+        inSection = true;
+        sectionLevel = headingMatch[1].length;
+        continue;
+      }
+      if (inSection && headingMatch[1].length <= sectionLevel) break;
+    }
+    if (!inSection) continue;
+    if (/^[-*]\s+/.test(trimmed)) {
+      const cleaned = cleanBulletLine(trimmed);
+      if (cleaned && !/^(LootGoblinTracker|auto_tracker\.asi|plugin_tests|Node|VODKA\/deployment|Live headless|Windows Defender)/i.test(cleaned)) {
+        out.push(cleaned);
+        if (out.length >= 5) break;
+      }
+    }
+  }
+  return out;
+}
+
+function findRelease(version) {
+  const v = String(version || '').trim().replace(/^v/i, '');
+  if (!v) return null;
+  return RELEASES.find((r) => r.version === v) || null;
+}
+
+function parseReleaseMetadataFromNotes(tag, releaseBody = '') {
+  const normTag = String(tag || '').trim().replace(/^v/i, '');
+  const bundled = findRelease(normTag);
+  const body = String(releaseBody || '');
+
+  const hasCleanTag = /<!--\s*REQUIRES_CLEAN_REINSTALL\s*-->/i.test(body);
+  const hasPluginTag = /<!--\s*REQUIRES_PLUGIN_REINSTALL\s*-->/i.test(body);
+  const mentionsClean = /\b(clean reinstall|reinstall completely|fresh folder|re-extract the entire folder)\b|чистая переустановка|установите заново/i.test(body);
+  const mentionsPlugin = /\b(reinstall|update)\s+(?:the\s+)?plugin\b|\bauto_tracker\.asi\b|обновите\s+плагин|переустановите\s+плагин/i.test(body);
+
+  const requiresCleanReinstall = Boolean(bundled?.requiresCleanReinstall || hasCleanTag || mentionsClean);
+  const requiresPluginReinstall = Boolean(bundled?.requiresPluginReinstall || hasPluginTag || mentionsPlugin);
+
+  let highlightsEn = bundled?.highlightsEn ? [...bundled.highlightsEn] : [];
+  let highlightsRu = bundled?.highlightsRu ? [...bundled.highlightsRu] : [];
+  if (highlightsEn.length === 0 && body) {
+    highlightsEn = extractBulletsFromSection(body, /^#{2,3}\s+English(?:$|\s|[:—-])/i);
+  }
+  if (highlightsRu.length === 0 && body) {
+    highlightsRu = extractBulletsFromSection(body, /^#{2,3}\s+(?:Русский|Russian)(?:$|\s|[:—-])/i);
+  }
+
+  let reinstallNoteEn = bundled?.reinstallNoteEn || '';
+  let reinstallNoteRu = bundled?.reinstallNoteRu || '';
+  if (!reinstallNoteEn && requiresCleanReinstall) {
+    reinstallNoteEn = 'This update requires a clean reinstall: extract the full ZIP into a fresh folder and run Setup -> Install Plugin.';
+  } else if (!reinstallNoteEn && requiresPluginReinstall) {
+    reinstallNoteEn = 'Reinstall/update auto_tracker.asi via Setup -> Plugin (with the game closed) after updating.';
+  }
+  if (!reinstallNoteRu && requiresCleanReinstall) {
+    reinstallNoteRu = 'Для этого обновления нужна чистая переустановка: распакуйте ZIP в новую папку и переустановите плагин через Настройку.';
+  } else if (!reinstallNoteRu && requiresPluginReinstall) {
+    reinstallNoteRu = 'После обновления обязательно переустановите плагин auto_tracker.asi через Настройка -> Плагин (при закрытой игре).';
+  }
+
+  return {
+    requiresCleanReinstall,
+    requiresPluginReinstall,
+    reinstallNoteEn,
+    reinstallNoteRu,
+    highlightsEn,
+    highlightsRu,
+  };
+}
+
+function computeReinstallGuidance(fromVersion, toVersion, livePluginEnv = null) {
+  const fromNorm = String(fromVersion || '').trim().replace(/^v/i, '');
+  const toNorm = String(toVersion || '').trim().replace(/^v/i, '');
+
+  const span = [];
+  if (fromNorm && toNorm && compareSemver(toNorm, fromNorm) > 0) {
+    for (const rel of RELEASES) {
+      if (compareSemver(rel.version, fromNorm) > 0 && compareSemver(rel.version, toNorm) <= 0) {
+        span.push(rel);
+      }
+    }
+  } else {
+    const cur = findRelease(toNorm);
+    if (cur) span.push(cur);
+  }
+
+  const requiresCleanReinstall = span.some((r) => Boolean(r.requiresCleanReinstall));
+  const requiresPluginReinstall = span.some((r) => Boolean(r.requiresPluginReinstall));
+  const pluginOutdated = Boolean(livePluginEnv && livePluginEnv.pluginOutdated);
+  const pluginLocked = Boolean(livePluginEnv && livePluginEnv.pluginSyncStatus === 'locked');
+  const asiInstalled = Boolean(livePluginEnv && livePluginEnv.asiInstalled);
+  const pluginNeedsAction = Boolean(pluginOutdated || pluginLocked || (requiresPluginReinstall && asiInstalled && pluginOutdated));
+
+  const cleanRel = span.find((r) => r.requiresCleanReinstall);
+  const pluginRel = span.find((r) => r.requiresPluginReinstall);
+  let noteEn = cleanRel?.reinstallNoteEn || pluginRel?.reinstallNoteEn || '';
+  let noteRu = cleanRel?.reinstallNoteRu || pluginRel?.reinstallNoteRu || '';
+
+  if (pluginLocked) {
+    noteEn = 'Game is running and locks auto_tracker.asi. Close the game and reinstall/update the plugin via Setup.';
+    noteRu = 'Игра запущена и блокирует файл auto_tracker.asi. Закройте игру и обновите плагин через Настройку.';
+  } else if (pluginOutdated && !noteEn) {
+    noteEn = 'Installed auto_tracker.asi differs from this tracker version. Open Setup -> Install Plugin with the game closed.';
+    noteRu = 'Установленный в игре auto_tracker.asi устарел. Откройте Настройка -> Установить плагин при закрытой игре.';
+  }
+
+  return {
+    requiresCleanReinstall,
+    requiresPluginReinstall,
+    pluginNeedsAction,
+    pluginOutdated,
+    pluginLocked,
+    reason: pluginLocked ? 'locked' : (pluginOutdated ? 'outdated' : (requiresCleanReinstall ? 'clean' : (requiresPluginReinstall ? 'plugin' : 'none'))),
+    noteEn,
+    noteRu,
+    affectedVersions: span.map((r) => r.version),
+  };
+}
+
+function getChangelogPayload({ currentVersion, lastSeenVersion = '', livePluginEnv = null } = {}) {
+  const curNorm = String(currentVersion || '').trim().replace(/^v/i, '');
+  const seenNorm = String(lastSeenVersion || '').trim().replace(/^v/i, '');
+  const shouldAutoOpen = Boolean(seenNorm && curNorm && seenNorm !== curNorm);
+  const currentRelease = findRelease(curNorm) || RELEASES[0] || null;
+  const reinstall = computeReinstallGuidance(seenNorm, curNorm, livePluginEnv);
+
+  return {
+    ok: true,
+    currentVersion: curNorm,
+    lastSeenVersion: seenNorm,
+    updatedFrom: shouldAutoOpen ? seenNorm : null,
+    shouldAutoOpen,
+    reinstall,
+    currentRelease,
+    releases: RELEASES,
+  };
+}
+
+module.exports = {
+  RELEASES,
+  compareSemver,
+  parseReleaseMetadataFromNotes,
+  computeReinstallGuidance,
+  getChangelogPayload,
+};

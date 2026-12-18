@@ -3478,6 +3478,12 @@
 
   function handlePluginSyncStatus(ps) {
     if (!ps || !ps.status) return;
+    const warnPill = document.getElementById('btn-plugin-reinstall');
+    if (warnPill) {
+      const needsAction = ps.status === 'locked' || Boolean(ps.pluginOutdated);
+      warnPill.classList.toggle('hidden', !needsAction);
+      warnPill.hidden = !needsAction;
+    }
     const key = `${ps.status}:${Array.isArray(ps.updatedFiles) ? ps.updatedFiles.join(',') : ''}`;
     if (key === state.lastNotifiedPluginSync) return;
     if (ps.status === 'updated' && Array.isArray(ps.updatedFiles) && ps.updatedFiles.length > 0) {
@@ -3691,11 +3697,60 @@
     const progWrap = document.getElementById('upd-progress-wrap');
     const progBar = document.getElementById('upd-progress-bar');
     const statusTxt = document.getElementById('upd-status-text');
+    const warnEl = document.getElementById('upd-reinstall-warn');
+    const hlEl = document.getElementById('upd-highlights-box');
 
     if (curEl) curEl.textContent = info?.currentVersion ? `v${info.currentVersion}` : '—';
     if (latEl) latEl.textContent = info?.latestVersion ? `v${info.latestVersion}` : '—';
     if (sizeEl) sizeEl.textContent = formatBytesMb(info?.downloadSize);
     if (ghEl && info?.releaseUrl) ghEl.href = info.releaseUrl;
+
+    const lang = window.LootI18n ? window.LootI18n.getLang() : 'en';
+    const tr = (k, fb) => (window.LootI18n ? window.LootI18n.t(k, fb) : fb);
+
+    if (warnEl) {
+      warnEl.replaceChildren();
+      if (info?.requiresCleanReinstall || info?.requiresPluginReinstall) {
+        const title = document.createElement('strong');
+        title.textContent = info.requiresCleanReinstall
+          ? tr('upd_clean_reinstall_title', '⚠ Clean Reinstall Required')
+          : tr('upd_plugin_reinstall_title', '⚠ Plugin Update Required (auto_tracker.asi)');
+        const body = document.createElement('div');
+        const serverNote = lang === 'ru' ? info.reinstallNoteRu : info.reinstallNoteEn;
+        body.textContent = serverNote || (info.requiresCleanReinstall
+          ? tr('upd_clean_reinstall_body', 'Fresh ZIP extract required.')
+          : tr('upd_plugin_reinstall_body', 'Reinstall auto_tracker.asi via Setup -> Install Plugin with game closed.'));
+        warnEl.appendChild(title);
+        warnEl.appendChild(body);
+        warnEl.classList.remove('hidden');
+      } else {
+        warnEl.classList.add('hidden');
+      }
+    }
+
+    if (hlEl) {
+      hlEl.replaceChildren();
+      const rawList = (lang === 'ru' && Array.isArray(info?.highlightsRu) && info.highlightsRu.length)
+        ? info.highlightsRu
+        : (Array.isArray(info?.highlightsEn) ? info.highlightsEn : []);
+      if (rawList.length > 0) {
+        const hTitle = document.createElement('div');
+        hTitle.className = 'upd-hl-title';
+        hTitle.textContent = tr('upd_whats_new_heading', "What's new in this update:");
+        const ul = document.createElement('ul');
+        for (const item of rawList) {
+          const li = document.createElement('li');
+          li.textContent = String(item);
+          ul.appendChild(li);
+        }
+        hlEl.appendChild(hTitle);
+        hlEl.appendChild(ul);
+        hlEl.classList.remove('hidden');
+      } else {
+        hlEl.classList.add('hidden');
+      }
+    }
+
     if (errEl) {
       errEl.textContent = '';
       errEl.classList.add('hidden');
@@ -3738,6 +3793,10 @@
 
     if (pill) {
       pill.addEventListener('click', () => openAppUpdateModal(state.latestUpdateInfo));
+    }
+    const warnPill = document.getElementById('btn-plugin-reinstall');
+    if (warnPill) {
+      warnPill.addEventListener('click', () => document.getElementById('btn-vodka-setup')?.click());
     }
     closeBtn?.addEventListener('click', closeModal);
     cancelBtn?.addEventListener('click', closeModal);
@@ -3856,6 +3915,210 @@
         }
       }, 350);
     });
+  }
+
+  function renderWhatsNewModal(payload) {
+    const data = payload || state.whatsNewData;
+    if (!data || !Array.isArray(data.releases)) return;
+    const lang = window.LootI18n ? window.LootI18n.getLang() : 'en';
+    const tr = (k, fb) => (window.LootI18n ? window.LootI18n.t(k, fb) : fb);
+
+    const badgeEl = document.getElementById('wn-version-badge');
+    const bannerEl = document.getElementById('wn-reinstall-banner');
+    const bannerTxtEl = document.getElementById('wn-reinstall-text');
+    const latestEl = document.getElementById('wn-latest-section');
+    const histEl = document.getElementById('wn-history-list');
+
+    if (badgeEl) {
+      const fromSuffix = data.updatedFrom
+        ? ` · ${tr('wn_updated_from', 'Updated from v{from}').replace('{from}', data.updatedFrom)}`
+        : '';
+      badgeEl.textContent = `v${data.currentVersion || ''}${fromSuffix}`;
+    }
+
+    if (bannerEl && bannerTxtEl) {
+      const r = data.reinstall || {};
+      const showWarn = Boolean(r.requiresCleanReinstall || r.pluginNeedsAction);
+      bannerTxtEl.replaceChildren();
+      if (showWarn) {
+        const strong = document.createElement('strong');
+        strong.textContent = r.requiresCleanReinstall
+          ? tr('upd_clean_reinstall_title', '⚠ Clean Reinstall Required')
+          : tr('upd_plugin_reinstall_title', '⚠ Plugin Update Required (auto_tracker.asi)');
+        const p = document.createElement('div');
+        const note = lang === 'ru' ? r.noteRu : r.noteEn;
+        p.textContent = note || (r.pluginLocked
+          ? tr('upd_plugin_locked_body', 'Close the game and reinstall auto_tracker.asi via Setup.')
+          : tr('upd_plugin_reinstall_body', 'Open Setup -> Install Plugin with game closed.'));
+        bannerTxtEl.appendChild(strong);
+        bannerTxtEl.appendChild(p);
+        bannerEl.classList.remove('hidden');
+      } else {
+        bannerEl.classList.add('hidden');
+      }
+    }
+
+    const buildReleaseCard = (rel, isCurrent) => {
+      const card = document.createElement('div');
+      card.className = `wn-release-card${isCurrent ? ' is-current' : ''}`;
+
+      const head = document.createElement('div');
+      head.className = 'wn-rel-head';
+      const left = document.createElement('div');
+      left.className = 'wn-rel-left';
+
+      const verSpan = document.createElement('span');
+      verSpan.className = 'wn-rel-ver';
+      verSpan.textContent = `v${rel.version}`;
+      left.appendChild(verSpan);
+
+      const chSpan = document.createElement('span');
+      chSpan.className = `wn-channel-badge ${rel.channel === 'beta' ? 'is-beta' : 'is-stable'}`;
+      chSpan.textContent = rel.channel === 'beta' ? 'BETA' : 'STABLE';
+      left.appendChild(chSpan);
+
+      if (rel.requiresCleanReinstall || rel.requiresPluginReinstall) {
+        const tag = document.createElement('span');
+        tag.className = 'wn-reinstall-tag';
+        tag.textContent = rel.requiresCleanReinstall
+          ? tr('wn_reinstall_badge', 'Clean Reinstall')
+          : tr('wn_plugin_badge', 'Plugin Update');
+        left.appendChild(tag);
+      }
+
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'wn-rel-title';
+      titleSpan.textContent = (lang === 'ru' && rel.titleRu) ? rel.titleRu : (rel.titleEn || '');
+      left.appendChild(titleSpan);
+
+      const dateSpan = document.createElement('span');
+      dateSpan.className = 'wn-rel-date';
+      dateSpan.textContent = rel.date || '';
+
+      head.appendChild(left);
+      head.appendChild(dateSpan);
+      card.appendChild(head);
+
+      const bullets = (lang === 'ru' && Array.isArray(rel.highlightsRu) && rel.highlightsRu.length)
+        ? rel.highlightsRu
+        : (Array.isArray(rel.highlightsEn) ? rel.highlightsEn : []);
+      if (bullets.length > 0) {
+        const ul = document.createElement('ul');
+        ul.className = 'wn-rel-list';
+        for (const item of bullets) {
+          const li = document.createElement('li');
+          li.textContent = String(item);
+          ul.appendChild(li);
+        }
+        card.appendChild(ul);
+      }
+      return card;
+    };
+
+    const curRel = data.currentRelease || data.releases[0];
+    if (latestEl) {
+      latestEl.replaceChildren();
+      if (curRel) latestEl.appendChild(buildReleaseCard(curRel, true));
+    }
+    if (histEl) {
+      histEl.replaceChildren();
+      for (const rel of data.releases) {
+        if (curRel && rel.version === curRel.version) continue;
+        histEl.appendChild(buildReleaseCard(rel, false));
+      }
+    }
+  }
+
+  async function openWhatsNewModal(prefetched = null) {
+    const modal = document.getElementById('whats-new-modal');
+    if (!modal) return;
+    let payload = prefetched || state.whatsNewData;
+    if (!payload) {
+      payload = await fetchJsonSafe('/api/app/whats-new');
+      if (payload) state.whatsNewData = payload;
+    }
+    if (payload) renderWhatsNewModal(payload);
+    modal.classList.remove('hidden');
+  }
+  window.openWhatsNewModal = openWhatsNewModal;
+
+  function initWhatsNewModal() {
+    const modal = document.getElementById('whats-new-modal');
+    const openBtn = document.getElementById('btn-whats-new');
+    const closeBtn = document.getElementById('btn-wn-close');
+    const ackBtn = document.getElementById('btn-wn-ack');
+    const setupBtn = document.getElementById('btn-wn-open-setup');
+
+    const closeAndAck = async () => {
+      if (modal) modal.classList.add('hidden');
+      const curVer = state.whatsNewData?.currentVersion;
+      if (curVer) {
+        try {
+          localStorage.setItem('lootgoblin_last_seen_version', curVer);
+        } catch {}
+        if (localDashboard) {
+          try {
+            await fetch('/api/app/whats-new/ack', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ version: curVer }),
+            });
+          } catch {}
+        }
+      }
+    };
+
+    openBtn?.addEventListener('click', () => {
+      const sheet = document.getElementById('app-tools');
+      if (sheet) sheet.open = false;
+      void openWhatsNewModal();
+    });
+    closeBtn?.addEventListener('click', () => void closeAndAck());
+    ackBtn?.addEventListener('click', () => void closeAndAck());
+    modal?.addEventListener('click', (e) => {
+      if (e.target === modal) void closeAndAck();
+    });
+    setupBtn?.addEventListener('click', () => {
+      void closeAndAck();
+      document.getElementById('btn-vodka-setup')?.click();
+    });
+    window.addEventListener('lootgoblin:lang-changed', () => {
+      if (modal && !modal.classList.contains('hidden')) renderWhatsNewModal();
+      const updModal = document.getElementById('app-update-modal');
+      if (updModal && !updModal.classList.contains('hidden') && state.latestUpdateInfo) {
+        populateAppUpdateModal(state.latestUpdateInfo);
+      }
+    });
+  }
+
+  async function checkWhatsNew() {
+    if (!localDashboard) return;
+    const data = await fetchJsonSafe('/api/app/whats-new');
+    if (!data || !data.currentVersion) return;
+    state.whatsNewData = data;
+
+    const warnPill = document.getElementById('btn-plugin-reinstall');
+    if (warnPill && data.reinstall?.pluginNeedsAction) {
+      warnPill.classList.remove('hidden');
+      warnPill.hidden = false;
+    }
+
+    let prevLocal = '';
+    try {
+      prevLocal = localStorage.getItem('lootgoblin_last_seen_version') || '';
+    } catch {}
+    const upgradedLocally = Boolean(prevLocal && prevLocal !== data.currentVersion);
+    const shouldOpen = Boolean(data.shouldAutoOpen || upgradedLocally);
+
+    if (!prevLocal && !data.shouldAutoOpen) {
+      try {
+        localStorage.setItem('lootgoblin_last_seen_version', data.currentVersion);
+      } catch {}
+      return;
+    }
+    if (shouldOpen) {
+      await openWhatsNewModal(data);
+    }
   }
 
   async function checkAppUpdates(forceHide = false, prefetched = null, forceFresh = false) {
@@ -4128,6 +4391,12 @@
     ]);
     if (healthData && healthData.ports && Number.isFinite(healthData.ports.ws)) {
       state.wsPort = healthData.ports.ws;
+    }
+    if (healthData && (healthData.pluginSync || typeof healthData.pluginOutdated === 'boolean')) {
+      handlePluginSyncStatus({
+        ...(healthData.pluginSync || { status: 'idle' }),
+        pluginOutdated: Boolean(healthData.pluginOutdated),
+      });
     }
     const presets = extendedData?.standouts || [];
     const presetByLocation = new Map();
@@ -5398,7 +5667,24 @@
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (d && d.mode) syncOverlayModeUI(d.mode);
-          if (d && d.config) syncOverlayConfigUI(d.config);
+          if (d && d.config) {
+            syncOverlayConfigUI(d.config);
+            let storedLang = '';
+            try {
+              storedLang = localStorage.getItem('lootgoblin_lang') || '';
+            } catch {
+              storedLang = '';
+            }
+            const curLang = window.LootI18n ? window.LootI18n.getLang() : '';
+            if ((storedLang === 'ru' || storedLang === 'en') && curLang === storedLang && d.config.lang !== storedLang &&
+                ['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+              fetch('/api/overlay/config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ lang: storedLang }),
+              }).catch(() => {});
+            }
+          }
         })
         .catch(() => {});
       for (const btn of modeBtns) {
@@ -5423,6 +5709,8 @@
       }
     }
     checkAppUpdates();
+    initWhatsNewModal();
+    void checkWhatsNew();
 
     // 3. Connect live telemetry WebSocket
     connectWebSocket();

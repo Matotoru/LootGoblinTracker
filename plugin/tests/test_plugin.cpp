@@ -1013,6 +1013,61 @@ void test_shared_map_cam_seqlock() {
     CHECK(std::fabs(dst.fullComposite.c[0][0] - 1.5f) < 0.001f);
 }
 
+void test_world_cluster_grid_pan_invariance_and_hysteresis() {
+    using namespace lootgoblin_map;
+
+    auto makeOrthoSnap = [](float camX, float camY, float pxPerMeter) {
+        NativeMapSnapshot s{};
+        s.active = true;
+        s.vpW = 1920.0f;
+        s.vpH = 1080.0f;
+        s.zPlane = 0.0f;
+        s.camCenterX = camX;
+        s.camCenterY = camY;
+        s.fullComposite.c[0][0] = pxPerMeter;
+        s.fullComposite.c[1][1] = -pxPerMeter;
+        s.fullComposite.c[3][0] = (s.vpW * 0.5f) - pxPerMeter * camX;
+        s.fullComposite.c[3][1] = (s.vpH * 0.5f) + pxPerMeter * camY;
+        s.fullComposite.c[3][3] = 1.0f;
+        return s;
+    };
+
+    // Scale = 1.0 px/m -> 1.0 m/px; verify pan invariance across camera X/Y
+    const NativeMapSnapshot panA = makeOrthoSnap(100.0f, -200.0f, 1.0f);
+    const NativeMapSnapshot panB = makeOrthoSnap(543.2f, 819.7f, 1.0f);
+    const double mppA = compute_world_meters_per_px(panA, 1920.0f, 1080.0f);
+    const double mppB = compute_world_meters_per_px(panB, 1920.0f, 1080.0f);
+    CHECK(std::fabs(mppA - 1.0) < 0.01);
+    CHECK(std::fabs(mppB - 1.0) < 0.01);
+
+    // World cell keys depend only on world coords, never camera pan
+    const uint64_t k1 = WorldClusterGrid::worldCellKey(260.0, -140.0, 128.0);
+    const uint64_t k2 = WorldClusterGrid::worldCellKey(310.0, -135.0, 128.0);
+    const uint64_t k3 = WorldClusterGrid::worldCellKey(400.0, -135.0, 128.0);
+    CHECK(k1 == k2);
+    CHECK(k1 != k3);
+
+    WorldClusterGrid grid;
+    double cellMeters = 0.0;
+    // Dense dataset (> 600 pins) uses larger cells (~96px -> ~128m at 1.0 m/px)
+    CHECK(grid.update(1.0, 1.0f, 2000, 300, true, cellMeters));
+    CHECK(cellMeters >= 64.0 && cellMeters <= 256.0);
+    const double initialCell = cellMeters;
+
+    // Small zoom wobble stays locked to initialCell due to hysteresis
+    CHECK(grid.update(1.12, 1.0f, 2000, 310, true, cellMeters));
+    CHECK(cellMeters == initialCell);
+    CHECK(grid.update(0.88, 1.0f, 2000, 290, true, cellMeters));
+    CHECK(cellMeters == initialCell);
+
+    // Zooming far in turns clustering off when under hysteresis threshold
+    CHECK(!grid.update(0.15, 1.0f, 2000, 20, true, cellMeters));
+    CHECK(cellMeters == 0.0);
+
+    // Slight zoom-out stays off until dense threshold (0.30) is crossed
+    CHECK(!grid.update(0.25, 1.0f, 2000, 50, true, cellMeters));
+}
+
 }  // namespace
 
 int main() {
@@ -1026,6 +1081,7 @@ int main() {
     RUN_TEST(test_native_map_cam_projection_and_unproject);
     RUN_TEST(test_camera_sync_buffer_and_auto_delay);
     RUN_TEST(test_shared_map_cam_seqlock);
+    RUN_TEST(test_world_cluster_grid_pan_invariance_and_hysteresis);
     RUN_TEST(test_waypoint_delayed_activation_only_writes_once);
     RUN_TEST(test_waypoint_timeout_does_not_retry_or_claim_later_pin);
     RUN_TEST(test_waypoint_stale_active_coordinates_do_not_confirm_set);

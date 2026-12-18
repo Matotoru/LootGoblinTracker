@@ -556,4 +556,115 @@ inline bool read_shared_map_cam(
     return false;
 }
 
+inline double compute_world_meters_per_px(
+    const NativeMapSnapshot& snap,
+    float viewW,
+    float viewH) noexcept {
+    if (!snap.active || viewW <= 1.0f || viewH <= 1.0f) return 0.0;
+    double wx1 = 0.0, wy1 = 0.0, wx2 = 0.0, wy2 = 0.0;
+    if (snap.unprojectNormToWorld(0.4f, 0.5f, wx1, wy1) &&
+        snap.unprojectNormToWorld(0.6f, 0.5f, wx2, wy2)) {
+        const double pxSpan = 0.2 * static_cast<double>(viewW);
+        const double dist = std::hypot(wx2 - wx1, wy2 - wy1);
+        if (pxSpan > 1e-3 && std::isfinite(dist) && dist > 1e-4) {
+            return dist / pxSpan;
+        }
+    }
+    if (snap.unprojectNormToWorld(0.5f, 0.4f, wx1, wy1) &&
+        snap.unprojectNormToWorld(0.5f, 0.6f, wx2, wy2)) {
+        const double pxSpan = 0.2 * static_cast<double>(viewH);
+        const double dist = std::hypot(wx2 - wx1, wy2 - wy1);
+        if (pxSpan > 1e-3 && std::isfinite(dist) && dist > 1e-4) {
+            return dist / pxSpan;
+        }
+    }
+    return 0.0;
+}
+
+class WorldClusterGrid {
+public:
+    void reset() noexcept {
+        m_cellMeters = 0.0;
+        m_clusteringActive = false;
+    }
+
+    bool update(
+        double metersPerPx,
+        float dpiScale,
+        size_t filteredPinCount,
+        size_t visiblePinCount,
+        bool clusterEnabled,
+        double& outCellMeters) noexcept {
+        if (!clusterEnabled || metersPerPx <= 1e-6 || !std::isfinite(metersPerPx)) {
+            m_clusteringActive = false;
+            m_cellMeters = 0.0;
+            outCellMeters = 0.0;
+            return false;
+        }
+
+        const bool denseDataset = (filteredPinCount > 350);
+        if (!m_clusteringActive) {
+            if (denseDataset) {
+                if (metersPerPx > 0.30 || visiblePinCount > 140) {
+                    m_clusteringActive = true;
+                }
+            } else if (visiblePinCount > 140 || metersPerPx > 1.35) {
+                m_clusteringActive = true;
+            }
+        } else {
+            if (denseDataset) {
+                if (metersPerPx < 0.22 && visiblePinCount < 90) {
+                    m_clusteringActive = false;
+                }
+            } else if (visiblePinCount < 100 && metersPerPx < 1.05) {
+                m_clusteringActive = false;
+            }
+        }
+
+        if (!m_clusteringActive) {
+            m_cellMeters = 0.0;
+            outCellMeters = 0.0;
+            return false;
+        }
+
+        const double targetPx = (filteredPinCount > 600 ? 96.0 : 74.0) * static_cast<double>(clamp_val(dpiScale, 0.75f, 3.0f));
+        const double desiredMeters = metersPerPx * targetPx;
+
+        if (m_cellMeters <= 0.0) {
+            static constexpr double kTiers[] = {32.0, 64.0, 128.0, 256.0, 512.0, 1024.0, 2048.0, 4096.0};
+            double chosen = 4096.0;
+            for (double tier : kTiers) {
+                if (tier >= desiredMeters * 0.85) {
+                    chosen = tier;
+                    break;
+                }
+            }
+            m_cellMeters = clamp_val(chosen, 32.0, 4096.0);
+        } else {
+            while (desiredMeters > m_cellMeters * 1.40 && m_cellMeters < 4096.0) {
+                m_cellMeters *= 2.0;
+            }
+            while (desiredMeters < m_cellMeters * 0.62 && m_cellMeters > 32.0) {
+                m_cellMeters *= 0.5;
+            }
+            m_cellMeters = clamp_val(m_cellMeters, 32.0, 4096.0);
+        }
+
+        outCellMeters = m_cellMeters;
+        return true;
+    }
+
+    static uint64_t worldCellKey(double wx, double wy, double cellMeters) noexcept {
+        if (cellMeters <= 1e-6 || !std::isfinite(wx) || !std::isfinite(wy)) return 0ULL;
+        const int64_t gx = static_cast<int64_t>(std::floor(wx / cellMeters));
+        const int64_t gy = static_cast<int64_t>(std::floor(wy / cellMeters));
+        return (static_cast<uint64_t>(static_cast<uint32_t>(gx)) << 32) |
+               static_cast<uint64_t>(static_cast<uint32_t>(gy));
+    }
+
+private:
+    double m_cellMeters = 0.0;
+    bool m_clusteringActive = false;
+};
+
 }  // namespace lootgoblin_map

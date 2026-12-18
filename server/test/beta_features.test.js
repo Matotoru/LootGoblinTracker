@@ -16,6 +16,7 @@ const {
   isAllowedReleaseUrl,
   buildUpdaterScript,
 } = require('../self_updater');
+const { parseReleaseMetadataFromNotes } = require('../changelog');
 
 function waitForWsMessage(ws, predicate, timeoutMs = 5000) {
   return new Promise((resolve, reject) => {
@@ -79,16 +80,22 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
-    assert.equal(health.version, '1.6.0-beta.3');
+    assert.equal(health.version, '1.6.0-beta.4');
     assert.ok(health.pluginSync && typeof health.pluginSync.status === 'string');
 
     const updRes = await fetch(`${baseUrl}/api/app/update-check?force=1`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.6.0-beta.3');
+    assert.equal(upd.currentVersion, '1.6.0-beta.4');
     assert.equal(typeof upd.updateAvailable, 'boolean');
     assert.equal(upd.betaChannel, false);
     assert.equal(typeof upd.canSelfUpdate, 'boolean');
+    assert.equal(typeof upd.requiresCleanReinstall, 'boolean');
+    assert.equal(typeof upd.requiresPluginReinstall, 'boolean');
+    assert.equal(typeof upd.reinstallNoteEn, 'string');
+    assert.equal(typeof upd.reinstallNoteRu, 'string');
+    assert.ok(Array.isArray(upd.highlightsEn));
+    assert.ok(Array.isArray(upd.highlightsRu));
     assert.equal(typeof upd.checkedAt, 'number');
     assert.ok(typeof upd.releaseUrl === 'string' && upd.releaseUrl.length > 0);
 
@@ -96,7 +103,7 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     assert.equal(selfUpdStatusRes.status, 200);
     const selfUpdStatus = await selfUpdStatusRes.json();
     assert.equal(selfUpdStatus.state, 'idle');
-    assert.equal(selfUpdStatus.currentVersion, '1.6.0-beta.3');
+    assert.equal(selfUpdStatus.currentVersion, '1.6.0-beta.4');
 
     // 1c. GET /api/vodka/list-dirs returns pure-Node drives & directories without hanging
     const repoRoot = path.resolve(__dirname, '..', '..');
@@ -388,4 +395,98 @@ test('save directory replacement, clearing and explicit update channel', async t
     assert.equal(result.betaChannel,betaChannel);
     assert.equal(result.latestVersion, betaChannel ? '1.3.5-beta.1' : '1.3.4');
   }
+});
+
+test('Changelog & reinstall warnings: parseReleaseMetadataFromNotes + /api/app/whats-new + /ack + /update-check metadata', async (t) => {
+  const cleanParsed = parseReleaseMetadataFromNotes('v2.0.0', [
+    '<!-- REQUIRES_CLEAN_REINSTALL -->',
+    '### English',
+    '- New major native runtime',
+    '- Reinstall auto_tracker.asi after updating',
+    '### Русский',
+    '- Новый нативный рендерер',
+  ].join('\n'));
+  assert.equal(cleanParsed.requiresCleanReinstall, true);
+  assert.equal(cleanParsed.requiresPluginReinstall, true);
+  assert.ok(cleanParsed.highlightsEn.some((h) => h.includes('New major native runtime')));
+  assert.ok(cleanParsed.highlightsRu.some((h) => h.includes('Новый нативный рендерер')));
+  assert.ok(cleanParsed.reinstallNoteEn.length > 0);
+  assert.ok(cleanParsed.reinstallNoteRu.length > 0);
+
+  const pluginOnlyParsed = parseReleaseMetadataFromNotes('v1.6.5', [
+    '<!-- REQUIRES_PLUGIN_REINSTALL -->',
+    '### English',
+    '- Updated auto_tracker.asi hook offsets',
+    '### Русский',
+    '- Обновлены хуки auto_tracker.asi',
+  ].join('\n'));
+  assert.equal(pluginOnlyParsed.requiresCleanReinstall, false);
+  assert.equal(pluginOnlyParsed.requiresPluginReinstall, true);
+
+  // Fresh install (no lastSeenVersion) -> shouldAutoOpen: false
+  const freshRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'whatsnew-fresh-'));
+  const freshServer = createServer({
+    host: '127.0.0.1',
+    httpPort: 0,
+    wsPort: 0,
+    udpPort: 0,
+    commandUdpPort: 0,
+    enableSaveWatcher: false,
+    enableAutoPluginSync: false,
+    configPath: path.join(freshRoot, 'config.json'),
+  });
+  t.after(async () => {
+    await freshServer.stop();
+    fs.rmSync(freshRoot, { recursive: true, force: true });
+  });
+  const freshOrigin = `http://127.0.0.1:${(await freshServer.start()).httpPort}`;
+  const freshRes = await fetch(`${freshOrigin}/api/app/whats-new`);
+  assert.equal(freshRes.status, 200);
+  const freshJson = await freshRes.json();
+  assert.equal(freshJson.ok, true);
+  assert.equal(freshJson.currentVersion, '1.6.0-beta.4');
+  assert.equal(freshJson.shouldAutoOpen, false);
+  assert.ok(Array.isArray(freshJson.releases) && freshJson.releases.length >= 6);
+
+  // Upgrade from 1.5.1 -> shouldAutoOpen: true, requiresPluginReinstall: true, then /ack clears shouldAutoOpen
+  const upgRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'whatsnew-upgrade-'));
+  const upgConfigPath = path.join(upgRoot, 'config.json');
+  fs.writeFileSync(upgConfigPath, JSON.stringify({ lastSeenVersion: '1.5.1' }, null, 2));
+  const upgServer = createServer({
+    host: '127.0.0.1',
+    httpPort: 0,
+    wsPort: 0,
+    udpPort: 0,
+    commandUdpPort: 0,
+    enableSaveWatcher: false,
+    enableAutoPluginSync: false,
+    configPath: upgConfigPath,
+  });
+  t.after(async () => {
+    await upgServer.stop();
+    fs.rmSync(upgRoot, { recursive: true, force: true });
+  });
+  const upgOrigin = `http://127.0.0.1:${(await upgServer.start()).httpPort}`;
+  const upgRes = await fetch(`${upgOrigin}/api/app/whats-new`);
+  assert.equal(upgRes.status, 200);
+  const upgJson = await upgRes.json();
+  assert.equal(upgJson.shouldAutoOpen, true);
+  assert.equal(upgJson.updatedFrom, '1.5.1');
+  assert.equal(upgJson.reinstall.requiresPluginReinstall, true);
+  assert.ok(upgJson.currentRelease && upgJson.currentRelease.version === '1.6.0-beta.4');
+
+  const ackRes = await fetch(`${upgOrigin}/api/app/whats-new/ack`, {
+    method: 'POST',
+    headers: { origin: upgOrigin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ version: '1.6.0-beta.4' }),
+  });
+  assert.equal(ackRes.status, 200);
+  const ackJson = await ackRes.json();
+  assert.equal(ackJson.ok, true);
+  assert.equal(ackJson.lastSeenVersion, '1.6.0-beta.4');
+
+  const afterAckJson = await (await fetch(`${upgOrigin}/api/app/whats-new`)).json();
+  assert.equal(afterAckJson.shouldAutoOpen, false);
+  const savedCfg = JSON.parse(fs.readFileSync(upgConfigPath, 'utf8'));
+  assert.equal(savedCfg.lastSeenVersion, '1.6.0-beta.4');
 });

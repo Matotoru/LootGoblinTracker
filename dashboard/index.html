@@ -58,10 +58,12 @@
       <div class="topbar-actions">
         <button class="btn btn-sm" id="btn-lang-toggle" title="Switch language EN / RU">EN</button>
         <button type="button" class="btn btn-sm btn-update-pill hidden" id="btn-app-update" data-i18n="btn_app_update" hidden>⬆ Update</button>
+        <button type="button" class="btn btn-sm btn-warn-pill hidden" id="btn-plugin-reinstall" data-i18n="btn_plugin_reinstall" hidden>⚠ Reinstall Plugin</button>
         <button class="btn btn-sm btn-accent" id="btn-vodka-setup" data-i18n="btn_setup" title="VODKA &amp; LARPCity Setup, Plugin Installer &amp; Diagnostics">⚙ Setup</button>
         <details class="tool-menu" id="app-tools">
           <summary data-i18n="more_tools">More</summary>
           <div class="tool-sheet">
+            <button class="btn btn-sm" id="btn-whats-new" data-i18n="btn_whats_new" title="View release history and new features">✨ What's New</button>
             <button class="btn btn-sm" id="btn-sound-toggle" title="Toggle discovery sound chime"><span aria-hidden="true">🔊</span> <span data-i18n="sound">Sound</span></button>
             <button class="btn btn-sm" id="btn-mock-toggle" data-i18n="btn_demo" title="Test live telemetry without launching GTA VI">▶ Demo</button>
             <button class="btn btn-sm" id="btn-phone-qr" data-i18n="btn_phone" title="Open live map on phone or tablet over Wi-Fi">📱 Phone</button>
@@ -566,6 +568,8 @@
             <span id="upd-package-size">—</span>
           </div>
         </div>
+        <div class="upd-reinstall-warn hidden" id="upd-reinstall-warn"></div>
+        <div class="upd-highlights-box hidden" id="upd-highlights-box"></div>
         <div class="upd-verify-note">
           <span>🔒</span>
           <span data-i18n="upd_sha_note">SHA-256 checksum verified locally. Your configs &amp; progress are preserved.</span>
@@ -583,6 +587,34 @@
         <div class="fp-footer-right">
           <button type="button" class="btn btn-sm" id="btn-upd-cancel" data-i18n="upd_later">Later</button>
           <button type="button" class="btn btn-sm btn-accent" id="btn-upd-install" data-i18n="upd_install_btn">Install &amp; Restart</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Automatic What's New & Update Summary Modal -->
+  <div class="modal-backdrop hidden" id="whats-new-modal" role="dialog" aria-modal="true" aria-labelledby="wn-modal-title">
+    <div class="modal-card modal-card-lg wn-modal-card">
+      <div class="modal-header">
+        <div class="wn-title-wrap">
+          <h3 id="wn-modal-title" data-i18n="wn_title">✨ What's New</h3>
+          <span class="wn-ver-badge" id="wn-version-badge">v1.6.0-beta.4</span>
+        </div>
+        <button class="btn-icon" id="btn-wn-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="upd-reinstall-warn hidden" id="wn-reinstall-banner">
+          <div class="wn-reinstall-text" id="wn-reinstall-text"></div>
+          <button type="button" class="btn btn-sm btn-accent" id="btn-wn-open-setup" data-i18n="wn_open_setup">⚙ Open Setup → Plugin</button>
+        </div>
+        <div id="wn-latest-section"></div>
+        <div class="wn-history-heading" data-i18n="wn_history_heading">Previous Updates &amp; Features</div>
+        <div class="wn-history-list" id="wn-history-list"></div>
+      </div>
+      <div class="modal-footer fp-footer">
+        <a class="btn btn-sm" href="https://github.com/Matotoru/LootGoblinTracker/releases" target="_blank" rel="noopener" data-i18n="wn_all_releases">View all releases on GitHub</a>
+        <div class="fp-footer-right">
+          <button type="button" class="btn btn-sm btn-accent" id="btn-wn-ack" data-i18n="wn_ack">Got it</button>
         </div>
       </div>
     </div>

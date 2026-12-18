@@ -81,7 +81,7 @@ if ($IncludeNode) {
 
 # Generate clean Russian user guide
 $readmeText = @"
-LootGoblin Tracker v1.6.0-beta.3 (VODKA, LARPCity & VIctory / Suspect) — Инструкция по запуску
+LootGoblin Tracker v1.6.0-beta.4 (VODKA, LARPCity & VIctory / Suspect) — Инструкция по запуску
 ============================================================================================
 
 Node.js и Python входят в архив.
@@ -135,8 +135,8 @@ Copy-ItemExact "scripts\diagnose.ps1"
 Copy-ItemExact "scripts\deploy.ps1"
 
 # 3. Server (excluding personal configs, runtime logs, and test directory)
-Copy-DirRecursive "server" -ExcludeNames @('__pycache__', 'secrets', '.env', '.env.local', 'keys.json', 'credentials.json', 'test', 'config.json', 'calibration.json', 'update_state.json', 'pickup-locations.json', 'pickup-locations.json.tmp', 'startup.log', 'state.json', '.git')
-foreach ($personal in @('server\config.json', 'server\calibration.json', 'server\update_state.json', 'server\startup.log', 'server\state.json')) {
+Copy-DirRecursive "server" -ExcludeNames @('__pycache__', 'secrets', '.env', '.env.local', 'keys.json', 'credentials.json', 'test', 'config.json', 'calibration.json', 'update_state.json', 'pickup-locations.json', 'pickup-locations.json.tmp', 'live-action-progress.json', 'live-action-progress.json.tmp', 'startup.log', 'state.json', '.git')
+foreach ($personal in @('server\config.json', 'server\calibration.json', 'server\update_state.json', 'server\live-action-progress.json', 'server\startup.log', 'server\state.json')) {
     $p = Join-Path $stageDir $personal
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
 }

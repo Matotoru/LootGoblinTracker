@@ -12,6 +12,7 @@ const PRESERVED_REL_PATHS = [
   'server\\calibration.json',
   'server\\update_state.json',
   'server\\pickup-locations.json',
+  'server\\live-action-progress.json',
 ];
 
 function isAllowedReleaseUrl(urlStr) {
@@ -246,7 +247,7 @@ function launchDetachedScript(scriptPath) {
   });
 }
 
-function createSelfUpdater({ rootDir, currentVersion, onBeforeExit }) {
+function createSelfUpdater({ rootDir, currentVersion, configPath, onBeforeExit }) {
   let status = {
     state: 'idle', // idle | downloading | verifying | extracting | applying | restarting | error
     step: '',
@@ -450,6 +451,20 @@ function createSelfUpdater({ rootDir, currentVersion, onBeforeExit }) {
           step: 'Applying update & restarting LootGoblin Tracker…',
           percent: 100,
         });
+
+        try {
+          const cfgFile = configPath || path.join(rootDir, 'server', 'config.json');
+          let curCfg = {};
+          if (fs.existsSync(cfgFile)) {
+            curCfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8')) || {};
+          }
+          curCfg.lastSeenVersion = String(currentVersion || '');
+          fs.mkdirSync(path.dirname(cfgFile), { recursive: true });
+          fs.writeFileSync(`${cfgFile}.tmp`, JSON.stringify(curCfg, null, 2), 'utf8');
+          fs.renameSync(`${cfgFile}.tmp`, cfgFile);
+        } catch {
+          // best effort
+        }
 
         setTimeout(() => {
           if (typeof onBeforeExit === 'function') {

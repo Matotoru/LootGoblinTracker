@@ -154,7 +154,7 @@ void OpenTrackerInBrowser(bool regularTab = false) {
         return;
     }
     if (g_hInst && g_trayHwnd) {
-        g_nativeOverlay.Start(g_hInst, g_trayHwnd, port);
+        g_nativeOverlay.Start(g_hInst, g_trayHwnd, port, g_rootDir);
     }
     const auto url = L"http://127.0.0.1:" + std::to_wstring(port) + L"/";
     if (!regularTab && OpenAppWindow(url)) return;

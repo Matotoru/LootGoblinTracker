@@ -39,6 +39,7 @@ const {
 } = require('./vodka_manager');
 const { loadUpdateState, checkAndUpdateMapData } = require('./data_updater');
 const { createSelfUpdater } = require('./self_updater');
+const { parseReleaseMetadataFromNotes, getChangelogPayload } = require('./changelog');
 const { createNotificationEngine } = require('./notifications');
 const {
   createLiveActionMatcher,
@@ -53,7 +54,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.6.0-beta.3';
+const APP_VERSION = '1.6.0-beta.4';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -237,6 +238,7 @@ function createServer(options = {}) {
   const selfUpdater = createSelfUpdater({
     rootDir: options.rootDir || ROOT_DIR,
     currentVersion: APP_VERSION,
+    configPath: options.configPath,
     onBeforeExit: async () => {
       try {
         await stop();
@@ -1309,7 +1311,11 @@ function createServer(options = {}) {
         calibrated: Boolean(calibration && calibration.calibrated),
         telemetryCount,
         trackedCount: progressByHash.size,
-        ...(remote ? {} : {saveWatcher: saveWatcher.getStatus(), pluginSync: pluginSyncState}),
+        ...(remote ? {} : {
+          saveWatcher: saveWatcher.getStatus(),
+          pluginSync: pluginSyncState,
+          pluginOutdated: Boolean(detectVodkaEnvironment(options.configPath, options.rootDir || ROOT_DIR).detected.pluginOutdated),
+        }),
       });
       return;
     }
@@ -1750,6 +1756,7 @@ function createServer(options = {}) {
             tag,
             url: rel.html_url,
             prerelease: Boolean(rel.prerelease),
+            body: String(rel.body || ''),
             downloadUrl: zipAsset ? zipAsset.browser_download_url : null,
             downloadSize: zipAsset ? Number(zipAsset.size) || 0 : 0,
             checksumUrl: sumAsset ? sumAsset.browser_download_url : null,
@@ -1773,6 +1780,7 @@ function createServer(options = {}) {
         const latestVersion = (bestRel && bestRel.tag) || APP_VERSION;
         const updateAvailable = Boolean(latestVersion && compareSemver(latestVersion, APP_VERSION) > 0);
         const downloadUrl = (bestRel && bestRel.downloadUrl) || null;
+        const relMeta = parseReleaseMetadataFromNotes(latestVersion, bestRel?.body || '');
         const payload = {
           currentVersion: APP_VERSION,
           latestVersion,
@@ -1786,6 +1794,12 @@ function createServer(options = {}) {
           downloadSize: (bestRel && bestRel.downloadSize) || 0,
           checksumUrl: (bestRel && bestRel.checksumUrl) || null,
           canSelfUpdate: Boolean(downloadUrl),
+          requiresCleanReinstall: relMeta.requiresCleanReinstall,
+          requiresPluginReinstall: relMeta.requiresPluginReinstall,
+          reinstallNoteEn: relMeta.reinstallNoteEn,
+          reinstallNoteRu: relMeta.reinstallNoteRu,
+          highlightsEn: relMeta.highlightsEn,
+          highlightsRu: relMeta.highlightsRu,
         };
         updateCheckCache[cacheKey] = { ts: now, data: payload };
         return payload;
@@ -1803,6 +1817,7 @@ function createServer(options = {}) {
         const payload = await fetchUpdateMetadata({ betaChannel, force });
         sendJson(res, 200, payload);
       } catch (err) {
+        const relMeta = parseReleaseMetadataFromNotes(APP_VERSION, '');
         sendJson(res, 200, {
           currentVersion: APP_VERSION,
           latestVersion: APP_VERSION,
@@ -1816,7 +1831,46 @@ function createServer(options = {}) {
           downloadSize: 0,
           checksumUrl: null,
           canSelfUpdate: false,
+          requiresCleanReinstall: false,
+          requiresPluginReinstall: false,
+          reinstallNoteEn: '',
+          reinstallNoteRu: '',
+          highlightsEn: relMeta.highlightsEn,
+          highlightsRu: relMeta.highlightsRu,
         });
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/app/whats-new') {
+      const cfg = loadConfig(options.configPath);
+      const env = detectVodkaEnvironment(options.configPath, options.rootDir || ROOT_DIR).detected;
+      const payload = getChangelogPayload({
+        currentVersion: APP_VERSION,
+        lastSeenVersion: cfg.lastSeenVersion || '',
+        livePluginEnv: {
+          pluginOutdated: Boolean(env.pluginOutdated),
+          asiInstalled: Boolean(env.asiInstalled),
+          pluginSyncStatus: pluginSyncState.status,
+          lockedFiles: pluginSyncState.lockedFiles || [],
+        },
+      });
+      sendJson(res, 200, payload);
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/app/whats-new/ack') {
+      try {
+        const body = await readJsonBody(req);
+        const ver = String((body && body.version) || APP_VERSION).trim().replace(/^v/i, '') || APP_VERSION;
+        try {
+          saveConfig({ lastSeenVersion: ver }, options.configPath);
+        } catch {
+          // ignore read-only test config dirs
+        }
+        sendJson(res, 200, { ok: true, lastSeenVersion: ver });
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err && err.message ? err.message : 'Failed to acknowledge version' });
       }
       return;
     }

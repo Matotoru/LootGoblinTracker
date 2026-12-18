@@ -468,6 +468,10 @@ public:
             sseThread_.join();
         }
         if (mapThread_.joinable()) {
+            const DWORD mapTid = mapThreadId_.load();
+            if (mapTid != 0) {
+                PostThreadMessageW(mapTid, WM_NULL, 0, 0);
+            }
             mapThread_.join();
         }
         for (int i = 0; i < 60 && activeWorkers_.load() > 0; ++i) {
@@ -481,10 +485,7 @@ public:
             DestroyWindow(drawerHwnd_);
             drawerHwnd_ = nullptr;
         }
-        if (mapHwnd_ && IsWindow(mapHwnd_)) {
-            DestroyWindow(mapHwnd_);
-            mapHwnd_ = nullptr;
-        }
+        mapHwnd_ = nullptr;
         if (gdipStarted_) {
             Gdiplus::GdiplusShutdown(gdipToken_);
             gdipStarted_ = false;
@@ -551,6 +552,7 @@ private:
     std::atomic<bool> isRu_{false};
     std::atomic<int> activeWorkers_{0};
     std::atomic<bool> pinsFetchQueued_{false};
+    std::atomic<DWORD> mapThreadId_{0};
     std::thread sseThread_;
     std::thread mapThread_;
     std::mutex sseMu_;
@@ -594,6 +596,8 @@ private:
     static LRESULT CALLBACK MapWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         if (msg == WM_NCHITTEST) return HTTRANSPARENT;
         if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+        if (msg == WM_SETCURSOR) return TRUE;
+        if (msg == WM_ERASEBKGND) return 1;
         return DefWindowProcW(hwnd, msg, wParam, lParam);
     }
 
@@ -978,20 +982,31 @@ private:
 
         const UINT dpi = GetDpiForWindow(drawerHwnd_);
         const float s = lootgoblin_map::clamp_val(static_cast<float>(dpi ? dpi : 96u) / 96.0f, 1.0f, 1.85f);
-        const int winW = static_cast<int>(kBaseDrawerWinW * s);
-        const int winH = static_cast<int>(kBaseDrawerWinH * s);
 
         OverlayState st;
         bool openCopy = false;
         std::vector<ButtonRect> newBtns;
         Gdiplus::RectF newPanel(0.0f, 0.0f, kBasePanelW * s, kBasePanelH * s);
-        Gdiplus::RectF newTab(0.0f, kBaseTabY * s, kBaseTabW * s, kBaseTabH * s);
+        Gdiplus::RectF newTab(0.0f, 0.0f, kBaseTabW * s, kBaseTabH * s);
         {
             std::lock_guard<std::mutex> lk(mu_);
             st = state_;
             openCopy = drawerOpen_;
         }
-        newTab.X = openCopy ? newPanel.Width : 0.0f;
+        int winW = 0;
+        int winH = 0;
+        int drawOriginX = originX;
+        int drawOriginY = originY;
+        if (openCopy) {
+            winW = static_cast<int>(kBaseDrawerWinW * s);
+            winH = static_cast<int>(kBaseDrawerWinH * s);
+            newTab = Gdiplus::RectF(newPanel.Width, kBaseTabY * s, kBaseTabW * s, kBaseTabH * s);
+        } else {
+            winW = static_cast<int>(std::ceil(kBaseTabW * s)) + 4;
+            winH = static_cast<int>(std::ceil(kBaseTabH * s)) + 4;
+            drawOriginY = originY + static_cast<int>(kBaseTabY * s);
+            newTab = Gdiplus::RectF(0.0f, 0.0f, kBaseTabW * s, kBaseTabH * s);
+        }
 
         struct DrawerCtx {
             OverlayState* st;
@@ -1002,7 +1017,7 @@ private:
             Gdiplus::RectF panelRect;
         } ctx{ &st, openCopy, s, &newBtns, newTab, newPanel };
 
-        DrawPerPixelWindow(drawerHwnd_, originX, originY, winW, winH, &ctx,
+        DrawPerPixelWindow(drawerHwnd_, drawOriginX, drawOriginY, winW, winH, &ctx,
                            [](Gdiplus::Graphics& g, int, int, const void* raw) {
             auto* c = const_cast<DrawerCtx*>(static_cast<const DrawerCtx*>(raw));
             const auto* st = c->st;
@@ -1419,8 +1434,14 @@ private:
     // -----------------------------------------------------------------------
     struct ProjectedPin {
         const OverlayPin* pin = nullptr;
+        const AtlasSpriteRect* sprite = nullptr;
         float sx = 0.0f;
         float sy = 0.0f;
+    };
+
+    struct CachedPin {
+        const OverlayPin* pin = nullptr;
+        const AtlasSpriteRect* sprite = nullptr;
     };
 
     struct DrawClusterItem {
@@ -1441,7 +1462,22 @@ private:
 
     void MapRenderLoop() {
         using Microsoft::WRL::ComPtr;
+        mapThreadId_.store(GetCurrentThreadId());
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+
+        auto pumpMapMessages = [&]() {
+            MSG msg{};
+            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        };
+        auto waitMapSlice = [&](DWORD ms) {
+            pumpMapMessages();
+            if (!running_.load()) return;
+            MsgWaitForMultipleObjectsEx(0, nullptr, ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            pumpMapMessages();
+        };
 
         ComPtr<IWICImagingFactory> wicFactory;
         CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wicFactory));
@@ -1536,6 +1572,20 @@ private:
         lootgoblin_map::CameraSyncBuffer syncBuf;
         lootgoblin_map::AutoSyncDelay autoDelay;
         lootgoblin_map::MapProjectionExtent projExtent;
+        lootgoblin_map::WorldClusterGrid worldClusterGrid;
+
+        const std::vector<OverlayPin>* cachedPinsPtr = nullptr;
+        std::string cachedPreset;
+        bool cachedHideFound = false;
+        bool cachedSyncFilters = false;
+        std::unordered_set<std::string> cachedActiveCats;
+        std::vector<CachedPin> cachedPins;
+        std::vector<CachedPin> expandedPins;
+        std::vector<ProjectedPin> screenProjected;
+        std::unordered_map<uint64_t, std::vector<CachedPin>> worldBuckets;
+
+        ULONGLONG lastDrawerWakeMs = 0;
+        int prevVisibleCount = -1;
 
         POINT prevMouseScreen{-1, -1};
         ULONGLONG lastMouseMoveMs = 0;
@@ -1577,6 +1627,7 @@ private:
                     WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                     kMapClass, L"LootGoblin 3D Map Overlay", WS_POPUP,
                     0, 0, w, h, nullptr, nullptr, hInst_, nullptr);
+                pumpMapMessages();
                 mapHwndIsFallback = (mapHwnd_ != nullptr);
             }
             if (!gdipAtlasBmp && !atlasPngPath.empty()) {
@@ -1595,6 +1646,7 @@ private:
                     WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                     kMapClass, L"LootGoblin 3D Map Overlay", WS_POPUP,
                     0, 0, w, h, nullptr, nullptr, hInst_, nullptr);
+                pumpMapMessages();
                 mapHwndIsFallback = false;
                 if (!mapHwnd_) return false;
             }
@@ -1684,12 +1736,15 @@ private:
         auto hideMapWindow = [&]() {
             if (mapHwndVisible && mapHwnd_ && IsWindow(mapHwnd_)) {
                 ShowWindow(mapHwnd_, SW_HIDE);
+                pumpMapMessages();
                 mapHwndVisible = false;
             }
             if (prevMapActive) {
                 prevMapActive = false;
+                prevVisibleCount = -1;
                 syncBuf.clear();
                 autoDelay.reset();
+                worldClusterGrid.reset();
                 bool wake = false;
                 {
                     std::lock_guard<std::mutex> lk(mu_);
@@ -1705,15 +1760,20 @@ private:
         };
 
         while (running_.load()) {
+            pumpMapMessages();
             OverlayState st;
+            std::shared_ptr<const std::vector<OverlayPin>> framePins;
+            bool drawerOpenSnapshot = false;
             {
                 std::lock_guard<std::mutex> lk(mu_);
                 st = state_;
+                framePins = pinsSnapshot_;
+                drawerOpenSnapshot = drawerOpen_;
             }
 
             if (!st.isNativeMode) {
                 hideMapWindow();
-                Sleep(45);
+                waitMapSlice(45);
                 continue;
             }
 
@@ -1733,7 +1793,7 @@ private:
 
             if (!shmPtr) {
                 hideMapWindow();
-                Sleep(50);
+                waitMapSlice(50);
                 continue;
             }
 
@@ -1752,7 +1812,7 @@ private:
 
             if (!mapShouldShow) {
                 hideMapWindow();
-                Sleep(30);
+                waitMapSlice(30);
                 continue;
             }
 
@@ -1760,14 +1820,14 @@ private:
             POINT tl{0, 0};
             if (!GetClientRect(gameHwnd, &crc) || !ClientToScreen(gameHwnd, &tl)) {
                 hideMapWindow();
-                Sleep(30);
+                waitMapSlice(30);
                 continue;
             }
             const int cw = crc.right - crc.left;
             const int ch = crc.bottom - crc.top;
             if (cw < 320 || ch < 200) {
                 hideMapWindow();
-                Sleep(30);
+                waitMapSlice(30);
                 continue;
             }
 
@@ -1776,7 +1836,7 @@ private:
             if (!rawSnap.active) {
                 if (!syncBuf.holdLast(nowSec, st.effectiveSyncMs, snap)) {
                     hideMapWindow();
-                    Sleep(16);
+                    waitMapSlice(16);
                     continue;
                 }
                 snap.cursorX = rawSnap.cursorX;
@@ -1799,7 +1859,7 @@ private:
 
             if (snap.inInterior || snap.openingAnim) {
                 hideMapWindow();
-                Sleep(16);
+                waitMapSlice(16);
                 continue;
             }
 
@@ -1809,12 +1869,13 @@ private:
             const bool usingFallback = !usingDcomp && ensureFallbackWindow(cw, ch);
             if (!usingDcomp && !usingFallback) {
                 hideMapWindow();
-                Sleep(50);
+                waitMapSlice(50);
                 continue;
             }
 
             if (!mapHwndVisible || tl.x != lastWinX || tl.y != lastWinY || cw != lastWinW || ch != lastWinH) {
                 SetWindowPos(mapHwnd_, HWND_TOPMOST, tl.x, tl.y, cw, ch, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                pumpMapMessages();
                 lastWinX = tl.x;
                 lastWinY = tl.y;
                 lastWinW = cw;
@@ -1822,6 +1883,7 @@ private:
             }
             if (!mapHwndVisible) {
                 ShowWindow(mapHwnd_, SW_SHOWNOACTIVATE);
+                pumpMapMessages();
                 mapHwndVisible = true;
             }
 
@@ -1830,25 +1892,96 @@ private:
             const UINT winDpi = GetDpiForWindow(gameHwnd);
             const float dpiScale = lootgoblin_map::clamp_val(static_cast<float>(winDpi ? winDpi : 96u) / 96.0f, 1.0f, 2.0f);
 
-            double minWx = -100000.0, minWy = -100000.0, maxWx = 100000.0, maxWy = 100000.0;
-            const bool hasBounds = snap.visibleWorldRect(viewW, viewH, 56.0f * dpiScale, minWx, minWy, maxWx, maxWy);
-
-            std::shared_ptr<const std::vector<OverlayPin>> framePins;
-            std::vector<ProjectedPin> visiblePins;
-            {
-                std::lock_guard<std::mutex> lk(mu_);
-                framePins = pinsSnapshot_;
+            const auto* landmarkIt = &atlasIcons;
+            const AtlasSpriteRect* fallbackSprite = nullptr;
+            if (auto lf = landmarkIt->find("landmark"); lf != landmarkIt->end()) {
+                fallbackSprite = &lf->second;
+            }
+            if (framePins.get() != cachedPinsPtr ||
+                cachedPreset != st.preset ||
+                cachedHideFound != st.hideFound ||
+                cachedSyncFilters != st.syncFilters ||
+                (st.syncFilters && cachedActiveCats != st.activeCategories)) {
+                cachedPinsPtr = framePins.get();
+                cachedPreset = st.preset;
+                cachedHideFound = st.hideFound;
+                cachedSyncFilters = st.syncFilters;
+                cachedActiveCats = st.syncFilters ? st.activeCategories : std::unordered_set<std::string>{};
+                cachedPins.clear();
                 if (framePins) {
-                    visiblePins.reserve(512);
+                    cachedPins.reserve(framePins->size());
                     for (const auto& p : *framePins) {
-                        if (!MatchesOverlayFilters(p, state_)) continue;
-                        if (hasBounds && (p.wx < minWx || p.wx > maxWx || p.wy < minWy || p.wy > maxWy)) continue;
-                        float sx = 0.0f, sy = 0.0f;
-                        if (!snap.projectWorldToDip(p.wx, p.wy, viewW, viewH, sx, sy)) continue;
-                        if (sx < -48.0f || sx > viewW + 48.0f || sy < -48.0f || sy > viewH + 48.0f) continue;
-                        visiblePins.push_back({ &p, sx, sy });
+                        if (!MatchesOverlayFilters(p, st)) continue;
+                        const AtlasSpriteRect* spr = fallbackSprite;
+                        if (auto it = atlasIcons.find(p.iconKey); it != atlasIcons.end()) {
+                            spr = &it->second;
+                        }
+                        cachedPins.push_back({ &p, spr });
                     }
                 }
+            }
+
+            double minWx = -100000.0, minWy = -100000.0, maxWx = 100000.0, maxWy = 100000.0;
+            const bool hasBounds = snap.visibleWorldRect(viewW, viewH, 260.0f * dpiScale, minWx, minWy, maxWx, maxWy);
+
+            expandedPins.clear();
+            screenProjected.clear();
+            expandedPins.reserve(512);
+            screenProjected.reserve(256);
+
+            size_t onScreenCount = 0;
+            for (const auto& cp : cachedPins) {
+                const auto* p = cp.pin;
+                if (hasBounds && (p->wx < minWx || p->wx > maxWx || p->wy < minWy || p->wy > maxWy)) continue;
+                expandedPins.push_back(cp);
+                float sx = 0.0f, sy = 0.0f;
+                if (snap.projectWorldToDip(p->wx, p->wy, viewW, viewH, sx, sy) &&
+                    sx >= -48.0f && sx <= viewW + 48.0f && sy >= -48.0f && sy <= viewH + 48.0f) {
+                    ++onScreenCount;
+                    screenProjected.push_back({ p, cp.sprite, sx, sy });
+                }
+            }
+
+            std::vector<ProjectedPin> drawSingles;
+            std::vector<DrawClusterItem> drawClusters;
+            const double metersPerPx = lootgoblin_map::compute_world_meters_per_px(snap, viewW, viewH);
+            double cellMeters = 0.0;
+            const bool doCluster = worldClusterGrid.update(
+                metersPerPx, dpiScale, cachedPins.size(), onScreenCount,
+                st.clusterEnabled && st.preset != "off", cellMeters);
+
+            if (doCluster && cellMeters > 0.0) {
+                worldBuckets.clear();
+                worldBuckets.reserve(expandedPins.size());
+                for (const auto& cp : expandedPins) {
+                    const uint64_t key = lootgoblin_map::WorldClusterGrid::worldCellKey(cp.pin->wx, cp.pin->wy, cellMeters);
+                    worldBuckets[key].push_back(cp);
+                }
+                for (const auto& kv : worldBuckets) {
+                    const auto& b = kv.second;
+                    if (b.size() == 1) {
+                        const auto& item = b[0];
+                        float sx = 0.0f, sy = 0.0f;
+                        if (snap.projectWorldToDip(item.pin->wx, item.pin->wy, viewW, viewH, sx, sy) &&
+                            sx >= -48.0f && sx <= viewW + 48.0f && sy >= -48.0f && sy <= viewH + 48.0f) {
+                            drawSingles.push_back({ item.pin, item.sprite, sx, sy });
+                        }
+                    } else {
+                        double sumWx = 0.0, sumWy = 0.0;
+                        for (const auto& item : b) {
+                            sumWx += item.pin->wx;
+                            sumWy += item.pin->wy;
+                        }
+                        const double inv = 1.0 / static_cast<double>(b.size());
+                        float sx = 0.0f, sy = 0.0f;
+                        if (snap.projectWorldToDip(sumWx * inv, sumWy * inv, viewW, viewH, sx, sy) &&
+                            sx >= -48.0f && sx <= viewW + 48.0f && sy >= -48.0f && sy <= viewH + 48.0f) {
+                            drawClusters.push_back({ sx, sy, static_cast<int>(b.size()) });
+                        }
+                    }
+                }
+            } else {
+                drawSingles = std::move(screenProjected);
             }
 
             // Determine cursor coordinates (Windows mouse when moving inside map, else game controller cursor)
@@ -1867,39 +2000,6 @@ private:
                     curX = static_cast<float>(clPt.x);
                     curY = static_cast<float>(clPt.y);
                 }
-            }
-
-            // Screen-space clustering matching dashboard/app.js (68px cells when crowded/zoomed out)
-            std::vector<ProjectedPin> drawSingles;
-            std::vector<DrawClusterItem> drawClusters;
-            const bool doCluster = st.clusterEnabled && (visiblePins.size() > 140 || snap.camZoom < 1.9f);
-            if (doCluster && st.preset != "off") {
-                const float cellPx = 68.0f * dpiScale;
-                std::unordered_map<uint64_t, std::vector<ProjectedPin>> buckets;
-                buckets.reserve(visiblePins.size());
-                for (const auto& vp : visiblePins) {
-                    const int gx = static_cast<int>(std::floor(vp.sx / cellPx));
-                    const int gy = static_cast<int>(std::floor(vp.sy / cellPx));
-                    const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(gx)) << 32) |
-                                         static_cast<uint64_t>(static_cast<uint32_t>(gy));
-                    buckets[key].push_back(vp);
-                }
-                for (const auto& kv : buckets) {
-                    const auto& b = kv.second;
-                    if (b.size() == 1) {
-                        drawSingles.push_back(b[0]);
-                    } else {
-                        float sumX = 0.0f, sumY = 0.0f;
-                        for (const auto& item : b) {
-                            sumX += item.sx;
-                            sumY += item.sy;
-                        }
-                        const float inv = 1.0f / static_cast<float>(b.size());
-                        drawClusters.push_back({ sumX * inv, sumY * inv, static_cast<int>(b.size()) });
-                    }
-                }
-            } else {
-                drawSingles = visiblePins;
             }
 
             // Find hovered singleton pin under cursor
@@ -1977,14 +2077,17 @@ private:
                 prevKeyN = prevKeyF7 = prevKeyF8 = prevKeyLB = prevKeyRB = false;
             }
 
-            // Wake drawer once when map opens or visible pin count shifts noticeably
+            // Wake drawer once when map opens, OR at most 3x/sec when open drawer needs live count
             bool wakeDrawer = false;
+            const int newCnt = static_cast<int>(onScreenCount);
+            if (!prevMapActive || lastGameHwnd_ != gameHwnd ||
+                (drawerOpenSnapshot && (nowMs - lastDrawerWakeMs) >= 300ULL && newCnt != prevVisibleCount)) {
+                wakeDrawer = true;
+                lastDrawerWakeMs = nowMs;
+            }
+            prevVisibleCount = newCnt;
             {
                 std::lock_guard<std::mutex> lk(mu_);
-                const int newCnt = static_cast<int>(visiblePins.size());
-                if (!prevMapActive || lastGameHwnd_ != gameHwnd || std::abs(newCnt - state_.shmVisibleCount) >= 5) {
-                    wakeDrawer = true;
-                }
                 state_.shmMapActive = true;
                 state_.shmVisibleCount = newCnt;
                 lastGameHwnd_ = gameHwnd;
@@ -2003,16 +2106,14 @@ private:
                 for (const auto& sp : drawSingles) {
                     const auto* p = sp.pin;
                     if (!p) continue;
-                    auto it = atlasIcons.find(p->iconKey);
-                    if (it == atlasIcons.end()) it = atlasIcons.find("landmark");
-                    if (atlasBmp && it != atlasIcons.end()) {
+                    if (atlasBmp && sp.sprite) {
                         const bool useFoundCell = p->found && st.showCheckmarks;
-                        const float srcX = useFoundCell ? it->second.foundX : it->second.normX;
-                        const float srcY = useFoundCell ? it->second.foundY : it->second.normY;
+                        const float srcX = useFoundCell ? sp.sprite->foundX : sp.sprite->normX;
+                        const float srcY = useFoundCell ? sp.sprite->foundY : sp.sprite->normY;
                         const D2D1_RECT_F dst = D2D1::RectF(sp.sx - halfIcon, sp.sy - halfIcon, sp.sx + halfIcon, sp.sy + halfIcon);
                         const D2D1_RECT_F src = D2D1::RectF(srcX, srcY, srcX + atlasCellSize, srcY + atlasCellSize);
                         const float alpha = (p->found && !st.showCheckmarks) ? 0.40f : 1.0f;
-                        d2dCtx->DrawBitmap(atlasBmp.Get(), &dst, alpha, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, &src);
+                        d2dCtx->DrawBitmap(atlasBmp.Get(), &dst, alpha, D2D1_INTERPOLATION_MODE_LINEAR, &src);
                     } else {
                         const D2D1_ELLIPSE el = D2D1::Ellipse(D2D1::Point2F(sp.sx, sp.sy), 6.0f * dpiScale, 6.0f * dpiScale);
                         d2dCtx->FillEllipse(el, p->found ? brMint.Get() : brPink.Get());
@@ -2069,6 +2170,7 @@ private:
                 const HRESULT hrEnd = d2dCtx->EndDraw();
                 if (SUCCEEDED(hrEnd)) {
                     const HRESULT hrPres = swapChain->Present(1, 0);
+                    pumpMapMessages();
                     if (hrPres == DXGI_ERROR_DEVICE_REMOVED || hrPres == DXGI_ERROR_DEVICE_RESET) {
                         releaseGraphics();
                     }
@@ -2083,12 +2185,11 @@ private:
                     const ProjectedPin* hovered;
                     OverlayState* st;
                     Gdiplus::Bitmap* atlas;
-                    std::unordered_map<std::string, AtlasSpriteRect>* icons;
                     float cellSize;
                     float dpiScale;
                     float viewW;
                     float viewH;
-                } gctx{ &drawSingles, &drawClusters, hovered, &st, gdipAtlasBmp.get(), &atlasIcons, atlasCellSize, dpiScale, viewW, viewH };
+                } gctx{ &drawSingles, &drawClusters, hovered, &st, gdipAtlasBmp.get(), atlasCellSize, dpiScale, viewW, viewH };
 
                 DrawPerPixelWindow(mapHwnd_, tl.x, tl.y, cw, ch, &gctx, [](Gdiplus::Graphics& g, int, int, const void* raw) {
                     const auto* c = static_cast<const GdipMapCtx*>(raw);
@@ -2105,12 +2206,10 @@ private:
                     for (const auto& sp : *c->singles) {
                         const auto* p = sp.pin;
                         if (!p) continue;
-                        auto it = c->icons->find(p->iconKey);
-                        if (it == c->icons->end()) it = c->icons->find("landmark");
-                        if (c->atlas && it != c->icons->end()) {
+                        if (c->atlas && sp.sprite) {
                             const bool useF = p->found && c->st->showCheckmarks;
-                            const float sx = useF ? it->second.foundX : it->second.normX;
-                            const float sy = useF ? it->second.foundY : it->second.normY;
+                            const float sx = useF ? sp.sprite->foundX : sp.sprite->normX;
+                            const float sy = useF ? sp.sprite->foundY : sp.sprite->normY;
                             g.DrawImage(c->atlas, Gdiplus::RectF(sp.sx - half, sp.sy - half, iconPx, iconPx),
                                         sx, sy, c->cellSize, c->cellSize, Gdiplus::UnitPixel);
                         } else {
@@ -2144,13 +2243,18 @@ private:
                         g.DrawString(hp->catW.c_str(), -1, &fnt, Gdiplus::PointF(bx + 10.0f * ds, by + 29.0f * ds), hp->found ? &brMintG : &brPinkG);
                     }
                 });
-                Sleep(16);
+                waitMapSlice(16);
             }
         }
 
         if (shmPtr) UnmapViewOfFile(shmPtr);
         if (hShm) CloseHandle(hShm);
         releaseGraphics();
+        if (mapHwnd_ && IsWindow(mapHwnd_)) {
+            DestroyWindow(mapHwnd_);
+            mapHwnd_ = nullptr;
+        }
+        mapThreadId_.store(0);
         CoUninitialize();
     }
 };

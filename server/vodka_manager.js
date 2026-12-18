@@ -46,6 +46,13 @@ function saveConfig(patch, configPath = DEFAULT_CONFIG_PATH) {
     ...(Number.isInteger(patch.dashboardPort) && patch.dashboardPort >= 8080 && patch.dashboardPort <= 8089
       ? { dashboardPort: patch.dashboardPort } : {}),
     ...(typeof patch.betaChannel === 'boolean' ? { betaChannel: patch.betaChannel } : {}),
+    ...(typeof patch.lastSeenVersion === 'string' ? { lastSeenVersion: patch.lastSeenVersion.trim() } : {}),
+    ...(patch.overlayMode === 'native' || patch.overlayMode === 'companion' ? { overlayMode: patch.overlayMode } : {}),
+    ...(patch.overlayConfig && typeof patch.overlayConfig === 'object' && !Array.isArray(patch.overlayConfig)
+      ? { overlayConfig: patch.overlayConfig } : {}),
+    ...(patch.notifications && typeof patch.notifications === 'object' && !Array.isArray(patch.notifications)
+      ? { notifications: patch.notifications } : {}),
+    ...(typeof patch.pluginPaused === 'boolean' ? { pluginPaused: patch.pluginPaused } : {}),
   };
   const tmpPath = `${configPath}.tmp`;
   fs.writeFileSync(tmpPath, JSON.stringify(next, null, 2), 'utf8');
