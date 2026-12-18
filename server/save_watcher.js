@@ -54,6 +54,10 @@ function discoverVodkaSaveDirs(extraDirs = []) {
   }
   if (process.env.LOCALAPPDATA) {
     candidates.push(path.join(process.env.LOCALAPPDATA, 'larp', 'data', TITLE_ID));
+    candidates.push(path.join(process.env.LOCALAPPDATA, 'victory', 'data', TITLE_ID));
+  }
+  if (process.env.VICTORY_DIR) {
+    candidates.push(path.join(process.env.VICTORY_DIR, 'data', TITLE_ID));
   }
   if (process.env.VODKA_DIR) {
     candidates.push(path.join(process.env.VODKA_DIR, 'data', TITLE_ID));

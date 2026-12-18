@@ -65,29 +65,64 @@ const engine = {
 
   loadAssets() {
     if (this.readyPromise) return this.readyPromise;
+    const fetchBinary = async (primaryUrl, gzFallbackUrl) => {
+      try {
+        const res = await fetch(primaryUrl, { credentials: 'same-origin' });
+        if (res.ok) {
+          const buf = await res.arrayBuffer();
+          if (buf && buf.byteLength >= 4) return buf;
+        }
+      } catch {
+        // fallback to .bin.gz
+      }
+      try {
+        const res2 = await fetch(gzFallbackUrl, { credentials: 'same-origin' });
+        if (!res2.ok) return null;
+        const gz = await res2.arrayBuffer();
+        return gz && gz.byteLength >= 2 ? await gunzip(gz) : null;
+      } catch {
+        return null;
+      }
+    };
+
+    const loadLandImage = async (url) => {
+      try {
+        return await loadImage(url);
+      } catch {
+        return await new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = url;
+        });
+      }
+    };
+
     this.readyPromise = (async () => {
       const [metaRes, mmBuf, worldBuf, landImg] = await Promise.all([
         fetch('/api/map/leonida.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-        fetch('/api/map/minimap.bin.gz')
-          .then((r) => (r.ok ? r.arrayBuffer() : null))
-          .then((b) => (b ? gunzip(b) : null))
-          .catch(() => null),
-        fetch('/api/map/world.bin.gz')
-          .then((r) => (r.ok ? r.arrayBuffer() : null))
-          .then((b) => (b ? gunzip(b) : null))
-          .catch(() => null),
-        loadImage('/api/map/land.webp').catch(() => null),
+        fetchBinary('/api/map/minimap-data', '/api/map/minimap.bin.gz'),
+        fetchBinary('/api/map/world-data', '/api/map/world.bin.gz'),
+        loadLandImage('/api/map/land.webp'),
       ]);
 
       this.meta = metaRes;
       if (mmBuf) {
-        this.P.mm = parseMinimap(mmBuf);
+        try {
+          this.P.mm = parseMinimap(mmBuf);
+        } catch (err) {
+          console.warn('[LeonidaHDMap] parseMinimap failed:', err?.message || err);
+        }
       }
       if (worldBuf) {
-        const w = parseWorld(worldBuf);
-        const gridX0 = (metaRes && metaRes.ground && metaRes.ground.xMin) ?? -9840;
-        const gridY1 = (metaRes && metaRes.ground && metaRes.ground.yMax) ?? 9712;
-        this.P.roads = prepareRoads(w, gridX0, gridY1);
+        try {
+          const w = parseWorld(worldBuf);
+          const gridX0 = (metaRes && metaRes.ground && metaRes.ground.xMin) ?? -9840;
+          const gridY1 = (metaRes && metaRes.ground && metaRes.ground.yMax) ?? 9712;
+          this.P.roads = prepareRoads(w, gridX0, gridY1);
+        } catch (err) {
+          console.warn('[LeonidaHDMap] parseWorld failed:', err?.message || err);
+        }
       }
       if (landImg) {
         const L = (metaRes && metaRes.land) || LAND_FALLBACK;
@@ -135,7 +170,9 @@ const engine = {
 
         const ctx = tile.getContext('2d');
         const hasData = Boolean(self.P.mm || self.P.land);
-        const cacheKey = `${self.style}:${dpr}:${coords.z}:${coords.x}:${coords.y}`;
+        const baseLook = self.getLook();
+        const look = (!self.P.mm && self.P.land) ? { ...baseLook, style: 'terrain' } : baseLook;
+        const cacheKey = `${look.style}:${self.style}:${dpr}:${coords.z}:${coords.x}:${coords.y}`;
 
         if (hasData && tileCache.has(cacheKey)) {
           const cached = tileCache.get(cacheKey);
@@ -146,7 +183,6 @@ const engine = {
           return tile;
         }
 
-        const look = self.getLook();
         const scale = Math.pow(2, coords.z);
         const worldSpan = (size.x / scale) * WORLD_PER_CRS;
         const x0 = coords.x * worldSpan;
@@ -189,6 +225,11 @@ const engine = {
       updateWhenIdle: true,
       updateWhenZooming: false,
       keepBuffer: 5,
+    });
+    this.layer.on('add', () => {
+      if (self.P.mm || self.P.land) {
+        self.layer.redraw();
+      }
     });
     this.layer.on('tileunload', (e) => {
       if (e.tile) {

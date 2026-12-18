@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LootGoblin Map Overlay</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body, #map {
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #f4f7ff;
+    }
+    body.win32-overlay,
+    body.win32-overlay #map {
+      background: #010203 !important;
+    }
+    .leaflet-container { background: transparent !important; }
+    body.win32-overlay .leaflet-container { background: #010203 !important; }
+    .leaflet-control-attribution { display: none !important; }
+
+    .ov-drawer {
+      position: fixed;
+      top: 16px;
+      left: 0;
+      z-index: 1200;
+      display: flex;
+      align-items: flex-start;
+      transform: translateX(calc(-100% + 26px));
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ov-drawer.is-open {
+      transform: translateX(0);
+    }
+    .ov-panel {
+      width: 244px;
+      padding: 12px;
+      border-radius: 0 12px 12px 0;
+      background: rgba(43, 32, 52, 0.94);
+      border: 1px solid rgba(255, 121, 174, 0.38);
+      border-left: 0;
+      box-shadow: 0 12px 32px rgba(18, 10, 24, 0.65);
+      backdrop-filter: blur(10px);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      font-size: 12px;
+    }
+    .ov-tab {
+      width: 26px;
+      height: 68px;
+      margin-top: 8px;
+      border: 1px solid rgba(255, 121, 174, 0.42);
+      border-left: 0;
+      border-radius: 0 10px 10px 0;
+      background: rgba(43, 32, 52, 0.94);
+      color: #ff79ae;
+      font-weight: 800;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ov-brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      color: #ffe5ef;
+    }
+    .ov-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ff4d6d;
+    }
+    .ov-dot.is-ok { background: #2ef2a5; box-shadow: 0 0 8px #2ef2a5; }
+    .ov-btn, .ov-select {
+      background: rgba(73, 52, 81, 0.72);
+      color: #f2f5ff;
+      border: 1px solid rgba(255, 121, 174, 0.28);
+      border-radius: 7px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .ov-btn[aria-pressed="true"] {
+      background: #ffe5ef;
+      border-color: transparent;
+      color: #311833;
+    }
+    .ov-range-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: #cfc2d6;
+      font-size: 11px;
+    }
+    .ov-range-wrap input[type="range"] {
+      flex: 1 1 auto;
+      accent-color: #ff79ae;
+    }
+    .ov-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .leaflet-popup-content-wrapper {
+      background: rgba(43, 32, 52, 0.96);
+      color: #f2f5ff;
+      border: 1px solid rgba(255, 121, 174, 0.45);
+      border-radius: 10px;
+    }
+    .leaflet-popup-tip { background: rgba(43, 32, 52, 0.96); }
+    .ov-popup { display: flex; flex-direction: column; gap: 6px; min-width: 170px; font-size: 12px; }
+    .ov-popup-cat { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #ff79ae; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <aside class="ov-drawer" id="ov-hud">
+    <div class="ov-panel">
+      <div class="ov-brand"><span class="ov-dot" id="ov-dot"></span> <span data-i18n="ov_map_title">Map Overlay</span></div>
+      <select id="ov-preset" class="ov-select" title="Filter preset">
+        <option value="all" data-i18n="ov_preset_all">All pins</option>
+        <option value="collectibles" data-i18n="ov_preset_collectibles">Collectibles</option>
+        <option value="standouts" data-i18n="ov_preset_standouts">Standouts</option>
+        <option value="weapons" data-i18n="ov_preset_weapons">Unique Weapons</option>
+      </select>
+      <label class="ov-range-wrap">
+        <span data-i18n="ov_map_opacity">Map</span>
+        <input type="range" id="ov-opacity" min="0" max="100" value="35" />
+        <span id="ov-opacity-val">35%</span>
+      </label>
+      <div class="ov-row">
+        <button type="button" class="ov-btn" id="ov-follow" aria-pressed="true" data-i18n="ov_follow">Follow</button>
+        <button type="button" class="ov-btn" id="ov-hide-found" aria-pressed="false" data-i18n="ov_hide_found">Hide Found</button>
+        <button type="button" class="ov-btn" id="ov-style" data-i18n="ov_style">Day / Night</button>
+      </div>
+    </div>
+    <button type="button" class="ov-tab" id="ov-compact" title="Settings">⚙</button>
+  </aside>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="i18n.js"></script>
+  <script src="icons.js"></script>
+  <script type="module" src="hd_map_layer.js"></script>
+  <script>
+    (() => {
+      'use strict';
+
+      const params = new URLSearchParams(window.location.search);
+      const isWin32 = params.get('overlay') === 'win32';
+      if (isWin32) document.body.classList.add('win32-overlay');
+
+      const opacityInput = document.getElementById('ov-opacity');
+      const opacityVal = document.getElementById('ov-opacity-val');
+      const presetSel = document.getElementById('ov-preset');
+      const followBtn = document.getElementById('ov-follow');
+      const hideFoundBtn = document.getElementById('ov-hide-found');
+      const styleBtn = document.getElementById('ov-style');
+      const compactBtn = document.getElementById('ov-compact');
+      const hud = document.getElementById('ov-hud');
+      const wsDot = document.getElementById('ov-dot');
+
+      function applyOverlayLang(nextLang) {
+        if (!window.LootI18n) return;
+        const l = nextLang === 'ru' ? 'ru' : (nextLang === 'en' ? 'en' : window.LootI18n.getLang());
+        if (nextLang === 'ru' || nextLang === 'en') {
+          window.LootI18n.setLang(l);
+        } else {
+          window.LootI18n.apply(l);
+        }
+        compactBtn.title = window.LootI18n.t('ov_settings');
+      }
+      applyOverlayLang(params.get('lang') || undefined);
+      window.addEventListener('storage', (ev) => {
+        if (ev.key === 'lootgoblin_lang' && ev.newValue) applyOverlayLang(ev.newValue);
+      });
+
+      const initialOpacity = params.has('opacity')
+        ? Math.max(0, Math.min(100, Number(params.get('opacity')) || 0))
+        : (isWin32 ? 0 : 40);
+      opacityInput.value = String(initialOpacity);
+      opacityVal.textContent = `${initialOpacity}%`;
+
+      let follow = true;
+      let hideFound = false;
+      let mapStyle = 'map';
+      let markers = [];
+      let progressMap = new Map();
+      let playerPos = null;
+      let activeWaypoint = null;
+      const trailPoints = [];
+
+      let map = null;
+      let hdLayer = null;
+      let playerMarker = null;
+      let trailLine = null;
+      let wpMarker = null;
+      let wpLine = null;
+      let canvasLayer = null;
+
+      function normHash(v) {
+        if (!v) return '';
+        let s = String(v).trim().toLowerCase().replace(/^0x/, '');
+        if (/^[0-9a-f]{1,8}$/.test(s)) s = s.padStart(8, '0');
+        return s;
+      }
+
+      function isFound(m) {
+        const keys = [normHash(m.gameHash), normHash(m.id)].filter(Boolean);
+        return Boolean(m.f === 1 || keys.some((k) => progressMap.get(k)?.collected === true));
+      }
+
+      function filterMatch(m) {
+        const preset = presetSel.value;
+        const cat = String(m.catId || m.subcat || m.c || '').toLowerCase();
+        if (hideFound && isFound(m)) return false;
+        if (preset === 'all') return true;
+        if (preset === 'standouts') return cat === 'standouts';
+        if (preset === 'weapons') return cat === 'unique-weapons';
+        if (preset === 'collectibles') {
+          return cat.startsWith('cardset:') || [
+            'flamingos', 'street-art', 'doubloons', 'meteorites', 'kenton',
+            'watches', 'style-magazines', 'book-swaps', 'reading', 'underwater',
+            'landmarks', 'curiosities', 'sculptures', 'no-flusher', 'billboards',
+            'playlists', 'murals', 'wyman', 'effigies', 'treasures',
+            'yellow-loot-boxes', 'scoops', 'hidden-packages', 'clothing-pickups', 'bottles',
+            'new-discoveries', 'tattoo-magazines'
+          ].includes(cat);
+        }
+        return true;
+      }
+
+      const atlas = new Map();
+      function getSprite(kind, found) {
+        const key = `${kind}:${found ? 1 : 0}`;
+        if (atlas.has(key)) return atlas.get(key);
+        const slot = { canvas: null };
+        atlas.set(key, slot);
+        const svg = window.GTA6Icons?.getIconSvg(kind);
+        if (!svg) return slot;
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement('canvas');
+          c.width = 44;
+          c.height = 44;
+          const ctx = c.getContext('2d');
+          if (ctx) {
+            ctx.globalAlpha = found ? 0.78 : 1;
+            ctx.shadowColor = 'rgba(0,0,0,0.75)';
+            ctx.shadowBlur = 3;
+            ctx.drawImage(img, 4, 4, 36, 36);
+            if (found) {
+              ctx.globalAlpha = 1;
+              ctx.shadowBlur = 2;
+              ctx.beginPath();
+              ctx.arc(33, 33, 8.5, 0, Math.PI * 2);
+              ctx.fillStyle = '#10b981';
+              ctx.fill();
+              ctx.lineWidth = 2;
+              ctx.strokeStyle = '#0b1220';
+              ctx.stroke();
+              ctx.shadowBlur = 0;
+              ctx.beginPath();
+              ctx.moveTo(29.2, 33.2);
+              ctx.lineTo(31.8, 35.8);
+              ctx.lineTo(37.0, 30.6);
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 2.4;
+              ctx.lineCap = 'round';
+              ctx.lineJoin = 'round';
+              ctx.stroke();
+            }
+          }
+          slot.canvas = c;
+          canvasLayer?.redraw();
+        };
+        img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+        return slot;
+      }
+
+      function createPinCanvasLayer() {
+        const Layer = L.Layer.extend({
+          onAdd(m) {
+            this._map = m;
+            this._canvas = document.createElement('canvas');
+            this._canvas.style.position = 'absolute';
+            this._canvas.style.pointerEvents = 'none';
+            m.getPanes().markerPane.appendChild(this._canvas);
+            m.on('moveend zoomend viewreset resize', this.redraw, this);
+            m.on('click', this._onClick, this);
+            this.redraw();
+          },
+          onRemove(m) {
+            m.off('moveend zoomend viewreset resize', this.redraw, this);
+            m.off('click', this._onClick, this);
+            this._canvas?.remove();
+          },
+          redraw() {
+            if (!this._map || !this._canvas) return;
+            const size = this._map.getSize();
+            const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+            L.DomUtil.setPosition(this._canvas, topLeft);
+            const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+            this._canvas.width = Math.round(size.x * dpr);
+            this._canvas.height = Math.round(size.y * dpr);
+            this._canvas.style.width = `${size.x}px`;
+            this._canvas.style.height = `${size.y}px`;
+            const ctx = this._canvas.getContext('2d');
+            if (!ctx) return;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, size.x, size.y);
+            this._rendered = [];
+            for (const m of markers) {
+              if (!Number.isFinite(m.wx) || !Number.isFinite(m.wy) || !filterMatch(m)) continue;
+              const ll = window.LeonidaHDMap.worldToLatLng(m.wx, m.wy);
+              const pt = this._map.latLngToContainerPoint(ll);
+              if (pt.x < -24 || pt.y < -24 || pt.x > size.x + 24 || pt.y > size.y + 24) continue;
+              const kind = window.GTA6Icons ? window.GTA6Icons.classifyMarker(m) : 'landmark';
+              const sp = getSprite(kind, isFound(m));
+              if (sp.canvas) ctx.drawImage(sp.canvas, pt.x - 11, pt.y - 11, 22, 22);
+              this._rendered.push({ x: pt.x, y: pt.y, marker: m });
+            }
+          },
+          _onClick(e) {
+            if (!this._rendered) return;
+            const p = e.containerPoint;
+            let best = null;
+            let bestD = 16;
+            for (const r of this._rendered) {
+              const d = Math.hypot(r.x - p.x, r.y - p.y);
+              if (d < bestD) { bestD = d; best = r.marker; }
+            }
+            if (!best) return;
+            const ll = window.LeonidaHDMap.worldToLatLng(best.wx, best.wy);
+            const wrap = document.createElement('div');
+            wrap.className = 'ov-popup';
+            const cat = document.createElement('div');
+            cat.className = 'ov-popup-cat';
+            cat.textContent = best.catName || best.subcat || '';
+            const title = document.createElement('strong');
+            title.textContent = best.name || best.id;
+            const gpsBtn = document.createElement('button');
+            gpsBtn.type = 'button';
+            gpsBtn.className = 'ov-btn';
+            gpsBtn.textContent = window.LootI18n ? window.LootI18n.t('ov_set_gps') : '📍 Set GPS';
+            gpsBtn.onclick = () => {
+              fetch('/api/game/waypoint', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ x: best.wx, y: best.wy, z: best.wz ?? 20, label: best.name }),
+              }).catch(() => {});
+            };
+            wrap.append(cat, title, gpsBtn);
+            L.popup().setLatLng(ll).setContent(wrap).openOn(this._map);
+          }
+        });
+        return new Layer();
+      }
+
+      function applyMapOpacity() {
+        const pct = Math.max(0, Math.min(100, Number(opacityInput.value) || 0));
+        opacityVal.textContent = `${pct}%`;
+        if (hdLayer) hdLayer.setOpacity(pct / 100);
+        const mapEl = document.getElementById('map');
+        if (mapEl) {
+          mapEl.style.background = isWin32 ? '#010203' : (pct === 0 ? 'transparent' : window.LeonidaHDMap.getOceanColor(mapStyle));
+        }
+      }
+
+      function updatePlayer(pos) {
+        if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y) || !map) return;
+        playerPos = pos;
+        const ll = window.LeonidaHDMap.worldToLatLng(pos.x, pos.y);
+        if (!playerMarker) {
+          playerMarker = L.circleMarker(ll, {
+            radius: 6,
+            color: '#ffffff',
+            weight: 2,
+            fillColor: '#00f0ff',
+            fillOpacity: 1,
+          }).addTo(map);
+        } else {
+          playerMarker.setLatLng(ll);
+        }
+        const prev = trailPoints[trailPoints.length - 1];
+        if (!prev || Math.hypot(pos.x - prev.x, pos.y - prev.y) > 15) {
+          trailPoints.push({ x: pos.x, y: pos.y });
+          if (trailPoints.length > 300) trailPoints.shift();
+          const latlngs = trailPoints.map((p) => window.LeonidaHDMap.worldToLatLng(p.x, p.y));
+          if (!trailLine) {
+            trailLine = L.polyline(latlngs, { color: '#00f0ff', weight: 2, opacity: 0.65 }).addTo(map);
+          } else {
+            trailLine.setLatLngs(latlngs);
+          }
+        }
+        updateWaypointVisual();
+        if (follow) map.panTo(ll, { animate: false });
+      }
+
+      function updateWaypointVisual() {
+        if (!map) return;
+        if (!activeWaypoint || !Number.isFinite(activeWaypoint.x) || !Number.isFinite(activeWaypoint.y)) {
+          wpMarker?.remove(); wpMarker = null;
+          wpLine?.remove(); wpLine = null;
+          return;
+        }
+        const wll = window.LeonidaHDMap.worldToLatLng(activeWaypoint.x, activeWaypoint.y);
+        if (!wpMarker) {
+          wpMarker = L.circleMarker(wll, {
+            radius: 7,
+            color: '#fde047',
+            weight: 2.5,
+            fillColor: '#f59e0b',
+            fillOpacity: 0.9,
+          }).addTo(map);
+        } else {
+          wpMarker.setLatLng(wll);
+        }
+        if (playerPos && Number.isFinite(playerPos.x)) {
+          const pll = window.LeonidaHDMap.worldToLatLng(playerPos.x, playerPos.y);
+          if (!wpLine) {
+            wpLine = L.polyline([pll, wll], { color: '#fde047', weight: 2.5, dashArray: '6, 6' }).addTo(map);
+          } else {
+            wpLine.setLatLngs([pll, wll]);
+          }
+        }
+      }
+
+      function applyProgressSnapshot(prog) {
+        if (!prog) return;
+        progressMap.clear();
+        for (const it of prog.items || []) {
+          const h = normHash(it.pinId || it.hash || it.item_hash || it.id);
+          if (h) progressMap.set(h, it);
+        }
+        const ep = prog.extendedProgress;
+        if (ep && typeof ep === 'object') {
+          for (const arr of [ep.weapons, ep.standouts, ep.vehicles, ep.animals, ep.matchedClothingPins]) {
+            for (const rawId of Array.isArray(arr) ? arr : []) {
+              const h = normHash(rawId);
+              if (h && !progressMap.has(h)) progressMap.set(h, { hash: h, collected: true });
+            }
+          }
+        }
+        if (prog.activeWaypoint !== undefined) {
+          activeWaypoint = prog.activeWaypoint;
+          updateWaypointVisual();
+        }
+        if (prog.lastTelemetry) updatePlayer(prog.lastTelemetry);
+        canvasLayer?.redraw();
+      }
+
+      async function boot() {
+        if (!window.LeonidaHDMap) {
+          await new Promise((res) => window.addEventListener('leonida-hd-map-ready', res, { once: true }));
+        }
+        map = L.map('map', {
+          crs: L.CRS.Simple,
+          minZoom: -1,
+          maxZoom: 6,
+          zoomSnap: 0.25,
+          attributionControl: false,
+          zoomControl: false,
+        });
+        hdLayer = window.LeonidaHDMap.createLeafletLayer(L, mapStyle);
+        hdLayer.addTo(map);
+        map.fitBounds(window.LeonidaHDMap.getWorldBounds());
+        canvasLayer = createPinCanvasLayer();
+        canvasLayer.addTo(map);
+        applyMapOpacity();
+
+        opacityInput.addEventListener('input', applyMapOpacity);
+        presetSel.addEventListener('change', () => canvasLayer?.redraw());
+        followBtn.addEventListener('click', () => {
+          follow = !follow;
+          followBtn.setAttribute('aria-pressed', String(follow));
+          if (follow && playerPos) updatePlayer(playerPos);
+        });
+        hideFoundBtn.addEventListener('click', () => {
+          hideFound = !hideFound;
+          hideFoundBtn.setAttribute('aria-pressed', String(hideFound));
+          canvasLayer?.redraw();
+        });
+        styleBtn.addEventListener('click', () => {
+          mapStyle = mapStyle === 'map' ? 'night' : 'map';
+          window.LeonidaHDMap.setStyle(mapStyle, null);
+          applyMapOpacity();
+        });
+        compactBtn.addEventListener('click', () => {
+          hud.classList.toggle('is-open');
+        });
+
+        try {
+          const [mRes, pRes, hRes, ovRes] = await Promise.all([
+            fetch('/api/overlay/pins?full=1', { cache: 'no-store' }),
+            fetch('/api/progress', { cache: 'no-store' }),
+            fetch('/api/health', { cache: 'no-store' }),
+            fetch('/api/overlay/state', { cache: 'no-store' }),
+          ]);
+          if (ovRes.ok) {
+            const ov = await ovRes.json();
+            if (!params.get('lang') && ov?.config?.lang) applyOverlayLang(ov.config.lang);
+          }
+          if (mRes.ok) {
+            const md = await mRes.json();
+            markers = Array.isArray(md) ? md : (md.pins || md.markers || []);
+          }
+          if (pRes.ok) {
+            applyProgressSnapshot(await pRes.json());
+          }
+          const health = hRes.ok ? await hRes.json() : {};
+          const wsPort = health?.ports?.ws || 8765;
+          const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+          const wsHost = location.hostname || '127.0.0.1';
+          const connectWs = () => {
+            const ws = new WebSocket(`${proto}://${wsHost}:${wsPort}`);
+            ws.onopen = () => {
+              wsDot.classList.add('is-ok');
+              ws.send(JSON.stringify({ type: 'get_state' }));
+            };
+            ws.onmessage = (e) => {
+              try {
+                const msg = JSON.parse(e.data);
+                if (msg.type === 'telemetry') updatePlayer(msg);
+                else if (msg.type === 'state_snapshot') {
+                  applyProgressSnapshot(msg.progress);
+                  if (!params.get('lang') && msg.overlayConfig?.lang) applyOverlayLang(msg.overlayConfig.lang);
+                } else if (msg.type === 'overlay_config' && msg.config?.lang) {
+                  if (!params.get('lang')) applyOverlayLang(msg.config.lang);
+                } else if (msg.type === 'progress_update') {
+                  for (const it of msg.items || []) {
+                    const h = normHash(it.pinId || it.hash || it.item_hash || it.id);
+                    if (h) progressMap.set(h, it);
+                  }
+                  canvasLayer?.redraw();
+                } else if (msg.type === 'waypoint_updated') {
+                  activeWaypoint = msg.waypoint || null;
+                  updateWaypointVisual();
+                }
+              } catch {
+                // ignore malformed WS frames
+              }
+            };
+            ws.onclose = () => {
+              wsDot.classList.remove('is-ok');
+              setTimeout(connectWs, 2500);
+            };
+          };
+          connectWs();
+          canvasLayer?.redraw();
+        } catch (err) {
+          console.error('[map-overlay] Init error:', err);
+        }
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

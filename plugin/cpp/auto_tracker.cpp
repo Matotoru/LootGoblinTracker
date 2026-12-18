@@ -56,6 +56,9 @@ constexpr uint32_t kStatBaseRobbed = 0x3CC7FBB1u;        // robbed (u32, per rob
 constexpr uint32_t kStatBaseLastDriven = 0x2B48C234u;    // lastdrivendate (per vehicle)
 constexpr uint32_t kStatOwnerStory000 = 0x5B5EEFFEu;     // story000
 constexpr uint32_t kStatBaseOwnedNow = 0x77C40F64u;      // ownednow (bool, per <model>_base_spec)
+constexpr uint32_t kStatBaseMessagesInBottle = 0x61F97681u;  // nummessagesinabottlefound
+constexpr uint64_t kGetLootingPickupTargetEntity = 0x1BAF6545A8D34CFDULL;
+constexpr uint64_t kIsEntityFullyLooted = 0xFD17A8A9721BE166ULL;
 constexpr uint64_t kCollectibleScanIntervalMs = 5000;
 constexpr uint64_t kCollectibleResyncIntervalMs = 30000;
 
@@ -91,6 +94,10 @@ bool g_logged_initial_ext_scan = false;
 uint64_t g_last_weapon_resync_ms = 10000;
 uint64_t g_last_stats_resync_ms = 20000;
 uint64_t g_last_ext_resync_ms = 15000;
+int32_t g_last_bottle_count = -1;
+uint64_t g_last_bottle_probe_ms = 0;
+LootContainerTracker g_loot_tracker;
+bool g_loot_hook_disabled = false;
 
 void send_progress_locked(const ProgressUpdateEvent& ev) {
     std::lock_guard<std::mutex> lock(g_udp_mutex);
@@ -254,6 +261,40 @@ bool query_in_vehicle(const EntityRef& ped) {
         if (r) {
             EntityRef veh{r[0], r[1]};
             return veh.is_valid();
+        }
+    }
+    return false;
+}
+
+bool detect_map_open(uint64_t now_ms) {
+    if (!g_api) return false;
+    for (const char* name : {"IS_PAUSE_MENU_ACTIVE", "IS_ANY_UIAPP_RUNNING"}) {
+        const uint64_t h = shvi_engine_hash(name);
+        if (host_has_native(h)) {
+            g_api->native_init(h);
+            const uint64_t* r = g_api->native_call();
+            if (r && (r[0] & 0xFFu) != 0) return true;
+        }
+    }
+    const uint64_t h_timer = shvi_engine_hash("GET_GAME_TIMER");
+    if (host_has_native(h_timer)) {
+        static uint64_t last_game_timer = 0;
+        static uint64_t last_advance_ms = 0;
+        static bool initialized = false;
+        g_api->native_init(h_timer);
+        const uint64_t* r = g_api->native_call();
+        if (r) {
+            const uint64_t cur = static_cast<uint32_t>(r[0] & 0xFFFFFFFFULL);
+            if (!initialized) {
+                initialized = true;
+                last_game_timer = cur;
+                last_advance_ms = now_ms;
+            } else if (cur != last_game_timer) {
+                last_game_timer = cur;
+                last_advance_ms = now_ms;
+            } else if (now_ms > last_advance_ms && (now_ms - last_advance_ms) >= 320ULL) {
+                return true;
+            }
         }
     }
     return false;
@@ -850,33 +891,244 @@ void scan_category_deltas(const Vec3& player_pos) {
     const uint64_t target = host_has_native(h_eng)
         ? h_eng
         : (host_has_native(kCollectableCategoryGetNumFound) ? kCollectableCategoryGetNumFound : 0ULL);
-    if (target == 0ULL) return;
-
     const uint64_t now_ms = now_epoch_ms();
-    for (auto& cw : g_category_watches) {
-        g_api->native_init(target);
-        g_api->native_push64(static_cast<uint64_t>(cw.hash));
-        g_api->native_push64(0ULL);
-        const uint64_t* ret = g_api->native_call();
-        const int32_t cur = ret ? static_cast<int32_t>((*ret) & 0xFFFFFFFFULL) : 0;
-        if (!cw.initialized) {
-            cw.initialized = true;
-            cw.last_count = cur;
-            continue;
-        }
-        if (cur > cw.last_count) {
-            cw.last_count = cur;
-            ProgressUpdateEvent ev{};
-            ev.ts_ms = now_ms;
-            ev.native_id = kCollectableCategoryGetNumFound;
-            ev.source = "runtime_hook";
-            ev.category = cw.subcat;
-            ev.item_hash = (static_cast<uint64_t>(cw.hash) << 32) | static_cast<uint32_t>(cur);
-            ev.pos = player_pos;
-            ev.zone_hash = g_last_zone_hash;
-            send_progress_locked(ev);
+    if (target != 0ULL) {
+        for (auto& cw : g_category_watches) {
+            g_api->native_init(target);
+            g_api->native_push64(static_cast<uint64_t>(cw.hash));
+            g_api->native_push64(0ULL);
+            const uint64_t* ret = g_api->native_call();
+            const int32_t cur = ret ? static_cast<int32_t>((*ret) & 0xFFFFFFFFULL) : 0;
+            if (!cw.initialized) {
+                cw.initialized = true;
+                cw.last_count = cur;
+                continue;
+            }
+            if (cur < cw.last_count) {
+                cw.last_count = cur;
+                continue;
+            }
+            if (cur > cw.last_count) {
+                const int32_t delta = cur - cw.last_count;
+                cw.last_count = cur;
+                ProgressUpdateEvent ev{};
+                ev.ts_ms = now_ms;
+                ev.native_id = kCollectableCategoryGetNumFound;
+                ev.source = "runtime_hook";
+                ev.category = cw.subcat;
+                ev.item_hash = (static_cast<uint64_t>(cw.hash) << 32) | static_cast<uint32_t>(cur);
+                ev.pos = player_pos;
+                ev.zone_hash = g_last_zone_hash;
+                send_progress_locked(ev);
+                if (std::strcmp(cw.subcat, "scoops") == 0 && delta > 0 && delta <= 2) {
+                    char buf[384];
+                    const float px = sanitize_float(player_pos.x);
+                    const float py = sanitize_float(player_pos.y);
+                    const float pz = sanitize_float(player_pos.z);
+                    std::snprintf(
+                        buf,
+                        sizeof(buf),
+                        "{\"type\":\"live_action_pickup\",\"ts\":%llu,\"action\":\"category_counter\","
+                        "\"subcats\":[\"scoops\"],\"x\":%.4f,\"y\":%.4f,\"z\":%.4f,\"radius\":14.0,\"count\":%d}",
+                        static_cast<unsigned long long>(now_ms),
+                        static_cast<double>(px),
+                        static_cast<double>(py),
+                        static_cast<double>(pz),
+                        cur);
+                    send_raw_json_locked(buf);
+                }
+            }
         }
     }
+
+    // Message in a bottle stat delta (nummessagesinabottlefound)
+    if (layout_slot(kStatBaseMessagesInBottle) >= 0 ||
+        (g_last_bottle_probe_ms == 0 || (now_ms - g_last_bottle_probe_ms) >= kCollectibleScanIntervalMs)) {
+        g_last_bottle_probe_ms = now_ms;
+        uint64_t val = 0;
+        if (read_stat_raw(kStatBaseMessagesInBottle, 0u, kStatOwnerStory000, false, val)) {
+            const int32_t cur = static_cast<int32_t>(val & 0xFFFFFFFFULL);
+            if (g_last_bottle_count < 0 || cur < g_last_bottle_count) {
+                g_last_bottle_count = cur;
+            } else if (cur > g_last_bottle_count) {
+                const int32_t delta = cur - g_last_bottle_count;
+                g_last_bottle_count = cur;
+                if (delta > 0 && delta <= 2) {
+                    char buf[384];
+                    const float px = sanitize_float(player_pos.x);
+                    const float py = sanitize_float(player_pos.y);
+                    const float pz = sanitize_float(player_pos.z);
+                    std::snprintf(
+                        buf,
+                        sizeof(buf),
+                        "{\"type\":\"live_action_pickup\",\"ts\":%llu,\"action\":\"bottle_stat\","
+                        "\"subcats\":[\"bottles\"],\"x\":%.4f,\"y\":%.4f,\"z\":%.4f,\"radius\":18.0,\"count\":%d}",
+                        static_cast<unsigned long long>(now_ms),
+                        static_cast<double>(px),
+                        static_cast<double>(py),
+                        static_cast<double>(pz),
+                        cur);
+                    send_raw_json_locked(buf);
+                }
+            }
+        }
+    }
+}
+
+#if defined(_WIN32)
+bool safe_query_looting_target_pod(
+    const shvi_api* api,
+    uint64_t native_hash,
+    uint64_t ped_lo,
+    uint64_t ped_hi,
+    uint64_t* out_lo,
+    uint64_t* out_hi) noexcept {
+    __try {
+        api->native_init(native_hash);
+        api->native_push64(ped_lo);
+        api->native_push64(ped_hi);
+        const uint64_t* r = api->native_call();
+        if (r) {
+            *out_lo = r[0];
+            *out_hi = r[1];
+            return true;
+        }
+        *out_lo = 0ULL;
+        *out_hi = 0ULL;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *out_lo = 0ULL;
+        *out_hi = 0ULL;
+        return false;
+    }
+}
+
+bool safe_query_entity_fully_looted_pod(
+    const shvi_api* api,
+    uint64_t native_hash,
+    uint64_t ent_lo,
+    uint64_t ent_hi,
+    bool* out_looted) noexcept {
+    __try {
+        api->native_init(native_hash);
+        api->native_push64(ent_lo);
+        api->native_push64(ent_hi);
+        const uint64_t* r = api->native_call();
+        *out_looted = (r && (r[0] & 0xFFULL) != 0ULL);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *out_looted = false;
+        return false;
+    }
+}
+
+bool safe_query_entity_coords_pod(
+    const shvi_api* api,
+    uint64_t native_hash,
+    uint64_t ent_lo,
+    uint64_t ent_hi,
+    float* out_x,
+    float* out_y,
+    float* out_z) noexcept {
+    __try {
+        api->native_init(native_hash);
+        api->native_push64(ent_lo);
+        api->native_push64(ent_hi);
+        api->native_push64(1ULL);
+        const uint64_t* r = api->native_call();
+        if (!r) return false;
+        const Vec3 p = unpack_vec3_slots(r);
+        *out_x = p.x;
+        *out_y = p.y;
+        *out_z = p.z;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+#endif
+
+void scan_looting_entity(const EntityRef& ped, const Vec3& player_pos, uint64_t now_ms) {
+#if defined(_WIN32)
+    if (!g_api || g_loot_hook_disabled || !ped.is_valid()) return;
+
+    const uint64_t h_loot_eng = shvi_engine_hash("GET_LOOTING_PICKUP_TARGET_ENTITY");
+    const uint64_t t_loot = host_has_native(h_loot_eng)
+        ? h_loot_eng
+        : (host_has_native(kGetLootingPickupTargetEntity) ? kGetLootingPickupTargetEntity : 0ULL);
+    if (t_loot == 0ULL) return;
+
+    const uint64_t h_full_eng = shvi_engine_hash("_IS_ENTITY_FULLY_LOOTED");
+    const uint64_t t_full = host_has_native(h_full_eng)
+        ? h_full_eng
+        : (host_has_native(kIsEntityFullyLooted) ? kIsEntityFullyLooted : 0ULL);
+
+    const uint64_t h_coords_eng = shvi_engine_hash("GET_ENTITY_COORDS");
+    const uint64_t t_coords = host_has_native(h_coords_eng)
+        ? h_coords_eng
+        : (host_has_native(natives1021::kGetEntityCoords) ? natives1021::kGetEntityCoords : 0ULL);
+    if (t_coords == 0ULL) return;
+
+    uint64_t ent_lo = 0ULL;
+    uint64_t ent_hi = 0ULL;
+    if (!safe_query_looting_target_pod(g_api, t_loot, ped.lo, ped.hi, &ent_lo, &ent_hi)) {
+        g_loot_hook_disabled = true;
+        log_info("auto_tracker: GET_LOOTING_PICKUP_TARGET_ENTITY raised SEH exception; disabling loot hook safely");
+        return;
+    }
+
+    const EntityRef target{ent_lo, ent_hi};
+    const bool valid_ent = target.is_valid() && (target != ped);
+    Vec3 target_pos{};
+    bool is_looted = false;
+
+    if (valid_ent) {
+        if (!safe_query_entity_coords_pod(g_api, t_coords, target.lo, target.hi, &target_pos.x, &target_pos.y, &target_pos.z)) {
+            g_loot_hook_disabled = true;
+            log_info("auto_tracker: GET_ENTITY_COORDS on loot target raised SEH exception; disabling loot hook");
+            return;
+        }
+        if (t_full != 0ULL) {
+            if (!safe_query_entity_fully_looted_pod(g_api, t_full, target.lo, target.hi, &is_looted)) {
+                g_loot_hook_disabled = true;
+                log_info("auto_tracker: _IS_ENTITY_FULLY_LOOTED raised SEH exception; disabling loot hook");
+                return;
+            }
+        }
+    }
+
+    LootCompletionEvent ev{};
+    if (g_loot_tracker.update(
+            now_ms,
+            player_pos,
+            valid_ent,
+            target.lo,
+            target.hi,
+            target_pos,
+            t_full != 0ULL,
+            is_looted,
+            ev)) {
+        char buf[512];
+        const float px = sanitize_float(ev.pos.x);
+        const float py = sanitize_float(ev.pos.y);
+        const float pz = sanitize_float(ev.pos.z);
+        std::snprintf(
+            buf,
+            sizeof(buf),
+            "{\"type\":\"live_action_pickup\",\"ts\":%llu,\"action\":\"loot_entity\","
+            "\"subcats\":[\"yellow-loot-boxes\",\"hidden-packages\",\"treasures\",\"scoops\",\"clothing-pickups\"],"
+            "\"x\":%.4f,\"y\":%.4f,\"z\":%.4f,\"radius\":9.0,\"count\":0}",
+            static_cast<unsigned long long>(now_ms),
+            static_cast<double>(px),
+            static_cast<double>(py),
+            static_cast<double>(pz));
+        send_raw_json_locked(buf);
+    }
+#else
+    (void)ped;
+    (void)player_pos;
+    (void)now_ms;
+#endif
 }
 
 void reset_plugin_state() {
@@ -905,6 +1157,10 @@ void reset_plugin_state() {
     g_last_weapon_resync_ms = now_ms + 10000ULL;
     g_last_stats_resync_ms = now_ms + 20000ULL;
     g_last_ext_resync_ms = now_ms + 15000ULL;
+    g_last_bottle_count = -1;
+    g_last_bottle_probe_ms = 0;
+    g_loot_tracker.reset();
+    g_loot_hook_disabled = false;
     for (auto& cw : g_category_watches) {
         cw.initialized = false;
         cw.last_count = 0;
@@ -1104,6 +1360,7 @@ void script_main(void* /*user*/) {
                 sample.pos = query_entity_coords(ped);
                 sample.heading_rad = query_entity_heading_rad(ped);
                 sample.in_vehicle = query_in_vehicle(ped);
+                sample.map_open = detect_map_open(ts);
                 sample.zone_hash = query_zone_hash(sample.pos);
                 scan_driven_vehicle(*g_api, ped, sample, g_reported_vehicles, send_progress_locked);
 
@@ -1123,6 +1380,7 @@ void script_main(void* /*user*/) {
                 }
 
                 scan_category_deltas(sample.pos);
+                scan_looting_entity(ped, sample.pos, ts);
             }
             poll_command_socket();
         }

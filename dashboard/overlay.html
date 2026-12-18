@@ -139,13 +139,31 @@
     <div class="toast-feed" id="ov-toasts"></div>
   </div>
 
+  <script src="i18n.js"></script>
   <script>
     (function () {
-      if (new URLSearchParams(window.location.search).get('compact') === '1') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('compact') === '1') {
         document.body.classList.add('compact');
       }
-      const wsUrl = `ws://${window.location.hostname || '127.0.0.1'}:8765`;
+      let wsUrl = `ws://${window.location.hostname || '127.0.0.1'}:8765`;
       let lastTelemetryAt = 0;
+      let lastVisited = 0;
+      let lastTotalNamed = 52;
+      let ovLang = (params.get('lang') || (window.LootI18n ? window.LootI18n.getLang() : 'en')) === 'ru' ? 'ru' : 'en';
+
+      function applyOvText() {
+        const lbl = document.querySelector('.pct-label');
+        if (lbl) lbl.textContent = ovLang === 'ru' ? 'Найдено' : 'Tracked Items';
+        document.getElementById('ov-regions').textContent = `${ovLang === 'ru' ? 'Регионы' : 'Regions'}: ${lastVisited} / ${lastTotalNamed}`;
+        refreshGameBadge();
+      }
+      window.addEventListener('storage', (ev) => {
+        if (ev.key === 'lootgoblin_lang' && (ev.newValue === 'ru' || ev.newValue === 'en') && !params.get('lang')) {
+          ovLang = ev.newValue;
+          applyOvText();
+        }
+      });
 
       function pushToast(text) {
         const host = document.getElementById('ov-toasts');
@@ -162,37 +180,63 @@
         const el = document.getElementById('ov-game-badge');
         if (!el) return;
         const live = lastTelemetryAt > 0 && Date.now() - lastTelemetryAt < 15000;
-        el.textContent = live ? 'Game: Live' : 'Game: Idle';
+        el.textContent = ovLang === 'ru'
+          ? (live ? 'Игра: в сети' : 'Игра: ждём')
+          : (live ? 'Game: Live' : 'Game: Idle');
         el.classList.toggle('is-live', live);
       }
       setInterval(refreshGameBadge, 2000);
 
       async function hydrateInitial() {
         try {
-          const res = await fetch('/api/progress', { cache: 'no-store' });
-          if (!res.ok) return;
+          const [res, ovRes] = await Promise.all([
+            fetch('/api/progress', { cache: 'no-store' }),
+            fetch('/api/overlay/state', { cache: 'no-store' }).catch(() => null),
+          ]);
+          if (ovRes && ovRes.ok) {
+            const ov = await ovRes.json();
+            if (!params.get('lang') && (ov?.config?.lang === 'ru' || ov?.config?.lang === 'en')) {
+              ovLang = ov.config.lang;
+            }
+          }
+          if (!res.ok) { applyOvText(); return; }
           const p = await res.json();
           if (typeof p.totalTracked === 'number') {
             document.getElementById('ov-tracked').textContent = String(p.totalTracked);
           }
           if (p.exploredRegions && typeof p.exploredRegions.visitedCount === 'number') {
-            const totalNamed = p.exploredRegions.totalNamed || 52;
-            document.getElementById('ov-regions').textContent = `Regions: ${p.exploredRegions.visitedCount} / ${totalNamed}`;
+            lastVisited = p.exploredRegions.visitedCount;
+            lastTotalNamed = p.exploredRegions.totalNamed || 52;
           }
           if (p.checklist && p.checklist.checklist && typeof p.checklist.checklist.overall === 'number') {
             document.getElementById('ov-bar').style.width = `${Math.min(100, p.checklist.checklist.overall).toFixed(1)}%`;
           }
           if (p.lastTelemetryAt) {
             lastTelemetryAt = p.lastTelemetryAt;
-            refreshGameBadge();
           }
+          applyOvText();
         } catch (_err) {
           // ignore
         }
       }
 
-      function connect() {
-        const ws = new WebSocket(wsUrl);
+      async function resolveWsUrl() {
+        if (!wsUrl.endsWith(':8765')) return wsUrl;
+        try {
+          const r = await fetch('/api/health', { cache: 'no-store' });
+          if (r.ok) {
+            const h = await r.json();
+            if (h && h.ports && h.ports.ws) {
+              return `ws://${window.location.hostname || '127.0.0.1'}:${h.ports.ws}`;
+            }
+          }
+        } catch {}
+        return wsUrl;
+      }
+
+      async function connect() {
+        const target = await resolveWsUrl();
+        const ws = new WebSocket(target);
         ws.onmessage = (ev) => {
           let msg;
           try {
@@ -210,9 +254,13 @@
             if (msg.item_name || msg.name) {
               pushToast(`✓ ${msg.item_name || msg.name}`);
             }
+          } else if (msg.type === 'overlay_config' && (msg.config?.lang === 'ru' || msg.config?.lang === 'en') && !params.get('lang')) {
+            ovLang = msg.config.lang;
+            applyOvText();
           } else if (msg.type === 'regions_update' && msg.exploredRegions) {
-            const totalNamed = msg.exploredRegions.totalNamed || 52;
-            document.getElementById('ov-regions').textContent = `Regions: ${msg.exploredRegions.visitedCount || 0} / ${totalNamed}`;
+            lastVisited = msg.exploredRegions.visitedCount || 0;
+            lastTotalNamed = msg.exploredRegions.totalNamed || 52;
+            applyOvText();
           }
         };
         ws.onclose = () => setTimeout(connect, 3000);

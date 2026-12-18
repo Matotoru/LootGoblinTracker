@@ -98,7 +98,54 @@ struct TelemetrySample {
     Vec3 pos{};
     float heading_rad = 0.0f;  // Raw GTA VI radians
     bool in_vehicle = false;
+    bool map_open = false;
     uint32_t zone_hash = 0;
+};
+
+struct LootCompletionEvent {
+    Vec3 pos{};
+    uint64_t ts_ms = 0;
+};
+
+// State machine for live looting/opening of world containers & pickups.
+// Never emits from proximity alone: requires an active looting target entity
+// to finish via _IS_ENTITY_FULLY_LOOTED (or fallback target hold >= 400ms + clear).
+class LootContainerTracker {
+public:
+    static constexpr size_t kMaxRememberedEntities = 128;
+
+    void reset() noexcept;
+    bool update(
+        uint64_t now_ms,
+        const Vec3& player_pos,
+        bool has_target,
+        uint64_t target_lo,
+        uint64_t target_hi,
+        const Vec3& target_pos,
+        bool has_fully_looted_native,
+        bool is_fully_looted,
+        LootCompletionEvent& out_ev) noexcept;
+
+private:
+    bool was_entity_emitted(uint64_t lo, uint64_t hi) const noexcept;
+    void remember_entity(uint64_t lo, uint64_t hi) noexcept;
+    bool try_emit(uint64_t now_ms, uint64_t lo, uint64_t hi, const Vec3& pos, LootCompletionEvent& out_ev) noexcept;
+
+    bool has_active_ = false;
+    uint64_t active_lo_ = 0;
+    uint64_t active_hi_ = 0;
+    Vec3 active_pos_{};
+    uint64_t active_since_ms_ = 0;
+    bool active_emitted_ = false;
+
+    uint64_t last_emit_ms_ = 0;
+    Vec3 last_emit_pos_{};
+    bool has_last_emit_ = false;
+
+    uint64_t emitted_lo_[kMaxRememberedEntities]{};
+    uint64_t emitted_hi_[kMaxRememberedEntities]{};
+    size_t emitted_cursor_ = 0;
+    size_t emitted_count_ = 0;
 };
 
 struct ProgressUpdateEvent {
@@ -122,7 +169,7 @@ std::string format_hex64(uint64_t v);
 std::string json_escape(std::string_view s);
 
 // Exact telemetry schema:
-// {"type":"telemetry","ts":<ms>,"pos":{"x":<f>,"y":<f>,"z":<f>},"heading_rad":<f>,"in_vehicle":<bool>,"zone_hash":"0x..."}
+// {"type":"telemetry","ts":<ms>,"pos":{"x":<f>,"y":<f>,"z":<f>},"heading_rad":<f>,"in_vehicle":<bool>,"map_open":<bool>,"zone_hash":"0x..."}
 std::string serialize_telemetry_json(const TelemetrySample& sample);
 
 // Runtime hook pickup event schema:

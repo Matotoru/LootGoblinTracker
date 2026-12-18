@@ -22,6 +22,31 @@ if str(SAVE_GARAGE_ENGINE) not in sys.path:
 import xboxsave  # noqa: E402
 
 
+# Verified unique wardrobe pickup hashes from itemcatalog / garmentnames.
+# Excludes shop-buyable items (e.g. Mud Club stall glasses) to prevent false positives.
+CLOTHING_PICKUP_GARMENTS = {
+    "clothing-pickups-9077": ("4acc38ee", "e9b982d4"),  # Donnie's Aviators
+    "clothing-pickups-9079": ("830d28e0", "86ccfc2a"),  # Bucket Hat (Taupe Snakeskin)
+    "clothing-pickups-003": ("2cdfa0d6", "aac15cf0"),   # Donnie's Cap (Pig Pen)
+    "clothing-pickups-004": ("59296f7a", "915e4334"),   # Raul's Sunglasses
+    "clothing-pickups-006": ("78b5145f", "8c5f3bb3"),   # Half Respirator
+    "clothing-pickups-009": ("4746ac23", "a5897208"),   # Surgical Mask
+    "clothing-pickups-013": ("126abf6c",),              # Dino Golf Cap
+    "clothing-pickups-018": ("247b4d11", "c3a45326"),   # Final Chapter Biker Helmet
+    "clothing-pickups-029": ("aee56e48",),              # Big Bucks Cap
+    "clothing-pickups-035": ("0ce0dd79", "3cc001cb"),   # Hollow Earth Cap
+    "clothing-pickups-041": ("8a5fff5a",),              # Cone Castle Cap
+    "clothing-pickups-042": ("a1d686e0",),              # Tuff Baseball Cap
+    "clothing-pickups-043": ("58cce181",),              # Luchador Mask
+    "clothing-pickups-044": ("7c847a2b",),              # US Flag Aviators
+    "clothing-pickups-045": ("70e89f9d",),              # Verdant Shades
+    "clothing-pickups-048": ("2520b057", "45347fa0"),   # Circles of Hell Top
+    "clothing-pickups-054": ("0f7232ca", "8f74e088"),   # Cone Castle T-Shirt
+    "clothing-pickups-055": ("cc433bbf", "e9924207"),   # Lézard Bucket Hat
+    "clothing-pickups-070": ("11802d37", "e1efadac"),   # Cherry Popper T-Shirt
+}
+
+
 def norm_hash(val):
     if isinstance(val, int):
         return f"{val & 0xFFFFFFFF:08x}"
@@ -173,6 +198,29 @@ def standout_catalog(photos=None):
     # Two distinct named spawns not covered by the map dataset. Use stable
     # place IDs, never the order of the coordinates in the file.
     supplemental = {}
+    extra_standout_spawns = {
+        "vehicle-spawn-268": ("149b25ef", "Buckingham Lacewing Maverick", "Aircraft"),
+        "vehicle-spawn-167": ("fd3e679d", "Dinka Donk Verus", "Bikes"),
+    }
+    for point in json.loads(pois.read_text(encoding="utf-8-sig")):
+        if point.get("subcat") != "vehicle-spawns":
+            continue
+        spec_entry = extra_standout_spawns.get(point.get("id"))
+        if not spec_entry:
+            continue
+        key, label, vcls = spec_entry
+        pid = "unique-" + point["id"]
+        if key in presets and pid not in locations[key]:
+            locations[key].append(pid)
+            supplemental[key] = {
+                "id": pid,
+                "name": label,
+                "wx": point["wx"],
+                "wy": point["wy"],
+                "vehicleClass": vcls,
+                "section": "VEHICLES",
+                "subcat": "standouts",
+            }
     source = REPO_ROOT / "vendor/save-garage/ui/map/places-vehicles.json"
     if source.is_file():
         group = json.loads(source.read_text(encoding="utf-8"))["pts"]["v-unique"]
@@ -651,6 +699,70 @@ def extract_from_jsav_bytes(jsav_bytes):
         # Keep other categories available on older saves with no story block.
         extended_progress["storyError"] = type(exc).__name__
         extended_progress["storyUnavailable"] = True
+
+    # Wardrobe garment matching for unique world clothing pickups
+    matched_clothing_pins = []
+    try:
+        import items as sg_items
+
+        inv_res = sg_items.read(jsav_bytes)
+        owned_garments = set()
+        for ch in (inv_res.get("characters") or []) if isinstance(inv_res, dict) else []:
+            if not isinstance(ch, dict):
+                continue
+            for raw_id in ch.get("have") or []:
+                nid = norm_hash(raw_id)
+                if nid:
+                    owned_garments.add(nid)
+        if owned_garments:
+            for pin_id, hashes in CLOTHING_PICKUP_GARMENTS.items():
+                if any(h in owned_garments for h in hashes):
+                    matched_clothing_pins.append(pin_id)
+    except Exception:
+        pass
+    extended_progress["matchedClothingPins"] = sorted(matched_clothing_pins)
+
+    # Quest completion & social post checks for effigies (Kirk) and 1010 murals
+    extended_progress["skunkApeCompleted"] = any(
+        norm_hash(t.get("id")) == "cb69e1a3" and t.get("state") == "done"
+        for t in (extended_progress.get("sideMissions") or [])
+        if isinstance(t, dict)
+    )
+    murals_done = False
+    try:
+        import socialposts
+
+        sp_res = socialposts.read(jsav_bytes)
+        for ev in (sp_res.get("events") or []) if isinstance(sp_res, dict) else []:
+            if isinstance(ev, dict) and ev.get("key") == "collab1010" and ev.get("state") == "done":
+                murals_done = True
+                break
+    except Exception:
+        pass
+    extended_progress["murals1010Completed"] = murals_done
+
+    # Message in a bottle count + Vault Radio unlock from save stats/radio
+    bottles_cnt = None
+    try:
+        import featurelib as fl
+
+        st = fl.Stats(fl.Save(jsav_bytes).text(fl.STATS))
+        val = st.value(0x61F97681)
+        if isinstance(val, (int, float)):
+            bottles_cnt = int(val)
+    except Exception:
+        pass
+    if bottles_cnt is not None:
+        extended_progress["bottlesFoundCount"] = bottles_cnt
+
+    try:
+        import radio
+
+        r_res = radio.read(jsav_bytes)
+        if isinstance(r_res, dict) and isinstance(r_res.get("vault"), dict):
+            extended_progress["vaultRadioUnlocked"] = bool(r_res["vault"].get("unlocked"))
+    except Exception:
+        pass
 
     # Inventory ownership does not depend on a second, optional compendium read.
     for group, keys in (

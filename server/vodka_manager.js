@@ -9,8 +9,10 @@ const { execFile, spawn } = require('child_process');
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_CONFIG_PATH = path.join(__dirname, 'config.json');
 
+const VALID_RUNTIMES = new Set(['vodka', 'larpcity', 'victory']);
+
 const DEFAULT_CONFIG = {
-  runtimeMode: 'vodka', // 'vodka' | 'larpcity'
+  runtimeMode: 'vodka', // 'vodka' | 'larpcity' | 'victory'
   vodkaDir: '',
   gameDir: '',
   saveDir: '',
@@ -35,7 +37,7 @@ function saveConfig(patch, configPath = DEFAULT_CONFIG_PATH) {
   const current = loadConfig(configPath);
   const next = {
     ...current,
-    ...(patch.runtimeMode === 'larpcity' || patch.runtimeMode === 'vodka' ? { runtimeMode: patch.runtimeMode } : {}),
+    ...(VALID_RUNTIMES.has(patch.runtimeMode) ? { runtimeMode: patch.runtimeMode } : {}),
     ...(typeof patch.vodkaDir === 'string' ? { vodkaDir: patch.vodkaDir.trim() } : {}),
     ...(typeof patch.gameDir === 'string' ? { gameDir: patch.gameDir.trim() } : {}),
     ...(typeof patch.saveDir === 'string' ? { saveDir: patch.saveDir.trim(), saveDiscoveryDisabled: !patch.saveDir.trim() } : {}),
@@ -78,6 +80,32 @@ function isFile(file) {
   return fs.statSync(file, {throwIfNoEntry:false})?.isFile();
 }
 
+function isDir(dir) {
+  return fs.statSync(dir, {throwIfNoEntry:false})?.isDirectory();
+}
+
+function resolveVictoryBinDir(baseDir) {
+  if (!baseDir) return '';
+  if (['victory.exe', 'suspect.exe'].some((exe) => isFile(path.join(baseDir, exe)))) {
+    return baseDir;
+  }
+  const subBin = path.join(baseDir, 'bin');
+  if (['victory.exe', 'suspect.exe'].some((exe) => isFile(path.join(subBin, exe))) || isDir(subBin)) {
+    return subBin;
+  }
+  return baseDir;
+}
+
+function isVictoryModsLayout(baseDir) {
+  if (!baseDir) return false;
+  if (isDir(path.join(baseDir, 'mods'))) return true;
+  const bin = resolveVictoryBinDir(baseDir);
+  if (bin !== baseDir && ['victory.exe', 'suspect.exe'].some((exe) => isFile(path.join(bin, exe)))) {
+    return false;
+  }
+  return !isFile(path.join(baseDir, 'xinput1_4.dll')) && !isFile(path.join(baseDir, 'vise_core.dll'));
+}
+
 function hasLarpRuntime(root) {
   if (!root) return false;
   const bin = resolveLarpBinDir(root);
@@ -87,10 +115,22 @@ function hasLarpRuntime(root) {
   return dirs.some(dir => ['series-x.cmd','series-s.cmd'].some(file => isFile(path.join(dir,file))));
 }
 
+function hasVictoryRuntime(root) {
+  if (!root || !isDir(root)) return false;
+  const bin = resolveVictoryBinDir(root);
+  const dirs = [root, bin].filter(Boolean);
+  if (dirs.some((d) => ['victory.exe', 'suspect.exe', 'xinput1_4.dll', 'vise_core.dll'].some((f) => isFile(path.join(d, f))))) {
+    return true;
+  }
+  return isDir(path.join(root, 'mods'));
+}
+
 function validateSetupPaths({runtimeMode, vodkaDir, gameDir, saveDir}) {
   const root = String(vodkaDir || '').trim();
   if (runtimeMode === 'larpcity') {
     if (!hasLarpRuntime(root)) throw new Error('larp.exe');
+  } else if (runtimeMode === 'victory') {
+    if (!hasVictoryRuntime(root)) throw new Error('victory.exe / suspect.exe');
   } else if (runtimeMode !== 'vodka' || !root || !isFile(path.join(root, 'vodka.exe'))) {
     throw new Error('vodka.exe');
   }
@@ -135,8 +175,13 @@ function scanModule(file, marker) {
 
 function pluginLayout(runtime, dir, repoRoot) {
   if (!dir) return {};
-  const runner = runtime === 'larpcity';
-  const base = runner ? resolveLarpBinDir(dir) : dir;
+  const victoryMods = runtime === 'victory' && isVictoryModsLayout(dir);
+  const runner = runtime === 'larpcity' || (runtime === 'victory' && !victoryMods);
+  const base = runtime === 'larpcity'
+    ? resolveLarpBinDir(dir)
+    : runtime === 'victory' && runner
+      ? resolveVictoryBinDir(dir)
+      : dir;
   const proxy = path.join(base, 'xinput1_4.dll');
   const bundled = path.join(repoRoot, 'runtime/scripthook-vi/runner/runner/xinput1_4.dll');
   const present = fs.existsSync(proxy);
@@ -159,7 +204,7 @@ function pluginLayout(runtime, dir, repoRoot) {
   const dxgi = path.join(base,'dxgi.dll');
   const menyoo = isFile(dxgi) && (['Menyoo.log','Menyoo.ini','MenyooDX12.log','MenyooDX12.ini']
     .some(name => isFile(path.join(base,name))) || containsMarker(dxgi,'menyoo'));
-  return {base,proxy,own,viaVise,shvi,core,plugin,menyoo,vise,bridgeConflict,
+  return {base,proxy,own,viaVise,runner,victoryMods,shvi,core,plugin,menyoo,vise,bridgeConflict,
     conflict: runner && !viaVise && !own && (present || viseCore),
     customPlugins,paused:fs.existsSync(plugin+'.disabled')};
 }
@@ -198,20 +243,25 @@ function preserveFile(file, dryRun = false, logs = []) {
 function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH, repoRoot = REPO_ROOT) {
   // Explicit user-chosen paths only (no brittle auto-detection across random drives)
   const saved = loadConfig(configPath);
-  const runtimeMode = saved.runtimeMode === 'larpcity' ? 'larpcity' : 'vodka';
+  const runtimeMode = VALID_RUNTIMES.has(saved.runtimeMode) ? saved.runtimeMode : 'vodka';
   const vodkaDir = saved.vodkaDir || '';
   const gameDir = saved.gameDir || '';
   const saveDir = saved.saveDir || '';
 
   const vodkaExeExists = Boolean(vodkaDir && fs.existsSync(path.join(vodkaDir, 'vodka.exe')));
   const modsDir = vodkaDir ? path.join(vodkaDir, 'mods') : '';
-  const larpBinDir = runtimeMode === 'larpcity' ? resolveLarpBinDir(vodkaDir) : '';
+  const larpBinDir = runtimeMode === 'larpcity'
+    ? resolveLarpBinDir(vodkaDir)
+    : runtimeMode === 'victory'
+      ? resolveVictoryBinDir(vodkaDir)
+      : '';
   const larpExeExists = runtimeMode === 'larpcity' && hasLarpRuntime(vodkaDir);
+  const victoryExeExists = runtimeMode === 'victory' && hasVictoryRuntime(vodkaDir);
   const layout = pluginLayout(runtimeMode,vodkaDir,repoRoot);
   const proxyDllInstalled = !!layout.own;
   const shviDllInstalled = !!layout.core && !layout.bridgeConflict && isFile(layout.core);
   const asiInstalled = !!(shviDllInstalled && !layout.conflict && !layout.customPlugins &&
-    (runtimeMode !== 'larpcity' || layout.own || layout.viaVise) && !layout.paused && isFile(layout.plugin));
+    (!layout.runner || layout.own || layout.viaVise) && !layout.paused && isFile(layout.plugin));
   const viseInstalled = Boolean(vodkaDir && fs.existsSync(path.join(vodkaDir, 'scripts', 'auto_tracker.luau')));
   const builtAsiPath = path.join(repoRoot, 'plugin', 'build', 'auto_tracker.asi');
   const builtAsiExists = fs.existsSync(builtAsiPath);
@@ -238,6 +288,8 @@ function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH, repoRoot = REP
       saveDir,
       vodkaExeExists,
       larpExeExists,
+      victoryExeExists,
+      runnerLayout: Boolean(layout.runner),
       proxyDllInstalled,
       viaVise: !!layout.viaVise,
       viseRuntime: !!layout.vise,
@@ -315,10 +367,9 @@ async function runDeploy({
   configPath = DEFAULT_CONFIG_PATH,
   repoRoot = REPO_ROOT,
 }) {
-  const effectiveRuntime =
-    runtimeMode === 'larpcity' || runtimeMode === 'vodka'
-      ? runtimeMode
-      : loadConfig(configPath).runtimeMode || 'vodka';
+  const effectiveRuntime = VALID_RUNTIMES.has(runtimeMode)
+    ? runtimeMode
+    : loadConfig(configPath).runtimeMode || 'vodka';
 
   if (!vodkaDir || !fs.existsSync(vodkaDir)) {
     return {
@@ -327,7 +378,9 @@ async function runDeploy({
       output:
         effectiveRuntime === 'larpcity'
           ? 'Укажите существующую папку LARPCity (Larp или Larp\\bin с larp.exe) через кнопку Browse…'
-          : 'Укажите существующую папку VODKA (с vodka.exe) через кнопку Browse…',
+          : effectiveRuntime === 'victory'
+            ? 'Укажите существующую папку VIctory / Victory Suspect (папка игры или bin\\) через кнопку Browse…'
+            : 'Укажите существующую папку VODKA (с vodka.exe) через кнопку Browse…',
       env: detectVodkaEnvironment(configPath),
     };
   }
@@ -376,7 +429,7 @@ async function runDeploy({
     if (layout.conflict) throw new Error('xinput1_4.dll conflict. Restore the original loader first.');
     if (layout.customPlugins) throw new Error('VISE requires the default plugins directory.');
     if (layout.menyoo) logs.push('[WARN] Menyoo DX12: crashes reported with auto_tracker.asi.');
-    if (effectiveRuntime === 'larpcity') {
+    if (layout.runner) {
       const shviRoot = layout.shvi;
       const nativesDir = path.join(shviRoot, 'natives');
       const pluginsDir = path.join(shviRoot, 'plugins');
@@ -403,7 +456,9 @@ async function runDeploy({
 
       logs.push('');
       logs.push(layout.viaVise ? 'Experimental VISE mode. Check '+path.join(shviRoot,'shvi.log')+' for (mods-folder start).' :
-        `Готово! Запустите игру через series-x.cmd / series-s.cmd (LARPCity). Лог появится в ${path.join(shviRoot, 'shvi.log')} (строка "(runner start)").`
+        effectiveRuntime === 'victory'
+          ? `Готово! Запустите игру через VIctory / Victory Suspect. Лог появится в ${path.join(shviRoot, 'shvi.log')} (строка "(runner start)").`
+          : `Готово! Запустите игру через series-x.cmd / series-s.cmd (LARPCity). Лог появится в ${path.join(shviRoot, 'shvi.log')} (строка "(runner start)").`
       );
       return {
         ok: true,
@@ -470,6 +525,158 @@ async function runDeploy({
   }
 }
 
+async function runUninstall({
+  vodkaDir,
+  runtimeMode,
+  configPath = DEFAULT_CONFIG_PATH,
+  repoRoot = REPO_ROOT,
+} = {}) {
+  const saved = loadConfig(configPath);
+  const effectiveRuntime = VALID_RUNTIMES.has(runtimeMode)
+    ? runtimeMode
+    : saved.runtimeMode || 'vodka';
+  let targetDir = vodkaDir || saved.vodkaDir || saved.larpDir || '';
+  if (!targetDir) {
+    const autoEnv = detectVodkaEnvironment(configPath, repoRoot);
+    if (autoEnv && autoEnv.detected && autoEnv.detected.vodkaDir) {
+      targetDir = autoEnv.detected.vodkaDir;
+    }
+  }
+
+  if (!targetDir || !fs.existsSync(targetDir)) {
+    return {
+      ok: false,
+      removed: [],
+      restored: [],
+      locked: [],
+      output:
+        effectiveRuntime === 'larpcity'
+          ? 'Укажите существующую папку LARPCity (Larp или Larp\\bin) или убедитесь, что пути сохранены.'
+          : effectiveRuntime === 'victory'
+            ? 'Укажите существующую папку VIctory / Victory Suspect или убедитесь, что пути сохранены.'
+            : 'Укажите существующую папку VODKA (с vodka.exe) или убедитесь, что пути сохранены.',
+      env: detectVodkaEnvironment(configPath, repoRoot),
+    };
+  }
+
+  const layout = pluginLayout(effectiveRuntime, targetDir, repoRoot);
+  const rtRunner = path.join(repoRoot, 'runtime', 'scripthook-vi', 'runner');
+  const rtMods = path.join(repoRoot, 'runtime', 'scripthook-vi', 'mods-folder');
+  const shviDllSrc = firstExisting([
+    path.join(rtRunner, 'runner', 'shvi', 'ScriptHookVI.dll'),
+    path.join(rtMods, 'mods', 'ScriptHookVI.dll'),
+  ]);
+  const crashExeSrc = firstExisting([
+    path.join(rtRunner, 'runner', 'shvi', 'shvi_crash.exe'),
+    path.join(rtMods, 'mods', 'shvi', 'shvi_crash.exe'),
+  ]);
+  const xinputSrc = path.join(rtRunner, 'runner', 'xinput1_4.dll');
+  const nativesSrc = firstExisting([
+    path.join(rtMods, 'extras', 'native_table_full.json'),
+    path.join(rtRunner, 'extras', 'native_table_full.json'),
+  ]);
+
+  const removed = [];
+  const restored = [];
+  const locked = [];
+  const logs = [];
+
+  const findLatestBackup = (targetFile) => {
+    let best = null;
+    for (let i = 99; i >= 0; --i) {
+      const bak = `${targetFile}.lootgoblin${i ? `.${i}` : ''}.bak`;
+      if (isFile(bak)) {
+        best = bak;
+        break;
+      }
+    }
+    return best;
+  };
+
+  const removeOwnedFile = (targetFile, bundledRef = null) => {
+    if (!targetFile) return;
+    const bak = findLatestBackup(targetFile);
+    const exists = fs.existsSync(targetFile);
+    if (!exists && !bak) return;
+
+    if (exists && bundledRef && !bak && isFile(bundledRef) && filesDiffer(bundledRef, targetFile)) {
+      logs.push(`[KEEP] ${targetFile} (modified or owned by another mod)`);
+      return;
+    }
+
+    try {
+      if (exists) {
+        fs.unlinkSync(targetFile);
+        removed.push(targetFile);
+        logs.push(`[REMOVED] ${targetFile}`);
+      }
+      if (bak) {
+        fs.copyFileSync(bak, targetFile);
+        fs.unlinkSync(bak);
+        restored.push(targetFile);
+        logs.push(`[RESTORED] ${targetFile} from ${path.basename(bak)}`);
+      }
+    } catch (err) {
+      locked.push(targetFile);
+      logs.push(`[LOCKED] ${targetFile} (${err.code || err.message} — close the game first)`);
+    }
+  };
+
+  const shviRoot = layout.shvi;
+  const pluginsDir = shviRoot ? path.join(shviRoot, 'plugins') : '';
+  const nativesDir = shviRoot ? path.join(shviRoot, 'natives') : '';
+
+  // 1. Plugin & config files always owned by LootGoblin Tracker
+  const ownFiles = [
+    layout.plugin,
+    layout.plugin ? `${layout.plugin}.disabled` : '',
+    pluginsDir ? path.join(pluginsDir, 'pickup_natives.ini') : '',
+    pluginsDir ? path.join(pluginsDir, 'pickup_natives.json') : '',
+    nativesDir ? path.join(nativesDir, '1794606036.json') : '',
+  ];
+  if (effectiveRuntime === 'vodka' || layout.victoryMods) {
+    ownFiles.push(
+      path.join(targetDir, 'mods', 'auto_tracker.asi'),
+      path.join(targetDir, 'scripts', 'auto_tracker.luau')
+    );
+  }
+  for (const f of ownFiles) {
+    removeOwnedFile(f, f && f.endsWith('1794606036.json') ? nativesSrc : null);
+  }
+
+  // 2. Runtime binaries: remove ONLY if identical to bundled copy OR we have a backup to restore
+  if (layout.runner) {
+    removeOwnedFile(layout.proxy, xinputSrc);
+    removeOwnedFile(layout.core, shviDllSrc);
+    removeOwnedFile(shviRoot ? path.join(shviRoot, 'shvi_crash.exe') : '', crashExeSrc);
+  } else {
+    removeOwnedFile(layout.core, shviDllSrc);
+    removeOwnedFile(shviRoot ? path.join(shviRoot, 'shvi_crash.exe') : '', crashExeSrc);
+  }
+
+  try {
+    saveConfig({ pluginPaused: false }, configPath);
+  } catch {
+    // ignore config save failures in read-only tests
+  }
+
+  if (removed.length === 0 && restored.length === 0 && locked.length === 0) {
+    logs.push('[INFO] No LootGoblin plugin files found in the selected game runtime folder.');
+  } else if (locked.length === 0) {
+    logs.push('');
+    logs.push('LootGoblin plugin cleanly removed from game runtime. You can delete this portable folder anytime.');
+  }
+
+  return {
+    ok: locked.length === 0,
+    removed,
+    restored,
+    locked,
+    output: logs.join('\n'),
+    env: detectVodkaEnvironment(configPath, repoRoot),
+  };
+}
+
 async function runDiagnose({
   vodkaDir,
   gameDir,
@@ -478,28 +685,36 @@ async function runDiagnose({
   configPath = DEFAULT_CONFIG_PATH,
 }) {
   const saved = loadConfig(configPath);
-  const effectiveRuntime =
-    runtimeMode === 'larpcity' || runtimeMode === 'vodka'
-      ? runtimeMode
-      : saved.runtimeMode || 'vodka';
+  const effectiveRuntime = VALID_RUNTIMES.has(runtimeMode)
+    ? runtimeMode
+    : saved.runtimeMode || 'vodka';
 
-  if (effectiveRuntime === 'larpcity') {
+  if (effectiveRuntime === 'larpcity' || effectiveRuntime === 'victory') {
     const baseDir = vodkaDir || saved.vodkaDir || '';
     const effectiveSaveDir = saveDir || saved.saveDir || '';
-    const binDir = resolveLarpBinDir(baseDir);
-    const lines = ['=== LARPCity Diagnostics ==='];
+    const layout = pluginLayout(effectiveRuntime, baseDir, REPO_ROOT);
+    const binDir = layout.base || (effectiveRuntime === 'larpcity' ? resolveLarpBinDir(baseDir) : resolveVictoryBinDir(baseDir));
+    const isRunner = Boolean(layout.runner);
+    const title = effectiveRuntime === 'victory' ? 'VIctory / Suspect' : 'LARPCity';
+    const lines = [`=== ${title} Diagnostics ===`];
     const mark = (ok, label, detail) => lines.push(`[${ok ? 'OK' : 'MISSING'}] ${label}: ${detail}`);
 
-    mark(Boolean(binDir && fs.existsSync(binDir)), 'LARPCity bin folder', binDir || '(not set)');
-    if (binDir) {
-      const larpExe = path.join(binDir, 'larp.exe');
-      const layout = pluginLayout(effectiveRuntime,baseDir,REPO_ROOT);
+    mark(Boolean(binDir && fs.existsSync(binDir)), `${title} folder`, binDir || '(not set)');
+    if (binDir && layout.shvi) {
+      if (effectiveRuntime === 'larpcity') {
+        const larpExe = path.join(binDir, 'larp.exe');
+        mark(fs.existsSync(larpExe), 'larp.exe', larpExe);
+      } else {
+        const vExe = ['victory.exe', 'suspect.exe'].map((n) => path.join(binDir, n)).find((p) => fs.existsSync(p));
+        mark(Boolean(vExe || layout.victoryMods), 'victory.exe / suspect.exe', vExe || (layout.victoryMods ? `${binDir} (mods layout)` : path.join(binDir, 'victory.exe')));
+      }
       const natives = path.join(layout.shvi, 'natives', '1794606036.json');
       const plugin = layout.plugin;
       const logFile = path.join(layout.shvi, 'shvi.log');
-      mark(fs.existsSync(larpExe), 'larp.exe', larpExe);
-      mark(layout.own || layout.viaVise, layout.viaVise ? 'VISE proxy' : 'xinput1_4.dll (proxy)', layout.proxy);
-      if (layout.conflict) lines.push('[WARN] Unknown or incomplete proxy installation.');
+      if (isRunner) {
+        mark(layout.own || layout.viaVise, layout.viaVise ? 'VISE proxy' : 'xinput1_4.dll (proxy)', layout.proxy);
+        if (layout.conflict) lines.push('[WARN] Unknown or incomplete proxy installation.');
+      }
       if (layout.paused) lines.push('[INFO] Tracker ASI paused.');
       mark(!layout.bridgeConflict && isFile(layout.core), 'ScriptHookVI.dll', layout.core);
       mark(fs.existsSync(natives), 'Natives 1794606036.json', natives);
@@ -509,7 +724,7 @@ async function runDiagnose({
         const logLines = fs.readFileSync(logFile, 'utf8').trim().split(/\r?\n/);
         lines.push('', `--- Last ${Math.min(25, logLines.length)} lines of shvi.log ---`, ...logLines.slice(-25));
       } else {
-        lines.push('', `shvi.log not found yet (${logFile}). Launch the game once via series-x.cmd / series-s.cmd.`);
+        lines.push('', `shvi.log not found yet (${logFile}). Launch the game once via ${title}.`);
       }
     }
     if (gameDir) {
@@ -532,6 +747,7 @@ function inspectDirBadges(dirPath) {
   try {
     if (fs.existsSync(path.join(dirPath, 'vodka.exe'))) badges.push('VODKA');
     if (fs.existsSync(path.join(dirPath, 'larp.exe')) || fs.existsSync(path.join(dirPath, 'Larp', 'bin', 'larp.exe'))) badges.push('LARPCity');
+    if (['victory.exe', 'suspect.exe'].some((f) => fs.existsSync(path.join(dirPath, f)) || fs.existsSync(path.join(dirPath, 'bin', f)))) badges.push('VIctory');
     if (fs.existsSync(path.join(dirPath, 'game_scarlett_master.exe'))) badges.push('Game');
     if (fs.existsSync(path.join(dirPath, '7952987A')) || /[\\/]7952987A$/i.test(dirPath)) badges.push('Saves');
   } catch {
@@ -558,6 +774,7 @@ function listDirectories(rawDir = '') {
   const shortcutCandidates = [
     { label: 'User Home', path: os.homedir() },
     process.env.LOCALAPPDATA ? { label: 'LocalAppData\\larp', path: path.join(process.env.LOCALAPPDATA, 'larp', 'data') } : null,
+    process.env.LOCALAPPDATA ? { label: 'LocalAppData\\victory', path: path.join(process.env.LOCALAPPDATA, 'victory', 'data') } : null,
     { label: 'C:\\Games', path: 'C:\\Games' },
     { label: 'D:\\Games', path: 'D:\\Games' },
     { label: 'F:\\Games', path: 'F:\\Games' },
@@ -789,7 +1006,7 @@ function autoSyncInstalledPlugin({ configPath = DEFAULT_CONFIG_PATH, repoRoot = 
     [nativesSrc, path.join(shviRoot, 'natives', '1794606036.json')],
   ];
 
-  if (detected.runtimeMode === 'vodka') {
+  if (detected.runtimeMode === 'vodka' || (detected.modsDir && !detected.runnerLayout && fs.existsSync(path.join(detected.vodkaDir, 'scripts')))) {
     const installedLuau = path.join(detected.vodkaDir, 'scripts', 'auto_tracker.luau');
     if (fs.existsSync(installedLuau)) {
       pairs.push([path.join(repoRoot, 'plugin', 'vise', 'auto_tracker.luau'), installedLuau]);
@@ -834,11 +1051,13 @@ module.exports = {
   loadConfig,
   saveConfig,
   resolveLarpBinDir,
+  resolveVictoryBinDir,
   validateSetupPaths,
   detectVodkaEnvironment,
   autoSyncInstalledPlugin,
   getLanUrls,
   runDeploy,
+  runUninstall,
   setPluginPaused,
   runDiagnose,
   listDirectories,

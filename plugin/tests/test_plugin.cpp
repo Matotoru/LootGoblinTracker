@@ -320,7 +320,7 @@ void test_telemetry_json_schema() {
     const std::string expected =
         "{\"type\":\"telemetry\",\"ts\":1733948018123,"
         "\"pos\":{\"x\":123.4500,\"y\":-456.7800,\"z\":12.3400},"
-        "\"heading_rad\":1.570796,\"in_vehicle\":true,\"zone_hash\":\"0x9099ABE4\"}";
+        "\"heading_rad\":1.570796,\"in_vehicle\":true,\"map_open\":false,\"zone_hash\":\"0x9099ABE4\"}";
     CHECK(json == expected);
 
     // Non-finite floats must be sanitized to 0.0 so JSON remains valid.
@@ -772,6 +772,50 @@ void test_vehicle_compendium_model_keys() {
     CHECK(vehicle_compendium_key(0ULL) == 0u);
 }
 
+void test_loot_container_tracker() {
+    LootContainerTracker tracker;
+    LootCompletionEvent ev{};
+    const Vec3 ppos{100.0f, 200.0f, 5.0f, 0.0f};
+    const Vec3 bpos{102.0f, 201.5f, 5.0f, 0.0f};
+
+    // Walking past without target never emits
+    CHECK(!tracker.update(1000, ppos, false, 0, 0, Vec3{}, true, false, ev));
+    CHECK(!tracker.update(1600, ppos, false, 0, 0, Vec3{}, false, false, ev));
+
+    // Reject zero coords or > 12m away
+    CHECK(!tracker.update(2000, ppos, true, 11, 0, Vec3{0.0f, 0.0f, 0.0f, 0.0f}, true, true, ev));
+    CHECK(!tracker.update(2100, ppos, true, 12, 0, Vec3{125.0f, 200.0f, 5.0f, 0.0f}, true, true, ev));
+
+    // Active target transitioning false -> true emits once with exact entity coords
+    CHECK(!tracker.update(3000, ppos, true, 101, 202, bpos, true, false, ev));
+    CHECK(tracker.update(3400, ppos, true, 101, 202, bpos, true, true, ev));
+    CHECK(ev.pos.x == bpos.x && ev.pos.y == bpos.y);
+    CHECK(!tracker.update(3600, ppos, true, 101, 202, bpos, true, true, ev));
+
+    // Cancelled loot (disappears before is_fully_looted == true) never emits
+    CHECK(!tracker.update(5000, ppos, true, 303, 0, Vec3{108.0f, 200.0f, 5.0f, 0.0f}, true, false, ev));
+    CHECK(!tracker.update(5600, ppos, false, 0, 0, Vec3{}, true, false, ev));
+
+    // Fallback mode (no _IS_ENTITY_FULLY_LOOTED): requires >= 400ms hold + clear within <= 6m
+    CHECK(!tracker.update(10000, ppos, true, 404, 0, Vec3{104.0f, 200.0f, 5.0f, 0.0f}, false, false, ev));
+    CHECK(!tracker.update(10200, ppos, false, 0, 0, Vec3{}, false, false, ev));  // too short (< 400ms)
+    CHECK(!tracker.update(11000, ppos, true, 405, 0, Vec3{104.0f, 200.0f, 5.0f, 0.0f}, false, false, ev));
+    CHECK(!tracker.update(11500, ppos, true, 405, 0, Vec3{104.0f, 200.0f, 5.0f, 0.0f}, false, false, ev));
+    CHECK(tracker.update(11600, ppos, false, 0, 0, Vec3{}, false, false, ev));
+    CHECK(ev.pos.x == 104.0f && ev.pos.y == 200.0f);
+
+    // Direct handoff A -> B after >= 400ms hold in fallback mode emits A cleanly and tracks B
+    CHECK(!tracker.update(20000, ppos, true, 501, 0, Vec3{103.0f, 200.0f, 5.0f, 0.0f}, false, false, ev));
+    CHECK(tracker.update(20500, ppos, true, 502, 0, Vec3{105.0f, 200.0f, 5.0f, 0.0f}, false, false, ev));
+    CHECK(ev.pos.x == 103.0f);
+    CHECK(tracker.update(26000, ppos, false, 0, 0, Vec3{}, false, false, ev));
+    CHECK(ev.pos.x == 105.0f);
+
+    // Reset clears remembered entity dedup
+    tracker.reset();
+    CHECK(tracker.update(30000, ppos, true, 101, 202, bpos, true, true, ev));
+}
+
 }  // namespace
 
 int main() {
@@ -780,6 +824,7 @@ int main() {
     RUN_TEST(test_live_collection_cycle);
     RUN_TEST(test_vehicle_driver_seat);
     RUN_TEST(test_vehicle_compendium_model_keys);
+    RUN_TEST(test_loot_container_tracker);
     RUN_TEST(test_waypoint_delayed_activation_only_writes_once);
     RUN_TEST(test_waypoint_timeout_does_not_retry_or_claim_later_pin);
     RUN_TEST(test_waypoint_stale_active_coordinates_do_not_confirm_set);

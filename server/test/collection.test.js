@@ -41,8 +41,13 @@ test('real catalog retains all matched points and keeps unmapped names out of th
   assert.equal(new Set(allKeys).size,allKeys.length);
   assert.ok(rows.find(r=>r.hash==='757c3544').aliases.includes('35b11e27'));
   assert.equal(rows.length,280);
-  assert.equal(ids.length,expanded ? 296 : 291);
-  assert.equal(rows.filter(x=>x.locations.length).length,expanded ? 274 : 271);
+  assert.equal(ids.length,expanded ? 298 : 293);
+  assert.equal(rows.filter(x=>x.locations.length).length,expanded ? 276 : 273);
+  assert.equal(rows.find(r=>r.hash==='149b25ef').locations.length,1);
+  assert.equal(rows.find(r=>r.hash==='fd3e679d').locations.length,1);
+  const cdWeapons = Object.values(require('../collection_details.json').weapons.items);
+  assert.equal(cdWeapons.length,114);
+  assert.ok(cdWeapons.every(w=>w.image && Array.isArray(w.hint) && w.hint.length===2 && w.hint[0] && w.hint[1]));
   const bike = rows.find(r=>r.hash==='62d89a6a');
   assert.deepEqual(bike.locations.map(p=>[p.wx,p.wy]),expanded
     ? [[-6196,3961],[-6152,3954]] : [[-6152,3954]]);
@@ -133,7 +138,7 @@ test('album keeps place guides separate from save IDs and never reuses approxima
   assert.equal(collectionDetails.scans && Object.keys(collectionDetails.scans.places).length,141);
   for (const group of Object.values(collectionDetails)) {
     for (const entry of [...Object.values(group.items || {}),...Object.values(group.places || {})]) {
-      if (entry.image) assert.match(entry.image,/^items\/[a-zA-Z0-9._-]+\.webp$/);
+      if (entry.image) assert.match(entry.image,/^(items|weapons)\/[a-zA-Z0-9._-]+\.webp$/);
       for (const [id,x,y] of entry.pins) assert.ok(id && Number.isFinite(x) && Number.isFinite(y));
       if (entry.scores) assert.ok(entry.scores.length===4 && entry.scores.every(v=>v>=0 && v<=10));
     }
@@ -168,8 +173,8 @@ test('each unique collection entry has an inventory key, with standard entries e
   assert.deepEqual(kits,[...header.matchAll(/0x([A-F0-9]{8})u/g)].map(m=>m[1].toLowerCase()).sort());
   assert.equal(new Set(kits).size,130);
   const db = meta.collectionDetails.weapons.items;
-  assert.equal(Object.values(db).filter(v=>v.scores).length,95);
-  assert.equal(Object.values(db).filter(v=>v.hint?.length===2).length,102);
+  assert.equal(Object.values(db).filter(v=>v.scores).length,105);
+  assert.equal(Object.values(db).filter(v=>v.hint?.length===2).length,114);
   assert.ok(Object.keys(db).every(k=>kits.includes(k)));
   const [weapons] = groupsFor({vehicles:[],collectibles:[],weapons:[
     {hash:'1',isStandardWeapon:true},{hash:'2',sub:'Standard • Test'},{hash:'3',sub:'Unique • Test'}]});
@@ -307,4 +312,23 @@ test('Provisional publications require a matching pickup at an unambiguous site'
   assert.equal(verifiedEntry(group,'abc',[500,603]).inferred,false);
   assert.equal(verifiedEntry(group,'abc',[900,600]).inferred,true);
   assert.equal(group.items.abc.inferred,true);
+});
+
+test('all 112 Ahol Street Art entries uniquely match places.json within 20m', () => {
+  const db = require('../collection_details.json');
+  const places = require('../../vendor/save-garage/ui/map/places.json').pts['street-art'];
+  const coords = places.p;
+  const placePts = [];
+  for (let i = 0; i < coords.length; i += 3) {
+    placePts.push([coords[i], coords[i + 1]]);
+  }
+  const items = Object.entries(db.street.items);
+  assert.equal(items.length, 112);
+  let matched = 0;
+  for (const [, entry] of items) {
+    const [, px, py] = entry.pins[0];
+    const near = placePts.filter(([wx, wy]) => Math.hypot(wx - px, wy - py) <= 20);
+    if (near.length === 1) matched += 1;
+  }
+  assert.equal(matched, 112);
 });

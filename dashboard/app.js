@@ -927,12 +927,37 @@
         fnd.height = CANVAS_PX;
         const fctx = fnd.getContext('2d');
         if (fctx) {
-          fctx.globalAlpha = 0.36;
-          fctx.filter = 'grayscale(50%)';
-          fctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-          fctx.shadowBlur = 2;
+          fctx.globalAlpha = 0.78;
+          fctx.filter = 'saturate(0.75)';
+          fctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+          fctx.shadowBlur = 3;
           fctx.shadowOffsetY = 1;
           fctx.drawImage(img, DRAW_OFFSET, DRAW_OFFSET, DRAW_SIZE, DRAW_SIZE);
+
+          // Crisp green checkmark badge in bottom-right corner
+          fctx.globalAlpha = 1;
+          fctx.filter = 'none';
+          fctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
+          fctx.shadowBlur = 2;
+          fctx.shadowOffsetY = 1;
+          fctx.beginPath();
+          fctx.arc(43, 43, 10.5, 0, Math.PI * 2);
+          fctx.fillStyle = '#10b981';
+          fctx.fill();
+          fctx.lineWidth = 2.4;
+          fctx.strokeStyle = '#0b1220';
+          fctx.stroke();
+
+          fctx.shadowBlur = 0;
+          fctx.beginPath();
+          fctx.moveTo(38.2, 43.2);
+          fctx.lineTo(41.5, 46.5);
+          fctx.lineTo(48.0, 39.8);
+          fctx.strokeStyle = '#ffffff';
+          fctx.lineWidth = 2.8;
+          fctx.lineCap = 'round';
+          fctx.lineJoin = 'round';
+          fctx.stroke();
         }
 
         entry.normal = norm;
@@ -1449,10 +1474,15 @@
     const stepText = document.getElementById('calib-step-text');
     if (!stepText) return;
     const n = state.calibPoints.length;
+    const isRu = window.LootI18n?.getLang() === 'ru';
     if (n < 3) {
-      stepText.textContent = `Click point ${n + 1}/3 on the map matching your current in-game position.`;
+      stepText.textContent = isRu
+        ? `Нажмите точку ${n + 1}/3 на карте в текущей позиции персонажа.`
+        : `Click point ${n + 1}/3 on the map matching your current in-game position.`;
     } else {
-      stepText.textContent = '3 points captured! Open Details to review and save calibration.';
+      stepText.textContent = window.LootI18n
+        ? window.LootI18n.t('calib_step_done')
+        : '3 points captured! Open Details to review and save calibration.';
     }
   }
 
@@ -2367,17 +2397,80 @@
 
   let bindCollectible;
   function rememberPickup(item,event) {
-    if (!state.gameSync || item.category!=='collectibles' || pickupPlaces[item.hash]) return;
+    if (!state.gameSync || item?.category!=='collectibles') return;
     const point = window.CollectionUI.pickupPoint(item,event);
-    if (!point) return;
+    const groupKey = window.CollectionUI.collectibleGroup(item);
     const details = state.extendedData?.collectionDetails;
+    const group = details?.[groupKey];
+
+    // Live position correction (e.g. Ahol Street Art where game ID order differs from map order)
+    if (event?.source === 'collectible_pickup' && Number.isFinite(event.pos?.x) && Number.isFinite(event.pos?.y) &&
+        (groupKey === 'street' || !pickupPlaces[item.hash])) {
+      const subcatMap = {
+        flamingos:'flamingos', street:'street-art', rocks:'meteorites', coins:'doubloons',
+        kenton:'kenton', watches:'watches', books:'book-swaps', style:'style-magazines',
+        magazines:'reading', wyman:'wyman'
+      };
+      const targetSubcat = subcatMap[groupKey];
+      if (targetSubcat) {
+        const nearPins = state.markers
+          .filter((m) => m.subcatKey === targetSubcat && Number.isFinite(m.wx) && Number.isFinite(m.wy))
+          .map((m) => ({ m, d: Math.hypot(event.pos.x - m.wx, event.pos.y - m.wy) }))
+          .filter((x) => x.d <= 25)
+          .sort((a, b) => a.d - b.d);
+        if (nearPins.length === 1 || (nearPins.length > 1 && nearPins[0].d * 2 <= nearPins[1].d)) {
+          const realPin = nearPins[0].m;
+          if (realPin && pickupPlaces[item.hash] !== realPin.id) {
+            for (const other of state.markers) {
+              if (other !== realPin && other.subcatKey === targetSubcat && other.gameHash === item.hash) {
+                other.gameHash = '';
+                const wrongPk = makeItemKey(other.category || 'collectibles', normalizeHash(other.id || other.name));
+                if (state.progressMap.get(wrongPk)?.source === 'server') {
+                  state.progressMap.delete(wrongPk);
+                }
+              }
+            }
+            pickupPlaces[item.hash] = realPin.id;
+            realPin.gameHash = item.hash;
+            realPin.category = 'collectibles';
+            bindCollectible?.(item);
+            try { localStorage.setItem(pickupKey, JSON.stringify(pickupPlaces)); }
+            catch { /* In-memory matching is still available. */ }
+            gallery?.rebuild();
+            return;
+          }
+        }
+      } else if (!pickupPlaces[item.hash] && !Object.values(details || {}).some((g) => g?.items?.[item.hash])) {
+        const autoSubcats = new Set(['playlists', 'murals', 'effigies', 'bottles', 'treasures', 'reading', 'style-magazines']);
+        const nearPins = state.markers
+          .filter((m) => autoSubcats.has(m.subcatKey) && !m.gameHash && Number.isFinite(m.wx) && Number.isFinite(m.wy))
+          .map((m) => ({ m, d: Math.hypot(event.pos.x - m.wx, event.pos.y - m.wy) }))
+          .filter((x) => x.d <= 20)
+          .sort((a, b) => a.d - b.d);
+        if (nearPins.length === 1 || (nearPins.length > 1 && nearPins[0].d * 2 <= nearPins[1].d)) {
+          const realPin = nearPins[0].m;
+          pickupPlaces[item.hash] = realPin.id;
+          realPin.gameHash = item.hash;
+          if (!realPin.category) realPin.category = 'collectibles';
+          bindCollectible?.(item);
+          markMapPinCollected(realPin, 'collectible_pickup');
+          renderMarkers();
+          renderThresholdsAndOverall();
+          try { localStorage.setItem(pickupKey, JSON.stringify(pickupPlaces)); }
+          catch { /* In-memory matching is still available. */ }
+          gallery?.rebuild();
+          return;
+        }
+      }
+    }
+
+    if (pickupPlaces[item.hash] || !point) return;
     const id = window.CollectionUI.pickupPlace(item,event,details);
     const linked = id && !Object.values(pickupPlaces).includes(id);
     if (linked) {
       pickupPlaces[item.hash] = id;
       bindCollectible?.(item);
     } else {
-      const group = details?.[window.CollectionUI.collectibleGroup(item)];
       if (group?.items?.[item.hash]?.inferred) {
         if (pickupPoints[item.hash] && !window.CollectionUI.verifiedEntry(group,item.hash,pickupPoints[item.hash]).inferred) return;
         if (window.CollectionUI.verifiedEntry(group,item.hash,point).inferred) return;
@@ -2785,17 +2878,21 @@
     if (state.progressMap.get(makeItemKey(item.category, item.hash))?.source === 'manual') return;
     toggleItemProgress(item, msg.collected !== false, msg.source || 'runtime_hook', msg.pos || null);
 
-    // Also sync matching map pin(s) by exact hash/name
+    // Also sync matching map pin(s) by exact pinId or hash/name
     let pinMatched = false;
+    const targetPinId = msg.pinId || (msg.source === 'live_action_pickup' ? (msg.id || msg.item_hash || msg.hash) : '');
+    const normPinId = targetPinId ? normalizeHash(targetPinId) : '';
     const rawNameLower = rawName ? rawName.toLowerCase() : '';
     for (const m of state.markers) {
       const mHash = normalizeHash(m.gameHash || m.id || '');
+      const mIdNorm = m.id ? normalizeHash(m.id) : '';
       const mNameLower = m.name ? m.name.toLowerCase() : '';
+      const pinIdMatch = Boolean(targetPinId && (m.id === targetPinId || (normPinId && mIdNorm && mIdNorm === normPinId)));
       const nameMatch =
         nameOnly && preferredCat !== 'collectibles' && preferredCat !== 'vehicles' && m.category !== 'weapons' && rawNameLower &&
         mNameLower &&
         mNameLower === rawNameLower;
-      if ((normHash && mHash && mHash === normHash) || nameMatch) {
+      if (pinIdMatch || (normHash && mHash && mHash === normHash) || nameMatch) {
         if (markMapPinCollected(m, msg.source || 'runtime_hook')) {
           pinMatched = true;
         }
@@ -2818,8 +2915,11 @@
       return;
     }
 
+    const wsTarget = (WS_URL.endsWith(':8765') && Number.isFinite(state.wsPort) && state.wsPort > 0)
+      ? `ws://${WS_HOST}:${state.wsPort}`
+      : WS_URL;
     try {
-      state.ws = new WebSocket(WS_URL);
+      state.ws = new WebSocket(wsTarget);
     } catch (_err) {
       scheduleWsReconnect();
       return;
@@ -2869,6 +2969,8 @@
         if (typeof state.syncExtendedCompendiumProgress === 'function') {
           state.syncExtendedCompendiumProgress(msg.extendedProgress);
         }
+        if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
+        renderMarkers();
         updateTabCounts();
         renderThresholdsAndOverall();
         if (['weapons', 'vehicles', 'challenges', 'trophies', 'animals', 'side_missions', 'story'].includes(state.activeTab)) {
@@ -2876,6 +2978,8 @@
         }
       } else if (msg.type === 'waypoint_updated') {
         applyActiveWaypoint(msg.waypoint || null);
+      } else if (msg.type === 'overlay_mode' && typeof state.syncOverlayModeUI === 'function') {
+        state.syncOverlayModeUI(msg.mode);
       } else if (msg.type === 'waypoint_ack') {
         if (msg.action === 'set') {
           showToast(msg.ok && msg.waypoint_active
@@ -3452,17 +3556,27 @@
     }
 
     const langBtn = document.getElementById('btn-lang-toggle');
-    const syncDynamicI18n = () => {
+    const syncDynamicI18n = (syncRemote = false) => {
       if (window.LootI18n) {
+        const curLang = window.LootI18n.getLang();
         window.LootI18n.apply();
         renderSavedCollection();
-        if (langBtn) langBtn.textContent = window.LootI18n.getLang().toUpperCase();
+        if (langBtn) langBtn.textContent = curLang.toUpperCase();
         syncMapButtons();
+        updateCalibrationStepHint();
         if (state.activeTab === 'story') {
           state.subcatFilter = 'all';
           renderCatalogTable();
         }
         if (state.catalog) updateCatalogSubcatDropdown();
+        window.dispatchEvent(new CustomEvent('lootgoblin:lang-changed', { detail: { lang: curLang } }));
+        if (syncRemote && ['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+          fetch('/api/overlay/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lang: curLang }),
+          }).catch(() => {});
+        }
       }
       refreshGameStatusPill();
     };
@@ -3471,11 +3585,11 @@
         if (!window.LootI18n) return;
         const cur = window.LootI18n.getLang();
         window.LootI18n.setLang(cur === 'en' ? 'ru' : 'en');
-        syncDynamicI18n();
+        syncDynamicI18n(true);
         gallery?.rebuild();
       });
     }
-    syncDynamicI18n();
+    syncDynamicI18n(false);
 
     document.getElementById('btn-trail')?.addEventListener('click', () => {
       state.trailEnabled = !state.trailEnabled;
@@ -3489,7 +3603,7 @@
       routeBtn.addEventListener('click', () => {
         state.routeMode = !state.routeMode;
         syncMapButtons();
-        showToast(state.routeMode ? 'Route Planner ON: click markers or map to add stops' : 'Route Planner OFF');
+        showToast(window.LootI18n.t(state.routeMode ? 'route_on' : 'route_off'));
       });
     }
 
@@ -3969,7 +4083,7 @@
     }
 
     // 2. Fetch backend datasets in parallel (places.json + unique_weapons.json + extra_pois.json + extended meta)
-    const [placesData, weaponsData, extraPoisData, markersData, thresholdsData, catalogData, calData, serverProgress, extendedData] = await Promise.all([
+    const [placesData, weaponsData, extraPoisData, markersData, thresholdsData, catalogData, calData, serverProgress, extendedData, healthData] = await Promise.all([
       fetchJsonSafe('/api/map/places.json'),
       fetchJsonSafe('/api/map/weapons.json'),
       fetchJsonSafe('/api/map/extra_pois.json'),
@@ -3978,8 +4092,12 @@
       fetchJsonSafe('/api/data/catalog'),
       fetchJsonSafe('/api/calibration'),
       fetchJsonSafe('/api/progress'),
-      fetchJsonSafe('/api/data/extended')
+      fetchJsonSafe('/api/data/extended'),
+      fetchJsonSafe('/api/health')
     ]);
+    if (healthData && healthData.ports && Number.isFinite(healthData.ports.ws)) {
+      state.wsPort = healthData.ports.ws;
+    }
     const presets = extendedData?.standouts || [];
     const presetByLocation = new Map();
     for (const preset of presets) {
@@ -4548,8 +4666,40 @@
               const found = foundBySubcat.get(it.key) || 0;
               const isOn = state.activeSubcats.has(it.key);
               const iconSvg = window.GTA6Icons ? window.GTA6Icons.getIconSvg(it.icon) : '';
+              const isRu = window.LootI18n.getLang() === 'ru';
+              const tierTips = {
+                'clothing-pickups': isRu
+                  ? 'Уникальная одежда (19) засчитывается автоматически из гардероба сохранения; гидрокостюмы и прочие точки — вживую при луте'
+                  : 'Unique garments (19) auto-track from save wardrobe; Scuba & other pickups track live when looted',
+                scoops: isRu
+                  ? 'Автотрекинг вживую через счётчик игры (при открытии); из старых сохранений отмечайте вручную'
+                  : 'Live auto-tracking via in-game counter on open; mark earlier save finds manually',
+                bottles: isRu
+                  ? 'Автотрекинг вживую по статистике игры; из старых сохранений отмечайте вручную'
+                  : 'Live auto-tracking via in-game bottle stat; mark earlier save finds manually',
+                'yellow-loot-boxes': isRu
+                  ? 'Автотрекинг вживую при полном луте контейнера (без proximity); из старых сохранений отмечайте вручную'
+                  : 'Live auto-tracking on completed container loot (not proximity); mark earlier save finds manually',
+                'hidden-packages': isRu
+                  ? 'Автотрекинг вживую при луте (без proximity); из старых сохранений отмечайте вручную'
+                  : 'Live auto-tracking on completed loot (not proximity); mark earlier save finds manually',
+                treasures: isRu
+                  ? 'Автотрекинг вживую при луте/подборе; из старых сохранений отмечайте вручную'
+                  : 'Live auto-tracking on loot/pickup; mark earlier save finds manually',
+                playlists: isRu
+                  ? 'Автотрекинг вживую при подборе постера плейлиста (автопривязка по координатам)'
+                  : 'Live auto-tracking on playlist poster pickup (auto-linked by coordinates)',
+                murals: isRu
+                  ? 'Автотрекинг из сохранения при завершении квеста 1010 + вживую при подборе'
+                  : 'Auto-tracks from save on 1010 quest completion + live pickup learning',
+                effigies: isRu
+                  ? 'Автотрекинг из сохранения при завершении квеста Кирка + вживую при подборе'
+                  : "Auto-tracks from save on Kirk's quest completion + live pickup learning",
+              };
+              const tipText = tierTips[it.key] || '';
+              const tipAttr = tipText ? ` title="${escapeHtml(tipText)}"` : '';
               return (
-                `<button type="button" class="g6-subcat-pill${isOn ? ' is-active' : ''}" data-subcat="${escapeHtml(it.key)}">` +
+                `<button type="button" class="g6-subcat-pill${isOn ? ' is-active' : ''}" data-subcat="${escapeHtml(it.key)}"${tipAttr}>` +
                 `  <span class="g6-subcat-icon">${iconSvg}</span>` +
                 `  <span class="g6-subcat-label" data-i18n="filter_${escapeHtml(it.key)}" data-default-label="${escapeHtml(it.label)}">${escapeHtml(window.LootI18n.t("filter_" + it.key, it.label))}</span>` +
                 `  <span class="g6-subcat-count">${found}/${total}</span>` +
@@ -4643,6 +4793,37 @@
               collected: true,
               source: 'save_parser',
               updatedAt: Date.now()
+            });
+          }
+        }
+      }
+      const clothingPinSet = new Set(Array.isArray(ep.matchedClothingPins) ? ep.matchedClothingPins : []);
+      const skunkDone = ep.skunkApeCompleted === true;
+      const muralsDone = ep.murals1010Completed === true;
+      if (clothingPinSet.size > 0 || skunkDone || muralsDone) {
+        const nowTs = Date.now();
+        for (const m of state.markers) {
+          const hit =
+            (m.id && clothingPinSet.has(m.id)) ||
+            (skunkDone && m.subcatKey === 'effigies') ||
+            (muralsDone && m.subcatKey === 'murals');
+          if (!hit) continue;
+          const mCat = m.category || 'collectibles';
+          const mh = normalizeHash(m.id || m.name);
+          if (!mh) continue;
+          const pk = makeItemKey(mCat, mh);
+          if (state.progressMap.get(pk)?.source === 'manual') continue;
+          if (!state.progressMap.has(pk)) {
+            state.progressMap.set(pk, {
+              itemKey: pk,
+              category: mCat,
+              item_hash: mh,
+              item_name: m.name || m.id,
+              collected: true,
+              source: 'save_parser',
+              slotId: state.slotId,
+              pos: Number.isFinite(m.wx) ? { x: m.wx, y: m.wy, z: m.wz || 0 } : null,
+              updatedAt: nowTs,
             });
           }
         }
@@ -4749,7 +4930,7 @@
       // Base vehicles and unique variants require exact IDs for progress.
       for (const p of entries) {
         if (!p || typeof p !== 'object' || p.collected === false || isLegacyWeaponMark(p)) continue;
-        const pHash = normalizeHash(p.item_hash || p.hash || '');
+        const pHash = normalizeHash(p.pinId || p.item_hash || p.hash || p.id || '');
         if (state.progressMap.get(makeItemKey(p.category, pHash))?.source === 'manual') continue;
         const pName = String(p.item_name || p.name || '').toLowerCase();
         for (const m of state.markers) {
@@ -4886,10 +5067,21 @@
     bindCollectible = item => {
       const key = window.CollectionUI.collectibleGroup(item);
       const group = state.extendedData?.collectionDetails?.[key];
+      const learnedPin = pickupPlaces[item.hash] ? markersById.get(pickupPlaces[item.hash]) : null;
+      if (learnedPin && (learnedPin.category === 'collectibles' || learnedPin.subcatKey === 'effigies')) {
+        for (const m of state.markers) {
+          if (m !== learnedPin && m.subcatKey === learnedPin.subcatKey && m.gameHash === item.hash) {
+            m.gameHash = '';
+          }
+        }
+        learnedPin.gameHash = item.hash;
+        Object.assign(item, { markerRef: learnedPin, markerSubcat: learnedPin.subcatKey, wx: learnedPin.wx, wy: learnedPin.wy, approximate: false });
+        return;
+      }
       const learned = group?.places?.[pickupPlaces[item.hash]];
       const entry = window.CollectionUI.verifiedEntry(group,item.hash,pickupPoints[item.hash]) || (learned && !window.CollectionUI.claimedPlace(group,pickupPlaces[item.hash]) ? learned : undefined);
       // Tentative publication titles can be browsed without marking map pins as collected.
-      if (entry?.inferred) return;
+      if (entry?.inferred && !pickupPlaces[item.hash]) return;
       if (entry?.worldGroup) {
         const locations = entry.pins.map(pin=>markersById.get(pin[4])).filter(m=>m?.gameHash===item.hash);
         const first = locations[0];
@@ -4918,11 +5110,11 @@
             sitesByGroup.set(key,new Map(sites.flatMap(site=>site.pins.map(pin=>[pin[0],pin]))));
           }
           for (const [,x,y] of entry.pins) {
-            const candidates = pool.filter(m=>Math.hypot(m.wx-x,m.wy-y)<=12);
+            const candidates = pool.filter(m=>Math.hypot(m.wx-x,m.wy-y)<=20);
             const marker = candidates[0];
             if (candidates.length!==1 || marker.gameHash || marker.category!=='collectibles') continue;
             const nearby = [...sitesByGroup.get(key).values()].filter(([,px,py])=>
-              Math.hypot(marker.wx-px,marker.wy-py)<=12);
+              Math.hypot(marker.wx-px,marker.wy-py)<=20);
             if (nearby.length===1) marker.gameHash = item.hash;
           }
         }
@@ -5090,6 +5282,14 @@
       loadCustomPinsForProfile();
     });
     initV13Controls(applyFilterPreset);
+    const standaloneCollection =
+      window.location.pathname === '/collection' ||
+      new URLSearchParams(window.location.search).get('screen') === 'collection';
+    if (standaloneCollection) {
+      document.body.classList.add('collection-standalone');
+      document.title = 'LootGoblin Tracker — Collection';
+    }
+
     gallery = window.CollectionUI.mount({
       catalog: () => ({...state.catalog, pickupPlaces, pickupPoints, collectibles:getExtendedTabItems('collectibles'),
         animals:getExtendedTabItems('animals'), collectionDetails:state.extendedData?.collectionDetails,
@@ -5099,11 +5299,61 @@
       local: localDashboard,
       resume: () => state.map?.invalidateSize?.(false),
       navigate: (marker, name) => {
+        if (standaloneCollection) {
+          if (localDashboard) {
+            setGameWaypoint(marker.wx, marker.wy, marker.wz ?? 20, name);
+            showToast(`GPS → ${name || 'Waypoint'}`);
+          } else {
+            showToast(name || 'Waypoint');
+          }
+          return;
+        }
         document.querySelector('#mobile-nav [data-mob-pane="map"]')?.click();
         jumpToMapMarker({...marker, screenshotUrl:''});
         if (localDashboard) setGameWaypoint(marker.wx, marker.wy, marker.wz ?? 20, name);
       }
     });
+    if (standaloneCollection) {
+      document.getElementById('screen-gallery')?.click();
+    }
+
+    const modeBtns = Array.from(document.querySelectorAll('#overlay-mode-switcher .mode-btn'));
+    const syncOverlayModeUI = (mode) => {
+      const m = mode === 'native' ? 'native' : 'companion';
+      for (const b of modeBtns) {
+        b.classList.toggle('active', b.dataset.overlayMode === m);
+        b.setAttribute('aria-pressed', String(b.dataset.overlayMode === m));
+      }
+    };
+    state.syncOverlayModeUI = syncOverlayModeUI;
+    if (modeBtns.length) {
+      fetch('/api/overlay/state', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d && d.mode) syncOverlayModeUI(d.mode);
+        })
+        .catch(() => {});
+      for (const btn of modeBtns) {
+        btn.addEventListener('click', async () => {
+          const next = btn.dataset.overlayMode === 'native' ? 'native' : 'companion';
+          syncOverlayModeUI(next);
+          if (next === 'native') {
+            document.getElementById('screen-gallery')?.click();
+          } else if (!standaloneCollection) {
+            document.getElementById('screen-map')?.click();
+          }
+          try {
+            await fetch('/api/overlay/mode', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ mode: next }),
+            });
+          } catch {
+            // ignore offline error
+          }
+        });
+      }
+    }
     checkAppUpdates();
 
     // 3. Connect live telemetry WebSocket

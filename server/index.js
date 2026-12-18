@@ -3,7 +3,9 @@
 const dgram = require('dgram');
 const fs = require('fs');
 const http = require('http');
+const net = require('net');
 const path = require('path');
+const zlib = require('zlib');
 const { execFile } = require('child_process');
 const { WebSocketServer, WebSocket } = require('ws');
 
@@ -27,6 +29,7 @@ const {
   autoSyncInstalledPlugin,
   getLanUrls,
   runDeploy,
+  runUninstall,
   setPluginPaused,
   runDiagnose,
   listDirectories,
@@ -36,6 +39,12 @@ const {
 } = require('./vodka_manager');
 const { loadUpdateState, checkAndUpdateMapData } = require('./data_updater');
 const { createSelfUpdater } = require('./self_updater');
+const { createNotificationEngine } = require('./notifications');
+const {
+  createLiveActionMatcher,
+  loadOverlayPinsCatalog,
+  OVERLAY_COLLECTIBLE_SUBCATS,
+} = require('./live_action_matcher');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const DEFAULT_HOST = '127.0.0.1';
@@ -44,7 +53,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.5.1';
+const APP_VERSION = '1.6.0-beta.1';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -202,6 +211,7 @@ function createServer(options = {}) {
   const httpPort = options.httpPort !== undefined ? options.httpPort : Number(process.env.HTTP_PORT || DEFAULT_HTTP_PORT);
   const autoPort = options.httpPort === undefined && !process.env.HTTP_PORT;
   const wsPort = options.wsPort !== undefined ? options.wsPort : Number(process.env.WS_PORT || DEFAULT_WS_PORT);
+  const autoWsPort = options.wsPort === undefined && !process.env.WS_PORT;
   const udpPort = options.udpPort !== undefined ? options.udpPort : Number(process.env.UDP_PORT || DEFAULT_UDP_PORT);
   const commandUdpPort = options.commandUdpPort !== undefined ? options.commandUdpPort : Number(process.env.CMD_UDP_PORT || DEFAULT_CMD_UDP_PORT);
   const calibrationPath = options.calibrationPath || DEFAULT_CALIBRATION_PATH;
@@ -237,8 +247,51 @@ function createServer(options = {}) {
     },
   });
   let extendedCatalogCache = null;
+  const decompressedMapCache = {};
   let activeWaypoint = null;
   const arrivalRadiusMeters = 20;
+  let hasParsedFirstSave = false;
+
+  const DEFAULT_OVERLAY_CONFIG = {
+    preset: 'all',
+    hideFound: false,
+    showCheckmarks: true,
+    pinSize: 1.0,
+    opacity: 0.92,
+    offsetX: 0,
+    offsetY: 0,
+    scale: 1.0,
+    autoOnGameMap: true,
+    forceShow: false,
+    lang: 'en',
+  };
+  const VALID_OVERLAY_PRESETS = new Set(['all', 'collectibles', 'standouts', 'weapons']);
+  function normalizeOverlayConfig(raw = {}) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const clamp = (v, min, max, def) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : def;
+    };
+    return {
+      preset: VALID_OVERLAY_PRESETS.has(src.preset) ? src.preset : DEFAULT_OVERLAY_CONFIG.preset,
+      hideFound: typeof src.hideFound === 'boolean' ? src.hideFound : DEFAULT_OVERLAY_CONFIG.hideFound,
+      showCheckmarks: typeof src.showCheckmarks === 'boolean' ? src.showCheckmarks : DEFAULT_OVERLAY_CONFIG.showCheckmarks,
+      pinSize: clamp(src.pinSize, 0.6, 1.8, DEFAULT_OVERLAY_CONFIG.pinSize),
+      opacity: clamp(src.opacity, 0.15, 1.0, DEFAULT_OVERLAY_CONFIG.opacity),
+      offsetX: clamp(src.offsetX, -600, 600, DEFAULT_OVERLAY_CONFIG.offsetX),
+      offsetY: clamp(src.offsetY, -600, 600, DEFAULT_OVERLAY_CONFIG.offsetY),
+      scale: clamp(src.scale, 0.5, 2.0, DEFAULT_OVERLAY_CONFIG.scale),
+      autoOnGameMap: typeof src.autoOnGameMap === 'boolean' ? src.autoOnGameMap : DEFAULT_OVERLAY_CONFIG.autoOnGameMap,
+      forceShow: typeof src.forceShow === 'boolean' ? src.forceShow : DEFAULT_OVERLAY_CONFIG.forceShow,
+      lang: src.lang === 'ru' ? 'ru' : (src.lang === 'en' ? 'en' : DEFAULT_OVERLAY_CONFIG.lang),
+    };
+  }
+  const bootCfg = loadConfig(options.configPath);
+  let overlayMode = bootCfg.overlayMode === 'native' ? 'native' : 'companion';
+  let overlayConfig = normalizeOverlayConfig(bootCfg.overlayConfig);
+  let gameMapOpen = false;
+  const sseClients = new Set();
+  let lastSseTelemetryAt = 0;
 
   function forgetWaypoint() {
     activeWaypoint = null;
@@ -320,6 +373,103 @@ function createServer(options = {}) {
   // Progress store keyed by normalized hash (or fallback item id)
   const progressByHash = new Map();
 
+  const notificationEngine = createNotificationEngine({
+    catalog: dataCatalog,
+    getExtendedCatalog: () => extendedCatalogCache,
+    getProgressMap: () => progressByHash,
+    loadSettings: () => loadConfig(options.configPath).notifications,
+    saveSettings: (notifCfg) => {
+      try {
+        saveConfig({ notifications: notifCfg }, options.configPath);
+      } catch {
+        // ignore read-only config write errors in constrained test environments
+      }
+    },
+  });
+
+  const liveActionMatcher = options.liveActionMatcher || createLiveActionMatcher();
+  let overlayCatalogCache = null;
+  let overlayCatalogWithExt = false;
+  function getOverlayPinsCatalog() {
+    if (!overlayCatalogCache || (!overlayCatalogWithExt && extendedCatalogCache)) {
+      const extFile = path.join(__dirname, 'extended_catalog.json');
+      let extData = extendedCatalogCache;
+      if (!extData && fs.existsSync(extFile)) {
+        try {
+          extData = JSON.parse(fs.readFileSync(extFile, 'utf8'));
+        } catch {
+          extData = null;
+        }
+      }
+      const rawMarkers = Array.isArray(dataCatalog.markers)
+        ? dataCatalog.markers
+        : (dataCatalog.markers && Array.isArray(dataCatalog.markers.markers) ? dataCatalog.markers.markers : []);
+      overlayCatalogCache = loadOverlayPinsCatalog(extData, rawMarkers);
+      overlayCatalogWithExt = Boolean(extData);
+    }
+    return overlayCatalogCache;
+  }
+  const liveActionPath = options.liveActionProgressPath ||
+    path.join(options.configPath ? path.dirname(options.configPath) : __dirname, 'live-action-progress.json');
+  function loadLiveActionStore() {
+    try {
+      if (!fs.existsSync(liveActionPath)) return {};
+      const parsed = JSON.parse(fs.readFileSync(liveActionPath, 'utf8'));
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  function saveLiveActionStore(store) {
+    try {
+      const dir = path.dirname(liveActionPath);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(`${liveActionPath}.tmp`, JSON.stringify(store));
+      fs.renameSync(`${liveActionPath}.tmp`, liveActionPath);
+    } catch {
+      // ignore write errors in read-only test environments
+    }
+  }
+  function persistLiveActionEntry(slotKey, entry) {
+    const key = String(slotKey || 'default');
+    const pinKey = String(entry?.pinId || entry?.hash || '').trim().toLowerCase();
+    if (!pinKey) return;
+    const store = loadLiveActionStore();
+    if (!store[key] || typeof store[key] !== 'object') store[key] = {};
+    store[key][pinKey] = {
+      id: entry.pinId || entry.hash,
+      pinId: entry.pinId || entry.hash,
+      subcat: entry.subcat || '',
+      name: entry.name || entry.pinId || pinKey,
+      pos: entry.pos || null,
+      ts: entry.ts || Date.now(),
+    };
+    saveLiveActionStore(store);
+  }
+  function restoreLiveActionSlot(slotKey) {
+    const key = String(slotKey || 'default');
+    const store = loadLiveActionStore();
+    const saved = store[key];
+    if (!saved || typeof saved !== 'object') return;
+    for (const [pinKey, rec] of Object.entries(saved)) {
+      if (!rec || typeof rec !== 'object' || progressByHash.has(pinKey)) continue;
+      progressByHash.set(pinKey, {
+        hash: pinKey,
+        item_hash: pinKey,
+        pinId: rec.pinId || rec.id || pinKey,
+        subcat: rec.subcat || '',
+        name: rec.name || rec.pinId || pinKey,
+        item_name: rec.name || rec.pinId || pinKey,
+        category: 'collectibles',
+        itemType: 'live_action',
+        source: 'live_action_pickup',
+        collected: true,
+        ts: rec.ts || Date.now(),
+        ...(rec.pos ? { pos: rec.pos } : {}),
+      });
+    }
+  }
+
   // Coordinates describe a site, never completion. Retain them across restarts
   // even when the dashboard was closed at pickup time.
   const observationPath = path.join(options.configPath ? path.dirname(options.configPath) : __dirname, 'pickup-locations.json');
@@ -346,19 +496,93 @@ function createServer(options = {}) {
 
   // WebSocket server (binds on options.bindHost || host so LAN companion devices can connect)
   const bindHost = options.bindHost || host;
-  const wss = new WebSocketServer({
-    host: bindHost, port: wsPort, maxPayload: 8192,
-    verifyClient: ({req}) => trustedDashboard(req, httpServer.address()?.port, true),
-  });
+  let wss = null;
+  function attachWssHandlers(wsServer) {
+    wsServer.on('connection', (ws) => {
+      ws.on('error', () => ws.terminate());
+      ws.on('message', (data) => {
+        let msg;
+        try {
+          msg = JSON.parse(data.toString('utf8'));
+        } catch {
+          return;
+        }
+        if (!msg || typeof msg !== 'object') return;
+
+        if (msg.type === 'ping') {
+          ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+        } else if (msg.type === 'get_state') {
+          ws.send(
+            JSON.stringify({
+              type: 'state_snapshot',
+              calibration,
+              telemetry: lastTelemetry,
+              progress: clientProgress(),
+              notificationConfig: notificationEngine.getConfig(),
+              ts: Date.now(),
+            })
+          );
+        }
+      });
+    });
+  }
+  function createWsServer(port) {
+    const wsServer = new WebSocketServer({
+      host: bindHost, port, maxPayload: 8192,
+      verifyClient: ({req}) => trustedDashboard(req, httpServer.address()?.port, true),
+    });
+    attachWssHandlers(wsServer);
+    return wsServer;
+  }
+  if (!autoWsPort) {
+    wss = createWsServer(wsPort);
+  }
+
+  function broadcastSse(eventName, payload) {
+    if (sseClients.size === 0) return;
+    const chunk = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+    for (const client of sseClients) {
+      try {
+        client.write(chunk);
+      } catch {
+        sseClients.delete(client);
+      }
+    }
+  }
 
   function broadcast(payload) {
     const encoded = JSON.stringify(payload);
-    for (const client of wss.clients) {
-      if (client.readyState === WebSocket.OPEN) {
-        try {
-          client.send(encoded);
-        } catch {
-          // ignore closing client
+    if (wss) {
+      for (const client of wss.clients) {
+        if (client.readyState === WebSocket.OPEN) {
+          try {
+            client.send(encoded);
+          } catch {
+            // ignore closing client
+          }
+        }
+      }
+    }
+    if (payload && typeof payload.type === 'string') {
+      if (
+        payload.type === 'live_notification' ||
+        payload.type === 'notification_config' ||
+        payload.type === 'overlay_mode' ||
+        payload.type === 'overlay_config' ||
+        payload.type === 'map_open' ||
+        payload.type === 'progress_update'
+      ) {
+        broadcastSse(payload.type, payload);
+      } else if (payload.type === 'telemetry') {
+        const now = Date.now();
+        if (now - lastSseTelemetryAt >= 200) {
+          lastSseTelemetryAt = now;
+          broadcastSse('telemetry', {
+            x: payload.x,
+            y: payload.y,
+            mapOpen: Boolean(payload.map_open),
+            inVehicle: Boolean(payload.in_vehicle),
+          });
         }
       }
     }
@@ -385,7 +609,9 @@ function createServer(options = {}) {
 
       const entry = {
         hash: normalizedHash,
-        item_hash: `0x${normalizedHash}`,
+        item_hash: /^[0-9a-f]{1,16}$/.test(normalizedHash) ? `0x${normalizedHash}` : normalizedHash,
+        ...(raw.pinId ? { pinId: raw.pinId } : {}),
+        ...(raw.subcat ? { subcat: raw.subcat } : {}),
         name: raw.item_name || raw.name || (resolved && resolved.name) || (existing && existing.name) || normalizedHash,
         item_name: raw.item_name || raw.name || (resolved && resolved.name) || (existing && existing.name) || normalizedHash,
         category: raw.category || (resolved && resolved.category) || (existing && existing.category) || 'collectibles',
@@ -427,6 +653,8 @@ function createServer(options = {}) {
           ? {
               hash: addedOrUpdated[0].hash,
               item_hash: addedOrUpdated[0].item_hash,
+              ...(addedOrUpdated[0].pinId ? { pinId: addedOrUpdated[0].pinId } : {}),
+              ...(addedOrUpdated[0].subcat ? { subcat: addedOrUpdated[0].subcat } : {}),
               name: addedOrUpdated[0].name,
               item_name: addedOrUpdated[0].item_name,
               category: addedOrUpdated[0].category,
@@ -441,6 +669,8 @@ function createServer(options = {}) {
         ts: Date.now(),
       };
       broadcast(event);
+      const notifEvents = notificationEngine.evaluateNewItems(addedOrUpdated, { source: defaultSource });
+      for (const nev of notifEvents) broadcast(nev);
       return event;
     }
     return null;
@@ -518,6 +748,7 @@ function createServer(options = {}) {
       extendedProgress: saveWatcher.lastExtendedProgress || null,
       saveWatcher: saveWatcher.getStatus(),
       pluginSync: pluginSyncState,
+      notificationConfig: notificationEngine.getConfig(),
     };
   }
 
@@ -556,33 +787,6 @@ function createServer(options = {}) {
     return progress;
   }
 
-  wss.on('connection', (ws) => {
-    ws.on('error', () => ws.terminate());
-    ws.on('message', (data) => {
-      let msg;
-      try {
-        msg = JSON.parse(data.toString('utf8'));
-      } catch {
-        return;
-      }
-      if (!msg || typeof msg !== 'object') return;
-
-      if (msg.type === 'ping') {
-        ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
-      } else if (msg.type === 'get_state') {
-        ws.send(
-          JSON.stringify({
-            type: 'state_snapshot',
-            calibration,
-            telemetry: lastTelemetry,
-            progress: clientProgress(),
-            ts: Date.now(),
-          })
-        );
-      }
-    });
-  });
-
   // UDP Receiver for telemetry & progress_update datagrams from game plugin (1 MB SO_RCVBUF)
   const udpSocket = dgram.createSocket({ type: 'udp4', recvBufferSize: 1024 * 1024 });
 
@@ -607,6 +811,10 @@ function createServer(options = {}) {
             ? (msg.heading * Math.PI) / 180
             : 0;
 
+      const nextMapOpen = Boolean(msg.map_open);
+      const mapOpenChanged = nextMapOpen !== gameMapOpen;
+      gameMapOpen = nextMapOpen;
+
       const enriched = {
         ...msg,
         type: 'telemetry',
@@ -616,6 +824,7 @@ function createServer(options = {}) {
         pos: { x: x !== null ? x : 0, y: y !== null ? y : 0, z },
         heading_rad: headingRad,
         in_vehicle: Boolean(msg.in_vehicle),
+        map_open: nextMapOpen,
         zone_hash: msg.zone_hash || '0x00000000',
         ts: msg.ts || Date.now(),
       };
@@ -631,6 +840,9 @@ function createServer(options = {}) {
       lastTelemetryAt = Date.now();
       telemetryCount += 1;
       broadcast(enriched);
+      if (mapOpenChanged) {
+        broadcast({ type: 'map_open', mapOpen: gameMapOpen, ts: Date.now() });
+      }
       if (activeWaypoint && msg.source !== 'mock_player' && Number.isFinite(x) && Number.isFinite(y) &&
           Math.hypot(activeWaypoint.x - x, activeWaypoint.y - y) <= arrivalRadiusMeters) {
         const target = activeWaypoint;
@@ -688,6 +900,37 @@ function createServer(options = {}) {
       }
     } else if (msg.type === 'waypoint_ack') {
       broadcast({ type: 'waypoint_ack', ...msg, ts: Date.now() });
+    } else if (msg.type === 'live_action_pickup') {
+      if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y) || !Array.isArray(msg.subcats)) return;
+      const alreadyCollected = new Set();
+      for (const [k, rec] of progressByHash.entries()) {
+        if (!rec || rec.collected === false) continue;
+        alreadyCollected.add(String(k).toLowerCase());
+        if (rec.pinId) alreadyCollected.add(String(rec.pinId).toLowerCase());
+      }
+      const hit = liveActionMatcher.matchLiveActionPickup(
+        { x: msg.x, y: msg.y, subcats: msg.subcats, radius: msg.radius },
+        alreadyCollected
+      );
+      if (hit) {
+        const entry = {
+          id: hit.id,
+          pinId: hit.id,
+          name: hit.name,
+          category: 'collectibles',
+          subcat: hit.subcat,
+          itemType: 'live_action',
+          source: 'live_action_pickup',
+          collected: true,
+          ts: Date.now(),
+          pos: { x: hit.wx, y: hit.wy, z: Number.isFinite(msg.z) ? msg.z : 0 },
+          forceBroadcast: true,
+        };
+        recordProgressItems([entry], 'live_action_pickup', {
+          localPlugin: sender.address === '127.0.0.1',
+        });
+        persistLiveActionEntry(saveWatcher.slotId || 'default', entry);
+      }
     }
   });
 
@@ -706,22 +949,55 @@ function createServer(options = {}) {
       for (const obj of [liveGangDetails, liveChecklistCounts]) {
         for (const key of Object.keys(obj)) delete obj[key];
       }
+      hasParsedFirstSave = false;
+      notificationEngine.resetForSlot();
+      restoreLiveActionSlot(saveWatcher.slotId || 'default');
+      broadcastSse('progress_update', { ts: Date.now() });
       broadcast({type: 'state_snapshot', progress: clientProgress()});
     },
     onProgress: (newItems, meta) => {
       recordProgressItems(newItems, 'save_parser', meta);
+      const notifEvents = notificationEngine.evaluateNewItems(newItems, {
+        source: 'save_parser',
+        isInitialSave: !hasParsedFirstSave,
+      });
+      for (const nev of notifEvents) broadcast(nev);
     },
-    onSaveParsed: () => {
+    onSaveParsed: (summary) => {
       for (const [hash, entry] of progressByHash) {
         if (entry.source === 'save_parser' && !saveWatcher.knownHashes.has(hash)) progressByHash.delete(hash);
       }
+      const extProg = summary && summary.extendedProgress;
+      if (extProg) {
+        const extEntries = [
+          ...(extProg.weapons || []).map((id) => ({ id, category: 'weapons' })),
+          ...(extProg.animals || []).map((id) => ({ id, category: 'animals' })),
+          ...(extProg.standouts || []).map((id) => ({ id, category: 'vehicles' })),
+        ];
+        if (extEntries.length) {
+          const nevList = notificationEngine.evaluateNewItems(extEntries, {
+            source: 'save_parser',
+            isInitialSave: !hasParsedFirstSave,
+          });
+          for (const nev of nevList) broadcast(nev);
+        }
+      }
+      hasParsedFirstSave = true;
+      broadcastSse('progress_update', { ts: Date.now() });
       broadcast({type: 'state_snapshot', progress: clientProgress()});
     },
   });
 
+  restoreLiveActionSlot(saveWatcher.slotId || 'default');
+
   // Static file server helper for ../dashboard/
   function serveDashboardStatic(req, res, pathname) {
-    const relPath = pathname === '/' ? 'index.html' : pathname === '/overlay' ? 'overlay.html' : pathname.replace(/^\/+/, '');
+    const relPath =
+      pathname === '/' || pathname === '/collection' ? 'index.html' :
+      pathname === '/overlay' ? 'overlay.html' :
+      pathname === '/notifications' ? 'notifications.html' :
+      pathname === '/map-overlay' ? 'map-overlay.html' :
+      pathname.replace(/^\/+/, '');
     const resolvedPath = path.resolve(dashboardDir, relPath);
     const relativeToRoot = path.relative(dashboardDir, resolvedPath);
 
@@ -779,7 +1055,7 @@ function createServer(options = {}) {
 
     if (req.method === 'GET' && pathname === '/api/health') {
       const httpAddr = httpServer.address();
-      const wsAddr = wss.address();
+      const wsAddr = wss ? wss.address() : null;
       const udpAddr = udpSocket.address();
       sendJson(res, 200, {
         status: 'ok',
@@ -790,7 +1066,7 @@ function createServer(options = {}) {
           ws: wsAddr ? wsAddr.port : wsPort,
           udp: udpAddr ? udpAddr.port : udpPort,
         },
-        wsClients: wss.clients.size,
+        wsClients: wss ? wss.clients.size : 0,
         gameCommandsEnabled: commandUdpPort > 0,
         calibrated: Boolean(calibration && calibration.calibrated),
         telemetryCount,
@@ -924,6 +1200,30 @@ function createServer(options = {}) {
     }
 
     // --- Local HD Leonida Vector Map Assets (vendor/save-garage/ui/map & map3d) ---
+    if (req.method === 'GET' && (pathname === '/api/map/minimap-data' || pathname === '/api/map/world-data')) {
+      const gzName = pathname === '/api/map/minimap-data' ? 'minimap.bin.gz' : 'world.bin.gz';
+      const mapFile = path.resolve(__dirname, '..', 'vendor', 'save-garage', 'ui', 'map', gzName);
+      if (!fs.existsSync(mapFile)) {
+        sendJson(res, 404, { error: `Map asset not found: ${gzName}` });
+        return;
+      }
+      try {
+        if (!decompressedMapCache[gzName]) {
+          decompressedMapCache[gzName] = zlib.gunzipSync(fs.readFileSync(mapFile));
+        }
+        const buf = decompressedMapCache[gzName];
+        res.writeHead(200, {
+          'Content-Type': 'application/vnd.lootgoblin.map',
+          'Content-Length': buf.length,
+          'Cache-Control': 'public, max-age=86400',
+        });
+        res.end(buf);
+      } catch (err) {
+        sendJson(res, 500, { error: `Failed to decode map asset: ${err.message}` });
+      }
+      return;
+    }
+
     if (req.method === 'GET' && pathname.startsWith('/api/map/')) {
       const fileName = pathname.slice('/api/map/'.length);
       const allowedMapFiles = {
@@ -1002,7 +1302,7 @@ function createServer(options = {}) {
 
     if (req.method === 'GET' && pathname === '/api/vodka/config') {
       const httpAddr = httpServer.address();
-      const wsAddr = wss.address();
+      const wsAddr = wss ? wss.address() : null;
       sendJson(res, 200, {
         ...detectVodkaEnvironment(options.configPath, options.rootDir || ROOT_DIR),
         mockRunning,
@@ -1088,6 +1388,23 @@ function createServer(options = {}) {
           dryRun: Boolean(body.dryRun),
         });
         sendJson(res, 200, result);
+      } catch (err) {
+        sendJson(res, 500, { ok: false, error: err.message });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/vodka/uninstall') {
+      try {
+        const body = await readJsonBody(req);
+        const env = detectVodkaEnvironment(options.configPath, options.rootDir || ROOT_DIR);
+        const result = await runUninstall({
+          vodkaDir: (body && body.vodkaDir) || env.detected.vodkaDir,
+          runtimeMode: (body && body.runtimeMode) || env.detected.runtimeMode || 'vodka',
+          configPath: options.configPath,
+          repoRoot: options.rootDir || ROOT_DIR,
+        });
+        sendJson(res, result.ok ? 200 : 400, result);
       } catch (err) {
         sendJson(res, 500, { ok: false, error: err.message });
       }
@@ -1322,6 +1639,180 @@ function createServer(options = {}) {
       return;
     }
 
+    if (req.method === 'GET' && pathname === '/api/notifications/config') {
+      sendJson(res, 200, { ok: true, config: notificationEngine.getConfig() });
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/notifications/config') {
+      try {
+        const body = await readJsonBody(req);
+        const config = notificationEngine.updateConfig(body);
+        broadcast({ type: 'notification_config', config, ts: Date.now() });
+        sendJson(res, 200, { ok: true, config });
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err && err.message ? err.message : 'Invalid notification config' });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/notifications/test') {
+      try {
+        const body = await readJsonBody(req);
+        const ev = notificationEngine.createTestEvent({ complete: Boolean(body && body.complete) });
+        broadcast(ev);
+        sendJson(res, 200, { ok: true, event: ev });
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err && err.message ? err.message : 'Failed to emit test notification' });
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/overlay/state') {
+      sendJson(res, 200, {
+        ok: true,
+        mode: overlayMode,
+        mapOpen: gameMapOpen,
+        config: overlayConfig,
+        notifications: notificationEngine.getConfig(),
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/overlay/mode') {
+      try {
+        const body = await readJsonBody(req);
+        const nextMode = body && body.mode === 'native' ? 'native' : 'companion';
+        overlayMode = nextMode;
+        try {
+          saveConfig({ overlayMode }, options.configPath);
+        } catch {
+          // ignore in read-only test dirs
+        }
+        broadcast({ type: 'overlay_mode', mode: overlayMode, ts: Date.now() });
+        sendJson(res, 200, { ok: true, mode: overlayMode });
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err && err.message ? err.message : 'Invalid overlay mode' });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/overlay/config') {
+      try {
+        const body = await readJsonBody(req);
+        overlayConfig = normalizeOverlayConfig({ ...overlayConfig, ...(body || {}) });
+        try {
+          saveConfig({ overlayConfig }, options.configPath);
+        } catch {
+          // ignore in read-only test dirs
+        }
+        broadcast({ type: 'overlay_config', config: overlayConfig, ts: Date.now() });
+        sendJson(res, 200, { ok: true, config: overlayConfig });
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err && err.message ? err.message : 'Invalid overlay config' });
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/overlay/pins') {
+      const isFull = parsedUrl.searchParams.get('full') === '1';
+      const preset = overlayConfig.preset;
+      const extProg = saveWatcher.lastExtendedProgress || null;
+      const extCollectedHashes = new Set();
+      const extCollectedIds = new Set();
+      if (extProg && typeof extProg === 'object') {
+        for (const arr of [extProg.weapons, extProg.standouts, extProg.vehicles, extProg.animals]) {
+          if (!Array.isArray(arr)) continue;
+          for (const id of arr) {
+            const nh = normHex8(id);
+            if (nh) extCollectedHashes.add(nh);
+          }
+        }
+        if (Array.isArray(extProg.matchedClothingPins)) {
+          for (const pid of extProg.matchedClothingPins) extCollectedIds.add(String(pid).toLowerCase());
+        }
+      }
+      const skunkDone = Boolean(extProg?.skunkApeCompleted);
+      const muralsDone = Boolean(extProg?.murals1010Completed);
+
+      const pinsList = getOverlayPinsCatalog();
+      const out = [];
+      for (const m of pinsList) {
+        const cat = String(m.c || '').toLowerCase();
+        const gh = normHex8(m.gh || '');
+        const mh = normHex8(m.id || '');
+        const rawIdLower = m.id ? String(m.id).trim().toLowerCase() : '';
+        const found = Boolean(
+          (gh && (progressByHash.get(gh)?.collected || extCollectedHashes.has(gh))) ||
+          (mh && (progressByHash.get(mh)?.collected || extCollectedHashes.has(mh))) ||
+          (rawIdLower && (progressByHash.get(rawIdLower)?.collected || extCollectedIds.has(rawIdLower))) ||
+          (skunkDone && cat === 'effigies') ||
+          (muralsDone && cat === 'murals')
+        );
+        if (!isFull && overlayConfig.hideFound && found) continue;
+        if (!isFull) {
+          if (preset === 'standouts' && cat !== 'standouts') continue;
+          if (preset === 'weapons' && cat !== 'unique-weapons') continue;
+          if (preset === 'collectibles' && !cat.startsWith('cardset:') && !OVERLAY_COLLECTIBLE_SUBCATS.has(cat)) {
+            continue;
+          }
+        }
+        if (isFull) {
+          out.push({
+            id: m.id,
+            name: m.name || m.id,
+            wx: m.wx,
+            wy: m.wy,
+            c: cat,
+            catId: cat,
+            gameHash: m.gh || '',
+            f: found ? 1 : 0,
+          });
+        } else {
+          out.push({
+            x: Math.round(m.wx),
+            y: Math.round(m.wy),
+            c: cat,
+            f: found ? 1 : 0,
+          });
+        }
+      }
+      sendJson(res, 200, { ok: true, count: out.length, pins: out });
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/overlay/stream') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+      });
+      res.write(
+        `event: init\ndata: ${JSON.stringify({
+          mode: overlayMode,
+          mapOpen: gameMapOpen,
+          config: overlayConfig,
+          notifications: notificationEngine.getConfig(),
+          telemetry: lastTelemetry ? { x: lastTelemetry.x, y: lastTelemetry.y, mapOpen: gameMapOpen } : null,
+        })}\n\n`
+      );
+      sseClients.add(res);
+      const pingTimer = setInterval(() => {
+        try {
+          res.write(': ping\n\n');
+        } catch {
+          clearInterval(pingTimer);
+          sseClients.delete(res);
+        }
+      }, 20000);
+      if (typeof pingTimer.unref === 'function') pingTimer.unref();
+      req.on('close', () => {
+        clearInterval(pingTimer);
+        sseClients.delete(res);
+      });
+      return;
+    }
+
     if (req.method === 'POST' && pathname === '/api/mock/toggle') {
       try {
         const body = await readJsonBody(req);
@@ -1397,9 +1888,31 @@ function createServer(options = {}) {
         ports.splice(ports.indexOf(initialCfg.dashboardPort),1);
         ports.unshift(initialCfg.dashboardPort);
       }
+
+      const isLoopbackPortFree = (port) => new Promise((resolveProbe) => {
+        const probe = net.createServer();
+        probe.once('error', () => resolveProbe(false));
+        probe.once('listening', () => probe.close(() => resolveProbe(true)));
+        probe.listen({ port, host: '127.0.0.1', exclusive: true });
+      });
+
+      const listenNextPort = async () => {
+        while (ports.length > 0) {
+          const candidate = ports.shift();
+          if (autoPort && bindHost === '0.0.0.0' && candidate > 0) {
+            const free = await isLoopbackPortFree(candidate);
+            if (!free && ports.length > 0) continue;
+          }
+          if (!settled) {
+            httpServer.listen(candidate, bindHost);
+          }
+          return;
+        }
+      };
+
       const onHttpError = err => {
         if (!settled && ports.length && ['EADDRINUSE','EACCES'].includes(err.code)) {
-          httpServer.listen(ports.shift(),bindHost);
+          void listenNextPort();
         } else onError(err);
       };
       httpServer.on('error',onHttpError);
@@ -1407,14 +1920,50 @@ function createServer(options = {}) {
         httpServer.off('error',onHttpError);
         onReady();
       });
-      wss.once('error', onError);
       udpSocket.once('error', onError);
 
-      httpServer.listen(ports.shift(),bindHost);
-      if (wss.address()) {
-        onReady();
+      void listenNextPort();
+      if (autoWsPort) {
+        const wsPorts = Array.from({ length: 10 }, (_, i) => DEFAULT_WS_PORT + i);
+        const startNextWs = async () => {
+          while (wsPorts.length > 0 && !settled) {
+            const candidate = wsPorts.shift();
+            if (bindHost === '0.0.0.0') {
+              const free = await isLoopbackPortFree(candidate);
+              if (!free && wsPorts.length > 0) continue;
+            }
+            const nextWss = createWsServer(candidate);
+            const onWsErr = (err) => {
+              try { nextWss.close(); } catch {}
+              if (!settled && wsPorts.length > 0 && ['EADDRINUSE', 'EACCES'].includes(err.code)) {
+                void startNextWs();
+              } else {
+                onError(err);
+              }
+            };
+            nextWss.once('error', onWsErr);
+            nextWss.once('listening', () => {
+              nextWss.off('error', onWsErr);
+              wss = nextWss;
+              onReady();
+            });
+            if (nextWss.address()) {
+              nextWss.off('error', onWsErr);
+              wss = nextWss;
+              onReady();
+            }
+            return;
+          }
+          if (!settled) onError(new Error('No free WebSocket port in 8765-8774'));
+        };
+        void startNextWs();
       } else {
-        wss.once('listening', onReady);
+        wss.once('error', onError);
+        if (wss.address()) {
+          onReady();
+        } else {
+          wss.once('listening', onReady);
+        }
       }
       udpSocket.bind(udpPort, host, onReady);
     });
@@ -1431,8 +1980,20 @@ function createServer(options = {}) {
       mockRunning = false;
     }
     saveWatcher.stop();
+    for (const sse of sseClients) {
+      try {
+        sse.end();
+      } catch {
+        // ignore
+      }
+    }
+    sseClients.clear();
     const closers = [
       new Promise((resolve) => {
+        if (!wss) {
+          resolve();
+          return;
+        }
         for (const client of wss.clients) {
           try {
             client.terminate();
@@ -1460,7 +2021,7 @@ function createServer(options = {}) {
     start,
     stop,
     httpServer,
-    wss,
+    get wss() { return wss; },
     udpSocket,
     saveWatcher,
     dataCatalog,

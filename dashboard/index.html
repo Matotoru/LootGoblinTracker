@@ -20,6 +20,10 @@
       <span class="map-brand"><img src="goblin-icon.png" alt="" width="32" height="32">LootGoblin</span>
       <button type="button" id="screen-map" aria-pressed="true" data-i18n="mob_map">Map</button>
       <button type="button" id="screen-gallery" aria-pressed="false" data-i18n="collection_nav" disabled>Collection</button>
+      <div class="mode-switcher" id="overlay-mode-switcher" role="group" aria-label="Tracker Mode">
+        <button type="button" class="mode-btn active" data-overlay-mode="companion" data-i18n="mode_companion">Companion</button>
+        <button type="button" class="mode-btn" data-overlay-mode="native" data-i18n="mode_native">Native</button>
+      </div>
       <div class="overall-progress" title="Overall 100% Completion">
         <div class="overall-label">
           <span data-i18n="progress_100">100% Progress</span>
@@ -52,7 +56,7 @@
 
       <div class="topbar-actions">
         <button class="btn btn-sm" id="btn-lang-toggle" title="Switch language EN / RU">EN</button>
-        <button type="button" class="btn btn-sm btn-update-pill hidden" id="btn-app-update" hidden>⬆ Update</button>
+        <button type="button" class="btn btn-sm btn-update-pill hidden" id="btn-app-update" data-i18n="btn_app_update" hidden>⬆ Update</button>
         <button class="btn btn-sm btn-accent" id="btn-vodka-setup" data-i18n="btn_setup" title="VODKA &amp; LARPCity Setup, Plugin Installer &amp; Diagnostics">⚙ Setup</button>
         <details class="tool-menu" id="app-tools">
           <summary data-i18n="more_tools">More</summary>
@@ -98,7 +102,7 @@
           <div class="filter-group">
             <div class="filter-label"><span data-i18n="map_categories">Map categories</span> (<span id="marker-count">0</span>)</div>
             <div class="toggle-list" id="category-toggles">
-              <div class="empty-hint">Loading GTA VI map categories…</div>
+              <div class="empty-hint" data-i18n="loading_categories">Loading map categories…</div>
             </div>
           </div>
         </section>
@@ -109,7 +113,7 @@
             <span class="badge-subtle">The Long Road</span>
           </div>
           <div class="thresholds-list" id="thresholds-list">
-            <div class="empty-hint">Loading thresholds…</div>
+            <div class="empty-hint" data-i18n="loading_thresholds">Loading thresholds…</div>
           </div>
         </section>
         <footer class="project-footer">
@@ -141,11 +145,11 @@
                 <button class="btn btn-sm active" data-map-style="map" data-i18n="style_day">Day</button>
                 <button class="btn btn-sm" data-map-style="night" data-i18n="style_night">Night</button>
               </div>
-              <span class="calib-status" id="calib-status">World-Aligned</span>
+              <span class="calib-status" id="calib-status" data-i18n="map_uncalibrated">Default alignment</span>
             </div>
           </details>
           <span class="waypoint-pill hidden" id="waypoint-pill">
-            <span id="waypoint-pill-text">📍 Waypoint</span>
+            <span id="waypoint-pill-text" data-i18n="waypoint_label">📍 Waypoint</span>
             <button type="button" id="btn-waypoint-clear" class="waypoint-clear-x" title="Clear GPS Waypoint">×</button>
           </span>
         </div>
@@ -155,12 +159,12 @@
         <!-- Inline Calibration Banner -->
         <div class="calib-banner hidden" id="calib-banner">
           <div class="calib-banner-text">
-            <strong>3-Point Calibration Active:</strong>
+            <strong data-i18n="calib_banner_title">3-Point Calibration Active:</strong>
             <span id="calib-step-text">Click point 1/3 on the map matching your current in-game position.</span>
           </div>
           <div class="calib-banner-actions">
-            <button class="btn btn-sm" id="btn-calib-modal">Open Details</button>
-            <button class="btn btn-sm btn-danger" id="btn-calib-cancel">Cancel</button>
+            <button class="btn btn-sm" id="btn-calib-modal" data-i18n="calib_open_details">Open Details</button>
+            <button class="btn btn-sm btn-danger" id="btn-calib-cancel" data-i18n="calib_cancel">Cancel</button>
           </div>
         </div>
       </main>
@@ -230,7 +234,7 @@
               autocomplete="off"
             />
             <select id="catalog-subcat-filter" class="select-input" aria-label="Filter by subcategory">
-              <option value="all">All categories</option>
+              <option value="all" data-i18n="all_categories">All categories</option>
             </select>
             <select id="catalog-status-filter" class="select-input" aria-label="Filter by completion">
               <option value="all" data-i18n="status_all">All</option>
@@ -252,7 +256,7 @@
             </thead>
             <tbody id="catalog-tbody">
               <tr>
-                <td colspan="4" class="empty-hint">Loading 100% progress tracker…</td>
+                <td colspan="4" class="empty-hint" data-i18n="loading_catalog">Loading 100% progress tracker…</td>
               </tr>
             </tbody>
           </table>
@@ -272,11 +276,11 @@
   <div class="modal-backdrop hidden" id="calib-modal" role="dialog" aria-modal="true" aria-labelledby="calib-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h3 id="calib-modal-title">3-Point Affine Map Calibration</h3>
+        <h3 id="calib-modal-title" data-i18n="calib_modal_title">3-Point Affine Map Calibration</h3>
         <button class="btn-icon" id="btn-calib-close" aria-label="Close">×</button>
       </div>
       <div class="modal-body">
-        <p class="modal-desc">
+        <p class="modal-desc" data-i18n="calib_modal_desc">
           Pick 3 widely spaced landmarks on the Leonida map while standing at each landmark in-game.
           Each map click captures your current live telemetry <code>(X, Y)</code> and normalized map <code>(u, v)</code>.
         </p>
@@ -286,9 +290,9 @@
         <div class="calib-result" id="calib-result"></div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-sm" id="btn-calib-pick-mode">Pick Points on Map</button>
-        <button class="btn btn-sm" id="btn-calib-clear">Reset Points</button>
-        <button class="btn btn-sm btn-accent" id="btn-calib-submit" disabled>Save Calibration</button>
+        <button class="btn btn-sm" id="btn-calib-pick-mode" data-i18n="calib_pick_points">Pick Points on Map</button>
+        <button class="btn btn-sm" id="btn-calib-clear" data-i18n="calib_reset_points">Reset Points</button>
+        <button class="btn btn-sm btn-accent" id="btn-calib-submit" data-i18n="calib_save" disabled>Save Calibration</button>
       </div>
     </div>
   </div>
@@ -314,6 +318,7 @@
         <div class="runtime-switcher" role="group" aria-label="Runtime Mode" id="runtime-mode-switcher">
           <button type="button" class="btn btn-sm active" data-runtime-mode="vodka">VODKA (mods\)</button>
           <button type="button" class="btn btn-sm" data-runtime-mode="larpcity">LARPCity (Larp\bin\)</button>
+          <button type="button" class="btn btn-sm" data-runtime-mode="victory">VIctory / Suspect</button>
         </div>
 
         </section>
@@ -352,9 +357,11 @@
           <p data-wiz="installHelp"></p>
           <div class="status-pills" id="vodka-status-pills"></div>
           <p id="plugin-compatibility" role="status" hidden></p>
-          <button type="button" class="btn btn-sm" id="btn-plugin-pause" hidden></button>
-
-          <button class="btn btn-sm btn-accent" id="btn-vodka-deploy">Install Plugin to VODKA</button>
+          <div class="setup-actions-row">
+            <button class="btn btn-sm btn-accent" id="btn-vodka-deploy">Install Plugin to VODKA</button>
+            <button type="button" class="btn btn-sm" id="btn-plugin-pause" hidden></button>
+            <button type="button" class="btn btn-sm btn-danger" id="btn-vodka-uninstall" data-i18n="btn_uninstall">Uninstall Plugin</button>
+          </div>
         </section>
         <section data-page="3" hidden>
           <h4 data-wiz="verify"></h4>
@@ -368,11 +375,11 @@
         </section>
         <section data-page="4" hidden>
           <div class="setup-actions-row">
-          <button class="btn btn-sm" id="btn-vodka-diagnose">Run Diagnostics</button>
-          <button class="btn btn-sm" id="btn-update-mapdata" title="Fetch latest locations, screenshots, descriptions &amp; hashes from GitHub">↻ Update Map Data</button>
+          <button class="btn btn-sm" id="btn-vodka-diagnose" data-i18n="btn_diagnose">Run Diagnostics</button>
+          <button class="btn btn-sm" id="btn-update-mapdata" data-i18n="btn_update_mapdata" title="Fetch latest locations, screenshots, descriptions &amp; hashes from GitHub">↻ Update Map Data</button>
           <button class="btn btn-sm" id="btn-check-app-update" data-i18n="btn_check_updates" title="Check GitHub for new tracker updates right now">↻ Check Updates</button>
           <label class="btn btn-sm" for="file-vicetrace">
-            Bind ViceTrace.log
+            <span data-i18n="btn_bind_vicetrace">Bind ViceTrace.log</span>
             <input type="file" id="file-vicetrace" accept=".log,.txt" hidden />
           </label>
         </div>
@@ -391,8 +398,83 @@
           <span class="obs-overlay-label" data-i18n="setup_obs_label">OBS / Streamer Widget URL (Transparent Browser Source)</span>
           <div class="setup-input-row">
             <input type="text" id="obs-overlay-url" readonly value="http://127.0.0.1:8080/overlay" />
-            <button type="button" class="btn btn-sm" id="btn-copy-obs-url">Copy</button>
-            <a class="btn btn-sm" href="/overlay" target="_blank" rel="noopener">Open</a>
+            <button type="button" class="btn btn-sm" id="btn-copy-obs-url" data-i18n="btn_copy">Copy</button>
+            <a class="btn btn-sm" href="/overlay" target="_blank" rel="noopener" data-i18n="btn_open">Open</a>
+          </div>
+        </div>
+
+        <div class="obs-overlay-row">
+          <span class="obs-overlay-label" data-i18n="setup_map_overlay_label">Transparent Map Overlay URL (Over Game Map / OBS)</span>
+          <div class="setup-input-row">
+            <input type="text" id="map-overlay-url" readonly value="http://127.0.0.1:8080/map-overlay" />
+            <button type="button" class="btn btn-sm" id="btn-copy-map-overlay-url" data-i18n="btn_copy">Copy</button>
+            <a class="btn btn-sm" href="/map-overlay" target="_blank" rel="noopener" data-i18n="btn_open">Open</a>
+          </div>
+        </div>
+
+        <div class="obs-overlay-row">
+          <span class="obs-overlay-label" data-i18n="setup_collection_url_label">Collection Album — Standalone 2nd Screen URL</span>
+          <div class="setup-input-row">
+            <input type="text" id="collection-url" readonly value="http://127.0.0.1:8080/collection" />
+            <button type="button" class="btn btn-sm" id="btn-copy-collection-url" data-i18n="btn_copy">Copy</button>
+            <a class="btn btn-sm" href="/collection" target="_blank" rel="noopener" data-i18n="btn_open">Open</a>
+          </div>
+        </div>
+
+        <div class="notif-settings-card" id="notif-settings-card">
+          <div class="notif-settings-head">
+            <strong data-i18n="setup_notif_title">Live Notifications Overlay</strong>
+            <label class="notif-inline-check">
+              <input type="checkbox" id="chk-notif-enabled" checked />
+              <span data-i18n="setup_notif_enabled">Enabled</span>
+            </label>
+          </div>
+          <div class="notif-settings-grid">
+            <label class="notif-field">
+              <span data-i18n="setup_notif_pos">Position</span>
+              <select id="sel-notif-position" class="select-input select-sm">
+                <option value="top-right" data-i18n="notif_pos_tr">Top-Right</option>
+                <option value="top-left" data-i18n="notif_pos_tl">Top-Left</option>
+                <option value="bottom-right" data-i18n="notif_pos_br">Bottom-Right</option>
+                <option value="bottom-left" data-i18n="notif_pos_bl">Bottom-Left</option>
+              </select>
+            </label>
+            <label class="notif-field">
+              <span data-i18n="setup_notif_size">Size</span>
+              <select id="sel-notif-size" class="select-input select-sm">
+                <option value="small" data-i18n="notif_size_s">Small</option>
+                <option value="medium" data-i18n="notif_size_m" selected>Medium</option>
+                <option value="large" data-i18n="notif_size_l">Large</option>
+              </select>
+            </label>
+            <label class="notif-field">
+              <span data-i18n="setup_notif_duration">Duration</span>
+              <select id="sel-notif-duration" class="select-input select-sm">
+                <option value="3000">3s</option>
+                <option value="5000" selected>5s</option>
+                <option value="7000">7s</option>
+                <option value="10000">10s</option>
+              </select>
+            </label>
+          </div>
+          <div class="notif-settings-toggles">
+            <label class="notif-inline-check">
+              <input type="checkbox" id="chk-notif-sound" checked />
+              <span data-i18n="setup_notif_sound">Sound chime</span>
+            </label>
+            <label class="notif-inline-check">
+              <input type="checkbox" id="chk-notif-complete" checked />
+              <span data-i18n="setup_notif_complete">Collection 100% banner</span>
+            </label>
+          </div>
+          <div class="setup-actions-row">
+            <button type="button" class="btn btn-sm" id="btn-notif-test" data-i18n="btn_notif_test">Test Discovery</button>
+            <button type="button" class="btn btn-sm" id="btn-notif-test-complete" data-i18n="btn_notif_test_100">Test 100%</button>
+          </div>
+          <div class="setup-input-row">
+            <input type="text" id="notif-overlay-url" readonly value="http://127.0.0.1:8080/notifications" />
+            <button type="button" class="btn btn-sm" id="btn-copy-notif-url" data-i18n="btn_copy">Copy</button>
+            <a class="btn btn-sm" href="/notifications" target="_blank" rel="noopener" data-i18n="btn_open">Open</a>
           </div>
         </div>
 
@@ -413,19 +495,19 @@
   <div class="modal-backdrop hidden" id="qr-modal" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h3 id="qr-modal-title">📱 Second-Screen Phone / Tablet Mode</h3>
+        <h3 id="qr-modal-title" data-i18n="qr_modal_title">📱 Second-Screen Phone / Tablet Mode</h3>
         <button class="btn-icon" id="btn-qr-close" aria-label="Close">×</button>
       </div>
       <div class="modal-body qr-modal-body">
-        <p class="modal-desc">
+        <p class="modal-desc" data-i18n="qr_modal_desc">
           Scan this QR code or open the address below on any phone, tablet, or second PC connected to the same Wi-Fi network.
         </p>
         <div class="qr-box">
           <img id="phone-qr-img" alt="LAN QR Code" width="200" height="200" />
         </div>
         <div class="qr-url-row">
-          <a id="phone-lan-url" href="#" target="_blank" rel="noopener">Detecting LAN IP…</a>
-          <button class="btn btn-sm" id="btn-copy-lan-url">Copy URL</button>
+          <a id="phone-lan-url" href="#" target="_blank" rel="noopener" data-i18n="qr_detecting">Detecting LAN IP…</a>
+          <button class="btn btn-sm" id="btn-copy-lan-url" data-i18n="btn_copy_url">Copy URL</button>
         </div>
         <ul class="lan-list" id="phone-lan-list"></ul>
       </div>
@@ -436,26 +518,26 @@
   <div class="modal-backdrop hidden" id="folder-picker-modal" role="dialog" aria-modal="true" aria-labelledby="folder-picker-title">
     <div class="modal-card modal-card-lg fp-modal-card">
       <div class="modal-header">
-        <h3 id="folder-picker-title">Select Folder</h3>
+        <h3 id="folder-picker-title" data-i18n="fp_title">Select Folder</h3>
         <button class="btn-icon" id="btn-fp-close" aria-label="Close">×</button>
       </div>
       <div class="modal-body">
         <div class="fp-drives-bar" id="fp-drives"></div>
         <div class="fp-path-bar">
-          <button type="button" class="btn btn-sm" id="btn-fp-up" title="Parent folder">⬆ Up</button>
+          <button type="button" class="btn btn-sm" id="btn-fp-up" data-i18n="fp_up" title="Parent folder">⬆ Up</button>
           <input type="text" id="fp-path-input" placeholder="C:\Games\VODKA" autocomplete="off" />
-          <button type="button" class="btn btn-sm" id="btn-fp-go">Go</button>
+          <button type="button" class="btn btn-sm" id="btn-fp-go" data-i18n="fp_go">Go</button>
         </div>
         <div class="fp-current-badges" id="fp-current-badges"></div>
         <div class="fp-list" id="fp-list">
-          <div class="empty-hint">Loading folders…</div>
+          <div class="empty-hint" data-i18n="fp_loading">Loading folders…</div>
         </div>
       </div>
       <div class="modal-footer fp-footer">
-        <button type="button" class="btn btn-sm" id="btn-fp-native" title="Try native Windows Open File dialog">🪟 Windows Dialog</button>
+        <button type="button" class="btn btn-sm" id="btn-fp-native" data-i18n="fp_win_dialog" title="Try native Windows Open File dialog">🪟 Windows Dialog</button>
         <div class="fp-footer-right">
-          <button type="button" class="btn btn-sm" id="btn-fp-cancel">Cancel</button>
-          <button type="button" class="btn btn-sm btn-accent" id="btn-fp-select">✓ Select This Folder</button>
+          <button type="button" class="btn btn-sm" id="btn-fp-cancel" data-i18n="fp_cancel">Cancel</button>
+          <button type="button" class="btn btn-sm btn-accent" id="btn-fp-select" data-i18n="fp_select_folder">✓ Select This Folder</button>
         </div>
       </div>
     </div>
@@ -491,7 +573,7 @@
           <div class="upd-progress-track">
             <div class="upd-progress-fill" id="upd-progress-bar" style="width: 0%"></div>
           </div>
-          <div class="upd-status-text" id="upd-status-text">Preparing…</div>
+          <div class="upd-status-text" id="upd-status-text" data-i18n="upd_preparing">Preparing…</div>
         </div>
         <div class="upd-error-box hidden" id="upd-error-box"></div>
       </div>

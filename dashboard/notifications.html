@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LootGoblin Live Notifications</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      color: #f4f7ff;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .notif-stage {
+      position: fixed;
+      inset: 0;
+      padding: 20px;
+      display: flex;
+      pointer-events: none;
+    }
+    .notif-stage[data-position="top-right"]    { justify-content: flex-end;   align-items: flex-start; }
+    .notif-stage[data-position="top-left"]     { justify-content: flex-start; align-items: flex-start; }
+    .notif-stage[data-position="bottom-right"] { justify-content: flex-end;   align-items: flex-end; }
+    .notif-stage[data-position="bottom-left"]  { justify-content: flex-start; align-items: flex-end; }
+
+    .notif-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 370px;
+      max-width: calc(100vw - 40px);
+      transform-origin: top right;
+      transition: transform 0.2s ease;
+    }
+    .notif-stage[data-position="top-left"] .notif-stack     { transform-origin: top left; }
+    .notif-stage[data-position="bottom-right"] .notif-stack { transform-origin: bottom right; flex-direction: column-reverse; }
+    .notif-stage[data-position="bottom-left"] .notif-stack  { transform-origin: bottom left; flex-direction: column-reverse; }
+
+    .notif-stage[data-size="small"] .notif-stack  { transform: scale(0.84); }
+    .notif-stage[data-size="medium"] .notif-stack { transform: scale(1); }
+    .notif-stage[data-size="large"] .notif-stack  { transform: scale(1.18); }
+
+    .notif-card {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(43, 32, 52, 0.96), rgba(56, 41, 64, 0.94));
+      border: 1px solid rgba(255, 121, 174, 0.55);
+      box-shadow: 0 14px 34px rgba(18, 10, 24, 0.65), 0 0 22px rgba(255, 121, 174, 0.16);
+      backdrop-filter: blur(10px);
+      opacity: 0;
+      transform: translateX(36px) scale(0.96);
+      transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow: hidden;
+    }
+    .notif-stage[data-position$="-left"] .notif-card {
+      transform: translateX(-36px) scale(0.96);
+    }
+    .notif-card.is-visible {
+      opacity: 1;
+      transform: translateX(0) scale(1);
+    }
+    .notif-card.is-leaving {
+      opacity: 0;
+      transform: translateY(-10px) scale(0.95);
+    }
+
+    .notif-card.is-complete {
+      background: linear-gradient(135deg, rgba(54, 34, 24, 0.97), rgba(43, 32, 52, 0.95));
+      border-color: rgba(255, 183, 3, 0.78);
+      box-shadow: 0 14px 36px rgba(18, 10, 24, 0.68), 0 0 26px rgba(255, 183, 3, 0.24);
+    }
+
+    .notif-thumb {
+      width: 64px;
+      height: 64px;
+      flex: 0 0 64px;
+      border-radius: 10px;
+      background: rgba(30, 22, 39, 0.75);
+      border: 1px solid rgba(255, 121, 174, 0.28);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+    }
+    .notif-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .notif-card.is-complete .notif-thumb {
+      border-color: rgba(255, 183, 3, 0.6);
+      background: rgba(255, 183, 3, 0.14);
+    }
+
+    .notif-body {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .notif-kicker {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #ff79ae;
+    }
+    .notif-card.is-complete .notif-kicker {
+      color: #ffb703;
+    }
+    .notif-count {
+      font-variant-numeric: tabular-nums;
+      color: #f5bdd9;
+      font-weight: 700;
+    }
+    .notif-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #f2f5ff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .notif-bar-track {
+      margin-top: 3px;
+      height: 5px;
+      width: 100%;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+    .notif-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #ff79ae, #2ef2a5);
+      transition: width 0.45s ease;
+    }
+    .notif-card.is-complete .notif-bar-fill {
+      background: linear-gradient(90deg, #ffb703, #ffe5ef);
+    }
+  </style>
+</head>
+<body>
+  <div id="notif-stage" class="notif-stage" data-position="top-right" data-size="medium">
+    <div id="notif-stack" class="notif-stack" aria-live="polite"></div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const stage = document.getElementById('notif-stage');
+      const stack = document.getElementById('notif-stack');
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('overlay') === 'win32') {
+        document.documentElement.style.setProperty('background', '#010203', 'important');
+        document.body.style.setProperty('background', '#010203', 'important');
+      }
+      let lang = (params.get('lang') || localStorage.getItem('lootgoblin_lang') || 'en') === 'ru' ? 'ru' : 'en';
+      window.addEventListener('storage', (ev) => {
+        if (ev.key === 'lootgoblin_lang' && (ev.newValue === 'ru' || ev.newValue === 'en') && !params.get('lang')) {
+          lang = ev.newValue;
+        }
+      });
+
+      let config = {
+        enabled: true,
+        position: 'top-right',
+        size: 'medium',
+        durationMs: 5000,
+        sound: true,
+        collectionComplete: true,
+      };
+      let audioCtx = null;
+      let activeCount = 0;
+      const MAX_VISIBLE = 3;
+      const queue = [];
+
+      function applyConfig(next) {
+        if (!next || typeof next !== 'object') return;
+        config = { ...config, ...next };
+        stage.dataset.position = config.position || 'top-right';
+        stage.dataset.size = config.size || 'medium';
+      }
+
+      function playChime(isComplete) {
+        if (!config.sound) return;
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+          const now = audioCtx.currentTime;
+          const notes = isComplete ? [523.25, 659.25, 783.99, 1046.5] : [587.33, 880];
+          notes.forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = isComplete ? 'triangle' : 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.085);
+            gain.gain.setValueAtTime(0.0001, now + idx * 0.085);
+            gain.gain.exponentialRampToValueAtTime(isComplete ? 0.11 : 0.08, now + idx * 0.085 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.085 + 0.28);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + idx * 0.085);
+            osc.stop(now + idx * 0.085 + 0.3);
+          });
+        } catch {
+          // ignore autoplay audio restrictions in un-interacted browser sources
+        }
+      }
+
+      function pumpQueue() {
+        while (activeCount < MAX_VISIBLE && queue.length > 0) {
+          showCard(queue.shift());
+        }
+      }
+
+      function showCard(ev) {
+        activeCount += 1;
+        const isComplete = ev.kind === 'collection_complete';
+        const card = document.createElement('article');
+        card.className = `notif-card${isComplete ? ' is-complete' : ''}`;
+
+        const thumb = document.createElement('div');
+        thumb.className = 'notif-thumb';
+        if (ev.image) {
+          const img = document.createElement('img');
+          img.src = ev.image;
+          img.alt = ev.title || '';
+          img.onerror = () => {
+            thumb.textContent = isComplete ? '🏆' : '★';
+          };
+          thumb.appendChild(img);
+        } else {
+          thumb.textContent = isComplete ? '🏆' : '✓';
+        }
+
+        const body = document.createElement('div');
+        body.className = 'notif-body';
+
+        const kicker = document.createElement('div');
+        kicker.className = 'notif-kicker';
+        const colLabel = (lang === 'ru' ? ev.collectionRu : ev.collectionEn) || ev.collectionEn || ev.category || '';
+        const kickerText = document.createElement('span');
+        kickerText.textContent = isComplete
+          ? (lang === 'ru' ? `🏆 Коллекция завершена · ${colLabel}` : `🏆 Collection Complete · ${colLabel}`)
+          : colLabel;
+
+        const countText = document.createElement('span');
+        countText.className = 'notif-count';
+        if (Number(ev.total) > 0) {
+          countText.textContent = `${ev.done} / ${ev.total}`;
+        }
+        kicker.append(kickerText, countText);
+
+        const title = document.createElement('div');
+        title.className = 'notif-title';
+        title.textContent = isComplete
+          ? (lang === 'ru' ? `${colLabel} — 100%!` : `${colLabel} — 100%!`)
+          : (ev.title || ev.hash || '');
+
+        body.append(kicker, title);
+
+        if (Number(ev.total) > 0) {
+          const track = document.createElement('div');
+          track.className = 'notif-bar-track';
+          const fill = document.createElement('div');
+          fill.className = 'notif-bar-fill';
+          const pct = Math.max(0, Math.min(100, (Number(ev.done) / Number(ev.total)) * 100));
+          fill.style.width = `${pct.toFixed(1)}%`;
+          track.appendChild(fill);
+          body.appendChild(track);
+        }
+
+        card.append(thumb, body);
+        stack.appendChild(card);
+
+        requestAnimationFrame(() => {
+          card.classList.add('is-visible');
+        });
+        playChime(isComplete);
+
+        const duration = Math.max(2000, Number(config.durationMs) || 5000);
+        setTimeout(() => {
+          card.classList.remove('is-visible');
+          card.classList.add('is-leaving');
+          setTimeout(() => {
+            card.remove();
+            activeCount = Math.max(0, activeCount - 1);
+            pumpQueue();
+          }, 340);
+        }, duration);
+      }
+
+      function enqueue(ev) {
+        if (!ev || ev.type !== 'live_notification') return;
+        if (!config.enabled && !ev.isTest) return;
+        queue.push(ev);
+        pumpQueue();
+      }
+
+      async function boot() {
+        try {
+          const [res, ovRes] = await Promise.all([
+            fetch('/api/notifications/config', { cache: 'no-store' }),
+            fetch('/api/overlay/state', { cache: 'no-store' }).catch(() => null),
+          ]);
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.config) applyConfig(data.config);
+          }
+          if (ovRes && ovRes.ok) {
+            const ov = await ovRes.json();
+            if (!params.get('lang') && (ov?.config?.lang === 'ru' || ov?.config?.lang === 'en')) {
+              lang = ov.config.lang;
+            }
+          }
+        } catch {
+          // fallback to defaults
+        }
+
+        let wsPort = 8765;
+        try {
+          const healthRes = await fetch('/api/health', { cache: 'no-store' });
+          if (healthRes.ok) {
+            const h = await healthRes.json();
+            if (h && h.ports && h.ports.ws) wsPort = h.ports.ws;
+          }
+        } catch {
+          // fallback
+        }
+
+        const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+        const wsHost = location.hostname || '127.0.0.1';
+        const connectWs = () => {
+          const ws = new WebSocket(`${proto}://${wsHost}:${wsPort}`);
+          ws.onopen = () => {
+            ws.send(JSON.stringify({ type: 'get_state' }));
+          };
+          ws.onmessage = (e) => {
+            try {
+              const msg = JSON.parse(e.data);
+              if (msg.type === 'state_snapshot') {
+                if (msg.notificationConfig) applyConfig(msg.notificationConfig);
+                if (!params.get('lang') && (msg.overlayConfig?.lang === 'ru' || msg.overlayConfig?.lang === 'en')) {
+                  lang = msg.overlayConfig.lang;
+                }
+              } else if (msg.type === 'overlay_config' && !params.get('lang') && (msg.config?.lang === 'ru' || msg.config?.lang === 'en')) {
+                lang = msg.config.lang;
+              } else if (msg.type === 'notification_config' && msg.config) {
+                applyConfig(msg.config);
+              } else if (msg.type === 'live_notification') {
+                enqueue(msg);
+              }
+            } catch {
+              // ignore malformed messages
+            }
+          };
+          ws.onclose = () => {
+            setTimeout(connectWs, 2500);
+          };
+        };
+        connectWs();
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

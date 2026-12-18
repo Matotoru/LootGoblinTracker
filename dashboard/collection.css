@@ -17,7 +17,7 @@
   gap: clamp(24px,3vw,58px);
   height: clamp(44px,6vh,72px);
 }
-#screen-nav button, #gallery button {
+#screen-nav > button, #gallery button {
   appearance: none;
   background: none;
   border: none;
@@ -26,18 +26,18 @@
   font: inherit;
   cursor: pointer;
 }
-#screen-nav button, #gallery .album-back, #gallery .album-tab, #gallery h2, .album-title, .album-caption, .album-total {
+#screen-nav > button, #gallery .album-back, #gallery .album-tab, #gallery h2, .album-title, .album-caption, .album-total {
   font: 800 clamp(18px,1.52vw,34px)/1.12 var(--album-font);
   text-transform: uppercase;
   letter-spacing: .015em;
   font-stretch: condensed;
 }
-#screen-nav button {
+#screen-nav > button {
   position: relative;
   color: #ddd6df;
   transition: color .18s;
 }
-#screen-nav button::after {
+#screen-nav > button::after {
   content: '';
   position: absolute;
   inset: auto 0 15%;
@@ -46,9 +46,9 @@
   transform: scaleX(0);
   transition: transform .2s ease-out;
 }
-#screen-nav button:hover, #screen-nav button[aria-pressed=true] { color:var(--rose); }
-#screen-nav button[aria-pressed=true]::after { transform:scaleX(1); }
-#screen-nav button:disabled, #gallery button:disabled { opacity:.4; cursor:default; }
+#screen-nav > button:hover, #screen-nav > button[aria-pressed=true] { color:var(--rose); }
+#screen-nav > button[aria-pressed=true]::after { transform:scaleX(1); }
+#screen-nav > button:disabled, #gallery button:disabled { opacity:.4; cursor:default; }
 #app.gallery-open > :is(.topbar,.workspace,.mobile-bottom-nav), #gallery[hidden] {display:none!important;}
 #gallery {
   isolation:isolate;

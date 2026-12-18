@@ -2,15 +2,24 @@
 
 **English** · [Русский](README.ru.md)
 
-LootGoblin Tracker is a companion map and completion checklist for **GTA VI story mode on Windows**. It works with **VODKA** and **LARPCity**. Follow your character across Leonida, see what you missed in a neighborhood and send the next stop to the in-game GPS. You can start halfway through a playthrough by connecting your existing save.
+LootGoblin Tracker is a companion & native-overlay map and completion checklist for **Leonida story mode on Windows**. It works with **VODKA**, **LARPCity**, and **VIctory / Victory Suspect**. Follow your character across Leonida, see what you missed in a neighborhood and send the next stop to the in-game GPS. You can start halfway through a playthrough by connecting your existing save.
 
-[**Download v1.5.1 for Windows**](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.5.1/LootGoblinTracker-Portable.zip) · [Release notes](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report a problem](https://github.com/Matotoru/LootGoblinTracker/issues)
+[**Download Stable v1.5.1**](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.5.1/LootGoblinTracker-Portable.zip) · [**Download Beta v1.6.0-beta.1**](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.0-beta.1/LootGoblinTracker-Portable.zip) · [Release notes](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report a problem](https://github.com/Matotoru/LootGoblinTracker/issues)
+
+> **Release channels:** `v1.5.1` is the current **Stable** release (`main`). `v1.6.0-beta.1` is the **Beta** preview (`beta` branch) adding Native Overlay, Live Discovery Notifications, VIctory / Suspect support, expanded collectible auto-tracking and full EN/RU localization. Enable **Beta Update Notifications** in **Setup → Tools** to test beta builds in-app.
 
 ![Day map with player position, filters and chapter checklist](media/map.jpg)
 
+## Beta v1.6.0-beta.1 Preview Features
+
+- **Companion / Native mode switcher** *(Beta v1.6.0-beta.1)* — Toggle between **Companion** (side-by-side map & checklist) and **Native** in the top bar. **Native** puts a transparent, click-through GDI+ pin layer directly over the in-game map (showing automatically when you open the map in-game) with a left slide-out settings drawer, while moving the Collection Album to your second screen or tablet (`/collection` and `/map-overlay`).
+- **Live discovery notifications** *(Beta v1.6.0-beta.1)* — Pop-up banners above the game window (enabled by default, no extra browser windows required) showing the collection category, discovery photo/title, progress bar and 100% completion celebration, with corner, size, duration and sound settings in **Setup → Tools** and an OBS source (`/notifications`). Initial save loads and duplicates never spam alerts.
+- **Found checkmarks on the map** *(Beta v1.6.0-beta.1)* — Auto-tracked and manually marked pins stay on the map with green checkmarks so you can verify completed spots at a glance (or hide them anytime with **Hide found**).
+- **VIctory / Victory Suspect, 9 extra live collectibles, full EN/RU & reliability fixes** *(Beta v1.6.0-beta.1)* — Adds **VIctory / Suspect** (`mods\` + `bin\` + `%LOCALAPPDATA%\victory\data\7952987A` saves), auto-tracking for 9 more live collectible categories (yellow loot boxes, scoop containers, hidden packages, etc.), fixed 112 Ahol street art locations, 114/114 unique weapon photos + EN/RU hints, 276/280 Standout pins, uncompressed `/api/map/*-data` + `land.webp` fallback, WebSocket auto-port `8765–8774`, and full EN/RU translation across modals, overlays and tray menu.
+
 ## Plan a route through Leonida
 
-Search for a place or turn on just the categories you want. Hide found items, switch between day and night, add a note with a right-click or build a route with several stops. **Follow Player** lets you pan away while standing still and centers the map again when you move. You can turn the trail off in **Layers**.
+Search for a place or turn on just the categories you want. Hide found items, switch between day and night, add a note with a right-click or build a route with several stops. **Follow Player** lets you pan away while standing still and centers the map again when you move. You can turn the trail off in **Layers**. Map tiles also serve uncompressed binary data with automatic terrain fallback if a download manager or antivirus blocks `.bin.gz` assets.
 
 A gold diamond marks a Standout vehicle, a white circle marks an ordinary vehicle and a diamond with a question mark indicates an unverified location. **R**, **M** and **W** identify requests from Randy, Moses and Wyman. A pink shield with a star marks a unique weapon. The filters use the same symbols as the map.
 
@@ -22,9 +31,9 @@ Select **Waypoint** on a marker to send it to the game. Clear it manually or let
 
 Scroll through 15 categories with the mouse wheel. Open a category to compare discovered items in color with missing ones in grayscale. Cards include photos, directions, stats and map locations where available. Choose a location to set GPS directly from the album.
 
-- **280 Standout vehicles** each count once, even when they have several spawn points. A known variant can be recognized in the saved collection or garage. Driving a standard model does not unlock its variants.
-- **Unique weapons** have their own checklist. Seeing an item in a shop is insufficient to confirm ownership.
-- **125 flamingos** are covered alongside cards, publications, watches and other collectibles. Use **Progress** for game records and **Locations** for guide points.
+- **280 Standout vehicles** each count once, even when they have several spawn points (**276/280** pinned on the map). A known variant can be recognized in the saved collection or garage. Driving a standard model does not unlock its variants.
+- **114 unique weapons** have their own checklist, photos and bilingual RU/EN descriptions. Seeing an item in a shop is insufficient to confirm ownership.
+- **125 flamingos, 112 Ahol street art spots, cards, publications, watches and additional live-action collectibles** (including yellow loot boxes, scoop containers and hidden packages) are auto-tracked cleanly. Use **Progress** for game records and **Locations** for guide points.
 
 ![Standout vehicle gallery with stats and a GPS destination](media/vehicles.jpg)
 
@@ -48,15 +57,18 @@ Scroll through 15 categories with the mouse wheel. Open a category to compare di
 | --- | --- | --- |
 | VODKA | Folder containing `vodka.exe` | `data\7952987A` under the game folder |
 | LARPCity | `Larp` or `Larp\bin` | `%LOCALAPPDATA%\larp\data\7952987A` |
+| VIctory / Suspect | Game root (`mods\` or `bin\`) | `%LOCALAPPDATA%\victory\data\7952987A` |
 
 4. Install the plugin with the game closed. Under **Sync**, enable **Game sync** for the selected profile. For encrypted saves, select **Connect save import** and confirm the one-time download of reader data. Saves are read locally and remain unchanged.
 5. Start the game and load a story slot. Check the import status under **Sync**. If an item is missing, save the game and wait for the next check.
 
 ## Profiles, second screens and updates
 
-- Filters and manual marks are stored per profile in your browser. The tracker uses an available port from 8080 to 8089. Before switching browsers or ports, or updating the tracker, use **More → Export JSON**. Restore marks with **Import JSON**.
+- Full **English / Russian** localization across the dashboard, Setup wizard, Calibration, Phone QR, Folder Picker, browser overlays, native GDI+ drawer and Windows tray menu.
+- Filters and manual marks are stored per profile in your browser. If default port `8080` or WebSocket port `8765` is busy, the server automatically selects the next available port (`8080–8089` / `8765–8774`) and logs startup diagnostics to `server\startup.log`. Before switching browsers or ports, or updating the tracker, use **More → Export JSON** and restore with **Import JSON**.
 - Open **More → Phone** to view the map on another device on your network. Generating the QR code sends the local tracker URL to QRServer. Keep GPS, setup and calibration on the gaming PC. For OBS, copy the overlay URL from **Setup → Tools**.
 - Use **Tools** for diagnostics, application updates and map data updates. When updating manually, close the game and tracker, extract the complete ZIP and check the plugin status before restarting.
+- To **uninstall** completely, close the game and click **Setup → Plugin → Uninstall Plugin** (or run `Uninstall-Tracker.bat`). It removes only LootGoblin plugin files and automatically restores any `.lootgoblin.bak` backups. Then delete the portable folder (no registry entries are created).
 
 ## Mod compatibility
 
@@ -79,7 +91,7 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 
 LootGoblin Tracker includes an unofficial, independently modified version of Save Garage for map rendering and save reading. Its license and notices are included in the portable archive.
 
-- **Map and game data** — [Open GTA 6 Map](https://github.com/fbritoferreira/gta6), [GTA 6 Hash Database](https://github.com/NotHGM/gta6-hash-database), [duanhesen](https://github.com/duanhesen).
+- **Map and game data** — [Open Leonida Map](https://github.com/fbritoferreira/gta6), [Leonida Hash Database](https://github.com/NotHGM/gta6-hash-database), [duanhesen](https://github.com/duanhesen).
 - **Runtime and plugin tools** — [VODKA](https://github.com/skuza-oss/vodka), [ScriptHook VI](https://github.com/modpapi/scripthook-vi), [VISE](https://github.com/letilav0/VISE), [ViceHook](https://github.com/0x000NULL/vicehook), [OnlyMoisties](https://github.com/OnlyMoisties), [liam-mcelhaney122](https://github.com/liam-mcelhaney122).
 - **Browser interface and local server** — [Leaflet](https://leafletjs.com/), [Node.js](https://nodejs.org/), [ws](https://github.com/websockets/ws). The browser launch workflow was inspired by [phatnguyen-v1](https://github.com/phatnguyen-v1/totk-progress).
 

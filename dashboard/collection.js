@@ -607,7 +607,9 @@
         if (hint) info.append(element('p','album-acquisition',hint));
         if (row.entry?.textureSha256) info.append(element('small','',t('Из игрового справочника','In-game compendium')));
         if (row.entry?.scene) info.append(element('small','',t('Снимок места находки','Location screenshot')));
-        if (row.image?.startsWith('vehicles/')) info.append(element('small','',t('На фото базовая модель','Base model pictured')));
+        if (row.image?.startsWith('vehicles/') ||
+            (row.image?.startsWith('weapons/') && !/-(low-point|turnt|assassin|zodiac|mahi|rauls-|cockroach|cold-war|grx|clunker|kolt|star-spangled|mossy|redneck|kingfishers)-/.test(row.image)))
+          info.append(element('small','',t('На фото базовая модель','Base model pictured')));
         if (group.key === 'vehicles' && row.hash === '757c3544') {
           info.append(element('p','',t('Grotti Cheetah 1995 года с оформлением художника 1010. Награда за разгадку его загадок в Snapmatic.', 'A 1995 Grotti Cheetah customized by 1010. Solve the artist’s Snapmatic riddles to earn it.')));
         }

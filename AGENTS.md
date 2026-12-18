@@ -1,5 +1,7 @@
 # Project Agent Guidelines (LootGoblin Tracker)
 
+> **Project Context & Feature Inventory:** Read [CODEX_HANDOFF.md](CODEX_HANDOFF.md) for the complete architecture, implemented features, explicit user exclusions (no proximity auto-marking, no nearest-target button, Day/Night only, clean removable GPS waypoint), and release workflow.
+
 ## Mandatory Pre-Release Live QA Rule
 
 Before creating ANY release, pre-release, tag, portable ZIP, or declaring new features ready for testing, you MUST perform a full end-to-end live QA pass (never rely on unit tests or syntax checks alone):
@@ -22,4 +24,5 @@ Before creating ANY release, pre-release, tag, portable ZIP, or declaring new fe
    - Rebuild `dist\LootGoblinTracker-Portable.zip` via `.\scripts\build-release.ps1` and clean temporary staging folders.
    - Run Windows Defender CLI scan (`MpCmdRun.exe -Scan -ScanType 3 -DisableRemediation -File ...`) on the release ZIP, launcher EXE, and native `.asi` plugin (must report `found no threats.`).
    - Generate SHA-256 checksums (`SHA256SUMS.txt`).
+   - For every stable release and beta, update both `README.md` (English) and `README.ru.md` (Russian). Verify version numbers, download links, setup instructions, features and limitations against the build. Keep stable and beta capabilities clearly separated and check that both guides agree. Include both languages in GitHub release notes.
    - Ensure GitHub README and Release Notes contain **zero** references to external franchise titles requested to be omitted, credit `Matotoru`, `Antigravity`, and community open-source dependencies, and honor any explicit feature exclusions specified by the user.

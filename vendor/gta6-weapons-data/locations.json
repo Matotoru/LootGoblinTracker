@@ -49143,16 +49143,6 @@
         "screenshot": "screenshots/gta6-weapon-spawn-080.webp"
     },
     {
-        "id": "weapon-spawn-081",
-        "kind": "weapon",
-        "x": 312.5625,
-        "y": 411.1875,
-        "name": "Shotgun (Kingpin Bowling)",
-        "type": "Weapon pickup",
-        "description": "In the case on the pool table.",
-        "screenshot": null
-    },
-    {
         "id": "atm-194",
         "kind": "shop",
         "x": 308.1875,
@@ -49389,7 +49379,7 @@
         "y": 411.1875,
         "name": "Gutterball Moreland 850",
         "type": "Unique Weapon",
-        "description": "Unique pump action shotgun, looted during the Kingpin Bowling Illegal Operation in the abandoned bowling alley in Port Gellhorn.",
+        "description": "Unique pump action shotgun, looted during the Kingpin Bowling Illegal Operation in the abandoned bowling alley in Port Gellhorn. In the case on the pool table.",
         "screenshot": "screenshots/gta6-unique-weapon-002.webp"
     },
     {

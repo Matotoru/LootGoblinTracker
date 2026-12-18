@@ -13,7 +13,7 @@ $objDir = Join-Path $PSScriptRoot "build"
 New-Item -ItemType Directory -Force -Path $objDir | Out-Null
 $res = Join-Path $objDir "launcher.res"
 
-$cmd = "`"$vcvars`" >nul && rc.exe /nologo /fo`"$res`" `"$rc`" && cl.exe /nologo /std:c++17 /W4 /O2 /EHsc /DUNICODE /D_UNICODE `"$src`" `"$res`" /Fo`"$objDir\\`" /Fe`"$outExe`" /link /SUBSYSTEM:WINDOWS ws2_32.lib shell32.lib user32.lib"
+$cmd = "`"$vcvars`" >nul && rc.exe /nologo /fo`"$res`" `"$rc`" && cl.exe /nologo /utf-8 /std:c++17 /W4 /O2 /EHsc /DUNICODE /D_UNICODE `"$src`" `"$res`" /Fo`"$objDir\\`" /Fe`"$outExe`" /link /SUBSYSTEM:WINDOWS ws2_32.lib shell32.lib user32.lib gdi32.lib gdiplus.lib winhttp.lib winmm.lib"
 cmd.exe /c $cmd
 if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
 Write-Host "Built: $outExe"

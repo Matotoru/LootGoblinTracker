@@ -66,18 +66,19 @@ std::string serialize_telemetry_json(const TelemetrySample& sample) {
     const float z = sanitize_float(sample.pos.z);
     const float h = sanitize_float(sample.heading_rad);
 
-    char buf[256];
+    char buf[288];
     std::snprintf(
         buf,
         sizeof(buf),
         "{\"type\":\"telemetry\",\"ts\":%llu,\"pos\":{\"x\":%.4f,\"y\":%.4f,\"z\":%.4f},"
-        "\"heading_rad\":%.6f,\"in_vehicle\":%s,\"zone_hash\":\"0x%08X\"}",
+        "\"heading_rad\":%.6f,\"in_vehicle\":%s,\"map_open\":%s,\"zone_hash\":\"0x%08X\"}",
         static_cast<unsigned long long>(sample.ts_ms),
         static_cast<double>(x),
         static_cast<double>(y),
         static_cast<double>(z),
         static_cast<double>(h),
         sample.in_vehicle ? "true" : "false",
+        sample.map_open ? "true" : "false",
         sample.zone_hash);
     return std::string(buf);
 }
@@ -242,6 +243,131 @@ bool UdpTelemetrySender::send_telemetry(const TelemetrySample& sample) {
 
 bool UdpTelemetrySender::send_progress_update(const ProgressUpdateEvent& ev) {
     return send(serialize_progress_update_json(ev));
+}
+
+namespace {
+
+float hypot2d(const Vec3& a, const Vec3& b) noexcept {
+    const float dx = sanitize_float(a.x) - sanitize_float(b.x);
+    const float dy = sanitize_float(a.y) - sanitize_float(b.y);
+    return std::sqrt(dx * dx + dy * dy);
+}
+
+bool valid_world_pos(const Vec3& p) noexcept {
+    const float x = sanitize_float(p.x);
+    const float y = sanitize_float(p.y);
+    return std::hypot(x, y) >= 1.0f;
+}
+
+}  // namespace
+
+void LootContainerTracker::reset() noexcept {
+    has_active_ = false;
+    active_lo_ = 0;
+    active_hi_ = 0;
+    active_pos_ = {};
+    active_since_ms_ = 0;
+    active_emitted_ = false;
+    last_emit_ms_ = 0;
+    last_emit_pos_ = {};
+    has_last_emit_ = false;
+    emitted_cursor_ = 0;
+    emitted_count_ = 0;
+}
+
+bool LootContainerTracker::was_entity_emitted(uint64_t lo, uint64_t hi) const noexcept {
+    for (size_t i = 0; i < emitted_count_; ++i) {
+        if (emitted_lo_[i] == lo && emitted_hi_[i] == hi) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void LootContainerTracker::remember_entity(uint64_t lo, uint64_t hi) noexcept {
+    emitted_lo_[emitted_cursor_] = lo;
+    emitted_hi_[emitted_cursor_] = hi;
+    emitted_cursor_ = (emitted_cursor_ + 1) % kMaxRememberedEntities;
+    if (emitted_count_ < kMaxRememberedEntities) {
+        ++emitted_count_;
+    }
+}
+
+bool LootContainerTracker::try_emit(
+    uint64_t now_ms,
+    uint64_t lo,
+    uint64_t hi,
+    const Vec3& pos,
+    LootCompletionEvent& out_ev) noexcept {
+    if ((lo == 0ULL && hi == 0ULL) || !valid_world_pos(pos)) return false;
+    if (was_entity_emitted(lo, hi)) return false;
+    if (has_last_emit_ && now_ms >= last_emit_ms_ && (now_ms - last_emit_ms_) < 5000ULL &&
+        hypot2d(pos, last_emit_pos_) < 2.5f) {
+        return false;
+    }
+
+    remember_entity(lo, hi);
+    has_last_emit_ = true;
+    last_emit_ms_ = now_ms;
+    last_emit_pos_ = pos;
+    out_ev.pos = Vec3{sanitize_float(pos.x), sanitize_float(pos.y), sanitize_float(pos.z), 0.0f};
+    out_ev.ts_ms = now_ms;
+    return true;
+}
+
+bool LootContainerTracker::update(
+    uint64_t now_ms,
+    const Vec3& player_pos,
+    bool has_target,
+    uint64_t target_lo,
+    uint64_t target_hi,
+    const Vec3& target_pos,
+    bool has_fully_looted_native,
+    bool is_fully_looted,
+    LootCompletionEvent& out_ev) noexcept {
+    const bool target_valid = has_target && (target_lo != 0ULL || target_hi != 0ULL) &&
+                              valid_world_pos(target_pos) &&
+                              (!valid_world_pos(player_pos) || hypot2d(target_pos, player_pos) <= 12.0f);
+
+    if (!target_valid) {
+        bool emitted = false;
+        if (has_active_ && !active_emitted_ && !has_fully_looted_native &&
+            now_ms >= active_since_ms_ && (now_ms - active_since_ms_) >= 400ULL &&
+            (!valid_world_pos(player_pos) || hypot2d(active_pos_, player_pos) <= 6.0f)) {
+            emitted = try_emit(now_ms, active_lo_, active_hi_, active_pos_, out_ev);
+        }
+        has_active_ = false;
+        active_lo_ = 0;
+        active_hi_ = 0;
+        active_emitted_ = false;
+        return emitted;
+    }
+
+    if (!has_active_ || active_lo_ != target_lo || active_hi_ != target_hi) {
+        bool handoff_emitted = false;
+        if (has_active_ && !active_emitted_ && !has_fully_looted_native &&
+            now_ms >= active_since_ms_ && (now_ms - active_since_ms_) >= 400ULL &&
+            (!valid_world_pos(player_pos) || hypot2d(active_pos_, player_pos) <= 6.0f)) {
+            handoff_emitted = try_emit(now_ms, active_lo_, active_hi_, active_pos_, out_ev);
+        }
+        has_active_ = true;
+        active_lo_ = target_lo;
+        active_hi_ = target_hi;
+        active_pos_ = target_pos;
+        active_since_ms_ = now_ms;
+        active_emitted_ = false;
+        if (handoff_emitted) {
+            return true;
+        }
+    } else {
+        active_pos_ = target_pos;
+    }
+
+    if (has_fully_looted_native && is_fully_looted && !active_emitted_) {
+        active_emitted_ = true;
+        return try_emit(now_ms, active_lo_, active_hi_, active_pos_, out_ev);
+    }
+    return false;
 }
 
 }  // namespace lootgoblin

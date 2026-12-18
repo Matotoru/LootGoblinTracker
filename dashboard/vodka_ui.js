@@ -46,7 +46,7 @@
   }
 
   function applyRuntimeModeUI(mode) {
-    currentRuntimeMode = mode === 'larpcity' ? 'larpcity' : 'vodka';
+    currentRuntimeMode = mode === 'larpcity' ? 'larpcity' : (mode === 'victory' ? 'victory' : 'vodka');
     document.querySelectorAll('#runtime-mode-switcher [data-runtime-mode]').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-runtime-mode') === currentRuntimeMode);
     });
@@ -56,17 +56,22 @@
     const deployBtn = document.getElementById('btn-vodka-deploy');
 
     const larp = currentRuntimeMode === 'larpcity';
-    const name = larp ? 'LARPCity' : 'VODKA';
-    labelEl.textContent = text('Folder with ', 'Папка с ') + (larp ? 'larp.exe (Larp / bin)' : 'vodka.exe');
-    vodkaInput.placeholder = larp ? 'C:\\Games\\Larp' : 'C:\\Games\\VODKA';
-    saveInput.placeholder = larp ? '%LOCALAPPDATA%\\larp\\data\\7952987A' : 'C:\\Games\\data\\7952987A';
+    const victory = currentRuntimeMode === 'victory';
+    const name = victory ? 'VIctory / Suspect' : (larp ? 'LARPCity' : 'VODKA');
+    labelEl.textContent = victory
+      ? text('Folder with victory.exe / suspect.exe or mods\\', 'Папка VIctory / Suspect (с victory.exe / suspect.exe или mods\\)')
+      : (text('Folder with ', 'Папка с ') + (larp ? 'larp.exe (Larp / bin)' : 'vodka.exe'));
+    vodkaInput.placeholder = victory ? '%LOCALAPPDATA%\\victory' : (larp ? 'C:\\Games\\Larp' : 'C:\\Games\\VODKA');
+    saveInput.placeholder = victory ? '%LOCALAPPDATA%\\victory\\data\\7952987A' : (larp ? '%LOCALAPPDATA%\\larp\\data\\7952987A' : 'C:\\Games\\data\\7952987A');
     deployBtn.textContent = text('Install plugin for ', 'Установить плагин для ') + name;
   }
 
   function renderBadges(detected, pluginSync = null) {
     const host = document.getElementById('vodka-status-pills');
     if (!host || !detected) return;
-    const isLarp = (detected.runtimeMode || currentRuntimeMode) === 'larpcity';
+    const mode = detected.runtimeMode || currentRuntimeMode;
+    const isLarp = mode === 'larpcity';
+    const isVictory = mode === 'victory';
     const deploy = document.getElementById('btn-vodka-deploy');
     const pause = document.getElementById('btn-plugin-pause');
     const warning = document.getElementById('plugin-compatibility');
@@ -94,14 +99,16 @@
     deploy.dataset.vise = String(detected.viaVise);
     deploy.disabled = !!(detected.bridgeConflict || detected.proxyConflict || detected.customPlugins || detected.pluginPaused);
     deploy.textContent = detected.viaVise ? text('Install via VISE','Установить через VISE') :
-      text('Install plugin for ', 'Установить плагин для ') + (isLarp ? 'LARPCity' : 'VODKA');
+      text('Install plugin for ', 'Установить плагин для ') + (isVictory ? 'VIctory / Suspect' : (isLarp ? 'LARPCity' : 'VODKA'));
     pause.hidden = !detected.asiInstalled && !detected.pluginPaused;
     pause.dataset.paused = String(detected.pluginPaused);
     pause.textContent = detected.pluginPaused ? text('Resume plugin','Включить плагин') :
       text('Pause plugin','Приостановить плагин');
     const lockedPending = Boolean(pluginSync && pluginSync.status === 'locked');
     const asiWarnText = detected.asiInstalled && detected.pluginOutdated
-      ? (lockedPending ? 'Auto-update pending (close game)' : 'Outdated — click Install Plugin!')
+      ? (lockedPending
+        ? text('Auto-update pending (close game)', 'Ожидает обновления (закройте игру)')
+        : text('Outdated — click Install Plugin!', 'Устарел — нажмите «Установить плагин»'))
       : undefined;
     const pills = isLarp
       ? [
@@ -110,13 +117,22 @@
           { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
           { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: asiWarnText },
         ]
-      : [
-          { label: 'vodka.exe', ok: detected.vodkaExeExists },
-          { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
-          { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: asiWarnText },
-          { label: 'VISE .luau', ok: detected.viseInstalled },
-          { label: 'LARP_NO_MODS', ok: !detected.larpNoMods, warnText: detected.larpNoMods ? 'BLOCKED (=1)' : 'OK' },
-        ];
+      : isVictory
+        ? [
+            { label: 'victory.exe / suspect.exe', ok: detected.victoryExeExists },
+            ...(detected.runnerLayout
+              ? [{ label: detected.viaVise ? 'VISE' : 'xinput1_4.dll', ok: detected.proxyDllInstalled || detected.viaVise }]
+              : [{ label: text('mods\\ layout', 'папка mods\\'), ok: !detected.runnerLayout && detected.victoryExeExists }]),
+            { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
+            { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: asiWarnText },
+          ]
+        : [
+            { label: 'vodka.exe', ok: detected.vodkaExeExists },
+            { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
+            { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: asiWarnText },
+            { label: 'VISE .luau', ok: detected.viseInstalled },
+            { label: 'LARP_NO_MODS', ok: !detected.larpNoMods, warnText: detected.larpNoMods ? 'BLOCKED (=1)' : 'OK' },
+          ];
     host.innerHTML = pills
       .map(
         (p) =>
@@ -131,10 +147,11 @@
     const btn = document.getElementById('btn-mock-toggle');
     if (!btn) return;
     btn.classList.toggle('btn-demo-active', Boolean(running));
-    btn.textContent = running ? '■ Stop Demo' : '▶ Demo';
+    btn.dataset.i18n = running ? 'btn_demo_stop' : 'btn_demo';
+    btn.textContent = window.LootI18n.t(btn.dataset.i18n);
     btn.title = running
-      ? 'Stop simulated Leonida player telemetry'
-      : 'Start simulated Leonida player telemetry (test without launching GTA VI)';
+      ? text('Stop simulated Leonida player telemetry', 'Остановить демо-телеметрию игрока по Леониде')
+      : text('Start simulated Leonida player telemetry', 'Запустить демо-телеметрию игрока по Леониде');
   }
 
   function showSaveStatus(status) {
@@ -166,6 +183,34 @@
     const obsInput = document.getElementById('obs-overlay-url');
     if (obsInput) {
       obsInput.value = `${window.location.origin}/overlay`;
+    }
+    const notifUrlInput = document.getElementById('notif-overlay-url');
+    if (notifUrlInput) {
+      notifUrlInput.value = `${window.location.origin}/notifications`;
+    }
+    const mapOvInput = document.getElementById('map-overlay-url');
+    if (mapOvInput) {
+      mapOvInput.value = `${window.location.origin}/map-overlay`;
+    }
+    const colInput = document.getElementById('collection-url');
+    if (colInput) {
+      colInput.value = `${window.location.origin}/collection`;
+    }
+    const notifRes = await apiJson('/api/notifications/config');
+    if (notifRes.ok && notifRes.data && notifRes.data.config) {
+      const nc = notifRes.data.config;
+      const en = document.getElementById('chk-notif-enabled');
+      const snd = document.getElementById('chk-notif-sound');
+      const cmp = document.getElementById('chk-notif-complete');
+      const pos = document.getElementById('sel-notif-position');
+      const sz = document.getElementById('sel-notif-size');
+      const dur = document.getElementById('sel-notif-duration');
+      if (en) en.checked = Boolean(nc.enabled);
+      if (snd) snd.checked = Boolean(nc.sound);
+      if (cmp) cmp.checked = Boolean(nc.collectionComplete);
+      if (pos && nc.position) pos.value = nc.position;
+      if (sz && nc.size) sz.value = nc.size;
+      if (dur && nc.durationMs) dur.value = String(nc.durationMs);
     }
     return data;
   }
@@ -250,8 +295,15 @@
       gameDir:fields[1].value.trim(), saveDir:fields[2].value.trim()});
     let step = 0, saved = '', autoSearch = false, busy = false, pluginReady = false, timer;
     const dirty = () => saved && saved !== JSON.stringify(readPaths());
-    const ready = d => d.asiInstalled && !d.pluginOutdated && d.shviDllInstalled &&
-      (d.runtimeMode === 'larpcity' ? d.larpExeExists && (d.proxyDllInstalled || d.viaVise) : d.vodkaExeExists && !d.larpNoMods);
+    const ready = d => Boolean(
+      d && d.asiInstalled && !d.pluginOutdated && d.shviDllInstalled && (
+        d.runtimeMode === 'larpcity'
+          ? d.larpExeExists && (d.proxyDllInstalled || d.viaVise)
+          : d.runtimeMode === 'victory'
+            ? d.victoryExeExists && (!d.runnerLayout || d.proxyDllInstalled || d.viaVise)
+            : d.vodkaExeExists && !d.larpNoMods
+      )
+    );
     function refreshControls() {
       back.disabled = busy || step === 0;
       next.disabled = busy || (!saved && step < 3);
@@ -300,8 +352,8 @@
       setupModal.classList.remove('hidden');
       document.getElementById('vodka-modal-title').textContent = text('Setup','Настройка');
       for (const el of setupModal.querySelectorAll('[data-wiz]')) el.textContent = text(...wizardText[el.dataset.wiz]);
-      document.getElementById('btn-vodka-diagnose').textContent = text('Run diagnostics','Диагностика');
-      document.getElementById('btn-update-mapdata').textContent = text('Update map data','Обновить данные карты');
+      document.getElementById('btn-vodka-diagnose').textContent = window.LootI18n.t('btn_diagnose');
+      document.getElementById('btn-update-mapdata').textContent = window.LootI18n.t('btn_update_mapdata');
       busy=true;
       page(0);
       setupModal.querySelector('.modal-body').inert=true;
@@ -340,6 +392,7 @@
         const errors = {
           'vodka.exe':text('Choose the folder containing vodka.exe.', 'Выберите папку с vodka.exe.'),
           'larp.exe':text('Choose the Larp folder or its bin folder.', 'Выберите папку Larp или Larp/bin.'),
+          'victory.exe / suspect.exe':text('Choose the VIctory / Suspect folder (with victory.exe, suspect.exe, bin\\, or mods\\).', 'Выберите папку VIctory / Suspect (с victory.exe, suspect.exe, bin\\ или mods\\).'),
           gameDir:text('Game folder not found.', 'Папка игры не найдена.'),
           saveDir:text('Save folder not found.', 'Папка сохранений не найдена.')
         };
@@ -375,9 +428,9 @@
         if (!urlEl || !urlEl.textContent) return;
         try {
           await navigator.clipboard.writeText(urlEl.textContent);
-          copyUrlBtn.textContent = 'Copied!';
+          copyUrlBtn.textContent = window.LootI18n.t('btn_copied');
           setTimeout(() => {
-            copyUrlBtn.textContent = 'Copy URL';
+            copyUrlBtn.textContent = window.LootI18n.t('btn_copy_url');
           }, 1500);
         } catch {
           // ignore
@@ -476,7 +529,7 @@
     function openFolderPicker(targetId, title, initialPath) {
       if (!fpModal) return;
       fpState.targetId = targetId;
-      const runtime = currentRuntimeMode === 'larpcity' ? 'LARPCity' : 'VODKA';
+      const runtime = currentRuntimeMode === 'larpcity' ? 'LARPCity' : (currentRuntimeMode === 'victory' ? 'VIctory / Suspect' : 'VODKA');
       const names = {
         'input-vodka-dir': text(runtime + ' folder','Папка ' + runtime),
         'input-save-dir': text('Story saves · 7952987A','Сюжетные сохранения · 7952987A'),
@@ -487,7 +540,7 @@
       document.getElementById('btn-fp-go').textContent = text('Go','Перейти');
       document.getElementById('btn-fp-native').textContent = text('Windows Dialog','Окно Windows');
       document.getElementById('btn-fp-cancel').textContent = text('Cancel','Отмена');
-      document.getElementById('btn-fp-select').textContent = text('Select This Folder','Выбрать папку');
+      document.getElementById('btn-fp-select').textContent = window.LootI18n.t('fp_select_folder');
       if (fpTitle) fpTitle.textContent = fpState.title;
       fpModal.classList.remove('hidden');
       loadFolderPickerDir(initialPath || '');
@@ -594,7 +647,10 @@
         busy=true;
         refreshControls();
         deployBtn.disabled = true;
-        setOutput(`Installing auto_tracker.asi & ScriptHook VI runtime (${currentRuntimeMode.toUpperCase()})…`);
+        setOutput(text(
+          `Installing auto_tracker.asi & ScriptHook VI runtime (${currentRuntimeMode.toUpperCase()})…`,
+          `Установка auto_tracker.asi и среды ScriptHook VI (${currentRuntimeMode.toUpperCase()})…`
+        ));
         const { ok, data } = await apiJson('/api/vodka/deploy', {
           method: 'POST',
           body: JSON.stringify({ vodkaDir, runtimeMode: currentRuntimeMode, mode: 'all', useVise }),
@@ -606,7 +662,7 @@
           renderBadges(data.env.detected);
         }
         refreshControls();
-        setOutput(data.output || data.error || (ok ? 'Plugin installed!' : 'Deploy failed'), !ok || !data.ok);
+        setOutput(data.output || data.error || (ok ? text('Plugin installed!', 'Плагин установлен!') : text('Deploy failed', 'Ошибка установки')), !ok || !data.ok);
       });
     }
 
@@ -618,29 +674,37 @@
         const gameDir = document.getElementById('input-game-dir')?.value || '';
         const saveDir = document.getElementById('input-save-dir')?.value || '';
         diagBtn.disabled = true;
-        setOutput(`Running ${currentRuntimeMode.toUpperCase()} preflight & crash-log diagnostics…`);
+        setOutput(text(
+          `Running ${currentRuntimeMode.toUpperCase()} preflight & crash-log diagnostics…`,
+          `Запуск диагностики ${currentRuntimeMode.toUpperCase()} и логов…`
+        ));
         const { ok, data } = await apiJson('/api/vodka/diagnose', {
           method: 'POST',
           body: JSON.stringify({ vodkaDir, gameDir, saveDir, runtimeMode: currentRuntimeMode }),
         });
         diagBtn.disabled = false;
-        setOutput(data.output || data.error || 'Diagnostics complete.', !ok);
+        setOutput(data.output || data.error || text('Diagnostics complete.', 'Диагностика завершена.'), !ok);
       });
     }
 
-    // One-click Update Map Data (GitHub: fbritoferreira/gta6, save-garage, gta6-hash-database)
+    // One-click Update Map Data
     const updateDataBtn = document.getElementById('btn-update-mapdata');
     if (updateDataBtn) {
       updateDataBtn.addEventListener('click', async () => {
         updateDataBtn.disabled = true;
-        setOutput('Checking GitHub for latest GTA VI map data, screenshots & hashes…');
+        setOutput(text(
+          'Checking GitHub for latest map data, screenshots & hashes…',
+          'Проверка обновлений карты, фото и хэшей на GitHub…'
+        ));
         const { ok, data } = await apiJson('/api/data/update', {
           method: 'POST',
           body: JSON.stringify({}),
         });
         updateDataBtn.disabled = false;
-        const suffix = data && data.updated ? '\n\nReload the page (Ctrl+F5) to display updated markers.' : '\n\nAll map data is already up to date.';
-        setOutput((data.output || data.error || 'Update check complete.') + suffix, !ok);
+        const suffix = data && data.updated
+          ? text('\n\nReload the page (Ctrl+F5) to display updated markers.', '\n\nПерезагрузите страницу (Ctrl+F5), чтобы увидеть обновлённые точки.')
+          : text('\n\nAll map data is already up to date.', '\n\nВсе данные карты уже актуальны.');
+        setOutput((data.output || data.error || text('Update check complete.', 'Проверка завершена.')) + suffix, !ok);
       });
     }
 
@@ -650,7 +714,7 @@
       vtInput.addEventListener('change', async () => {
         const file = vtInput.files && vtInput.files[0];
         if (!file) return;
-        setOutput(`Parsing ${file.name}…`);
+        setOutput(text(`Parsing ${file.name}…`, `Чтение ${file.name}…`));
         const content = await file.text();
         const { ok, data } = await apiJson('/api/vodka/vicetrace', {
           method: 'POST',
@@ -658,7 +722,7 @@
         });
         vtInput.value = '';
         setOutput(
-          data.output || data.error || (ok ? 'ViceTrace.log parsed & pickup natives updated!' : 'Parse failed'),
+          data.output || data.error || (ok ? text('ViceTrace.log parsed & pickup natives updated!', 'ViceTrace.log обработан!') : text('Parse failed', 'Ошибка чтения')),
           !ok || !data.ok
         );
       });
@@ -668,29 +732,32 @@
     if (checkAppBtn) {
       checkAppBtn.addEventListener('click', async () => {
         checkAppBtn.disabled = true;
-        setOutput('Checking GitHub Releases for LootGoblin Tracker updates…');
+        setOutput(text('Checking GitHub Releases for LootGoblin Tracker updates…', 'Проверка обновлений LootGoblin Tracker на GitHub…'));
         const { ok, data } = await apiJson('/api/app/update-check?force=1');
         checkAppBtn.disabled = false;
         if (!ok || !data) {
-          setOutput('Failed to query local update-check endpoint.', true);
+          setOutput(text('Failed to query local update-check endpoint.', 'Не удалось выполнить запрос проверки обновлений.'), true);
           return;
         }
         window.dispatchEvent(new CustomEvent('lootgoblin:recheck-updates', { detail: data }));
-        const ch = data.betaChannel ? 'Beta + Stable' : 'Stable Only';
+        const ch = data.betaChannel ? text('Beta + Stable', 'Бета + Стабильные') : text('Stable Only', 'Только стабильные');
         if (data.error) {
           setOutput(
-            `Current version: v${data.currentVersion} (${ch})\nGitHub unreachable: ${data.error}\nReleases: ${data.releaseUrl}`,
+            `${text('Current version', 'Текущая версия')}: v${data.currentVersion} (${ch})\nGitHub unreachable: ${data.error}\nReleases: ${data.releaseUrl}`,
             true
           );
         } else if (data.updateAvailable) {
           setOutput(
-            `Update available: v${data.latestVersion} (current: v${data.currentVersion}, channel: ${ch})\nClick "⬆ Update" in the top bar to download & install locally.\nRelease: ${data.releaseUrl}`
+            `${text('Update available', 'Доступно обновление')}: v${data.latestVersion} (${text('current', 'установлена')}: v${data.currentVersion}, ${ch})\n${text('Click "⬆ Update" in the top bar to download & install locally.', 'Нажмите «⬆ Обновить» в верхней панели.')}\nRelease: ${data.releaseUrl}`
           );
           if (typeof window.openAppUpdateModal === 'function') {
             window.openAppUpdateModal(data);
           }
         } else {
-          setOutput(`Up to date! Installed: v${data.currentVersion} (latest on GitHub: v${data.latestVersion}, channel: ${ch}).`);
+          setOutput(text(
+            `Up to date! Installed: v${data.currentVersion} (latest on GitHub: v${data.latestVersion}, channel: ${ch}).`,
+            `Установлена актуальная версия: v${data.currentVersion} (на GitHub: v${data.latestVersion}, канал: ${ch}).`
+          ));
         }
       });
     }
@@ -703,7 +770,10 @@
           body: JSON.stringify({ betaChannel: Boolean(betaChk.checked) }),
         });
         if (ok) {
-          setOutput(`Update channel saved: ${betaChk.checked ? 'Beta + Stable' : 'Stable Only'}`);
+          setOutput(text(
+            `Update channel saved: ${betaChk.checked ? 'Beta + Stable' : 'Stable Only'}`,
+            `Канал обновлений сохранён: ${betaChk.checked ? 'Бета + Стабильные' : 'Только стабильные'}`
+          ));
           window.dispatchEvent(new CustomEvent('lootgoblin:recheck-updates'));
         }
       });
@@ -715,11 +785,95 @@
         const obsInput = document.getElementById('obs-overlay-url');
         const val = obsInput ? obsInput.value : `${window.location.origin}/overlay`;
         navigator.clipboard?.writeText(val).catch(() => {});
-        const prev = copyObsBtn.textContent;
-        copyObsBtn.textContent = 'Copied!';
-        setTimeout(() => { copyObsBtn.textContent = prev; }, 1200);
+        copyObsBtn.textContent = window.LootI18n.t('btn_copied');
+        setTimeout(() => { copyObsBtn.textContent = window.LootI18n.t('btn_copy'); }, 1200);
       });
     }
+
+    const saveNotifConfig = async () => {
+      const patch = {
+        enabled: Boolean(document.getElementById('chk-notif-enabled')?.checked),
+        sound: Boolean(document.getElementById('chk-notif-sound')?.checked),
+        collectionComplete: Boolean(document.getElementById('chk-notif-complete')?.checked),
+        position: document.getElementById('sel-notif-position')?.value || 'top-right',
+        size: document.getElementById('sel-notif-size')?.value || 'medium',
+        durationMs: Number(document.getElementById('sel-notif-duration')?.value || 5000),
+      };
+      const { ok } = await apiJson('/api/notifications/config', {
+        method: 'POST',
+        body: JSON.stringify(patch),
+      });
+      if (ok) {
+        setOutput(text(
+          `Live Notifications saved (${patch.enabled ? 'ON' : 'OFF'}, ${patch.position}, ${patch.size}, ${patch.durationMs}ms).`,
+          `Настройки живых уведомлений сохранены (${patch.enabled ? 'ВКЛ' : 'ВЫКЛ'}, ${patch.position}, ${patch.size}, ${patch.durationMs}мс).`
+        ));
+      }
+    };
+
+    for (const id of ['chk-notif-enabled', 'chk-notif-sound', 'chk-notif-complete', 'sel-notif-position', 'sel-notif-size', 'sel-notif-duration']) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('change', saveNotifConfig);
+    }
+
+    const testNotifBtn = document.getElementById('btn-notif-test');
+    if (testNotifBtn) {
+      testNotifBtn.addEventListener('click', async () => {
+        const { ok } = await apiJson('/api/notifications/test', {
+          method: 'POST',
+          body: JSON.stringify({ complete: false }),
+        });
+        if (ok) setOutput(text('Test discovery notification sent to /notifications overlay.', 'Тестовое уведомление о находке отправлено в оверлей.'));
+      });
+    }
+
+    const testNotif100Btn = document.getElementById('btn-notif-test-complete');
+    if (testNotif100Btn) {
+      testNotif100Btn.addEventListener('click', async () => {
+        const { ok } = await apiJson('/api/notifications/test', {
+          method: 'POST',
+          body: JSON.stringify({ complete: true }),
+        });
+        if (ok) setOutput(text('Test 100% completion notification sent to /notifications overlay.', 'Тестовое уведомление о 100% коллекции отправлено в оверлей.'));
+      });
+    }
+
+    const copyNotifBtn = document.getElementById('btn-copy-notif-url');
+    if (copyNotifBtn) {
+      copyNotifBtn.addEventListener('click', () => {
+        const inp = document.getElementById('notif-overlay-url');
+        const val = inp ? inp.value : `${window.location.origin}/notifications`;
+        navigator.clipboard?.writeText(val).catch(() => {});
+        copyNotifBtn.textContent = window.LootI18n.t('btn_copied');
+        setTimeout(() => { copyNotifBtn.textContent = window.LootI18n.t('btn_copy'); }, 1200);
+      });
+    }
+
+    for (const [btnId, inputId, fallbackPath] of [
+      ['btn-copy-map-overlay-url', 'map-overlay-url', '/map-overlay'],
+      ['btn-copy-collection-url', 'collection-url', '/collection'],
+    ]) {
+      const btn = document.getElementById(btnId);
+      if (btn) {
+        btn.addEventListener('click', () => {
+          const inp = document.getElementById(inputId);
+          const val = inp ? inp.value : `${window.location.origin}${fallbackPath}`;
+          navigator.clipboard?.writeText(val).catch(() => {});
+          btn.textContent = window.LootI18n.t('btn_copied');
+          setTimeout(() => { btn.textContent = window.LootI18n.t('btn_copy'); }, 1200);
+        });
+      }
+    }
+
+    window.addEventListener('lootgoblin:lang-changed', () => {
+      document.getElementById('vodka-modal-title').textContent = text('Setup', 'Настройка');
+      for (const el of setupModal.querySelectorAll('[data-wiz]')) {
+        if (wizardText[el.dataset.wiz]) el.textContent = text(...wizardText[el.dataset.wiz]);
+      }
+      applyRuntimeModeUI(currentRuntimeMode);
+      refreshControls();
+      updateMockButton(mockBtn?.classList.contains('btn-demo-active'));
+    });
 
     // One-click Demo (Mock Player) toggle
     if (mockBtn) {
@@ -733,6 +887,30 @@
         if (ok) {
           updateMockButton(Boolean(data.running));
         }
+      });
+    }
+
+    const uninstallBtn = document.getElementById('btn-vodka-uninstall');
+    if (uninstallBtn) {
+      uninstallBtn.addEventListener('click', async () => {
+        if (busy) return;
+        const confirmMsg = text(
+          'Close the game first. Remove LootGoblin plugin files from your game runtime and restore any backups?',
+          'Сначала закройте игру. Удалить файлы плагина LootGoblin из папки игры и восстановить резервные копии?'
+        );
+        if (!window.confirm(confirmMsg)) return;
+        const vodkaDir = document.getElementById('input-vodka-dir')?.value || '';
+        busy = true;
+        refreshControls();
+        setOutput(text('Uninstalling LootGoblin plugin files…', 'Удаление файлов плагина LootGoblin…'));
+        const { ok, data } = await apiJson('/api/vodka/uninstall', {
+          method: 'POST',
+          body: JSON.stringify({ vodkaDir, runtimeMode: currentRuntimeMode }),
+        });
+        busy = false;
+        setOutput(data?.output || data?.error || (ok ? 'Uninstalled.' : 'Uninstall failed.'), !ok);
+        await refreshVodkaConfig();
+        refreshControls();
       });
     }
 
