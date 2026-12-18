@@ -469,3 +469,109 @@ test('server serves uncompressed map endpoints and auto-probes WebSocket port wh
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Native mode dispatches real in-game blip UDP commands (<= 48) and clears on off / companion', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lg-native-blips-'));
+  const cfgPath = path.join(tmpDir, 'config.json');
+  const statePath = path.join(tmpDir, 'state.json');
+
+  const cmdSock = dgram.createSocket('udp4');
+  const received = [];
+  cmdSock.on('message', (buf) => {
+    try {
+      received.push(JSON.parse(buf.toString('utf8')));
+    } catch {}
+  });
+  await new Promise((resolve) => cmdSock.bind(0, '127.0.0.1', resolve));
+  const cmdPort = cmdSock.address().port;
+
+  const srv = createServer({
+    httpPort: 0,
+    wsPort: 0,
+    udpPort: 0,
+    commandUdpPort: cmdPort,
+    configPath: cfgPath,
+    statePath,
+  });
+
+  const nextCmd = (pred, timeoutMs = 3000) => new Promise((resolve, reject) => {
+    const existing = received.find(pred);
+    if (existing) {
+      received.splice(received.indexOf(existing), 1);
+      resolve(existing);
+      return;
+    }
+    const t = setTimeout(() => {
+      cmdSock.off('message', onMsg);
+      reject(new Error('Timeout waiting for UDP blip command'));
+    }, timeoutMs);
+    const onMsg = () => {
+      const hit = received.find(pred);
+      if (hit) {
+        clearTimeout(t);
+        cmdSock.off('message', onMsg);
+        received.splice(received.indexOf(hit), 1);
+        resolve(hit);
+      }
+    };
+    cmdSock.on('message', onMsg);
+  });
+
+  try {
+    const info = await srv.start();
+    const baseUrl = `http://127.0.0.1:${info.httpPort}`;
+
+    // Switch to Native mode -> expects set_overlay_blips with default preset (flamingos) & <= 40 blips
+    const setPromise = nextCmd((c) => c.cmd === 'set_overlay_blips');
+    const modeRes = await fetch(`${baseUrl}/api/overlay/mode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ mode: 'native' }),
+    });
+    assert.equal(modeRes.status, 200);
+    const setCmd = await setPromise;
+    assert.ok(Array.isArray(setCmd.blips) && setCmd.blips.length > 0 && setCmd.blips.length <= 40);
+
+    // Switch preset to weapons (kind=2) + maxBlips=25 -> expects weapon blips capped at 25
+    const weapPromise = nextCmd((c) => c.cmd === 'set_overlay_blips' && c.blips.some((b) => b[2] === 2));
+    await fetch(`${baseUrl}/api/overlay/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ preset: 'weapons', maxBlips: 25, pinSize: 1.25 }),
+    });
+    const weapCmd = await weapPromise;
+    assert.ok(weapCmd.blips.length > 0 && weapCmd.blips.length <= 25);
+    assert.equal(weapCmd.scale, 1.25);
+
+    // Plugin sends overlay_blips_ack over UDP -> /api/overlay/state exposes nativeBlipsActive
+    const ackSock = dgram.createSocket('udp4');
+    await new Promise((resolve, reject) => {
+      ackSock.send(
+        Buffer.from(JSON.stringify({ type: 'overlay_blips_ack', active: weapCmd.blips.length, bound: true })),
+        info.udpPort,
+        '127.0.0.1',
+        (err) => {
+          ackSock.close();
+          if (err) reject(err);
+          else resolve();
+        }
+      );
+    });
+    await new Promise((r) => setTimeout(r, 80));
+    const stJson = await (await fetch(`${baseUrl}/api/overlay/state`)).json();
+    assert.equal(stJson.nativeBlipsActive, weapCmd.blips.length);
+
+    // Turning preset to 'off' -> sends clear_overlay_blips
+    const clearPromise = nextCmd((c) => c.cmd === 'clear_overlay_blips');
+    await fetch(`${baseUrl}/api/overlay/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ preset: 'off' }),
+    });
+    await clearPromise;
+  } finally {
+    await srv.stop();
+    await new Promise((resolve) => cmdSock.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

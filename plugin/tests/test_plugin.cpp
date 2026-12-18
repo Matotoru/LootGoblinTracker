@@ -5,6 +5,7 @@
 #include "native_hooks.h"
 #include "telemetry_core.h"
 #include "waypoint.h"
+#include "native_blips.h"
 #include "vehicle_tracking.h"
 #include "collectible_scan.h"
 #include "inventory_tracking.h"
@@ -816,6 +817,99 @@ void test_loot_container_tracker() {
     CHECK(tracker.update(30000, ppos, true, 101, 202, bpos, true, true, ev));
 }
 
+void test_native_blip_manager_and_parser() {
+    // 1. Parser test: clear and set commands with 48-blip cap
+    bool is_clear = false;
+    float scale = 1.0f;
+    std::vector<OverlayBlipSpec> parsed;
+    CHECK(parse_overlay_blips_command(R"({"cmd":"clear_overlay_blips"})", is_clear, scale, parsed));
+    CHECK(is_clear);
+    CHECK(parsed.empty());
+
+    std::string big = R"({"cmd":"set_overlay_blips","scale":1.25,"blips":[)";
+    for (int i = 0; i < 60; ++i) {
+        if (i) big += ',';
+        big += "[" + std::to_string(i * 10) + "," + std::to_string(-i * 5) + "," + std::to_string(i % 4) + "]";
+    }
+    big += "]}";
+    CHECK(parse_overlay_blips_command(big, is_clear, scale, parsed));
+    CHECK(!is_clear);
+    CHECK(std::fabs(scale - 1.25f) < 0.01f);
+    CHECK(parsed.size() == NativeBlipManager::kMaxBlips);
+    CHECK(parsed[0].x == 0 && parsed[0].y == 0 && parsed[0].style_hash == overlay_style_for_kind(0));
+    CHECK(parsed[1].x == 10 && parsed[1].y == -5 && parsed[1].style_hash == overlay_style_for_kind(1));
+    CHECK(parsed[2].x == 20 && parsed[2].y == -10 && parsed[2].style_hash == overlay_style_for_kind(2));
+
+    // 2. NativeBlipManager diff reconciliation + cleanup
+    struct MockState {
+        uint64_t op = 0;
+        std::vector<uint64_t> args;
+        uint64_t ret[2]{};
+        int32_t next_handle = 100;
+        int adds = 0;
+        int removes = 0;
+        int scales = 0;
+        bool bad_args = false;
+        std::vector<int32_t> alive;
+    };
+    static MockState* s_mock = nullptr;
+    MockState st;
+    s_mock = &st;
+
+    shvi_api api{};
+    api.size = sizeof(api);
+    api.abi_major = SHVI_ABI_MAJOR;
+    api.abi_minor = SHVI_ABI_MINOR;
+    api.native_exists = [](uint64_t) -> int { return 1; };
+    api.native_init = [](uint64_t h) { s_mock->op = h; s_mock->args.clear(); };
+    api.native_push64 = [](uint64_t v) { s_mock->args.push_back(v); };
+    api.native_call = []() -> uint64_t* {
+        s_mock->ret[0] = s_mock->ret[1] = 0;
+        if (s_mock->op == shvi_engine_hash("BLIP_ADD_FOR_COORDS")) {
+            if (s_mock->args.size() != 3) s_mock->bad_args = true;
+            const int32_t h = s_mock->next_handle++;
+            s_mock->alive.push_back(h);
+            ++s_mock->adds;
+            s_mock->ret[0] = static_cast<uint64_t>(h);
+        } else if (s_mock->op == shvi_engine_hash("REMOVE_BLIP")) {
+            if (s_mock->args.size() != 1) s_mock->bad_args = true;
+            const auto* slot = reinterpret_cast<const int64_t*>(s_mock->args[0]);
+            const int32_t h = static_cast<int32_t>(*slot);
+            auto it = std::find(s_mock->alive.begin(), s_mock->alive.end(), h);
+            if (it != s_mock->alive.end()) s_mock->alive.erase(it);
+            ++s_mock->removes;
+        } else if (s_mock->op == shvi_engine_hash("DOES_BLIP_EXIST")) {
+            const int32_t h = static_cast<int32_t>(s_mock->args[0]);
+            const bool alive = std::find(s_mock->alive.begin(), s_mock->alive.end(), h) != s_mock->alive.end();
+            s_mock->ret[0] = alive ? 1ULL : 0ULL;
+        } else if (s_mock->op == shvi_engine_hash("SET_BLIP_SCALE")) {
+            ++s_mock->scales;
+            s_mock->ret[0] = 1ULL;
+        }
+        return s_mock->ret;
+    };
+
+    NativeBlipManager mgr;
+    std::vector<OverlayBlipSpec> batch1 = {
+        {100, 200, 20, overlay_style_for_kind(0)},
+        {300, 400, 20, overlay_style_for_kind(2)},
+    };
+    CHECK(mgr.apply_desired(api, batch1, 1.0f) == 2);
+    CHECK(!st.bad_args && st.adds == 2 && st.removes == 0 && st.alive.size() == 2);
+
+    // Update: keep (100,200), remove (300,400), add (500,600), and rescale to 1.3
+    std::vector<OverlayBlipSpec> batch2 = {
+        {100, 200, 20, overlay_style_for_kind(0)},
+        {500, 600, 20, overlay_style_for_kind(1)},
+    };
+    CHECK(mgr.apply_desired(api, batch2, 1.3f) == 2);
+    CHECK(!st.bad_args && st.adds == 3 && st.removes == 1 && st.alive.size() == 2 && st.scales == 2);
+
+    mgr.clear_all(api);
+    CHECK(mgr.count() == 0 && st.removes == 3 && st.alive.empty());
+    s_mock = nullptr;
+}
+
 }  // namespace
 
 int main() {
@@ -825,6 +919,7 @@ int main() {
     RUN_TEST(test_vehicle_driver_seat);
     RUN_TEST(test_vehicle_compendium_model_keys);
     RUN_TEST(test_loot_container_tracker);
+    RUN_TEST(test_native_blip_manager_and_parser);
     RUN_TEST(test_waypoint_delayed_activation_only_writes_once);
     RUN_TEST(test_waypoint_timeout_does_not_retry_or_claim_later_pin);
     RUN_TEST(test_waypoint_stale_active_coordinates_do_not_confirm_set);

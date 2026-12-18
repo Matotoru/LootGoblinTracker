@@ -22,13 +22,6 @@ namespace lootgoblin_overlay {
 
 constexpr UINT WM_OVERLAY_WAKE = WM_APP + 21;
 
-struct PinPoint {
-    int x = 0;
-    int y = 0;
-    int kind = 0; // 0=collectible, 1=standout, 2=weapon, 3=other
-    bool found = false;
-};
-
 struct ToastItem {
     std::wstring title;
     std::wstring collection;
@@ -41,14 +34,10 @@ struct ToastItem {
 struct OverlayState {
     bool isNativeMode = false;
     bool gameMapOpen = false;
-    std::string preset = "all";
-    bool hideFound = false;
-    bool showCheckmarks = true;
+    std::string preset = "collectibles";
+    int maxBlips = 40;
+    int blipsActive = 0;
     double pinSize = 1.0;
-    double opacity = 0.92;
-    double offsetX = 0.0;
-    double offsetY = 0.0;
-    double scale = 1.0;
     bool autoOnGameMap = true;
     bool forceShow = false;
     std::string lang = "en";
@@ -58,10 +47,6 @@ struct OverlayState {
     std::string notifSize = "medium";
     int notifDurationMs = 5000;
     bool notifSound = true;
-
-    double playerX = 0.0;
-    double playerY = 0.0;
-    bool hasPlayer = false;
 };
 
 inline std::wstring Utf8ToWide(const std::string& s) {
@@ -195,7 +180,6 @@ public:
 
         running_.store(true);
         sseThread_ = std::thread([this]() { SseLoop(); });
-        RefreshPinsAsync();
         SyncVisibilityAndRedraw();
         return true;
     }
@@ -222,9 +206,9 @@ public:
             DestroyWindow(toastHwnd_);
             toastHwnd_ = nullptr;
         }
-        if (mapHwnd_ && IsWindow(mapHwnd_)) {
-            DestroyWindow(mapHwnd_);
-            mapHwnd_ = nullptr;
+        if (drawerHwnd_ && IsWindow(drawerHwnd_)) {
+            DestroyWindow(drawerHwnd_);
+            drawerHwnd_ = nullptr;
         }
         if (gdipStarted_) {
             Gdiplus::GdiplusShutdown(gdipToken_);
@@ -233,17 +217,6 @@ public:
     }
 
     void OnWakeMessage() {
-        bool refreshPins = false;
-        {
-            std::lock_guard<std::mutex> lk(mu_);
-            if (needPinsRefresh_) {
-                needPinsRefresh_ = false;
-                refreshPins = true;
-            }
-        }
-        if (refreshPins) {
-            RefreshPinsAsync();
-        }
         SyncVisibilityAndRedraw();
     }
 
@@ -274,7 +247,11 @@ public:
 private:
     static constexpr UINT_PTR kTimerAnim = 3001;
     static constexpr wchar_t kToastClass[] = L"LootGoblinNativeToastWnd";
-    static constexpr wchar_t kMapClass[] = L"LootGoblinNativeMapWnd";
+    static constexpr wchar_t kDrawerClass[] = L"LootGoblinNativeDrawerWnd";
+    static constexpr int kDrawerOriginX = 0;
+    static constexpr int kDrawerOriginY = 40;
+    static constexpr int kDrawerWinW = 280;
+    static constexpr int kDrawerWinH = 404;
 
     struct ButtonRect {
         Gdiplus::RectF rect;
@@ -284,7 +261,7 @@ private:
     HINSTANCE hInst_ = nullptr;
     HWND trayHwnd_ = nullptr;
     HWND toastHwnd_ = nullptr;
-    HWND mapHwnd_ = nullptr;
+    HWND drawerHwnd_ = nullptr;
     unsigned short port_ = 0;
 
     ULONG_PTR gdipToken_ = 0;
@@ -298,13 +275,11 @@ private:
 
     std::mutex mu_;
     OverlayState state_{};
-    std::vector<PinPoint> pins_;
     std::deque<ToastItem> toasts_;
-    bool needPinsRefresh_ = false;
     bool drawerOpen_ = false;
     std::vector<ButtonRect> drawerButtons_;
-    Gdiplus::RectF tabRect_{0.0f, 120.0f, 26.0f, 76.0f};
-    Gdiplus::RectF panelRect_{0.0f, 40.0f, 248.0f, 344.0f};
+    Gdiplus::RectF tabRect_{0.0f, 80.0f, 26.0f, 76.0f};
+    Gdiplus::RectF panelRect_{0.0f, 0.0f, 248.0f, 396.0f};
 
     void RegisterClasses() {
         WNDCLASSEXW wcT{};
@@ -314,13 +289,13 @@ private:
         wcT.lpszClassName = kToastClass;
         RegisterClassExW(&wcT);
 
-        WNDCLASSEXW wcM{};
-        wcM.cbSize = sizeof(wcM);
-        wcM.lpfnWndProc = MapWndProcThunk;
-        wcM.hInstance = hInst_;
-        wcM.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        wcM.lpszClassName = kMapClass;
-        RegisterClassExW(&wcM);
+        WNDCLASSEXW wcD{};
+        wcD.cbSize = sizeof(wcD);
+        wcD.lpfnWndProc = DrawerWndProcThunk;
+        wcD.hInstance = hInst_;
+        wcD.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wcD.lpszClassName = kDrawerClass;
+        RegisterClassExW(&wcD);
     }
 
     void CreateWindows() {
@@ -332,18 +307,16 @@ private:
             0, 0, 420, 320,
             nullptr, nullptr, hInst_, nullptr);
 
-        const int sw = GetSystemMetrics(SM_CXSCREEN);
-        const int sh = GetSystemMetrics(SM_CYSCREEN);
-        mapHwnd_ = CreateWindowExW(
+        drawerHwnd_ = CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
-            kMapClass,
-            L"LootGoblin Map",
+            kDrawerClass,
+            L"LootGoblin Native Controls",
             WS_POPUP,
-            0, 0, sw, sh,
+            kDrawerOriginX, kDrawerOriginY, kDrawerWinW, kDrawerWinH,
             nullptr, nullptr, hInst_, this);
     }
 
-    static LRESULT CALLBACK MapWndProcThunk(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    static LRESULT CALLBACK DrawerWndProcThunk(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         NativeOverlayHost* self = nullptr;
         if (msg == WM_NCCREATE) {
             auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
@@ -352,11 +325,11 @@ private:
         } else {
             self = reinterpret_cast<NativeOverlayHost*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
         }
-        if (self) return self->MapWndProc(hwnd, msg, wParam, lParam);
+        if (self) return self->DrawerWndProc(hwnd, msg, wParam, lParam);
         return DefWindowProcW(hwnd, msg, wParam, lParam);
     }
 
-    LRESULT MapWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    LRESULT DrawerWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         switch (msg) {
             case WM_NCHITTEST: {
                 POINT pt{ static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam)) };
@@ -392,7 +365,7 @@ private:
         if (x >= tabRect_.X && x <= (tabRect_.X + tabRect_.Width) &&
             y >= tabRect_.Y && y <= (tabRect_.Y + tabRect_.Height)) {
             drawerOpen_ = !drawerOpen_;
-            RenderMapWindow();
+            RenderDrawerWindow();
             return;
         }
         if (!drawerOpen_) return;
@@ -407,45 +380,37 @@ private:
         if (!hitAction) return;
 
         std::string jsonBody;
-        bool doRefreshPins = false;
         {
             std::lock_guard<std::mutex> lk(mu_);
             switch (hitAction) {
-                case 1: state_.preset = "all"; doRefreshPins = true; break;
-                case 2: state_.preset = "collectibles"; doRefreshPins = true; break;
-                case 3: state_.preset = "standouts"; doRefreshPins = true; break;
-                case 4: state_.preset = "weapons"; doRefreshPins = true; break;
-                case 5: state_.hideFound = !state_.hideFound; doRefreshPins = true; break;
-                case 6: state_.showCheckmarks = !state_.showCheckmarks; break;
-                case 7: state_.autoOnGameMap = !state_.autoOnGameMap; break;
-                case 8: state_.offsetX -= 20.0; break;
-                case 9: state_.offsetX += 20.0; break;
-                case 10: state_.offsetY -= 20.0; break;
-                case 11: state_.offsetY += 20.0; break;
-                case 12: state_.scale = (std::max)(0.5, state_.scale - 0.05); break;
-                case 13: state_.scale = (std::min)(2.0, state_.scale + 0.05); break;
-                case 14: state_.offsetX = 0.0; state_.offsetY = 0.0; state_.scale = 1.0; break;
-                case 15: state_.pinSize = 0.75; break;
-                case 16: state_.pinSize = 1.0; break;
-                case 17: state_.pinSize = 1.35; break;
+                case 1: state_.preset = "flamingos"; break;
+                case 2: state_.preset = "weapons"; break;
+                case 3: state_.preset = "standouts"; break;
+                case 4: state_.preset = "street-art"; break;
+                case 5: state_.preset = "collectibles"; break;
+                case 6: state_.preset = "watches"; break;
+                case 7: state_.preset = "doubloons"; break;
+                case 8: state_.preset = "off"; break;
+                case 9: state_.maxBlips = 20; break;
+                case 10: state_.maxBlips = 35; break;
+                case 11: state_.maxBlips = 48; break;
+                case 12: state_.pinSize = 0.75; break;
+                case 13: state_.pinSize = 1.0; break;
+                case 14: state_.pinSize = 1.3; break;
+                case 15: state_.autoOnGameMap = !state_.autoOnGameMap; break;
                 default: break;
             }
-            char buf[384];
+            char buf[256];
             std::snprintf(
                 buf, sizeof(buf),
-                "{\"preset\":\"%s\",\"hideFound\":%s,\"showCheckmarks\":%s,"
-                "\"pinSize\":%.2f,\"offsetX\":%.1f,\"offsetY\":%.1f,\"scale\":%.2f,\"autoOnGameMap\":%s}",
+                "{\"preset\":\"%s\",\"maxBlips\":%d,\"pinSize\":%.2f,\"autoOnGameMap\":%s}",
                 state_.preset.c_str(),
-                state_.hideFound ? "true" : "false",
-                state_.showCheckmarks ? "true" : "false",
+                state_.maxBlips,
                 state_.pinSize,
-                state_.offsetX,
-                state_.offsetY,
-                state_.scale,
                 state_.autoOnGameMap ? "true" : "false");
             jsonBody = buf;
         }
-        PostConfigAsync(jsonBody, doRefreshPins);
+        PostConfigAsync(jsonBody);
         SyncVisibilityAndRedraw();
     }
 
@@ -496,19 +461,19 @@ private:
     }
 
     void SyncVisibilityAndRedraw() {
-        bool showMap = false;
+        bool showDrawer = false;
         bool hasToasts = false;
         {
             std::lock_guard<std::mutex> lk(mu_);
-            showMap = state_.isNativeMode && (!state_.autoOnGameMap || state_.gameMapOpen || state_.forceShow);
+            showDrawer = state_.isNativeMode && (!state_.autoOnGameMap || state_.gameMapOpen || state_.forceShow);
             hasToasts = state_.notifEnabled && !toasts_.empty();
         }
-        if (mapHwnd_ && IsWindow(mapHwnd_)) {
-            if (showMap) {
-                RenderMapWindow();
-                ShowWindow(mapHwnd_, SW_SHOWNOACTIVATE);
+        if (drawerHwnd_ && IsWindow(drawerHwnd_)) {
+            if (showDrawer) {
+                RenderDrawerWindow();
+                ShowWindow(drawerHwnd_, SW_SHOWNOACTIVATE);
             } else {
-                ShowWindow(mapHwnd_, SW_HIDE);
+                ShowWindow(drawerHwnd_, SW_HIDE);
             }
         }
         if (toastHwnd_ && IsWindow(toastHwnd_)) {
@@ -602,7 +567,6 @@ private:
                 g.DrawPath(&borderPen, bgPath);
                 delete bgPath;
 
-                // Icon badge box
                 const float bSize = ch - 20.0f;
                 auto* boxPath = CreateRoundRectPath(cx + 12.0f, cy + 10.0f, bSize, bSize, 9.0f);
                 Gdiplus::SolidBrush boxBrush(
@@ -658,89 +622,34 @@ private:
         });
     }
 
-    void RenderMapWindow() {
-        if (!mapHwnd_ || !IsWindow(mapHwnd_)) return;
-        const int sw = GetSystemMetrics(SM_CXSCREEN);
-        const int sh = GetSystemMetrics(SM_CYSCREEN);
+    void RenderDrawerWindow() {
+        if (!drawerHwnd_ || !IsWindow(drawerHwnd_)) return;
 
         OverlayState st;
-        std::vector<PinPoint> pinsCopy;
         {
             std::lock_guard<std::mutex> lk(mu_);
             st = state_;
-            pinsCopy = pins_;
         }
 
         drawerButtons_.clear();
-        struct MapCtx {
+        struct DrawerCtx {
             OverlayState* st;
-            std::vector<PinPoint>* pins;
             bool drawerOpen;
             std::vector<ButtonRect>* btns;
             Gdiplus::RectF tabRect;
             Gdiplus::RectF panelRect;
-        } ctx{ &st, &pinsCopy, drawerOpen_, &drawerButtons_, tabRect_, panelRect_ };
+        } ctx{ &st, drawerOpen_, &drawerButtons_, tabRect_, panelRect_ };
 
-        DrawPerPixelWindow(mapHwnd_, 0, 0, sw, sh, &ctx, [](Gdiplus::Graphics& g, int w, int h, const void* raw) {
-            auto* c = const_cast<MapCtx*>(static_cast<const MapCtx*>(raw));
+        DrawPerPixelWindow(drawerHwnd_, kDrawerOriginX, kDrawerOriginY, kDrawerWinW, kDrawerWinH, &ctx,
+                           [](Gdiplus::Graphics& g, int, int, const void* raw) {
+            auto* c = const_cast<DrawerCtx*>(static_cast<const DrawerCtx*>(raw));
             const auto* st = c->st;
+            const bool ru = (st->lang == "ru");
 
-            // Project world coords [-11344..4072, -9680..11216] onto screen with user offset & scale
-            const float worldCenterX = -3636.0f;
-            const float worldCenterY = 768.0f;
-            const float baseFit = (static_cast<float>(h) * 0.86f) / 20896.0f;
-            const float pxScale = baseFit * static_cast<float>(st->scale);
-            const float originX = static_cast<float>(w) * 0.5f + static_cast<float>(st->offsetX);
-            const float originY = static_cast<float>(h) * 0.5f + static_cast<float>(st->offsetY);
-            const float pinR = 5.5f * static_cast<float>(st->pinSize);
-
-            Gdiplus::Pen outlinePen(Gdiplus::Color(225, 18, 12, 24), 1.4f);
-            Gdiplus::SolidBrush standBrush(Gdiplus::Color(235, 255, 183, 3));
-            Gdiplus::SolidBrush weapBrush(Gdiplus::Color(235, 255, 121, 174));
-            Gdiplus::SolidBrush colBrush(Gdiplus::Color(235, 245, 189, 217));
-            Gdiplus::SolidBrush otherBrush(Gdiplus::Color(215, 207, 194, 214));
-            Gdiplus::SolidBrush checkBg(Gdiplus::Color(250, 16, 185, 129));
-            Gdiplus::Pen checkTick(Gdiplus::Color(255, 255, 255, 255), 1.6f);
-
-            for (const auto& p : *c->pins) {
-                const float sx = originX + (static_cast<float>(p.x) - worldCenterX) * pxScale;
-                const float sy = originY - (static_cast<float>(p.y) - worldCenterY) * pxScale;
-                if (sx < -16 || sy < -16 || sx > w + 16 || sy > h + 16) continue;
-
-                const Gdiplus::Brush* b = &otherBrush;
-                if (p.kind == 1) b = &standBrush;
-                else if (p.kind == 2) b = &weapBrush;
-                else if (p.kind == 0) b = &colBrush;
-
-                g.FillEllipse(b, sx - pinR, sy - pinR, pinR * 2.0f, pinR * 2.0f);
-                g.DrawEllipse(&outlinePen, sx - pinR, sy - pinR, pinR * 2.0f, pinR * 2.0f);
-
-                if (p.found && st->showCheckmarks) {
-                    const float br = pinR * 0.68f;
-                    const float bx = sx + pinR * 0.55f;
-                    const float by = sy + pinR * 0.55f;
-                    g.FillEllipse(&checkBg, bx - br, by - br, br * 2.0f, br * 2.0f);
-                    g.DrawEllipse(&outlinePen, bx - br, by - br, br * 2.0f, br * 2.0f);
-                    g.DrawLine(&checkTick, bx - br * 0.45f, by, bx - br * 0.08f, by + br * 0.42f);
-                    g.DrawLine(&checkTick, bx - br * 0.08f, by + br * 0.42f, bx + br * 0.48f, by - br * 0.38f);
-                }
-            }
-
-            if (st->hasPlayer) {
-                const float px = originX + (static_cast<float>(st->playerX) - worldCenterX) * pxScale;
-                const float py = originY - (static_cast<float>(st->playerY) - worldCenterY) * pxScale;
-                Gdiplus::SolidBrush pGlow(Gdiplus::Color(90, 255, 121, 174));
-                Gdiplus::SolidBrush pDot(Gdiplus::Color(255, 46, 242, 165));
-                Gdiplus::Pen pRing(Gdiplus::Color(255, 255, 255, 255), 2.0f);
-                g.FillEllipse(&pGlow, px - 12.0f, py - 12.0f, 24.0f, 24.0f);
-                g.FillEllipse(&pDot, px - 6.0f, py - 6.0f, 12.0f, 12.0f);
-                g.DrawEllipse(&pRing, px - 6.0f, py - 6.0f, 12.0f, 12.0f);
-            }
-
-            // Left slide-out settings drawer (Leonida palette)
             Gdiplus::FontFamily ff(L"Segoe UI");
             Gdiplus::Font fontHead(&ff, 13.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-            Gdiplus::Font fontLbl(&ff, 11.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+            Gdiplus::Font fontSub(&ff, 11.0f, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+            Gdiplus::Font fontLbl(&ff, 10.5f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
             Gdiplus::Font fontBtn(&ff, 11.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
 
             if (c->drawerOpen) {
@@ -754,10 +663,17 @@ private:
                 g.DrawPath(&pBorder, pPath);
                 delete pPath;
 
-                const bool ru = (st->lang == "ru");
                 Gdiplus::SolidBrush txtLight(Gdiplus::Color(255, 242, 245, 255));
+                Gdiplus::SolidBrush txtMint(Gdiplus::Color(255, 46, 242, 165));
                 Gdiplus::SolidBrush txtMuted(Gdiplus::Color(255, 207, 194, 214));
-                g.DrawString(ru ? L"Нативная карта LootGoblin" : L"LootGoblin Native Map", -1, &fontHead, Gdiplus::PointF(14.0f, py + 12.0f), &txtLight);
+                g.DrawString(ru ? L"Нативная карта игры" : L"LootGoblin Native Blips", -1, &fontHead,
+                             Gdiplus::PointF(14.0f, py + 11.0f), &txtLight);
+
+                const std::wstring statusTxt = (st->preset == "off")
+                    ? (ru ? L"Метки в игре скрыты" : L"In-game blips hidden")
+                    : ((ru ? L"На карте игры: " : L"In-game blips: ") + std::to_wstring(st->blipsActive));
+                g.DrawString(statusTxt.c_str(), -1, &fontSub, Gdiplus::PointF(14.0f, py + 31.0f),
+                             st->blipsActive > 0 && st->preset != "off" ? &txtMint : &txtMuted);
 
                 auto addBtn = [&](float bx, float by, float bw, float bh, const wchar_t* label, bool active, int act) {
                     Gdiplus::RectF r(bx, by, bw, bh);
@@ -778,33 +694,40 @@ private:
                     c->btns->push_back({ r, act });
                 };
 
-                g.DrawString(ru ? L"ФИЛЬТР" : L"FILTER", -1, &fontLbl, Gdiplus::PointF(14.0f, py + 40.0f), &txtMuted);
-                addBtn(14.0f, py + 58.0f, 106.0f, 24.0f, ru ? L"Все точки" : L"All Pins", st->preset == "all", 1);
-                addBtn(126.0f, py + 58.0f, 106.0f, 24.0f, ru ? L"Коллекции" : L"Collectibles", st->preset == "collectibles", 2);
-                addBtn(14.0f, py + 88.0f, 106.0f, 24.0f, ru ? L"Особые авто" : L"Standouts", st->preset == "standouts", 3);
-                addBtn(126.0f, py + 88.0f, 106.0f, 24.0f, ru ? L"Оружие" : L"Weapons", st->preset == "weapons", 4);
+                g.DrawString(ru ? L"КАТЕГОРИЯ (БЛИЖАЙШИЕ)" : L"IN-GAME CATEGORY", -1, &fontLbl,
+                             Gdiplus::PointF(14.0f, py + 54.0f), &txtMuted);
+                addBtn(14.0f,  py + 72.0f,  106.0f, 24.0f, ru ? L"Фламинго" : L"Flamingos", st->preset == "flamingos", 1);
+                addBtn(126.0f, py + 72.0f,  106.0f, 24.0f, ru ? L"Оружие" : L"Weapons", st->preset == "weapons", 2);
+                addBtn(14.0f,  py + 102.0f, 106.0f, 24.0f, ru ? L"Особые авто" : L"Standouts", st->preset == "standouts", 3);
+                addBtn(126.0f, py + 102.0f, 106.0f, 24.0f, ru ? L"Граффити" : L"Street Art", st->preset == "street-art", 4);
+                addBtn(14.0f,  py + 132.0f, 106.0f, 24.0f, ru ? L"Коллекции" : L"Collectibles", st->preset == "collectibles", 5);
+                addBtn(126.0f, py + 132.0f, 106.0f, 24.0f, ru ? L"Часы" : L"Watches", st->preset == "watches", 6);
+                addBtn(14.0f,  py + 162.0f, 106.0f, 24.0f, ru ? L"Дублоны" : L"Doubloons", st->preset == "doubloons", 7);
+                addBtn(126.0f, py + 162.0f, 106.0f, 24.0f, ru ? L"Скрыть все" : L"Hide Blips", st->preset == "off", 8);
 
-                g.DrawString(ru ? L"ОТОБРАЖЕНИЕ" : L"DISPLAY", -1, &fontLbl, Gdiplus::PointF(14.0f, py + 124.0f), &txtMuted);
-                addBtn(14.0f, py + 142.0f, 106.0f, 24.0f, ru ? L"Скрыть" : L"Hide Found", st->hideFound, 5);
-                addBtn(126.0f, py + 142.0f, 106.0f, 24.0f, ru ? L"Галочки" : L"Checkmarks", st->showCheckmarks, 6);
-                addBtn(14.0f, py + 172.0f, 218.0f, 24.0f, ru ? L"Только при открытой карте" : L"Auto-show only on Game Map", st->autoOnGameMap, 7);
+                g.DrawString(ru ? L"ЛИМИТ МЕТОК НА КАРТЕ" : L"MAX NEARBY BLIPS", -1, &fontLbl,
+                             Gdiplus::PointF(14.0f, py + 198.0f), &txtMuted);
+                addBtn(14.0f,  py + 216.0f, 68.0f, 24.0f, L"20", st->maxBlips <= 25, 9);
+                addBtn(88.0f,  py + 216.0f, 68.0f, 24.0f, L"35", st->maxBlips > 25 && st->maxBlips <= 40, 10);
+                addBtn(162.0f, py + 216.0f, 70.0f, 24.0f, L"48", st->maxBlips > 40, 11);
 
-                g.DrawString(ru ? L"ПОЗИЦИЯ" : L"ALIGNMENT", -1, &fontLbl, Gdiplus::PointF(14.0f, py + 208.0f), &txtMuted);
-                addBtn(14.0f, py + 226.0f, 50.0f, 24.0f, L"X -", false, 8);
-                addBtn(70.0f, py + 226.0f, 50.0f, 24.0f, L"X +", false, 9);
-                addBtn(126.0f, py + 226.0f, 50.0f, 24.0f, L"Y -", false, 10);
-                addBtn(182.0f, py + 226.0f, 50.0f, 24.0f, L"Y +", false, 11);
-                addBtn(14.0f, py + 256.0f, 68.0f, 24.0f, ru ? L"Масштаб -" : L"Scale -", false, 12);
-                addBtn(88.0f, py + 256.0f, 68.0f, 24.0f, ru ? L"Масштаб +" : L"Scale +", false, 13);
-                addBtn(162.0f, py + 256.0f, 70.0f, 24.0f, ru ? L"Сброс" : L"Reset", false, 14);
+                g.DrawString(ru ? L"РАЗМЕР МЕТОК" : L"BLIP SIZE", -1, &fontLbl,
+                             Gdiplus::PointF(14.0f, py + 252.0f), &txtMuted);
+                addBtn(14.0f,  py + 270.0f, 68.0f, 24.0f, ru ? L"Мелкий" : L"Small", st->pinSize < 0.9, 12);
+                addBtn(88.0f,  py + 270.0f, 68.0f, 24.0f, ru ? L"Обычный" : L"Normal", st->pinSize >= 0.9 && st->pinSize <= 1.15, 13);
+                addBtn(162.0f, py + 270.0f, 70.0f, 24.0f, ru ? L"Крупный" : L"Large", st->pinSize > 1.15, 14);
 
-                g.DrawString(ru ? L"РАЗМЕР МЕТОК" : L"PIN SIZE", -1, &fontLbl, Gdiplus::PointF(14.0f, py + 292.0f), &txtMuted);
-                addBtn(14.0f, py + 310.0f, 68.0f, 24.0f, ru ? L"Мелкий" : L"Small", st->pinSize < 0.9, 15);
-                addBtn(88.0f, py + 310.0f, 68.0f, 24.0f, ru ? L"Средний" : L"Medium", st->pinSize >= 0.9 && st->pinSize <= 1.15, 16);
-                addBtn(162.0f, py + 310.0f, 70.0f, 24.0f, ru ? L"Крупный" : L"Large", st->pinSize > 1.15, 17);
+                g.DrawString(ru ? L"ШТОРКА НАСТРОЕК" : L"DRAWER", -1, &fontLbl,
+                             Gdiplus::PointF(14.0f, py + 306.0f), &txtMuted);
+                addBtn(14.0f,  py + 324.0f, 218.0f, 24.0f,
+                       ru ? L"Показывать только на карте" : L"Show tab only on Game Map",
+                       st->autoOnGameMap, 15);
+
+                g.DrawString(ru ? L"Метки ставятся в самой игре и ездят с картой."
+                                : L"Real engine blips lock to 3D map zoom/pan.",
+                             -1, &fontSub, Gdiplus::RectF(14.0f, py + 356.0f, 220.0f, 32.0f), nullptr, &txtMuted);
             }
 
-            // Pull tab
             const float tx = c->drawerOpen ? c->panelRect.Width : 0.0f;
             const float ty = c->tabRect.Y;
             const float tw = c->tabRect.Width;
@@ -826,61 +749,10 @@ private:
         tabRect_.X = drawerOpen_ ? panelRect_.Width : 0.0f;
     }
 
-    static int ClassifyCat(const std::string& c) {
-        if (c == "standouts") return 1;
-        if (c == "unique-weapons") return 2;
-        if (c.rfind("cardset:", 0) == 0 || c == "flamingos" || c == "street-art" || c == "doubloons" ||
-            c == "meteorites" || c == "kenton" || c == "watches" || c == "style-magazines" ||
-            c == "book-swaps" || c == "reading" || c == "underwater" || c == "landmarks" ||
-            c == "curiosities" || c == "sculptures" || c == "no-flusher" || c == "billboards" ||
-            c == "playlists" || c == "murals" || c == "wyman" || c == "effigies" || c == "treasures" ||
-            c == "yellow-loot-boxes" || c == "scoops" || c == "hidden-packages" ||
-            c == "clothing-pickups" || c == "bottles") {
-            return 0;
-        }
-        return 3;
-    }
-
-    void RefreshPinsSync(unsigned short p) {
-        if (!running_.load()) return;
-        std::string body = HttpGetLoopback(p, L"/api/overlay/pins");
-        if (!running_.load() || body.empty()) return;
-        std::vector<PinPoint> parsed;
-        size_t pos = body.find("\"pins\"");
-        if (pos == std::string::npos) return;
-        while ((pos = body.find("{\"x\":", pos)) != std::string::npos) {
-            size_t end = body.find('}', pos);
-            if (end == std::string::npos) break;
-            const std::string obj = body.substr(pos, end - pos + 1);
-            PinPoint pt;
-            pt.x = static_cast<int>(JsonExtractNumber(obj, "x", 0.0));
-            pt.y = static_cast<int>(JsonExtractNumber(obj, "y", 0.0));
-            pt.kind = ClassifyCat(JsonExtractString(obj, "c"));
-            pt.found = static_cast<int>(JsonExtractNumber(obj, "f", 0.0)) != 0;
-            parsed.push_back(pt);
-            pos = end + 1;
-        }
-        if (!running_.load()) return;
-        {
-            std::lock_guard<std::mutex> lk(mu_);
-            pins_ = std::move(parsed);
-        }
-        if (running_.load() && trayHwnd_) PostMessageW(trayHwnd_, WM_OVERLAY_WAKE, 0, 0);
-    }
-
-    void RefreshPinsAsync() {
+    void PostConfigAsync(const std::string& json) {
         const unsigned short p = port_;
         activeWorkers_.fetch_add(1);
-        std::thread([this, p]() {
-            RefreshPinsSync(p);
-            activeWorkers_.fetch_sub(1);
-        }).detach();
-    }
-
-    void PostConfigAsync(const std::string& json, bool refreshAfter = false) {
-        const unsigned short p = port_;
-        activeWorkers_.fetch_add(1);
-        std::thread([this, p, json, refreshAfter]() {
+        std::thread([this, p, json]() {
             HINTERNET sess = WinHttpOpen(L"LootGoblinOverlay/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
             if (sess) {
                 HINTERNET conn = WinHttpConnect(sess, L"127.0.0.1", p, 0);
@@ -899,41 +771,8 @@ private:
                 }
                 WinHttpCloseHandle(sess);
             }
-            if (refreshAfter && running_.load()) {
-                RefreshPinsSync(p);
-            }
             activeWorkers_.fetch_sub(1);
         }).detach();
-    }
-
-    static std::string HttpGetLoopback(unsigned short port, const wchar_t* path) {
-        std::string out;
-        HINTERNET sess = WinHttpOpen(L"LootGoblinOverlay/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
-        if (!sess) return out;
-        HINTERNET conn = WinHttpConnect(sess, L"127.0.0.1", port, 0);
-        if (conn) {
-            HINTERNET req = WinHttpOpenRequest(conn, L"GET", path, nullptr, nullptr, nullptr, 0);
-            if (req) {
-                if (WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, nullptr, 0, 0, 0) &&
-                    WinHttpReceiveResponse(req, nullptr)) {
-                    DWORD avail = 0;
-                    char buf[8192];
-                    while (WinHttpQueryDataAvailable(req, &avail) && avail > 0) {
-                        DWORD read = 0;
-                        const DWORD toRead = (std::min)(avail, static_cast<DWORD>(sizeof(buf)));
-                        if (WinHttpReadData(req, buf, toRead, &read) && read > 0) {
-                            out.append(buf, read);
-                        } else {
-                            break;
-                        }
-                    }
-                }
-                WinHttpCloseHandle(req);
-            }
-            WinHttpCloseHandle(conn);
-        }
-        WinHttpCloseHandle(sess);
-        return out;
     }
 
     void ApplyNotificationConfigJson(const std::string& json) {
@@ -948,21 +787,9 @@ private:
 
     void ApplyOverlayConfigJson(const std::string& json) {
         std::string pr = JsonExtractString(json, "preset");
-        if (!pr.empty() && pr != state_.preset) {
-            state_.preset = pr;
-            needPinsRefresh_ = true;
-        }
-        const bool nextHide = JsonExtractBool(json, "hideFound", state_.hideFound);
-        if (nextHide != state_.hideFound) {
-            state_.hideFound = nextHide;
-            needPinsRefresh_ = true;
-        }
-        state_.showCheckmarks = JsonExtractBool(json, "showCheckmarks", state_.showCheckmarks);
+        if (!pr.empty()) state_.preset = pr;
+        state_.maxBlips = (std::max)(10, (std::min)(48, static_cast<int>(JsonExtractNumber(json, "maxBlips", state_.maxBlips))));
         state_.pinSize = JsonExtractNumber(json, "pinSize", state_.pinSize);
-        state_.opacity = JsonExtractNumber(json, "opacity", state_.opacity);
-        state_.offsetX = JsonExtractNumber(json, "offsetX", state_.offsetX);
-        state_.offsetY = JsonExtractNumber(json, "offsetY", state_.offsetY);
-        state_.scale = JsonExtractNumber(json, "scale", state_.scale);
         state_.autoOnGameMap = JsonExtractBool(json, "autoOnGameMap", state_.autoOnGameMap);
         state_.forceShow = JsonExtractBool(json, "forceShow", state_.forceShow);
         std::string lg = JsonExtractString(json, "lang");
@@ -980,16 +807,18 @@ private:
             if (evName == "init") {
                 state_.isNativeMode = (JsonExtractString(data, "mode") == "native");
                 state_.gameMapOpen = JsonExtractBool(data, "mapOpen", false);
+                state_.blipsActive = static_cast<int>(JsonExtractNumber(data, "nativeBlipsActive", state_.blipsActive));
                 ApplyOverlayConfigJson(data);
                 ApplyNotificationConfigJson(data);
-                needPinsRefresh_ = true;
                 wake = true;
             } else if (evName == "overlay_mode") {
                 state_.isNativeMode = (JsonExtractString(data, "mode") == "native");
-                if (state_.isNativeMode) needPinsRefresh_ = true;
                 wake = true;
             } else if (evName == "overlay_config") {
                 ApplyOverlayConfigJson(data);
+                wake = true;
+            } else if (evName == "overlay_blips_ack") {
+                state_.blipsActive = static_cast<int>(JsonExtractNumber(data, "active", state_.blipsActive));
                 wake = true;
             } else if (evName == "notification_config") {
                 ApplyNotificationConfigJson(data);
@@ -998,18 +827,10 @@ private:
                 state_.gameMapOpen = JsonExtractBool(data, "mapOpen", state_.gameMapOpen);
                 wake = true;
             } else if (evName == "telemetry") {
-                const double x = JsonExtractNumber(data, "x", state_.playerX);
-                const double y = JsonExtractNumber(data, "y", state_.playerY);
-                state_.playerX = x;
-                state_.playerY = y;
-                state_.hasPlayer = true;
                 state_.gameMapOpen = JsonExtractBool(data, "mapOpen", state_.gameMapOpen);
                 if (state_.isNativeMode && (!state_.autoOnGameMap || state_.gameMapOpen || state_.forceShow)) {
                     wake = true;
                 }
-            } else if (evName == "progress_update") {
-                if (state_.isNativeMode) needPinsRefresh_ = true;
-                wake = true;
             } else if (evName == "live_notification") {
                 if (state_.notifEnabled || JsonExtractBool(data, "isTest", false)) {
                     ToastItem t;

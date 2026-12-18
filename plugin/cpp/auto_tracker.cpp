@@ -16,6 +16,7 @@
 #include "native_hooks.h"
 #include "telemetry_core.h"
 #include "waypoint.h"
+#include "native_blips.h"
 #include "vehicle_tracking.h"
 #include "inventory_tracking.h"
 
@@ -75,6 +76,12 @@ bool g_cmd_wsa_ready = false;
 #endif
 TrackerWaypoint g_waypoint;
 PendingWaypointCmd g_pending_waypoint{};
+NativeBlipManager g_native_blips;
+bool g_pending_blips_dirty = false;
+bool g_pending_blips_clear = false;
+float g_pending_blips_scale = 1.0f;
+uint32_t g_pending_blips_wait_ticks = 0;
+std::vector<OverlayBlipSpec> g_pending_blips;
 Vec3 g_last_pos{};
 uint32_t g_last_zone_hash = 0;
 CollectibleScan g_collectible_scan;
@@ -1152,6 +1159,12 @@ void reset_plugin_state() {
     g_layout_n = 0;
     g_waypoint = {};
     g_pending_waypoint = {};
+    g_native_blips = {};
+    g_pending_blips_dirty = false;
+    g_pending_blips_clear = false;
+    g_pending_blips_scale = 1.0f;
+    g_pending_blips_wait_ticks = 0;
+    g_pending_blips.clear();
     // Stagger resync epochs so 100% saves never burst all categories on the same tick
     const uint64_t now_ms = now_epoch_ms();
     g_last_weapon_resync_ms = now_ms + 10000ULL;
@@ -1301,15 +1314,64 @@ void process_pending_waypoint_cmd() {
     }
 }
 
+void process_pending_overlay_blips() {
+    if (!g_api || !g_pending_blips_dirty) return;
+    bool owner_ready = true;
+    if (SHVI_API_HAS(g_api, script_owner_tick) && g_api->script_owner_tick) {
+        if (g_api->script_owner_tick() != SHVI_OK && g_pending_blips_wait_ticks < 15) {
+            ++g_pending_blips_wait_ticks;
+            owner_ready = false;
+        }
+    }
+    if (!owner_ready) return;
+
+    const bool do_clear = g_pending_blips_clear;
+    const float scale = g_pending_blips_scale;
+    const std::vector<OverlayBlipSpec> specs = g_pending_blips;
+    g_pending_blips_dirty = false;
+    g_pending_blips_clear = false;
+    g_pending_blips_wait_ticks = 0;
+    g_pending_blips.clear();
+
+    const bool has_native = NativeBlipManager::has_spawn_native(*g_api);
+    if (do_clear) {
+        g_native_blips.clear_all(*g_api);
+        log_info("auto_tracker: cleared native overlay blips");
+    } else if (has_native) {
+        const size_t n = g_native_blips.apply_desired(*g_api, specs, scale);
+        char logbuf[128];
+        std::snprintf(logbuf, sizeof(logbuf), "auto_tracker: synced %zu native overlay blips (scale=%.2f)", n, scale);
+        log_info(logbuf);
+    }
+
+    char ackbuf[128];
+    std::snprintf(ackbuf, sizeof(ackbuf),
+        "{\"type\":\"overlay_blips_ack\",\"active\":%zu,\"bound\":%s}",
+        g_native_blips.count(),
+        has_native ? "true" : "false");
+    send_raw_json_locked(ackbuf);
+}
+
 void poll_command_socket() {
 #if defined(_WIN32)
     if (g_cmd_sock == INVALID_SOCKET) return;
-    char buf[512];
+    char buf[8192];
     for (int iter = 0; iter < 8; ++iter) {
         const int n = recv(g_cmd_sock, buf, static_cast<int>(sizeof(buf) - 1), 0);
         if (n <= 0) break;
         buf[n] = '\0';
         const std::string msg(buf, static_cast<size_t>(n));
+        bool blips_clear = false;
+        float blips_scale = 1.0f;
+        std::vector<OverlayBlipSpec> blips_specs;
+        if (parse_overlay_blips_command(msg, blips_clear, blips_scale, blips_specs, NativeBlipManager::kMaxBlips)) {
+            g_pending_blips_dirty = true;
+            g_pending_blips_clear = blips_clear;
+            g_pending_blips_scale = blips_scale;
+            g_pending_blips_wait_ticks = 0;
+            g_pending_blips = std::move(blips_specs);
+            continue;
+        }
         if (msg.find("\"clear_waypoint\"") != std::string::npos) {
             float x, y;
             if (extract_json_float(msg, "x", x) && extract_json_float(msg, "y", y)) {
@@ -1347,6 +1409,7 @@ void script_main(void* /*user*/) {
 
     while (!g_stopping.load(std::memory_order_relaxed)) {
         if (g_api->is_blocked && g_api->is_blocked()) {
+            g_native_blips.clear_all(*g_api);
             log_info("auto_tracker: online guard latched, halting telemetry fiber");
             break;
         }
@@ -1385,8 +1448,12 @@ void script_main(void* /*user*/) {
             poll_command_socket();
         }
         process_pending_waypoint_cmd();
+        process_pending_overlay_blips();
 
         g_api->script_wait(kTelemetryIntervalMs);
+    }
+    if (g_api) {
+        g_native_blips.clear_all(*g_api);
     }
 }
 

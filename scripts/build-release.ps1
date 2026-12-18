@@ -81,7 +81,7 @@ if ($IncludeNode) {
 
 # Generate clean Russian user guide
 $readmeText = @"
-LootGoblin Tracker v1.6.0-beta.1 (VODKA, LARPCity & VIctory / Suspect) — Инструкция по запуску
+LootGoblin Tracker v1.6.0-beta.2 (VODKA, LARPCity & VIctory / Suspect) — Инструкция по запуску
 ============================================================================================
 
 Node.js и Python входят в архив.

@@ -53,7 +53,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.6.0-beta.1';
+const APP_VERSION = '1.6.0-beta.2';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -253,10 +253,11 @@ function createServer(options = {}) {
   let hasParsedFirstSave = false;
 
   const DEFAULT_OVERLAY_CONFIG = {
-    preset: 'all',
+    preset: 'collectibles',
     hideFound: false,
     showCheckmarks: true,
     pinSize: 1.0,
+    maxBlips: 40,
     opacity: 0.92,
     offsetX: 0,
     offsetY: 0,
@@ -265,18 +266,31 @@ function createServer(options = {}) {
     forceShow: false,
     lang: 'en',
   };
-  const VALID_OVERLAY_PRESETS = new Set(['all', 'collectibles', 'standouts', 'weapons']);
+  const VALID_OVERLAY_PRESETS = new Set([
+    'flamingos',
+    'weapons',
+    'standouts',
+    'street-art',
+    'watches',
+    'doubloons',
+    'collectibles',
+    'all',
+    'off',
+  ]);
   function normalizeOverlayConfig(raw = {}) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const clamp = (v, min, max, def) => {
       const n = Number(v);
       return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : def;
     };
+    const rawMax = Number(src.maxBlips);
+    const maxBlips = Number.isFinite(rawMax) ? Math.max(10, Math.min(48, Math.round(rawMax))) : DEFAULT_OVERLAY_CONFIG.maxBlips;
     return {
       preset: VALID_OVERLAY_PRESETS.has(src.preset) ? src.preset : DEFAULT_OVERLAY_CONFIG.preset,
       hideFound: typeof src.hideFound === 'boolean' ? src.hideFound : DEFAULT_OVERLAY_CONFIG.hideFound,
       showCheckmarks: typeof src.showCheckmarks === 'boolean' ? src.showCheckmarks : DEFAULT_OVERLAY_CONFIG.showCheckmarks,
       pinSize: clamp(src.pinSize, 0.6, 1.8, DEFAULT_OVERLAY_CONFIG.pinSize),
+      maxBlips,
       opacity: clamp(src.opacity, 0.15, 1.0, DEFAULT_OVERLAY_CONFIG.opacity),
       offsetX: clamp(src.offsetX, -600, 600, DEFAULT_OVERLAY_CONFIG.offsetX),
       offsetY: clamp(src.offsetY, -600, 600, DEFAULT_OVERLAY_CONFIG.offsetY),
@@ -290,6 +304,9 @@ function createServer(options = {}) {
   let overlayMode = bootCfg.overlayMode === 'native' ? 'native' : 'companion';
   let overlayConfig = normalizeOverlayConfig(bootCfg.overlayConfig);
   let gameMapOpen = false;
+  let nativeBlipsActive = 0;
+  let lastNativeBlipSyncKey = '';
+  let lastNativeBlipSyncPos = null;
   const sseClients = new Set();
   let lastSseTelemetryAt = 0;
 
@@ -569,6 +586,7 @@ function createServer(options = {}) {
         payload.type === 'notification_config' ||
         payload.type === 'overlay_mode' ||
         payload.type === 'overlay_config' ||
+        payload.type === 'overlay_blips_ack' ||
         payload.type === 'map_open' ||
         payload.type === 'progress_update'
       ) {
@@ -671,6 +689,9 @@ function createServer(options = {}) {
       broadcast(event);
       const notifEvents = notificationEngine.evaluateNewItems(addedOrUpdated, { source: defaultSource });
       for (const nev of notifEvents) broadcast(nev);
+      if (overlayMode === 'native') {
+        void syncNativeInGameBlips(true);
+      }
       return event;
     }
     return null;
@@ -688,6 +709,123 @@ function createServer(options = {}) {
         sock.close();
         resolve(!err);
       });
+    });
+  }
+
+  function classifyOverlayKind(cat) {
+    if (cat === 'standouts') return 1;
+    if (cat === 'unique-weapons') return 2;
+    if (cat.startsWith('cardset:') || OVERLAY_COLLECTIBLE_SUBCATS.has(cat)) return 0;
+    return 3;
+  }
+
+  function matchesOverlayPreset(cat, preset) {
+    if (preset === 'off') return false;
+    if (preset === 'all') return true;
+    if (preset === 'standouts') return cat === 'standouts';
+    if (preset === 'weapons') return cat === 'unique-weapons';
+    if (preset === 'flamingos' || preset === 'street-art' || preset === 'watches' || preset === 'doubloons') {
+      return cat === preset;
+    }
+    if (preset === 'collectibles') {
+      return cat.startsWith('cardset:') || OVERLAY_COLLECTIBLE_SUBCATS.has(cat);
+    }
+    return true;
+  }
+
+  function buildOverlayPinsList({ isFull = false, preset = overlayConfig.preset, hideFound = overlayConfig.hideFound } = {}) {
+    const extProg = saveWatcher.lastExtendedProgress || null;
+    const extCollectedHashes = new Set();
+    const extCollectedIds = new Set();
+    if (extProg && typeof extProg === 'object') {
+      for (const arr of [extProg.weapons, extProg.standouts, extProg.vehicles, extProg.animals]) {
+        if (!Array.isArray(arr)) continue;
+        for (const id of arr) {
+          const nh = normHex8(id);
+          if (nh) extCollectedHashes.add(nh);
+        }
+      }
+      if (Array.isArray(extProg.matchedClothingPins)) {
+        for (const pid of extProg.matchedClothingPins) extCollectedIds.add(String(pid).toLowerCase());
+      }
+    }
+    const skunkDone = Boolean(extProg?.skunkApeCompleted);
+    const muralsDone = Boolean(extProg?.murals1010Completed);
+
+    const pinsList = getOverlayPinsCatalog();
+    const out = [];
+    for (const m of pinsList) {
+      const cat = String(m.c || '').toLowerCase();
+      const gh = normHex8(m.gh || '');
+      const mh = normHex8(m.id || '');
+      const rawIdLower = m.id ? String(m.id).trim().toLowerCase() : '';
+      const found = Boolean(
+        (gh && (progressByHash.get(gh)?.collected || extCollectedHashes.has(gh))) ||
+        (mh && (progressByHash.get(mh)?.collected || extCollectedHashes.has(mh))) ||
+        (rawIdLower && (progressByHash.get(rawIdLower)?.collected || extCollectedIds.has(rawIdLower))) ||
+        (skunkDone && cat === 'effigies') ||
+        (muralsDone && cat === 'murals')
+      );
+      if (!isFull && hideFound && found) continue;
+      if (!isFull && !matchesOverlayPreset(cat, preset)) continue;
+      if (isFull) {
+        out.push({
+          id: m.id,
+          name: m.name || m.id,
+          wx: m.wx,
+          wy: m.wy,
+          c: cat,
+          catId: cat,
+          gameHash: m.gh || '',
+          f: found ? 1 : 0,
+        });
+      } else {
+        out.push({
+          x: Math.round(m.wx),
+          y: Math.round(m.wy),
+          c: cat,
+          f: found ? 1 : 0,
+        });
+      }
+    }
+    return out;
+  }
+
+  async function syncNativeInGameBlips(force = false) {
+    if (overlayMode !== 'native' || overlayConfig.preset === 'off') {
+      if (force || lastNativeBlipSyncKey !== '' || nativeBlipsActive > 0) {
+        lastNativeBlipSyncKey = '';
+        lastNativeBlipSyncPos = null;
+        nativeBlipsActive = 0;
+        await sendCommandToPlugin({ cmd: 'clear_overlay_blips' });
+      }
+      return;
+    }
+
+    const px = lastTelemetry && Number.isFinite(lastTelemetry.x) ? lastTelemetry.x : -300;
+    const py = lastTelemetry && Number.isFinite(lastTelemetry.y) ? lastTelemetry.y : -200;
+    const limit = Math.max(10, Math.min(48, Number(overlayConfig.maxBlips) || 40));
+    const scale = Math.max(0.65, Math.min(1.5, Number(overlayConfig.pinSize) || 1.0));
+
+    // Only uncollected pins go onto the in-game map (so collected spots disappear cleanly and we never exceed blip pool limits)
+    const candidates = buildOverlayPinsList({
+      isFull: false,
+      preset: overlayConfig.preset,
+      hideFound: true,
+    });
+    candidates.sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py));
+
+    const blips = candidates.slice(0, limit).map((p) => [p.x, p.y, classifyOverlayKind(p.c)]);
+    const key = `${scale.toFixed(2)}:${blips.map((b) => `${b[0]},${b[1]},${b[2]}`).join(';')}`;
+    if (!force && key === lastNativeBlipSyncKey) {
+      return;
+    }
+    lastNativeBlipSyncKey = key;
+    lastNativeBlipSyncPos = { x: px, y: py };
+    await sendCommandToPlugin({
+      cmd: 'set_overlay_blips',
+      scale: Number(scale.toFixed(2)),
+      blips,
     });
   }
 
@@ -843,6 +981,11 @@ function createServer(options = {}) {
       if (mapOpenChanged) {
         broadcast({ type: 'map_open', mapOpen: gameMapOpen, ts: Date.now() });
       }
+      if (overlayMode === 'native' && overlayConfig.preset !== 'off' && Number.isFinite(x) && Number.isFinite(y)) {
+        if (!lastNativeBlipSyncPos || Math.hypot(x - lastNativeBlipSyncPos.x, y - lastNativeBlipSyncPos.y) >= 180) {
+          void syncNativeInGameBlips(false);
+        }
+      }
       if (activeWaypoint && msg.source !== 'mock_player' && Number.isFinite(x) && Number.isFinite(y) &&
           Math.hypot(activeWaypoint.x - x, activeWaypoint.y - y) <= arrivalRadiusMeters) {
         const target = activeWaypoint;
@@ -900,6 +1043,14 @@ function createServer(options = {}) {
       }
     } else if (msg.type === 'waypoint_ack') {
       broadcast({ type: 'waypoint_ack', ...msg, ts: Date.now() });
+    } else if (msg.type === 'overlay_blips_ack') {
+      nativeBlipsActive = Math.max(0, Number(msg.active) || 0);
+      broadcast({
+        type: 'overlay_blips_ack',
+        active: nativeBlipsActive,
+        bound: Boolean(msg.bound),
+        ts: Date.now(),
+      });
     } else if (msg.type === 'live_action_pickup') {
       if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y) || !Array.isArray(msg.subcats)) return;
       const alreadyCollected = new Set();
@@ -1673,6 +1824,7 @@ function createServer(options = {}) {
         ok: true,
         mode: overlayMode,
         mapOpen: gameMapOpen,
+        nativeBlipsActive,
         config: overlayConfig,
         notifications: notificationEngine.getConfig(),
       });
@@ -1690,6 +1842,7 @@ function createServer(options = {}) {
           // ignore in read-only test dirs
         }
         broadcast({ type: 'overlay_mode', mode: overlayMode, ts: Date.now() });
+        void syncNativeInGameBlips(true);
         sendJson(res, 200, { ok: true, mode: overlayMode });
       } catch (err) {
         sendJson(res, 400, { ok: false, error: err && err.message ? err.message : 'Invalid overlay mode' });
@@ -1707,6 +1860,7 @@ function createServer(options = {}) {
           // ignore in read-only test dirs
         }
         broadcast({ type: 'overlay_config', config: overlayConfig, ts: Date.now() });
+        void syncNativeInGameBlips(true);
         sendJson(res, 200, { ok: true, config: overlayConfig });
       } catch (err) {
         sendJson(res, 400, { ok: false, error: err && err.message ? err.message : 'Invalid overlay config' });
@@ -1716,67 +1870,7 @@ function createServer(options = {}) {
 
     if (req.method === 'GET' && pathname === '/api/overlay/pins') {
       const isFull = parsedUrl.searchParams.get('full') === '1';
-      const preset = overlayConfig.preset;
-      const extProg = saveWatcher.lastExtendedProgress || null;
-      const extCollectedHashes = new Set();
-      const extCollectedIds = new Set();
-      if (extProg && typeof extProg === 'object') {
-        for (const arr of [extProg.weapons, extProg.standouts, extProg.vehicles, extProg.animals]) {
-          if (!Array.isArray(arr)) continue;
-          for (const id of arr) {
-            const nh = normHex8(id);
-            if (nh) extCollectedHashes.add(nh);
-          }
-        }
-        if (Array.isArray(extProg.matchedClothingPins)) {
-          for (const pid of extProg.matchedClothingPins) extCollectedIds.add(String(pid).toLowerCase());
-        }
-      }
-      const skunkDone = Boolean(extProg?.skunkApeCompleted);
-      const muralsDone = Boolean(extProg?.murals1010Completed);
-
-      const pinsList = getOverlayPinsCatalog();
-      const out = [];
-      for (const m of pinsList) {
-        const cat = String(m.c || '').toLowerCase();
-        const gh = normHex8(m.gh || '');
-        const mh = normHex8(m.id || '');
-        const rawIdLower = m.id ? String(m.id).trim().toLowerCase() : '';
-        const found = Boolean(
-          (gh && (progressByHash.get(gh)?.collected || extCollectedHashes.has(gh))) ||
-          (mh && (progressByHash.get(mh)?.collected || extCollectedHashes.has(mh))) ||
-          (rawIdLower && (progressByHash.get(rawIdLower)?.collected || extCollectedIds.has(rawIdLower))) ||
-          (skunkDone && cat === 'effigies') ||
-          (muralsDone && cat === 'murals')
-        );
-        if (!isFull && overlayConfig.hideFound && found) continue;
-        if (!isFull) {
-          if (preset === 'standouts' && cat !== 'standouts') continue;
-          if (preset === 'weapons' && cat !== 'unique-weapons') continue;
-          if (preset === 'collectibles' && !cat.startsWith('cardset:') && !OVERLAY_COLLECTIBLE_SUBCATS.has(cat)) {
-            continue;
-          }
-        }
-        if (isFull) {
-          out.push({
-            id: m.id,
-            name: m.name || m.id,
-            wx: m.wx,
-            wy: m.wy,
-            c: cat,
-            catId: cat,
-            gameHash: m.gh || '',
-            f: found ? 1 : 0,
-          });
-        } else {
-          out.push({
-            x: Math.round(m.wx),
-            y: Math.round(m.wy),
-            c: cat,
-            f: found ? 1 : 0,
-          });
-        }
-      }
+      const out = buildOverlayPinsList({ isFull });
       sendJson(res, 200, { ok: true, count: out.length, pins: out });
       return;
     }
@@ -1791,6 +1885,7 @@ function createServer(options = {}) {
         `event: init\ndata: ${JSON.stringify({
           mode: overlayMode,
           mapOpen: gameMapOpen,
+          nativeBlipsActive,
           config: overlayConfig,
           notifications: notificationEngine.getConfig(),
           telemetry: lastTelemetry ? { x: lastTelemetry.x, y: lastTelemetry.y, mapOpen: gameMapOpen } : null,
@@ -1970,6 +2065,10 @@ function createServer(options = {}) {
   }
 
   function stop() {
+    if (lastNativeBlipSyncKey) {
+      lastNativeBlipSyncKey = '';
+      void sendCommandToPlugin({ cmd: 'clear_overlay_blips' });
+    }
     if (pluginSyncRetryTimer) {
       clearInterval(pluginSyncRetryTimer);
       pluginSyncRetryTimer = null;
