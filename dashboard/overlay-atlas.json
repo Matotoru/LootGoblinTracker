@@ -1,0 +1,1229 @@
+{
+  "cellSize": 56,
+  "cols": 12,
+  "rows": 19,
+  "width": 672,
+  "height": 1064,
+  "iconCount": 111,
+  "icons": {
+    "activity": {
+      "normal": [
+        0,
+        0
+      ],
+      "found": [
+        56,
+        0
+      ]
+    },
+    "airport": {
+      "normal": [
+        112,
+        0
+      ],
+      "found": [
+        168,
+        0
+      ]
+    },
+    "arcade": {
+      "normal": [
+        224,
+        0
+      ],
+      "found": [
+        280,
+        0
+      ]
+    },
+    "armor": {
+      "normal": [
+        336,
+        0
+      ],
+      "found": [
+        392,
+        0
+      ]
+    },
+    "atm": {
+      "normal": [
+        448,
+        0
+      ],
+      "found": [
+        504,
+        0
+      ]
+    },
+    "bank": {
+      "normal": [
+        560,
+        0
+      ],
+      "found": [
+        616,
+        0
+      ]
+    },
+    "bar": {
+      "normal": [
+        0,
+        56
+      ],
+      "found": [
+        56,
+        56
+      ]
+    },
+    "base_jump": {
+      "normal": [
+        112,
+        56
+      ],
+      "found": [
+        168,
+        56
+      ]
+    },
+    "big_bank": {
+      "normal": [
+        224,
+        56
+      ],
+      "found": [
+        280,
+        56
+      ]
+    },
+    "billboard": {
+      "normal": [
+        336,
+        56
+      ],
+      "found": [
+        392,
+        56
+      ]
+    },
+    "book_swap": {
+      "normal": [
+        448,
+        56
+      ],
+      "found": [
+        504,
+        56
+      ]
+    },
+    "bottle": {
+      "normal": [
+        560,
+        56
+      ],
+      "found": [
+        616,
+        56
+      ]
+    },
+    "bus_stop": {
+      "normal": [
+        0,
+        112
+      ],
+      "found": [
+        56,
+        112
+      ]
+    },
+    "business": {
+      "normal": [
+        112,
+        112
+      ],
+      "found": [
+        168,
+        112
+      ]
+    },
+    "cafe": {
+      "normal": [
+        224,
+        112
+      ],
+      "found": [
+        280,
+        112
+      ]
+    },
+    "car_meet": {
+      "normal": [
+        336,
+        112
+      ],
+      "found": [
+        392,
+        112
+      ]
+    },
+    "car_wash": {
+      "normal": [
+        448,
+        112
+      ],
+      "found": [
+        504,
+        112
+      ]
+    },
+    "card": {
+      "normal": [
+        560,
+        112
+      ],
+      "found": [
+        616,
+        112
+      ]
+    },
+    "cinema": {
+      "normal": [
+        0,
+        168
+      ],
+      "found": [
+        56,
+        168
+      ]
+    },
+    "city_town": {
+      "normal": [
+        112,
+        168
+      ],
+      "found": [
+        168,
+        168
+      ]
+    },
+    "clothes": {
+      "normal": [
+        224,
+        168
+      ],
+      "found": [
+        280,
+        168
+      ]
+    },
+    "clothing_pickup": {
+      "normal": [
+        336,
+        168
+      ],
+      "found": [
+        392,
+        168
+      ]
+    },
+    "collectible": {
+      "normal": [
+        448,
+        168
+      ],
+      "found": [
+        504,
+        168
+      ]
+    },
+    "contact": {
+      "normal": [
+        560,
+        168
+      ],
+      "found": [
+        616,
+        168
+      ]
+    },
+    "convenience": {
+      "normal": [
+        0,
+        224
+      ],
+      "found": [
+        56,
+        224
+      ]
+    },
+    "dealership": {
+      "normal": [
+        112,
+        224
+      ],
+      "found": [
+        168,
+        224
+      ]
+    },
+    "discovery": {
+      "normal": [
+        224,
+        224
+      ],
+      "found": [
+        280,
+        224
+      ]
+    },
+    "doubloon": {
+      "normal": [
+        336,
+        224
+      ],
+      "found": [
+        392,
+        224
+      ]
+    },
+    "drone": {
+      "normal": [
+        448,
+        224
+      ],
+      "found": [
+        504,
+        224
+      ]
+    },
+    "easter_egg": {
+      "normal": [
+        560,
+        224
+      ],
+      "found": [
+        616,
+        224
+      ]
+    },
+    "effigy": {
+      "normal": [
+        0,
+        280
+      ],
+      "found": [
+        56,
+        280
+      ]
+    },
+    "electronics": {
+      "normal": [
+        112,
+        280
+      ],
+      "found": [
+        168,
+        280
+      ]
+    },
+    "ev_charger": {
+      "normal": [
+        224,
+        280
+      ],
+      "found": [
+        280,
+        280
+      ]
+    },
+    "fast_food": {
+      "normal": [
+        336,
+        280
+      ],
+      "found": [
+        392,
+        280
+      ]
+    },
+    "fence": {
+      "normal": [
+        448,
+        280
+      ],
+      "found": [
+        504,
+        280
+      ]
+    },
+    "ferry": {
+      "normal": [
+        560,
+        280
+      ],
+      "found": [
+        616,
+        280
+      ]
+    },
+    "fire_station": {
+      "normal": [
+        0,
+        336
+      ],
+      "found": [
+        56,
+        336
+      ]
+    },
+    "fishing": {
+      "normal": [
+        112,
+        336
+      ],
+      "found": [
+        168,
+        336
+      ]
+    },
+    "flamingo": {
+      "normal": [
+        224,
+        336
+      ],
+      "found": [
+        280,
+        336
+      ]
+    },
+    "footwear": {
+      "normal": [
+        336,
+        336
+      ],
+      "found": [
+        392,
+        336
+      ]
+    },
+    "fuel_pump": {
+      "normal": [
+        448,
+        336
+      ],
+      "found": [
+        504,
+        336
+      ]
+    },
+    "gang_compound": {
+      "normal": [
+        560,
+        336
+      ],
+      "found": [
+        616,
+        336
+      ]
+    },
+    "gang_operation": {
+      "normal": [
+        0,
+        392
+      ],
+      "found": [
+        56,
+        392
+      ]
+    },
+    "garage": {
+      "normal": [
+        112,
+        392
+      ],
+      "found": [
+        168,
+        392
+      ]
+    },
+    "gas_station": {
+      "normal": [
+        224,
+        392
+      ],
+      "found": [
+        280,
+        392
+      ]
+    },
+    "golf": {
+      "normal": [
+        336,
+        392
+      ],
+      "found": [
+        392,
+        392
+      ]
+    },
+    "gym": {
+      "normal": [
+        448,
+        392
+      ],
+      "found": [
+        504,
+        392
+      ]
+    },
+    "hair": {
+      "normal": [
+        560,
+        392
+      ],
+      "found": [
+        616,
+        392
+      ]
+    },
+    "helipad": {
+      "normal": [
+        0,
+        448
+      ],
+      "found": [
+        56,
+        448
+      ]
+    },
+    "hidden_pkg": {
+      "normal": [
+        112,
+        448
+      ],
+      "found": [
+        168,
+        448
+      ]
+    },
+    "hoops": {
+      "normal": [
+        224,
+        448
+      ],
+      "found": [
+        280,
+        448
+      ]
+    },
+    "hospital": {
+      "normal": [
+        336,
+        448
+      ],
+      "found": [
+        392,
+        448
+      ]
+    },
+    "hunting": {
+      "normal": [
+        448,
+        448
+      ],
+      "found": [
+        504,
+        448
+      ]
+    },
+    "kenton": {
+      "normal": [
+        560,
+        448
+      ],
+      "found": [
+        616,
+        448
+      ]
+    },
+    "kitty_lab": {
+      "normal": [
+        0,
+        504
+      ],
+      "found": [
+        56,
+        504
+      ]
+    },
+    "knife_flight": {
+      "normal": [
+        112,
+        504
+      ],
+      "found": [
+        168,
+        504
+      ]
+    },
+    "landmark": {
+      "normal": [
+        224,
+        504
+      ],
+      "found": [
+        280,
+        504
+      ]
+    },
+    "liquor": {
+      "normal": [
+        336,
+        504
+      ],
+      "found": [
+        392,
+        504
+      ]
+    },
+    "local_landmark": {
+      "normal": [
+        448,
+        504
+      ],
+      "found": [
+        504,
+        504
+      ]
+    },
+    "loot_box": {
+      "normal": [
+        560,
+        504
+      ],
+      "found": [
+        616,
+        504
+      ]
+    },
+    "magazine": {
+      "normal": [
+        0,
+        560
+      ],
+      "found": [
+        56,
+        560
+      ]
+    },
+    "marina": {
+      "normal": [
+        112,
+        560
+      ],
+      "found": [
+        168,
+        560
+      ]
+    },
+    "meditation": {
+      "normal": [
+        224,
+        560
+      ],
+      "found": [
+        280,
+        560
+      ]
+    },
+    "meteorite": {
+      "normal": [
+        336,
+        560
+      ],
+      "found": [
+        392,
+        560
+      ]
+    },
+    "mod_shop": {
+      "normal": [
+        448,
+        560
+      ],
+      "found": [
+        504,
+        560
+      ]
+    },
+    "moses_car": {
+      "normal": [
+        560,
+        560
+      ],
+      "found": [
+        616,
+        560
+      ]
+    },
+    "mural": {
+      "normal": [
+        0,
+        616
+      ],
+      "found": [
+        56,
+        616
+      ]
+    },
+    "nightclub": {
+      "normal": [
+        112,
+        616
+      ],
+      "found": [
+        168,
+        616
+      ]
+    },
+    "parachuting": {
+      "normal": [
+        224,
+        616
+      ],
+      "found": [
+        280,
+        616
+      ]
+    },
+    "parking": {
+      "normal": [
+        336,
+        616
+      ],
+      "found": [
+        392,
+        616
+      ]
+    },
+    "pay_n_spray": {
+      "normal": [
+        448,
+        616
+      ],
+      "found": [
+        504,
+        616
+      ]
+    },
+    "payday": {
+      "normal": [
+        560,
+        616
+      ],
+      "found": [
+        616,
+        616
+      ]
+    },
+    "playlist": {
+      "normal": [
+        0,
+        672
+      ],
+      "found": [
+        56,
+        672
+      ]
+    },
+    "police_station": {
+      "normal": [
+        112,
+        672
+      ],
+      "found": [
+        168,
+        672
+      ]
+    },
+    "pool": {
+      "normal": [
+        224,
+        672
+      ],
+      "found": [
+        280,
+        672
+      ]
+    },
+    "portal": {
+      "normal": [
+        336,
+        672
+      ],
+      "found": [
+        392,
+        672
+      ]
+    },
+    "race": {
+      "normal": [
+        448,
+        672
+      ],
+      "found": [
+        504,
+        672
+      ]
+    },
+    "random_event": {
+      "normal": [
+        560,
+        672
+      ],
+      "found": [
+        616,
+        672
+      ]
+    },
+    "randy_car": {
+      "normal": [
+        0,
+        728
+      ],
+      "found": [
+        56,
+        728
+      ]
+    },
+    "rental": {
+      "normal": [
+        112,
+        728
+      ],
+      "found": [
+        168,
+        728
+      ]
+    },
+    "robbery": {
+      "normal": [
+        224,
+        728
+      ],
+      "found": [
+        280,
+        728
+      ]
+    },
+    "safe": {
+      "normal": [
+        336,
+        728
+      ],
+      "found": [
+        392,
+        728
+      ]
+    },
+    "safehouse": {
+      "normal": [
+        448,
+        728
+      ],
+      "found": [
+        504,
+        728
+      ]
+    },
+    "scoop": {
+      "normal": [
+        560,
+        728
+      ],
+      "found": [
+        616,
+        728
+      ]
+    },
+    "shooting": {
+      "normal": [
+        0,
+        784
+      ],
+      "found": [
+        56,
+        784
+      ]
+    },
+    "side_mission": {
+      "normal": [
+        112,
+        784
+      ],
+      "found": [
+        168,
+        784
+      ]
+    },
+    "smash_grab": {
+      "normal": [
+        224,
+        784
+      ],
+      "found": [
+        280,
+        784
+      ]
+    },
+    "standout_car": {
+      "normal": [
+        336,
+        784
+      ],
+      "found": [
+        392,
+        784
+      ]
+    },
+    "story": {
+      "normal": [
+        448,
+        784
+      ],
+      "found": [
+        504,
+        784
+      ]
+    },
+    "street_art": {
+      "normal": [
+        560,
+        784
+      ],
+      "found": [
+        616,
+        784
+      ]
+    },
+    "street_food": {
+      "normal": [
+        0,
+        840
+      ],
+      "found": [
+        56,
+        840
+      ]
+    },
+    "stunt": {
+      "normal": [
+        112,
+        840
+      ],
+      "found": [
+        168,
+        840
+      ]
+    },
+    "stunt_jump": {
+      "normal": [
+        224,
+        840
+      ],
+      "found": [
+        280,
+        840
+      ]
+    },
+    "style_mag": {
+      "normal": [
+        336,
+        840
+      ],
+      "found": [
+        392,
+        840
+      ]
+    },
+    "tag": {
+      "normal": [
+        448,
+        840
+      ],
+      "found": [
+        504,
+        840
+      ]
+    },
+    "tattoo": {
+      "normal": [
+        560,
+        840
+      ],
+      "found": [
+        616,
+        840
+      ]
+    },
+    "train": {
+      "normal": [
+        0,
+        896
+      ],
+      "found": [
+        56,
+        896
+      ]
+    },
+    "treasure": {
+      "normal": [
+        112,
+        896
+      ],
+      "found": [
+        168,
+        896
+      ]
+    },
+    "under_bridge": {
+      "normal": [
+        224,
+        896
+      ],
+      "found": [
+        280,
+        896
+      ]
+    },
+    "underwater": {
+      "normal": [
+        336,
+        896
+      ],
+      "found": [
+        392,
+        896
+      ]
+    },
+    "unique_weapon": {
+      "normal": [
+        448,
+        896
+      ],
+      "found": [
+        504,
+        896
+      ]
+    },
+    "unverified_car": {
+      "normal": [
+        560,
+        896
+      ],
+      "found": [
+        616,
+        896
+      ]
+    },
+    "v_spawn": {
+      "normal": [
+        0,
+        952
+      ],
+      "found": [
+        56,
+        952
+      ]
+    },
+    "vehicle": {
+      "normal": [
+        112,
+        952
+      ],
+      "found": [
+        168,
+        952
+      ]
+    },
+    "waink_curiosity": {
+      "normal": [
+        224,
+        952
+      ],
+      "found": [
+        280,
+        952
+      ]
+    },
+    "waink_landmark": {
+      "normal": [
+        336,
+        952
+      ],
+      "found": [
+        392,
+        952
+      ]
+    },
+    "waink_sculpture": {
+      "normal": [
+        448,
+        952
+      ],
+      "found": [
+        504,
+        952
+      ]
+    },
+    "watch": {
+      "normal": [
+        560,
+        952
+      ],
+      "found": [
+        616,
+        952
+      ]
+    },
+    "weapon": {
+      "normal": [
+        0,
+        1008
+      ],
+      "found": [
+        56,
+        1008
+      ]
+    },
+    "weapon_pickup": {
+      "normal": [
+        112,
+        1008
+      ],
+      "found": [
+        168,
+        1008
+      ]
+    },
+    "wyman_car": {
+      "normal": [
+        224,
+        1008
+      ],
+      "found": [
+        280,
+        1008
+      ]
+    }
+  },
+  "catMap": {
+    "safehouses": "safehouse",
+    "garages": "garage",
+    "garages-for-sale": "garage",
+    "hunting": "hunting",
+    "gang-compounds": "gang_compound",
+    "helipads": "helipad",
+    "airports": "airport",
+    "randy-wishlist": "randy_car",
+    "moses-vehicles": "moses_car",
+    "footwear": "footwear",
+    "yellow-loot-boxes": "loot_box",
+    "hidden-packages": "hidden_pkg",
+    "clothing-pickups": "clothing_pickup",
+    "treasures": "treasure",
+    "bottles": "bottle",
+    "marinas": "marina",
+    "cinemas": "cinema",
+    "cities-towns": "city_town",
+    "fire-stations": "fire_station",
+    "hospitals": "hospital",
+    "local-landmarks": "local_landmark",
+    "police-stations": "police_station",
+    "encounters": "random_event",
+    "easter-eggs": "easter_egg",
+    "jewelry": "smash_grab",
+    "atms": "atm",
+    "atm-towables": "atm",
+    "payday-loans": "payday",
+    "banks": "bank",
+    "big-banks": "big_bank",
+    "operations": "gang_operation",
+    "labs": "kitty_lab",
+    "effigies": "effigy",
+    "pawn-shops": "fence",
+    "safes": "safe",
+    "keypad-doors": "safe",
+    "fishing": "fishing",
+    "golf": "golf",
+    "minigolf": "golf",
+    "hoops": "hoops",
+    "pool": "pool",
+    "races": "race",
+    "shooting-ranges": "shooting",
+    "arcade": "arcade",
+    "drone-races": "drone",
+    "gyms": "gym",
+    "clubs": "nightclub",
+    "meditations": "meditation",
+    "stunt-jumps": "stunt_jump",
+    "under-bridges": "under_bridge",
+    "knife-flights": "knife_flight",
+    "base-jumps": "base_jump",
+    "landmarks": "waink_landmark",
+    "sculptures": "waink_sculpture",
+    "curiosities": "waink_curiosity",
+    "billboards": "billboard",
+    "no-flusher": "tag",
+    "book-swaps": "book_swap",
+    "reading": "magazine",
+    "tattoo-magazines": "style_mag",
+    "playlists": "playlist",
+    "murals": "mural",
+    "meteorites": "meteorite",
+    "flamingos": "flamingo",
+    "street-art": "street_art",
+    "kenton": "kenton",
+    "underwater": "underwater",
+    "watches": "watch",
+    "doubloons": "doubloon",
+    "scoops": "scoop",
+    "style-magazines": "style_mag",
+    "cards": "card",
+    "standouts": "standout_car",
+    "wyman": "wyman_car",
+    "mod-shops": "mod_shop",
+    "pay-n-spray": "pay_n_spray",
+    "gas-stations": "gas_station",
+    "fuel-pumps": "fuel_pump",
+    "car-washes": "car_wash",
+    "chargers": "ev_charger",
+    "bus-stops": "bus_stop",
+    "trains": "train",
+    "ferries": "ferry",
+    "rentals": "rental",
+    "side-missions": "side_mission",
+    "vice-city-portals": "portal",
+    "contacts": "contact",
+    "new-discoveries": "discovery",
+    "car-meets": "car_meet",
+    "parachuting": "parachuting",
+    "car-dealerships": "dealership",
+    "vehicle-spawns": "v_spawn",
+    "armor-spawns": "armor",
+    "parking-garages": "parking",
+    "unique-weapons": "unique_weapon",
+    "weapon-pickups": "weapon_pickup",
+    "gun-stores": "weapon",
+    "clothes": "clothes",
+    "hair": "hair",
+    "tattoos": "tattoo",
+    "electronics": "electronics",
+    "convenience": "convenience",
+    "fast-food": "fast_food",
+    "cafes": "cafe",
+    "liquor": "liquor",
+    "bars": "bar",
+    "street-food": "street_food"
+  }
+}

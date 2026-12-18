@@ -114,7 +114,7 @@ inline bool parse_overlay_blips_command(
 
 class NativeBlipManager {
 public:
-    static constexpr size_t kMaxBlips = 48;
+    static constexpr size_t kMaxBlips = 120;
 
     struct ActiveBlip {
         OverlayBlipSpec spec{};
@@ -204,6 +204,21 @@ public:
         }
         active_.clear();
         last_scale_ = 1.0f;
+    }
+
+    bool prune_missing(const shvi_api& api) {
+        if (active_.empty()) return false;
+        const size_t before = active_.size();
+        std::vector<ActiveBlip> kept;
+        kept.reserve(before);
+        for (const auto& entry : active_) {
+            if (entry.handle != 0 && blip_exists(api, entry.handle)) {
+                kept.push_back(entry);
+            }
+        }
+        if (kept.size() == before) return false;
+        active_ = std::move(kept);
+        return true;
     }
 
 private:

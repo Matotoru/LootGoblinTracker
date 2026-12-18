@@ -569,6 +569,88 @@ test('Native mode dispatches real in-game blip UDP commands (<= 48) and clears o
       body: JSON.stringify({ preset: 'off' }),
     });
     await clearPromise;
+
+    // 3D Native Overlay API: /api/overlay/pins?full=1 includes icon keys (`ic`)
+    const fullPinsRes = await fetch(`${baseUrl}/api/overlay/pins?full=1`);
+    assert.equal(fullPinsRes.status, 200);
+    const fullPinsJson = await fullPinsRes.json();
+    assert.ok(fullPinsJson.count > 1000 && Array.isArray(fullPinsJson.pins));
+    const flamPin = fullPinsJson.pins.find((p) => p.c === 'flamingos');
+    assert.ok(flamPin && flamPin.ic === 'flamingo', `Expected flamingo iconKey, got ${flamPin?.ic}`);
+    const weapPin = fullPinsJson.pins.find((p) => p.c === 'unique-weapons');
+    assert.ok(weapPin && weapPin.ic === 'unique_weapon', `Expected unique_weapon iconKey, got ${weapPin?.ic}`);
+
+    // syncFilters + activeCategories + clusterEnabled + syncDelayMs + minimapBlips persist
+    const cfgSaveRes = await fetch(`${baseUrl}/api/overlay/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({
+        preset: 'collectibles',
+        syncFilters: true,
+        activeCategories: ['flamingos', 'watches'],
+        clusterEnabled: true,
+        syncDelayMs: 35,
+        minimapBlips: true,
+      }),
+    });
+    const cfgSaveJson = await cfgSaveRes.json();
+    assert.equal(cfgSaveJson.ok, true);
+    assert.equal(cfgSaveJson.config.syncFilters, true);
+    assert.deepEqual(cfgSaveJson.config.activeCategories, ['flamingos', 'watches']);
+    assert.equal(cfgSaveJson.config.clusterEnabled, true);
+    assert.equal(cfgSaveJson.config.syncDelayMs, 35);
+
+    // Turning minimapBlips: false dispatches clear_overlay_blips even when preset !== 'off'
+    const clearMiniPromise = nextCmd((c) => c.cmd === 'clear_overlay_blips');
+    await fetch(`${baseUrl}/api/overlay/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ minimapBlips: false }),
+    });
+    await clearMiniPromise;
+
+    // POST /api/overlay/pin-toggle updates pin found flag and broadcasts overlay_manual_toggle via WS
+    const wsClient = new WebSocket(`ws://127.0.0.1:${info.wsPort}`, { origin: baseUrl });
+    await new Promise((resolve, reject) => {
+      wsClient.once('open', resolve);
+      wsClient.once('error', reject);
+    });
+    const toggleBroadcast = new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('Timeout waiting for overlay_manual_toggle WS event')), 3000);
+      wsClient.on('message', (raw) => {
+        try {
+          const msg = JSON.parse(raw.toString('utf8'));
+          if (msg.type === 'overlay_manual_toggle' && msg.id === flamPin.id) {
+            clearTimeout(t);
+            resolve(msg);
+          }
+        } catch {}
+      });
+    });
+
+    const toggleRes = await fetch(`${baseUrl}/api/overlay/pin-toggle`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ id: flamPin.id, found: true }),
+    });
+    assert.equal(toggleRes.status, 200);
+    const toggleJson = await toggleRes.json();
+    assert.equal(toggleJson.ok, true);
+    assert.equal(toggleJson.found, true);
+
+    const wsEvt = await toggleBroadcast;
+    assert.equal(wsEvt.found, true);
+
+    const afterTogglePins = await (await fetch(`${baseUrl}/api/overlay/pins?full=1`)).json();
+    const updatedFlam = afterTogglePins.pins.find((p) => p.id === flamPin.id);
+    assert.equal(updatedFlam?.f, 1);
+
+    await fetch(`${baseUrl}/api/overlay/pin-toggle`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ id: flamPin.id, found: false }),
+    });
+    wsClient.close();
   } finally {
     await srv.stop();
     await new Promise((resolve) => cmdSock.close(resolve));

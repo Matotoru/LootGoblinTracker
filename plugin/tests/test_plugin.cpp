@@ -6,6 +6,7 @@
 #include "telemetry_core.h"
 #include "waypoint.h"
 #include "native_blips.h"
+#include "native_map_cam.h"
 #include "vehicle_tracking.h"
 #include "collectible_scan.h"
 #include "inventory_tracking.h"
@@ -827,12 +828,12 @@ void test_native_blip_manager_and_parser() {
     CHECK(parsed.empty());
 
     std::string big = R"({"cmd":"set_overlay_blips","scale":1.25,"blips":[)";
-    for (int i = 0; i < 60; ++i) {
+    for (int i = 0; i < 140; ++i) {
         if (i) big += ',';
         big += "[" + std::to_string(i * 10) + "," + std::to_string(-i * 5) + "," + std::to_string(i % 4) + "]";
     }
     big += "]}";
-    CHECK(parse_overlay_blips_command(big, is_clear, scale, parsed));
+    CHECK(parse_overlay_blips_command(big, is_clear, scale, parsed, NativeBlipManager::kMaxBlips));
     CHECK(!is_clear);
     CHECK(std::fabs(scale - 1.25f) < 0.01f);
     CHECK(parsed.size() == NativeBlipManager::kMaxBlips);
@@ -910,6 +911,108 @@ void test_native_blip_manager_and_parser() {
     s_mock = nullptr;
 }
 
+void test_native_map_cam_projection_and_unproject() {
+    using namespace lootgoblin_map;
+    NativeMapSnapshot snap{};
+    snap.supportedBuild = true;
+    snap.mapMgrOpen = true;
+    snap.active = true;
+    snap.vpW = 1920.0f;
+    snap.vpH = 1080.0f;
+    snap.zPlane = 20.0f;
+    snap.camCenterX = 500.0f;
+    snap.camCenterY = -300.0f;
+    snap.camZoom = 2.0f;
+
+    // Orthographic/planar composite mapping centered at (500, -300) -> (960, 540)
+    // cx = x * 0.5 + (960 - 250), cy = -y * 0.5 + (540 - 150), cw = 1
+    snap.fullComposite.c[0][0] = 0.5f;
+    snap.fullComposite.c[3][0] = 710.0f;
+    snap.fullComposite.c[1][1] = -0.5f;
+    snap.fullComposite.c[3][1] = 390.0f;
+    snap.fullComposite.c[3][3] = 1.0f;
+
+    float sx = 0.0f, sy = 0.0f;
+    CHECK(snap.projectWorldToDip(500.0, -300.0, 1920.0f, 1080.0f, sx, sy));
+    CHECK(std::fabs(sx - 960.0f) < 0.05f && std::fabs(sy - 540.0f) < 0.05f);
+
+    double uwx = 0.0, uwy = 0.0;
+    CHECK(snap.unprojectNormToWorld(0.5f, 0.5f, uwx, uwy));
+    CHECK(std::fabs(uwx - 500.0) < 0.05 && std::fabs(uwy - (-300.0)) < 0.05);
+
+    double minWx = 0.0, minWy = 0.0, maxWx = 0.0, maxWy = 0.0;
+    CHECK(snap.visibleWorldRect(1920.0f, 1080.0f, 0.0f, minWx, minWy, maxWx, maxWy));
+    CHECK(minWx < 500.0 && maxWx > 500.0 && minWy < -300.0 && maxWy > -300.0);
+
+    // Check VODKA ultrawide extent resolution when vpW differs from center projection
+    snap.vpW = 2560.0f;
+    snap.vpH = 1080.0f;
+    CHECK(snap.resolveProjectionExtent(1920.0f, 1080.0f));
+    CHECK(std::fabs(snap.vpW - 1920.0f) < 1.0f && std::fabs(snap.vpH - 1080.0f) < 1.0f);
+}
+
+void test_camera_sync_buffer_and_auto_delay() {
+    using namespace lootgoblin_map;
+    CameraSyncBuffer buf;
+    NativeMapSnapshot s1{};
+    s1.active = true;
+    s1.vpW = 1920.0f;
+    s1.vpH = 1080.0f;
+    s1.camCenterX = 0.0f;
+    s1.fullComposite.c[3][0] = 0.0f;
+    s1.fullComposite.c[3][3] = 1.0f;
+
+    NativeMapSnapshot s2 = s1;
+    s2.camCenterX = 100.0f;
+    s2.fullComposite.c[3][0] = 100.0f;
+
+    buf.push(1.000, s1);
+    buf.push(1.020, s2);
+    CHECK(buf.size() == 2);
+
+    NativeMapSnapshot out{};
+    CHECK(buf.sample(1.030, 20, out));  // targetT = 1.010 -> halfway between s1 and s2
+    CHECK(std::fabs(out.camCenterX - 50.0f) < 1.0f);
+
+    CHECK(AutoSyncDelay::target(0.01667, false) == 13);
+    CHECK(AutoSyncDelay::target(0.01667, true) == 25);
+    CHECK(AutoSyncDelay::target(0.050, true) == 87);
+}
+
+void test_shared_map_cam_seqlock() {
+    using namespace lootgoblin_map;
+    SharedMapCamBlock blk{};
+    NativeMapSnapshot src{};
+    src.supportedBuild = true;
+    src.mapMgrOpen = true;
+    src.active = true;
+    src.inInterior = false;
+    src.frameGen = true;
+    src.vpW = 2560.0f;
+    src.vpH = 1440.0f;
+    src.zPlane = 32.5f;
+    src.camCenterX = 123.4f;
+    src.camCenterY = -456.7f;
+    src.camZoom = 3.25f;
+    src.cursorX = 1280.0f;
+    src.cursorY = 720.0f;
+    src.fullComposite.c[0][0] = 1.5f;
+    src.fullComposite.c[3][3] = 1.0f;
+
+    write_shared_map_cam(&blk, src, 4242u, 0x123456ULL, 987654ULL);
+    CHECK((blk.seq & 1L) == 0L);
+
+    NativeMapSnapshot dst{};
+    uint32_t pid = 0;
+    uint64_t hwnd = 0;
+    uint64_t ts = 0;
+    CHECK(read_shared_map_cam(&blk, dst, pid, hwnd, ts));
+    CHECK(pid == 4242u && hwnd == 0x123456ULL && ts == 987654ULL);
+    CHECK(dst.supportedBuild && dst.mapMgrOpen && dst.active && dst.frameGen);
+    CHECK(std::fabs(dst.vpW - 2560.0f) < 0.01f && std::fabs(dst.camCenterY - (-456.7f)) < 0.01f);
+    CHECK(std::fabs(dst.fullComposite.c[0][0] - 1.5f) < 0.001f);
+}
+
 }  // namespace
 
 int main() {
@@ -920,6 +1023,9 @@ int main() {
     RUN_TEST(test_vehicle_compendium_model_keys);
     RUN_TEST(test_loot_container_tracker);
     RUN_TEST(test_native_blip_manager_and_parser);
+    RUN_TEST(test_native_map_cam_projection_and_unproject);
+    RUN_TEST(test_camera_sync_buffer_and_auto_delay);
+    RUN_TEST(test_shared_map_cam_seqlock);
     RUN_TEST(test_waypoint_delayed_activation_only_writes_once);
     RUN_TEST(test_waypoint_timeout_does_not_retry_or_claim_later_pin);
     RUN_TEST(test_waypoint_stale_active_coordinates_do_not_confirm_set);

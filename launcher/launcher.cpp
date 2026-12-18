@@ -346,6 +346,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     HANDLE mutex = CreateMutexW(nullptr, TRUE, kMutexName);
     if (mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
         // The existing tray instance knows which child process owns the dashboard.
@@ -441,7 +443,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     g_trayHwnd = hwnd;
     AddTrayIcon(hwnd);
     if (const auto activePort = DashboardPort()) {
-        g_nativeOverlay.Start(hInstance, hwnd, activePort);
+        g_nativeOverlay.Start(hInstance, hwnd, activePort, rootDir);
     }
 
     MSG msg{};
@@ -467,5 +469,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     }
 
     if (mutex) CloseHandle(mutex);
+    CoUninitialize();
     return 0;
 }

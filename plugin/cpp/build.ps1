@@ -39,7 +39,7 @@ cl.exe /nologo /std:c++20 /EHsc /W4 /O2 /MD /I"$CppDir" /c "$CppDir\native_hooks
 if errorlevel 1 exit /b 1
 
 echo [2/3] Building auto_tracker.asi...
-cl.exe /nologo /std:c++20 /EHsc /W4 /O2 /MD /LD /I"$CppDir" /I"$ShviInc" "$CppDir\auto_tracker.cpp" "$OutDir\telemetry_core.obj" "$OutDir\native_hooks.obj" /Fe:"$OutDir\auto_tracker.asi" /Fo"$OutDir\auto_tracker.obj" /link ws2_32.lib
+cl.exe /nologo /std:c++20 /EHsc /W4 /O2 /MD /LD /I"$CppDir" /I"$ShviInc" "$CppDir\auto_tracker.cpp" "$OutDir\telemetry_core.obj" "$OutDir\native_hooks.obj" /Fe:"$OutDir\auto_tracker.asi" /Fo"$OutDir\auto_tracker.obj" /link ws2_32.lib user32.lib
 if errorlevel 1 exit /b 1
 
 echo [3/3] Building plugin_tests.exe against gta6-modding-sdk mock_backend.c...

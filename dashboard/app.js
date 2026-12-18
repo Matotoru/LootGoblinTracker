@@ -2980,6 +2980,26 @@
         applyActiveWaypoint(msg.waypoint || null);
       } else if (msg.type === 'overlay_mode' && typeof state.syncOverlayModeUI === 'function') {
         state.syncOverlayModeUI(msg.mode);
+      } else if (msg.type === 'overlay_config' && msg.config && typeof state.syncOverlayConfigUI === 'function') {
+        state.syncOverlayConfigUI(msg.config);
+      } else if (msg.type === 'overlay_blips_ack') {
+        state.nativeBlipsActive = Number(msg.active) || 0;
+        const nBtn = document.querySelector('#overlay-mode-switcher [data-overlay-mode="native"]');
+        if (nBtn) nBtn.title = `3D Map Overlay + ${state.nativeBlipsActive} minimap blips`;
+      } else if (msg.type === 'overlay_manual_toggle' && msg.id) {
+        const targetId = String(msg.id).toLowerCase();
+        const pin = state.markers.find((m) => String(m.id || '').toLowerCase() === targetId);
+        if (pin) {
+          const cat = pin.category || 'landmarks';
+          const nowFound = Boolean(msg.found);
+          toggleItemProgress({ category: cat, hash: normalizeHash(pin.id || pin.name), name: pin.name }, nowFound, 'manual', null);
+          const gh = normalizeHash(pin.gameHash);
+          if (gh) toggleItemProgress({ category: cat, hash: gh, name: pin.name }, nowFound, 'manual', null);
+          renderMarkers();
+          updateTabCounts();
+          renderThresholdsAndOverall();
+          renderCatalogTable(false);
+        }
       } else if (msg.type === 'waypoint_ack') {
         if (msg.action === 'set') {
           showToast(msg.ok && msg.waypoint_active
@@ -3152,6 +3172,17 @@
       localStorage.setItem(filterStorageKey(), JSON.stringify(filters));
     } catch {
       showToast('Could not save filter preferences');
+    }
+    if (state.overlaySyncFilters && ['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+      fetch('/api/overlay/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          syncFilters: true,
+          activeCategories: [...state.activeSubcats],
+          hideFound: Boolean(state.hideFound),
+        }),
+      }).catch(() => {});
     }
   }
 
@@ -5318,19 +5349,56 @@
     }
 
     const modeBtns = Array.from(document.querySelectorAll('#overlay-mode-switcher .mode-btn'));
+    const syncFiltersBtn = document.getElementById('btn-overlay-sync-filters');
+    const syncOverlayConfigUI = (cfg) => {
+      if (!cfg) return;
+      state.overlaySyncFilters = Boolean(cfg.syncFilters);
+      if (syncFiltersBtn) {
+        syncFiltersBtn.classList.toggle('active', state.overlaySyncFilters);
+        syncFiltersBtn.setAttribute('aria-pressed', String(state.overlaySyncFilters));
+      }
+    };
+    state.syncOverlayConfigUI = syncOverlayConfigUI;
     const syncOverlayModeUI = (mode) => {
       const m = mode === 'native' ? 'native' : 'companion';
+      state.overlayMode = m;
       for (const b of modeBtns) {
         b.classList.toggle('active', b.dataset.overlayMode === m);
         b.setAttribute('aria-pressed', String(b.dataset.overlayMode === m));
       }
+      if (syncFiltersBtn) {
+        syncFiltersBtn.hidden = (m !== 'native');
+      }
     };
     state.syncOverlayModeUI = syncOverlayModeUI;
+    if (syncFiltersBtn) {
+      syncFiltersBtn.addEventListener('click', async () => {
+        state.overlaySyncFilters = !state.overlaySyncFilters;
+        syncFiltersBtn.classList.toggle('active', state.overlaySyncFilters);
+        syncFiltersBtn.setAttribute('aria-pressed', String(state.overlaySyncFilters));
+        if (['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+          try {
+            await fetch('/api/overlay/config', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                syncFilters: state.overlaySyncFilters,
+                activeCategories: state.overlaySyncFilters && state.activeSubcats ? [...state.activeSubcats] : [],
+                hideFound: Boolean(state.hideFound),
+              }),
+            });
+          } catch {
+            // ignore offline error
+          }
+        }
+      });
+    }
     if (modeBtns.length) {
       fetch('/api/overlay/state', { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (d && d.mode) syncOverlayModeUI(d.mode);
+          if (d && d.config) syncOverlayConfigUI(d.config);
         })
         .catch(() => {});
       for (const btn of modeBtns) {

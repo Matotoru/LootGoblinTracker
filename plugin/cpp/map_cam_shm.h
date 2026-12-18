@@ -1,0 +1,559 @@
+// MIT License attribution:
+// Map camera projection math, sync buffer, and latency delay model adapted from:
+//   - LeonidaInteractiveMap Contributors (MIT)
+//   - Dimouch-Mod / Leonida-Map-Tracker (MIT): https://github.com/dimouch-design/Leonida-Map-Tracker
+//   - Logard0 / Leonida-Map-Tracker-3D (MIT): frame-time auto sync delay formula
+// Adapted for LootGoblin Tracker shared-memory IPC between auto_tracker.asi and LootGoblinTracker.exe.
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <deque>
+
+#if defined(_WIN32)
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <windows.h>
+#endif
+
+namespace lootgoblin_map {
+
+inline constexpr wchar_t kMapCamShmName[] = L"Local\\LootGoblinMapCamV1";
+inline constexpr uint32_t kMapCamShmMagic = 0x4C474D43u;  // 'LGMC'
+inline constexpr uint32_t kMapCamShmVersion = 1u;
+
+template <typename T>
+inline constexpr T clamp_val(T v, T lo, T hi) noexcept {
+    return (v < lo) ? lo : ((v > hi) ? hi : v);
+}
+
+struct Mat4Col {
+    // 4 columns of 4 floats (column-major, matching RAGE grcViewport SIMD layout)
+    float c[4][4] = {};
+
+    static Mat4Col mul(const Mat4Col& a, const Mat4Col& b) noexcept {
+        Mat4Col r{};
+        for (int col = 0; col < 4; ++col) {
+            for (int row = 0; row < 4; ++row) {
+                r.c[col][row] = a.c[0][row] * b.c[col][0] +
+                                a.c[1][row] * b.c[col][1] +
+                                a.c[2][row] * b.c[col][2] +
+                                a.c[3][row] * b.c[col][3];
+            }
+        }
+        return r;
+    }
+
+    static Mat4Col lerp(const Mat4Col& a, const Mat4Col& b, float t) noexcept {
+        Mat4Col r{};
+        for (int col = 0; col < 4; ++col) {
+            for (int row = 0; row < 4; ++row) {
+                r.c[col][row] = a.c[col][row] + (b.c[col][row] - a.c[col][row]) * t;
+            }
+        }
+        return r;
+    }
+
+    bool equals(const Mat4Col& o) const noexcept {
+        return std::memcmp(c, o.c, sizeof(c)) == 0;
+    }
+};
+
+struct NativeMapSnapshot {
+    bool supportedBuild = false;
+    bool mapMgrOpen = false;
+    bool active = false;
+    bool inInterior = false;
+    bool openingAnim = false;
+    bool frameGen = false;
+
+    float vpW = 1920.0f;
+    float vpH = 1080.0f;
+    float zPlane = 0.0f;
+    float camCenterX = 0.0f;
+    float camCenterY = 0.0f;
+    float camZoom = 1.0f;
+    float camHeadingDeg = 0.0f;
+    float targetX = 0.0f;
+    float targetY = 0.0f;
+    float cursorX = 0.0f;
+    float cursorY = 0.0f;
+
+    Mat4Col fullComposite{};
+
+    bool projectWorldToNorm(double wx, double wy, double wz, float& outNx, float& outNy) const noexcept {
+        if (!active || vpW <= 1.0f || vpH <= 1.0f) return false;
+        const float x = static_cast<float>(wx);
+        const float y = static_cast<float>(wy);
+        const float z = static_cast<float>(wz);
+
+        const float cx = fullComposite.c[0][0] * x + fullComposite.c[1][0] * y +
+                         fullComposite.c[2][0] * z + fullComposite.c[3][0];
+        const float cy = fullComposite.c[0][1] * x + fullComposite.c[1][1] * y +
+                         fullComposite.c[2][1] * z + fullComposite.c[3][1];
+        const float cw = fullComposite.c[0][3] * x + fullComposite.c[1][3] * y +
+                         fullComposite.c[2][3] * z + fullComposite.c[3][3];
+
+        if (!std::isfinite(cw) || cw <= 1e-4f) return false;
+        const float invW = 1.0f / cw;
+        outNx = (cx * invW) / vpW;
+        outNy = (cy * invW) / vpH;
+        return std::isfinite(outNx) && std::isfinite(outNy);
+    }
+
+    void normToDip(float nx, float ny, float viewW, float viewH, float& sx, float& sy) const noexcept {
+        sx = nx * viewW;
+        sy = ny * viewH;
+    }
+
+    bool projectWorldToDip(double wx, double wy, float viewW, float viewH, float& sx, float& sy) const noexcept {
+        float nx = 0.0f;
+        float ny = 0.0f;
+        if (!projectWorldToNorm(wx, wy, static_cast<double>(zPlane), nx, ny)) return false;
+        normToDip(nx, ny, viewW, viewH, sx, sy);
+        return true;
+    }
+
+    bool unprojectNormToWorld(float nx, float ny, double& wx, double& wy) const noexcept {
+        if (!active || vpW <= 1.0f || vpH <= 1.0f) return false;
+        const double z = static_cast<double>(zPlane);
+        const double u = static_cast<double>(nx) * vpW;
+        const double v = static_cast<double>(ny) * vpH;
+
+        const double a00 = fullComposite.c[0][0], a10 = fullComposite.c[1][0];
+        const double a01 = fullComposite.c[0][1], a11 = fullComposite.c[1][1];
+        const double a03 = fullComposite.c[0][3], a13 = fullComposite.c[1][3];
+        const double b0 = fullComposite.c[2][0] * z + fullComposite.c[3][0];
+        const double b1 = fullComposite.c[2][1] * z + fullComposite.c[3][1];
+        const double b3 = fullComposite.c[2][3] * z + fullComposite.c[3][3];
+
+        const double p00 = a00 - u * a03;
+        const double p01 = a10 - u * a13;
+        const double r0 = u * b3 - b0;
+
+        const double p10 = a01 - v * a03;
+        const double p11 = a11 - v * a13;
+        const double r1 = v * b3 - b1;
+
+        const double det = p00 * p11 - p01 * p10;
+        if (!std::isfinite(det) || std::fabs(det) < 1e-12) return false;
+
+        wx = (r0 * p11 - p01 * r1) / det;
+        wy = (p00 * r1 - r0 * p10) / det;
+        if (!std::isfinite(wx) || !std::isfinite(wy)) return false;
+
+        const double cw = a03 * wx + a13 * wy + b3;
+        return std::isfinite(cw) && cw > 1e-4;
+    }
+
+    bool visibleWorldRect(float viewW, float viewH, float marginDip,
+                          double& minWx, double& minWy, double& maxWx, double& maxWy) const noexcept {
+        if (viewW <= 1.0f || viewH <= 1.0f) return false;
+        const float nx0 = -marginDip / viewW;
+        const float nx1 = 1.0f + marginDip / viewW;
+        const float ny0 = -marginDip / viewH;
+        const float ny1 = 1.0f + marginDip / viewH;
+        const float corners[4][2] = {{nx0, ny0}, {nx1, ny0}, {nx0, ny1}, {nx1, ny1}};
+        bool first = true;
+        for (const auto& corner : corners) {
+            double wx = 0.0;
+            double wy = 0.0;
+            if (!unprojectNormToWorld(corner[0], corner[1], wx, wy)) return false;
+            if (first) {
+                minWx = maxWx = wx;
+                minWy = maxWy = wy;
+                first = false;
+            } else {
+                minWx = (std::min)(minWx, wx);
+                maxWx = (std::max)(maxWx, wx);
+                minWy = (std::min)(minWy, wy);
+                maxWy = (std::max)(maxWy, wy);
+            }
+        }
+        return true;
+    }
+
+    bool resolveProjectionExtent(float clientW, float clientH) noexcept {
+        float nx = 0.0f;
+        float ny = 0.0f;
+        if (!projectWorldToNorm(camCenterX, camCenterY, zPlane, nx, ny)) return false;
+        const float projectedW = 2.0f * nx * vpW;
+        const float projectedH = 2.0f * ny * vpH;
+
+        auto matchesCenter = [&](float w, float h) noexcept {
+            return std::fabs(projectedW - w) <= 8.0f && std::fabs(projectedH - h) <= 8.0f;
+        };
+        if (matchesCenter(vpW, vpH)) return false;
+
+        const float candidates[][2] = {
+            {clientW, clientH},
+            {3840.0f, 2160.0f},
+            {2560.0f, 1440.0f},
+            {1920.0f, 1080.0f},
+            {1664.0f, 936.0f},
+            {1280.0f, 720.0f},
+        };
+        for (const auto& extent : candidates) {
+            if (extent[0] > 1.0f && extent[1] > 1.0f && matchesCenter(extent[0], extent[1])) {
+                vpW = extent[0];
+                vpH = extent[1];
+                return true;
+            }
+        }
+        return false;
+    }
+};
+
+class MapProjectionExtent {
+public:
+    void apply(NativeMapSnapshot& snap, int clientW, int clientH) noexcept {
+        if (!snap.active || m_clientW != clientW || m_clientH != clientH ||
+            m_viewportW != snap.vpW || m_viewportH != snap.vpH) {
+            m_clientW = clientW;
+            m_clientH = clientH;
+            m_viewportW = snap.vpW;
+            m_viewportH = snap.vpH;
+            m_projectionW = 0.0f;
+            m_projectionH = 0.0f;
+        }
+        if (!snap.active) return;
+
+        if (m_projectionW > 0.0f) {
+            snap.vpW = m_projectionW;
+            snap.vpH = m_projectionH;
+        } else if (snap.resolveProjectionExtent(static_cast<float>(clientW), static_cast<float>(clientH))) {
+            m_projectionW = snap.vpW;
+            m_projectionH = snap.vpH;
+        }
+    }
+
+private:
+    int m_clientW = 0;
+    int m_clientH = 0;
+    float m_viewportW = 0.0f;
+    float m_viewportH = 0.0f;
+    float m_projectionW = 0.0f;
+    float m_projectionH = 0.0f;
+};
+
+inline NativeMapSnapshot lerp_snapshot(const NativeMapSnapshot& a, const NativeMapSnapshot& b, float t) noexcept {
+    NativeMapSnapshot r = b;
+    r.zPlane = a.zPlane + (b.zPlane - a.zPlane) * t;
+    r.camCenterX = a.camCenterX + (b.camCenterX - a.camCenterX) * t;
+    r.camCenterY = a.camCenterY + (b.camCenterY - a.camCenterY) * t;
+    r.camZoom = a.camZoom + (b.camZoom - a.camZoom) * t;
+    r.fullComposite = Mat4Col::lerp(a.fullComposite, b.fullComposite, t);
+    return r;
+}
+
+class AutoSyncDelay {
+public:
+    static int target(double frameSec, bool frameGen) noexcept {
+        const double frameMs = clamp_val(frameSec * 1000.0, 5.0, 66.7);
+        return clamp_val(static_cast<int>(std::llround(frameMs * (frameGen ? 1.85 : 1.15) - 6.0)), 0, 150);
+    }
+
+    bool update(double nowSec, double frameSec, int frameSamples, bool frameGen) noexcept {
+        if (frameSamples < 12) return false;
+        if (!m_measured) m_avgFrameSec = frameSec;
+        else if (frameSamples != m_lastSamples) m_avgFrameSec += (frameSec - m_avgFrameSec) * 0.04;
+        m_lastSamples = frameSamples;
+        if (m_measured && nowSec - m_lastSec < 1.0) return false;
+        const int wanted = target(m_avgFrameSec, frameGen);
+        if (m_measured && std::abs(wanted - m_valueMs) < 4) return false;
+        const bool changed = (wanted != m_valueMs) || !m_measured;
+        m_valueMs = wanted;
+        m_lastSec = nowSec;
+        m_measured = true;
+        return changed;
+    }
+
+    void reset() noexcept {
+        m_valueMs = 40;
+        m_lastSec = 0.0;
+        m_avgFrameSec = 0.0;
+        m_lastSamples = 0;
+        m_measured = false;
+    }
+
+    int valueMs() const noexcept { return m_valueMs; }
+
+private:
+    int m_valueMs = 40;
+    double m_lastSec = 0.0;
+    double m_avgFrameSec = 0.0;
+    int m_lastSamples = 0;
+    bool m_measured = false;
+};
+
+class CameraSyncBuffer {
+public:
+    static constexpr size_t kMaxSamples = 96;
+    static constexpr double kRestSec = 0.15;
+
+    void clear() noexcept {
+        m_samples.clear();
+        m_lastSeenSameSec = 0.0;
+        m_estGameFrameSec = 0.020;
+        m_frameSamples = 0;
+    }
+
+    void push(double timeSec, const NativeMapSnapshot& snap) {
+        if (!snap.active) {
+            clear();
+            return;
+        }
+        if (!m_samples.empty() && (m_samples.back().snap.vpW != snap.vpW ||
+                                  m_samples.back().snap.vpH != snap.vpH)) {
+            clear();
+        }
+        if (m_samples.empty()) {
+            m_samples.push_back({timeSec, snap});
+            m_lastSeenSameSec = timeSec;
+            return;
+        }
+
+        const auto& last = m_samples.back();
+        if (last.snap.fullComposite.equals(snap.fullComposite) &&
+            last.snap.zPlane == snap.zPlane) {
+            m_lastSeenSameSec = timeSec;
+            return;
+        }
+
+        const double gap = timeSec - last.timeSec;
+        if (gap > 0.065) {
+            const double anchorT = (gap < kRestSec)
+                ? (std::max)(last.timeSec, m_lastSeenSameSec)
+                : (timeSec - clamp_val(m_estGameFrameSec, 0.010, 0.035));
+            if (anchorT > last.timeSec + 1e-4 && anchorT < timeSec - 1e-4) {
+                m_samples.push_back({anchorT, last.snap});
+            }
+        } else if (gap >= 0.004 && gap <= 0.065) {
+            m_estGameFrameSec = m_estGameFrameSec * 0.8 + gap * 0.2;
+            ++m_frameSamples;
+        }
+
+        m_samples.push_back({timeSec, snap});
+        m_lastSeenSameSec = timeSec;
+        while (m_samples.size() > kMaxSamples) {
+            m_samples.pop_front();
+        }
+    }
+
+    bool sample(double nowSec, int delayMs, NativeMapSnapshot& out) const noexcept {
+        if (m_samples.empty()) return false;
+        if (delayMs == 0 || m_samples.size() == 1) {
+            out = m_samples.back().snap;
+            return true;
+        }
+
+        const double targetT = nowSec - (static_cast<double>(delayMs) * 0.001);
+        if (delayMs > 0) {
+            if (targetT <= m_samples.front().timeSec) {
+                out = m_samples.front().snap;
+                return true;
+            }
+            if (targetT >= m_samples.back().timeSec) {
+                out = m_samples.back().snap;
+                return true;
+            }
+            for (size_t i = m_samples.size() - 1; i > 0; --i) {
+                const auto& prev = m_samples[i - 1];
+                const auto& next = m_samples[i];
+                if (targetT >= prev.timeSec && targetT <= next.timeSec) {
+                    const double span = next.timeSec - prev.timeSec;
+                    const float alpha = (span > 1e-6) ? static_cast<float>((targetT - prev.timeSec) / span) : 1.0f;
+                    out = lerp_snapshot(prev.snap, next.snap, clamp_val(alpha, 0.0f, 1.0f));
+                    return true;
+                }
+            }
+            out = m_samples.back().snap;
+            return true;
+        }
+
+        const auto& last = m_samples.back();
+        const auto& prev = m_samples[m_samples.size() - 2];
+        if (prev.snap.fullComposite.equals(last.snap.fullComposite)) {
+            out = last.snap;
+            return true;
+        }
+        const double dt = last.timeSec - prev.timeSec;
+        const double age = (std::max)(0.0, nowSec - last.timeSec);
+        if (dt < 0.003 || dt > 0.12 || age > dt * 2.6) {
+            out = last.snap;
+            return true;
+        }
+        double decay = 1.0;
+        if (age > dt * 1.2) {
+            decay = clamp_val(1.0 - (age - dt * 1.2) / (dt * 1.4), 0.0, 1.0);
+        }
+        const double leadSec = clamp_val(targetT - last.timeSec, 0.0, 0.060) * decay;
+        const float t = 1.0f + static_cast<float>(leadSec / dt);
+        out = lerp_snapshot(prev.snap, last.snap, clamp_val(t, 1.0f, 3.0f));
+        return true;
+    }
+
+    bool holdLast(double nowSec, int delayMs, NativeMapSnapshot& out) const noexcept {
+        if (m_samples.empty() || nowSec - m_lastSeenSameSec > 0.10) return false;
+        return sample(nowSec, delayMs, out);
+    }
+
+    size_t size() const noexcept { return m_samples.size(); }
+    double estGameFrameSec() const noexcept { return m_estGameFrameSec; }
+    int frameSamples() const noexcept { return m_frameSamples; }
+
+private:
+    struct Entry {
+        double timeSec = 0.0;
+        NativeMapSnapshot snap;
+    };
+    std::deque<Entry> m_samples;
+    double m_lastSeenSameSec = 0.0;
+    double m_estGameFrameSec = 0.020;
+    int m_frameSamples = 0;
+};
+
+enum MapCamFlags : uint32_t {
+    kFlagSupportedBuild = 1u << 0,
+    kFlagMapMgrOpen     = 1u << 1,
+    kFlagActive         = 1u << 2,
+    kFlagInInterior     = 1u << 3,
+    kFlagOpeningAnim    = 1u << 4,
+    kFlagFrameGen       = 1u << 5,
+};
+
+struct SharedMapCamBlock {
+    volatile LONG seq;
+    uint32_t magic;
+    uint32_t version;
+    uint32_t gamePid;
+    uint64_t gameHwnd;
+    uint64_t timestampUs;
+    uint32_t flags;
+    float vpW;
+    float vpH;
+    float zPlane;
+    float camCenterX;
+    float camCenterY;
+    float camZoom;
+    float camHeadingDeg;
+    float targetX;
+    float targetY;
+    float cursorX;
+    float cursorY;
+    float fullComposite[16];
+};
+
+inline void write_shared_map_cam(
+    SharedMapCamBlock* blk,
+    const NativeMapSnapshot& snap,
+    uint32_t pid,
+    uint64_t hwnd,
+    uint64_t tsUs) noexcept {
+    if (!blk) return;
+#if defined(_WIN32)
+    InterlockedIncrement(&blk->seq);
+    MemoryBarrier();
+#else
+    blk->seq += 1;
+#endif
+    blk->magic = kMapCamShmMagic;
+    blk->version = kMapCamShmVersion;
+    blk->gamePid = pid;
+    blk->gameHwnd = hwnd;
+    blk->timestampUs = tsUs;
+
+    uint32_t fl = 0u;
+    if (snap.supportedBuild) fl |= kFlagSupportedBuild;
+    if (snap.mapMgrOpen)     fl |= kFlagMapMgrOpen;
+    if (snap.active)         fl |= kFlagActive;
+    if (snap.inInterior)     fl |= kFlagInInterior;
+    if (snap.openingAnim)    fl |= kFlagOpeningAnim;
+    if (snap.frameGen)       fl |= kFlagFrameGen;
+    blk->flags = fl;
+
+    blk->vpW = snap.vpW;
+    blk->vpH = snap.vpH;
+    blk->zPlane = snap.zPlane;
+    blk->camCenterX = snap.camCenterX;
+    blk->camCenterY = snap.camCenterY;
+    blk->camZoom = snap.camZoom;
+    blk->camHeadingDeg = snap.camHeadingDeg;
+    blk->targetX = snap.targetX;
+    blk->targetY = snap.targetY;
+    blk->cursorX = snap.cursorX;
+    blk->cursorY = snap.cursorY;
+    std::memcpy(blk->fullComposite, snap.fullComposite.c, sizeof(blk->fullComposite));
+
+#if defined(_WIN32)
+    MemoryBarrier();
+    InterlockedIncrement(&blk->seq);
+#else
+    blk->seq += 1;
+#endif
+}
+
+inline bool read_shared_map_cam(
+    const SharedMapCamBlock* blk,
+    NativeMapSnapshot& outSnap,
+    uint32_t& outPid,
+    uint64_t& outHwnd,
+    uint64_t& outTsUs) noexcept {
+    if (!blk) return false;
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        const LONG s1 = blk->seq;
+        if ((s1 & 1L) != 0L) {
+#if defined(_WIN32)
+            YieldProcessor();
+#endif
+            continue;
+        }
+#if defined(_WIN32)
+        MemoryBarrier();
+#endif
+        SharedMapCamBlock copy{};
+        std::memcpy(&copy, const_cast<const SharedMapCamBlock*>(blk), sizeof(copy));
+#if defined(_WIN32)
+        MemoryBarrier();
+#endif
+        const LONG s2 = blk->seq;
+        if (s1 != s2) {
+            continue;
+        }
+        if (copy.magic != kMapCamShmMagic || copy.version != kMapCamShmVersion) {
+            return false;
+        }
+        outPid = copy.gamePid;
+        outHwnd = copy.gameHwnd;
+        outTsUs = copy.timestampUs;
+        outSnap = NativeMapSnapshot{};
+        outSnap.supportedBuild = (copy.flags & kFlagSupportedBuild) != 0;
+        outSnap.mapMgrOpen     = (copy.flags & kFlagMapMgrOpen) != 0;
+        outSnap.active         = (copy.flags & kFlagActive) != 0;
+        outSnap.inInterior     = (copy.flags & kFlagInInterior) != 0;
+        outSnap.openingAnim    = (copy.flags & kFlagOpeningAnim) != 0;
+        outSnap.frameGen       = (copy.flags & kFlagFrameGen) != 0;
+        outSnap.vpW            = copy.vpW;
+        outSnap.vpH            = copy.vpH;
+        outSnap.zPlane         = copy.zPlane;
+        outSnap.camCenterX     = copy.camCenterX;
+        outSnap.camCenterY     = copy.camCenterY;
+        outSnap.camZoom        = copy.camZoom;
+        outSnap.camHeadingDeg  = copy.camHeadingDeg;
+        outSnap.targetX        = copy.targetX;
+        outSnap.targetY        = copy.targetY;
+        outSnap.cursorX        = copy.cursorX;
+        outSnap.cursorY        = copy.cursorY;
+        std::memcpy(outSnap.fullComposite.c, copy.fullComposite, sizeof(outSnap.fullComposite.c));
+        return true;
+    }
+    return false;
+}
+
+}  // namespace lootgoblin_map

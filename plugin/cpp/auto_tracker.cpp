@@ -17,15 +17,18 @@
 #include "telemetry_core.h"
 #include "waypoint.h"
 #include "native_blips.h"
+#include "native_map_cam.h"
 #include "vehicle_tracking.h"
 #include "inventory_tracking.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -105,6 +108,17 @@ int32_t g_last_bottle_count = -1;
 uint64_t g_last_bottle_probe_ms = 0;
 LootContainerTracker g_loot_tracker;
 bool g_loot_hook_disabled = false;
+uint64_t g_detect_map_last_timer = 0;
+uint64_t g_detect_map_last_advance_ms = 0;
+bool g_detect_map_timer_init = false;
+std::atomic<bool> g_map_cam_supported{false};
+std::atomic<bool> g_map_cam_open{false};
+std::atomic<bool> g_map_cam_stop{false};
+std::thread g_map_cam_thread;
+#if defined(_WIN32)
+HANDLE g_map_cam_shm = nullptr;
+lootgoblin_map::SharedMapCamBlock* g_map_cam_view = nullptr;
+#endif
 
 void send_progress_locked(const ProgressUpdateEvent& ev) {
     std::lock_guard<std::mutex> lock(g_udp_mutex);
@@ -274,6 +288,9 @@ bool query_in_vehicle(const EntityRef& ped) {
 }
 
 bool detect_map_open(uint64_t now_ms) {
+    if (g_map_cam_supported.load(std::memory_order_acquire)) {
+        return g_map_cam_open.load(std::memory_order_acquire);
+    }
     if (!g_api) return false;
     for (const char* name : {"IS_PAUSE_MENU_ACTIVE", "IS_ANY_UIAPP_RUNNING"}) {
         const uint64_t h = shvi_engine_hash(name);
@@ -285,21 +302,18 @@ bool detect_map_open(uint64_t now_ms) {
     }
     const uint64_t h_timer = shvi_engine_hash("GET_GAME_TIMER");
     if (host_has_native(h_timer)) {
-        static uint64_t last_game_timer = 0;
-        static uint64_t last_advance_ms = 0;
-        static bool initialized = false;
         g_api->native_init(h_timer);
         const uint64_t* r = g_api->native_call();
         if (r) {
             const uint64_t cur = static_cast<uint32_t>(r[0] & 0xFFFFFFFFULL);
-            if (!initialized) {
-                initialized = true;
-                last_game_timer = cur;
-                last_advance_ms = now_ms;
-            } else if (cur != last_game_timer) {
-                last_game_timer = cur;
-                last_advance_ms = now_ms;
-            } else if (now_ms > last_advance_ms && (now_ms - last_advance_ms) >= 320ULL) {
+            if (!g_detect_map_timer_init) {
+                g_detect_map_timer_init = true;
+                g_detect_map_last_timer = cur;
+                g_detect_map_last_advance_ms = now_ms;
+            } else if (cur != g_detect_map_last_timer) {
+                g_detect_map_last_timer = cur;
+                g_detect_map_last_advance_ms = now_ms;
+            } else if (now_ms > g_detect_map_last_advance_ms && (now_ms - g_detect_map_last_advance_ms) >= 320ULL) {
                 return true;
             }
         }
@@ -1174,6 +1188,9 @@ void reset_plugin_state() {
     g_last_bottle_probe_ms = 0;
     g_loot_tracker.reset();
     g_loot_hook_disabled = false;
+    g_detect_map_last_timer = 0;
+    g_detect_map_last_advance_ms = 0;
+    g_detect_map_timer_init = false;
     for (auto& cw : g_category_watches) {
         cw.initialized = false;
         cw.last_count = 0;
@@ -1355,7 +1372,7 @@ void process_pending_overlay_blips() {
 void poll_command_socket() {
 #if defined(_WIN32)
     if (g_cmd_sock == INVALID_SOCKET) return;
-    char buf[8192];
+    char buf[16384];
     for (int iter = 0; iter < 8; ++iter) {
         const int n = recv(g_cmd_sock, buf, static_cast<int>(sizeof(buf) - 1), 0);
         if (n <= 0) break;
@@ -1406,6 +1423,7 @@ void script_main(void* /*user*/) {
 
     TelemetryCadence cadence(kTelemetryIntervalMs);
     uint64_t last_collectible_scan_ms = 0;
+    uint64_t last_blip_prune_ms = 0;
 
     while (!g_stopping.load(std::memory_order_relaxed)) {
         if (g_api->is_blocked && g_api->is_blocked()) {
@@ -1449,6 +1467,17 @@ void script_main(void* /*user*/) {
         }
         process_pending_waypoint_cmd();
         process_pending_overlay_blips();
+        if (g_native_blips.count() > 0 && (last_blip_prune_ms == 0 || (ts - last_blip_prune_ms) >= 2000ULL)) {
+            last_blip_prune_ms = ts;
+            if (g_native_blips.prune_missing(*g_api)) {
+                char ackbuf[128];
+                std::snprintf(ackbuf, sizeof(ackbuf),
+                    "{\"type\":\"overlay_blips_ack\",\"active\":%zu,\"bound\":%s}",
+                    g_native_blips.count(),
+                    NativeBlipManager::has_spawn_native(*g_api) ? "true" : "false");
+                send_raw_json_locked(ackbuf);
+            }
+        }
 
         g_api->script_wait(kTelemetryIntervalMs);
     }
@@ -1477,6 +1506,83 @@ void load_pickup_configs() {
         def.item_arg_index = -1;
         g_hooks.add_binding(def);
     }
+}
+
+void stop_map_cam_worker() noexcept {
+    g_map_cam_stop.store(true, std::memory_order_release);
+    if (g_map_cam_thread.joinable()) {
+        g_map_cam_thread.join();
+    }
+    g_map_cam_supported.store(false, std::memory_order_release);
+    g_map_cam_open.store(false, std::memory_order_release);
+#if defined(_WIN32)
+    if (g_map_cam_view) {
+        lootgoblin_map::NativeMapSnapshot empty{};
+        lootgoblin_map::write_shared_map_cam(g_map_cam_view, empty, 0, 0, 0);
+        UnmapViewOfFile(g_map_cam_view);
+        g_map_cam_view = nullptr;
+    }
+    if (g_map_cam_shm) {
+        CloseHandle(g_map_cam_shm);
+        g_map_cam_shm = nullptr;
+    }
+#endif
+}
+
+void start_map_cam_worker() {
+    stop_map_cam_worker();
+#if defined(_WIN32)
+    g_map_cam_shm = CreateFileMappingW(
+        INVALID_HANDLE_VALUE,
+        nullptr,
+        PAGE_READWRITE,
+        0,
+        static_cast<DWORD>(sizeof(lootgoblin_map::SharedMapCamBlock)),
+        lootgoblin_map::kMapCamShmName);
+    if (g_map_cam_shm) {
+        g_map_cam_view = static_cast<lootgoblin_map::SharedMapCamBlock*>(
+            MapViewOfFile(g_map_cam_shm, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(lootgoblin_map::SharedMapCamBlock)));
+        if (g_map_cam_view) {
+            std::memset(g_map_cam_view, 0, sizeof(lootgoblin_map::SharedMapCamBlock));
+        }
+    }
+    g_map_cam_stop.store(false, std::memory_order_release);
+    const uint32_t buildNum = (g_api && SHVI_API_HAS(g_api, game_build) && g_api->game_build) ? g_api->game_build() : 0u;
+    g_map_cam_thread = std::thread([buildNum]() {
+        lootgoblin_map::NativeMapCamReader reader;
+        if (!reader.init(buildNum)) {
+            g_map_cam_supported.store(false, std::memory_order_release);
+            return;
+        }
+        g_map_cam_supported.store(true, std::memory_order_release);
+        char logbuf[160];
+        std::snprintf(logbuf, sizeof(logbuf),
+            "auto_tracker: 3D MapCam SHM reader ready (base=0x%llX, build=%u)",
+            static_cast<unsigned long long>(reader.imageBase()), buildNum);
+        log_info(logbuf);
+
+        const uint32_t pid = static_cast<uint32_t>(GetCurrentProcessId());
+        uint64_t cachedHwnd = 0;
+        uint64_t lastHwndProbeMs = 0;
+        while (!g_map_cam_stop.load(std::memory_order_relaxed)) {
+            const uint64_t nowMs = now_epoch_ms();
+            if (cachedHwnd == 0 || !IsWindow(reinterpret_cast<HWND>(cachedHwnd)) || (nowMs - lastHwndProbeMs) >= 1500ULL) {
+                cachedHwnd = lootgoblin_map::find_current_process_game_hwnd();
+                lastHwndProbeMs = nowMs;
+            }
+            lootgoblin_map::NativeMapSnapshot snap{};
+            reader.poll(snap);
+            g_map_cam_open.store(snap.mapMgrOpen, std::memory_order_release);
+            if (g_map_cam_view) {
+                const auto us = static_cast<uint64_t>(
+                    std::chrono::duration_cast<std::chrono::microseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch()).count());
+                lootgoblin_map::write_shared_map_cam(g_map_cam_view, snap, pid, cachedHwnd, us);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(snap.mapMgrOpen ? 4 : 30));
+        }
+    });
+#endif
 }
 
 }  // namespace
@@ -1526,11 +1632,16 @@ SHVI_PLUGIN_EXPORT int shvi_plugin_load(const shvi_api* api) {
         }
     }
 
+    start_map_cam_worker();
     return api->script_register(SHVI_THIS_MODULE, script_main, nullptr);
 }
 
 SHVI_PLUGIN_EXPORT void shvi_plugin_unload(void) {
     g_stopping.store(true, std::memory_order_relaxed);
+    stop_map_cam_worker();
+    if (g_api && (!SHVI_API_HAS(g_api, script_owner_tick) || !g_api->script_owner_tick || g_api->script_owner_tick() == SHVI_OK)) {
+        g_native_blips.clear_all(*g_api);
+    }
     if (g_api && g_api->module_unregister) {
         g_api->module_unregister(SHVI_THIS_MODULE);
     }
