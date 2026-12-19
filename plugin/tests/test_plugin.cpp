@@ -8,6 +8,7 @@
 #include "native_blips.h"
 #include "native_map_cam.h"
 #include "vehicle_tracking.h"
+#include "player_ped.h"
 #include "collectible_scan.h"
 #include "inventory_tracking.h"
 
@@ -609,6 +610,32 @@ void G6_CALL mock_tracker_tick(void* user) {
     st->sender.send_telemetry(sample);
 }
 
+void test_player_ped_avoids_phone_detour() {
+    WaypointHost mock;
+    mock.api.native_call = []() {
+        auto* host = WaypointHost::host;
+        host->writes.push_back(host->current);
+        return host->slots;
+    };
+    mock.slots[0] = 17;
+    mock.slots[1] = 42;
+    const auto ped = read_local_player_ped(mock.api);
+    CHECK(ped.lo == 17 && ped.hi == 42);
+    CHECK(mock.current.hash == shvi_engine_hash("GET_PLAYER_PED"));
+    CHECK(mock.current.args.size() == 1 && mock.current.args[0] == 0);
+    mock.slots[0] = mock.slots[1] = 0;
+    CHECK(!read_local_player_ped(mock.api).is_valid());
+    CHECK(mock.writes.size() == 2 && mock.current.hash == shvi_engine_hash("GET_PLAYER_PED"));
+    mock.api.native_exists = [](uint64_t h)->int {return h == natives1021::kGetPlayerPed;};
+    read_local_player_ped(mock.api);
+    CHECK(mock.current.hash == natives1021::kGetPlayerPed && mock.current.args.size() == 1);
+    mock.api.native_exists = [](uint64_t h)->int {return h == natives1021::kPlayerPedId;};
+    read_local_player_ped(mock.api);
+    CHECK(mock.current.hash == natives1021::kPlayerPedId && mock.current.args.empty());
+    mock.api.native_exists = [](uint64_t)->int {return 0;};
+    CHECK(!read_local_player_ped(mock.api).is_valid() && mock.writes.size() == 4);
+}
+
 void test_mock_backend_end_to_end_tick() {
     const g6_host_api* host = g6_get_host_api();
     CHECK(host != nullptr);
@@ -1208,6 +1235,7 @@ int main() {
     RUN_TEST(test_pickup_config_ini_and_json);
     RUN_TEST(test_pickup_hook_dispatch_and_dedup);
     RUN_TEST(test_udp_loopback_send_recv);
+    RUN_TEST(test_player_ped_avoids_phone_detour);
     RUN_TEST(test_mock_backend_end_to_end_tick);
 
     std::printf("\nSummary: %d passed, %d failed\n", g_passed, g_failed);

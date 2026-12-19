@@ -19,6 +19,7 @@
 #include "native_blips.h"
 #include "native_map_cam.h"
 #include "vehicle_tracking.h"
+#include "player_ped.h"
 #include "inventory_tracking.h"
 
 #include <atomic>
@@ -207,19 +208,7 @@ std::string get_plugin_directory() {
 }
 
 EntityRef query_player_ped() {
-    EntityRef ped{};
-    const uint64_t h_engine = shvi_engine_hash("PLAYER_PED_ID");
-    const uint64_t h_raw = natives1021::kPlayerPedId;
-    const uint64_t target = host_has_native(h_engine) ? h_engine : (host_has_native(h_raw) ? h_raw : 0);
-    if (target == 0) return ped;
-
-    g_api->native_init(target);
-    const uint64_t* r = g_api->native_call();
-    if (r) {
-        ped.lo = r[0];
-        ped.hi = r[1];
-    }
-    return ped;
+    return g_api ? read_local_player_ped(*g_api) : EntityRef{};
 }
 
 Vec3 query_entity_coords(const EntityRef& ped) {
