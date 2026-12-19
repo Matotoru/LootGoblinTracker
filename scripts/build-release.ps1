@@ -106,7 +106,7 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
    Не запускайте .exe прямо изнутри ZIP!
 2. Запустите LootGoblinTracker.exe.
    Карта откроется в отдельном окне или вкладке. Значок трекера появится в трее Windows.
-   Переключатель EN / RU в верхней панели переводит интерфейс, оверлеи и меню трея на русский или английский язык.
+   Переключатель EN / RU / IT меняет язык приложения. Итальянский перевод частичный. Оверлей и трей поддерживают русский и английский.
 3. Откройте Настройка (Setup). Выберите VODKA, LARPCity или VIctory / Suspect.
    На шаге «Папки» укажите папку игры (с vodka.exe, Larp\bin или victory.exe/mods\) и папку сюжетных сохранений:
    data\7952987A (VODKA), %LOCALAPPDATA%\larp\data\7952987A (LARPCity) или %LOCALAPPDATA%\victory\data\7952987A (VIctory / Suspect).

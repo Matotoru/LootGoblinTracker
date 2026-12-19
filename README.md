@@ -4,13 +4,19 @@
 
 LootGoblin Tracker is a companion & native-overlay map and completion checklist for **Leonida story mode on Windows**. It works with **VODKA**, **LARPCity**, and **VIctory / Victory Suspect**. Follow your character across Leonida, see what you missed in a neighborhood and send the next stop to the in-game GPS. You can start halfway through a playthrough by connecting your existing save.
 
-[**Download Stable v1.5.1**](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.5.1/LootGoblinTracker-Portable.zip) · [**Download Beta v1.6.0-beta.7**](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.0-beta.7/LootGoblinTracker-Portable.zip) · [Release notes](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report a problem](https://github.com/Matotoru/LootGoblinTracker/issues)
+[**Download Stable v1.5.1**](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.5.1/LootGoblinTracker-Portable.zip) · [**Download Beta v1.6.0-beta.8**](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.0-beta.8/LootGoblinTracker-Portable.zip) · [Release notes](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report a problem](https://github.com/Matotoru/LootGoblinTracker/issues)
 
-**Stable** v1.5.1 is the regular release. **Beta** v1.6.0-beta.7 adds the Native overlay and live notifications. Enable beta update notifications in Settings to follow previews.
+**Stable** v1.5.1 is the regular release. **Beta** v1.6.0-beta.8 adds the Native overlay and live notifications. Enable beta update notifications in Settings to follow previews.
 
 ![Day map with the player, filters and story chapters](media/map.jpg)
 
-## Beta v1.6.0-beta.7
+## Beta v1.6.0-beta.8
+
+- **PandaMart compatibility ([#20](https://github.com/Matotoru/LootGoblinTracker/issues/20)).** Close the game and update the ASI in Setup. The plugin now prefers GET_PLAYER_PED(0) to avoid the reported startup hang. Confirmation on the affected setup is pending.
+- **Dashboard map.** Zoom to level 9, collapse categories, hide all pins, or filter by 52 regions. Region boundaries use the nearest label when no explicit match exists. The filter affects the dashboard map, search and location-linked catalog. Global completion stays unchanged.
+- **Route GPS.** Add stops in Route mode, then choose Start GPS on the gaming PC. The next stop is sent on arrival. Manual cancellation, another destination or a lost connection pauses navigation.
+- **Visits.** Enable Record service visits per profile to estimate visits after a short stop near a service. Visits are separate from purchases, robberies and collection progress. Correct them in the popup. Nearby buildings and floors may cause errors.
+- **Italian.** Cycle EN → RU → IT in the dashboard. Some controls, the Native overlay and game content still use English or Russian.
 
 - **Native map.** Switch between Companion and Native without leaving your current tab. Hover over a pin on the pause map for details. Use F7 for GPS, F8 to mark a find and N for filters. Sync Filters copies the current selection once. For minimap icons use a static HUD. The tracker cannot reliably detect when a dynamic minimap is hidden.
 - **Progress.** The local dashboard and Native share manual corrections by profile and save slot. Resetting manual marks clears the active profile across slots and keeps game progress. Box tracking uses height only at verified locations and skips ambiguous matches. Five clues alone no longer complete the 1010 mystery.
@@ -65,8 +71,8 @@ Scroll through 15 categories with the mouse wheel. Open a category to compare di
 ## Profiles, second screens and updates
 
 - Full **English / Russian** localization across the dashboard, Setup wizard, Calibration, Phone QR, Folder Picker, browser overlays, native GDI+ drawer and Windows tray menu.
-- Filters are saved in the browser. Beta.7 also stores local map corrections in `server/manual-progress.json`. If default port `8080` or WebSocket port `8765` is busy, the server automatically selects the next available port (`8080–8089` / `8765–8774`) and logs startup diagnostics to `server\startup.log`. Before switching browsers or ports, or updating the tracker, use **More → Export JSON** and restore with **Import JSON**.
-- Open **More → Phone** to view the map on another device on your network. Beta.7 generates the QR code locally. Stable v1.5.1 sends the local URL to QRServer. Keep GPS, setup and calibration on the gaming PC. For OBS, copy the overlay URL from **Setup → Tools**.
+- Filters are saved in the browser. Beta.8 also stores local map corrections in `server/manual-progress.json`. If default port `8080` or WebSocket port `8765` is busy, the server automatically selects the next available port (`8080–8089` / `8765–8774`) and logs startup diagnostics to `server\startup.log`. Before switching browsers or ports, or updating the tracker, use **More → Export JSON** and restore with **Import JSON**.
+- Open **More → Phone** to view the map on another device on your network. Beta.8 generates the QR code locally. Stable v1.5.1 sends the local URL to QRServer. Keep GPS, setup and calibration on the gaming PC. For OBS, copy the overlay URL from **Setup → Tools**.
 - Use **Tools** for diagnostics, application updates and map data updates. When updating manually, close the game and tracker, extract the complete ZIP and check the plugin status before restarting.
 - To **uninstall** completely, close the game and click **Setup → Plugin → Uninstall Plugin** (or run `Uninstall-Tracker.bat`). It removes only LootGoblin plugin files and automatically restores any `.lootgoblin.bak` backups. Then delete the portable folder (no registry entries are created).
 
@@ -86,6 +92,8 @@ The Windows build uses Visual Studio for the [launcher](launcher/build_launcher.
 ## Credits and sources
 
 [Matotoru](https://github.com/Matotoru) created and maintains LootGoblin Tracker. Antigravity and Codex assisted with development and testing.
+
+Dashboard contributions by [matteorusso80](https://github.com/matteorusso80) (PRs #8–14). Region label coordinates from [MapGenie via LeonidaInteractiveMap](https://github.com/SuperReshui/LeonidaInteractiveMap/blob/main/assets/data/mapgenie.json).
 
 Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 

@@ -660,7 +660,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.6.0-beta.7') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.6.0-beta.8') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -756,7 +756,7 @@ async function run() {
       map.on('moveend',followQA.count);
       document.querySelector('#btn-follow').click();
     `);
-    for (const zoom of [1.25, 2.5, 4.75]) {
+    for (const zoom of [1.25, 2.5, 4.75, 9]) {
       await cdp.eval(`LeonidaHDMap.layer._map.setView([-340.2/64,120.5/64],${zoom},{animate:false});`);
       const tick = z => sendUdpJson(UDP_PORT,'127.0.0.1',{type:'telemetry', x:120.5, y:-340.2, z});
       await tick(1);
@@ -789,7 +789,7 @@ async function run() {
       map.setView(followQA.center,followQA.zoom,{animate:false});
       delete window.followQA;
     `);
-    record('Map stability', 'No stationary pans at 1.25, 2.5 and 4.75. Player movement tracked.');
+    record('Map stability', 'No stationary pans at 1.25, 2.5, 4.75 and 9. Player movement tracked.');
 
     // 13. Modals: Calibration Modal/Banner, VODKA/LARPCity Setup Modal, Phone QR Modal
     await cdp.eval(`document.getElementById('btn-calibrate').click();`);
@@ -914,7 +914,7 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & What's New Modal
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.6.0-beta.7', 'Update API must report 1.6.0-beta.7');
+    assert.equal(updateApi.currentVersion, '1.6.0-beta.8', 'Update API must report 1.6.0-beta.8');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
@@ -923,7 +923,7 @@ async function run() {
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.6.0-beta.7',
+           currentVersion: '1.6.0-beta.8',
            latestVersion: '1.6.0',
            downloadSize: 28 * 1024 * 1024,
            downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.0/LootGoblinTracker-Portable.zip',
@@ -953,7 +953,7 @@ async function run() {
        const wnModal = document.getElementById('whats-new-modal');
        const wnLatest = document.getElementById('wn-latest-section');
        const wnCards = document.querySelectorAll('#wn-history-list .wn-release-card').length;
-       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.6.0-beta.7') && wnCards >= 5);
+       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.6.0-beta.8') && wnCards >= 5);
        document.getElementById('btn-wn-ack')?.click();
        await new Promise((res) => setTimeout(res, 100));
        const okWhatsNewClosed = Boolean(wnModal && wnModal.classList.contains('hidden'));
@@ -988,6 +988,9 @@ async function run() {
          document.querySelector('[data-i18n="map_important"]').textContent === 'Недвижимость' ? t : null;`,
       'EN/RU language switch applies Russian labels'
     );
+    await cdp.eval("document.getElementById('btn-lang-toggle').click()");
+    assert.equal(await cdp.eval("return document.documentElement.lang"),'it');
+    assert.ok(await cdp.eval("return document.getElementById('btn-vodka-setup').textContent.includes('Impostazioni')"));
     await cdp.eval(`document.getElementById('btn-lang-toggle').click();`);
     await cdp.waitFor(
       `return document.getElementById('btn-vodka-setup')?.textContent?.includes('Setup');`,
@@ -1024,7 +1027,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.6.0-beta.7') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.6.0-beta.8') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -1451,7 +1454,7 @@ async function run() {
 
     record('17. GPS arrival, trail, progress and saved filters', 'Reload, live updates and manual overrides passed');
     async function checkNavigation(native) {
-      for (const lang of ['ru','en']) {
+      for (const lang of ['ru','it','en']) {
         await cdp.eval("document.getElementById('btn-lang-toggle').click();");
         for (const width of [360,390,640,1280]) {
           await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<700});
@@ -1506,6 +1509,56 @@ async function run() {
       } finally {window.fetch=real;}`);
     assert.deepEqual(syncResult,['Failed · retry','✓ Synced',2,true,true]);
     record('18. Mobile navigation and Native sync','No clipped controls or false success after HTTP 500');
+    if (process.env.QA_ISOLATED === '1') {
+      const click = id => cdp.eval("document.getElementById("+JSON.stringify(id)+").click()");
+      await click('toggle-sections');
+      assert.ok(await cdp.eval("return document.querySelectorAll('.g6-section.is-collapsed').length > 1 && !document.querySelector('.g6-section:not(.is-collapsed)')"));
+      await click('toggle-sections');
+      assert.equal(await cdp.eval("return document.querySelectorAll('.g6-section.is-collapsed').length"),0);
+      const zone = await cdp.eval(`const z=document.querySelector('#zone-filter');
+        document.querySelector('[data-preset=all]').click();
+        const total=Number(document.querySelector('#marker-count').textContent);
+        z.value='Key Lento'; z.dispatchEvent(new Event('change'));
+        return [z.options.length,total,Number(document.querySelector('#marker-count').textContent)];`);
+      assert.ok(zone[0]===53 && zone[1]>zone[2] && zone[2]>0,JSON.stringify(zone));
+      await reload();
+      assert.equal(await cdp.eval("return document.querySelector('#zone-filter').value"),'Key Lento');
+      await cdp.eval(`const z=document.querySelector('#zone-filter');z.value='';z.dispatchEvent(new Event('change'));
+        document.querySelector('[data-preset=none]').click();`);
+      await cdp.waitFor("return document.querySelector('#marker-count').textContent==='0'",'Hide all removes pins');
+      record('19. Map controls','Collapse, expand, 52 regions, persisted region, hide all');
+      assert.equal(await cdp.eval("return document.getElementById('track-visits').checked"),false);
+      await click('track-visits');
+      const home=require('../vendor/gta6-weapons-data/extra_pois.json').find(p=>p.id==='safehouse-001');
+      const visits="return (await VodkaDB.getAllProgress()).filter(r=>r.category==='visits' && r.collected).map(r=>r.item_hash)";
+      const progress=await cdp.eval("return document.querySelector('#tab-cnt-robberies').textContent");
+      for(let i=0;i<14;i++){
+        await udp({type:'telemetry',x:home.wx,y:home.wy,z:0,in_vehicle:false});
+        if(i===2)assert.deepEqual(await cdp.eval(visits),[]);
+        await sleep(350);
+      }
+      assert.deepEqual(await cdp.eval(visits),[home.id]);
+      assert.equal(await cdp.eval("return document.querySelector('#tab-cnt-robberies').textContent"),progress);
+      await click('track-visits');
+      record('20. Optional visits','Dwell recorded separately without completing a robbery');
+      await click('btn-route-mode');
+      await cdp.eval(`const map=LeonidaHDMap.layer._map;
+        for(const x of [100,300]) map.fire('click',{latlng:L.latLng(120/64,x/64),containerPoint:L.point(-100,-100)});`);
+      await click('btn-route-gps');
+      const waypointX="return (await (await fetch('/api/progress',{cache:'no-store'})).json()).activeWaypoint?.x";
+      await cdp.waitFor(waypointX+'===100','First route destination');
+      await move(100);
+      await cdp.waitFor(waypointX+'===300','Second destination after arrival');
+      await move(300);
+      await cdp.waitFor("return document.querySelector('#btn-route-gps').textContent.includes('Restart GPS')",'Route completion');
+      await click('btn-route-gps');
+      await cdp.waitFor(waypointX+'===100','Restart route');
+      await cdp.eval("await fetch('/api/game/waypoint',{method:'DELETE'})");
+      await cdp.waitFor("return document.querySelector('#btn-route-gps').textContent.includes('Resume GPS')",'External removal pauses route');
+      await click('btn-route-clear');
+      assert.deepEqual(cdp.exceptions,[]);
+      record('21. Route GPS','Two arrivals, restart and external cancellation');
+    }
     console.log(`\nALL ${results.length} LIVE BROWSER QA CHECKS PASSED!`);
   } finally {
     if (cdp) cdp.close();

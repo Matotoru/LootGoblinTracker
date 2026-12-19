@@ -54,7 +54,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.6.0-beta.7';
+const APP_VERSION = '1.6.0-beta.8';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -396,9 +396,9 @@ function createServer(options = {}) {
   }
   let lastSseTelemetryAt = 0;
 
-  function forgetWaypoint() {
+  function forgetWaypoint(reason = 'removed') {
     activeWaypoint = null;
-    broadcast({ type: 'waypoint_updated', waypoint: null, ts: Date.now() });
+    broadcast({ type: 'waypoint_updated', waypoint: null, reason, ts: Date.now() });
   }
   const liveGangDetails = {};
   const liveChecklistCounts = {};
@@ -1202,7 +1202,7 @@ function createServer(options = {}) {
       if (activeWaypoint && msg.source !== 'mock_player' && Number.isFinite(x) && Number.isFinite(y) &&
           Math.hypot(activeWaypoint.x - x, activeWaypoint.y - y) <= arrivalRadiusMeters) {
         const target = activeWaypoint;
-        forgetWaypoint();
+        forgetWaypoint('arrival');
         void sendCommandToPlugin({ cmd: 'clear_waypoint', x: target.x, y: target.y });
       }
     } else if (msg.type === 'waypoint_removed') {

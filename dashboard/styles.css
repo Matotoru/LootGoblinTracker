@@ -2583,3 +2583,10 @@ body {
     gap: 8px;
   }
 }
+
+#visits-control { display:flex; align-items:center; gap:6px; margin-top:8px; cursor:pointer; font-size:12px; }
+#visits-control[hidden], #toggle-sections[hidden] { display:none; }
+#visits-control input { margin:0; accent-color:var(--accent, #f64c9b); }
+#zone-note { font-size:11px; line-height:1.35; }
+.filter-label.section-header { flex-wrap:wrap; gap:5px; }
+#filter-presets [data-preset="none"] { grid-column:1 / -1; }

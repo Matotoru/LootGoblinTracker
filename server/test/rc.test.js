@@ -198,9 +198,9 @@ test('Unverified catalog elevations cannot reject a pickup or break a horizontal
   assert.equal(match({action:'object_already_looted',subcats:[box.subcat],x:box.wx,y:box.wy,z:box.wz+10}),null);
 });
 
-test('The beta follows beta.6 and remains upgradeable to stable',()=>{
+test('The beta follows beta.7 and remains upgradeable to stable',()=>{
   const {compareSemver,getChangelogPayload}=require('../changelog');
-  const currentVersion='1.6.0-beta.7',lastSeenVersion='1.6.0-beta.6';
+  const currentVersion='1.6.0-beta.8',lastSeenVersion='1.6.0-beta.7';
   assert.ok(compareSemver(currentVersion,lastSeenVersion)>0);
   assert.ok(compareSemver('1.6.0',currentVersion)>0);
   const info=getChangelogPayload({currentVersion,lastSeenVersion});

@@ -1406,6 +1406,17 @@
             ctx.restore();
           }
 
+          if (!isFound && isVisited(m)) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(drawX + 9, drawY + 9, 4, 0, Math.PI * 2);
+            ctx.fillStyle = '#42e3e3';
+            ctx.fill();
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = '#151128';
+            ctx.stroke();
+            ctx.restore();
+          }
           drawnPins += 1;
           addHit({ type: 'pin', cx: cp.x, cy: cp.y, r: 14, m, latlng });
           if (cp.x >= 20 && cp.x <= size.x - 20 && cp.y >= 20 && cp.y <= size.y - 20) {
@@ -3069,6 +3080,12 @@
     try {
       const data = await manualRequest('manual', {...context,seed,seedTimes,reset});
       if (data.profile !== window.VodkaDB.getActiveProfileId()) return false;
+      if ((state.slotId || null) !== data.slot) {
+        visitCandidate = null;
+        state.map?.closePopup?.();
+        if (state.routePoints.length) clearRoute();
+        navigation.lastPosition = null;
+      }
       state.slotId = data.slot;
       for (const row of entries) {
         if (state.progressMap.get(row.itemKey) === row) state.progressMap.delete(row.itemKey);
@@ -3215,7 +3232,7 @@
   }
 
   function trackVisit(msg) {
-    if (!localDashboard || !state.gameSync || state.switchingProfile || msg.source === 'mock_player' ||
+    if (!state.trackVisits || !localDashboard || !state.gameSync || state.switchingProfile || msg.source === 'mock_player' ||
         !Number.isFinite(msg.x) || !Number.isFinite(msg.y) || !visitMarkers.length) {
       visitCandidate = null;
       return;
@@ -3440,7 +3457,7 @@
         }
       } else if (msg.type === 'waypoint_updated') {
         applyActiveWaypoint(msg.waypoint || null);
-        onRouteWaypoint(msg.waypoint);
+        onRouteWaypoint(msg.waypoint, msg.reason);
       } else if (msg.type === 'overlay_mode' && typeof state.syncOverlayModeUI === 'function') {
         state.syncOverlayModeUI(msg.mode);
       } else if (msg.type === 'overlay_blips_ack') {
@@ -3555,7 +3572,8 @@
         btn.type = 'button';
         btn.className = 'map-search-item';
         const svgHtml = window.GTA6Icons ? window.GTA6Icons.getMarkerSvg(m) : '';
-        const foundBadge = (isMarkerFound(m) || isVisited(m)) ? '<span class="map-search-found">✓</span>' : '';
+        const foundBadge = isMarkerFound(m) ? '<span class="map-search-found">✓</span>' :
+          isVisited(m) ? '<span class="map-search-found">●</span>' : '';
         btn.innerHTML = `
           <span class="map-search-item-icon">${svgHtml}</span>
           <span class="map-search-item-text">
@@ -3653,7 +3671,7 @@
     if (!state.activeSubcats || !state.defaultSubcats) return;
     if (custom) document.querySelector('#filter-presets .active')?.classList.remove('active');
     const filters = {
-      vehiclePinFilter: true, zone: state.zone,
+      vehiclePinFilter: true, zone: state.zone, trackVisits: Boolean(state.trackVisits),
       subcats: [...state.activeSubcats],
       preset: document.querySelector('#filter-presets .active')?.dataset.preset,
       hideFound: Boolean(state.hideFound),
@@ -3692,6 +3710,15 @@
     }
     selectButton('#filter-presets .preset-btn', 'preset', saved.preset, null);
     state.activeTab = selectButton('#catalog-tabs .tab', 'tab', saved.tab, 'collectibles');
+    state.trackVisits = localDashboard && saved.trackVisits === true;
+    const visits = document.getElementById('track-visits');
+    document.getElementById('visits-control').hidden = !localDashboard;
+    visits.checked = state.trackVisits;
+    visits.onchange = () => {
+      visitCandidate = null;
+      state.trackVisits = visits.checked;
+      saveFilters();
+    };
     state.zone = zoneCenters.has(saved.zone) ? saved.zone : '';
     document.getElementById('zone-filter').value = state.zone;
     document.getElementById('zone-note').hidden = !state.zone;
@@ -3744,6 +3771,7 @@
       const current = ++revision;
       setProfileSync();
       state.switchingProfile = true;
+      if (state.routePoints.length) clearRoute();
       visitCandidate = null;
       select.setAttribute('aria-busy','true');
       state.map?.closePopup?.();
@@ -4071,20 +4099,22 @@
     }
     navigation.mode = 'sending';
     updateRouteControl();
-    const label = (window.LootI18n.getLang() === 'ru' ? 'Точка' : 'Stop') + ' ' + (navigation.index + 1);
+    const label = (window.LootI18n.getLang() === 'ru' ? 'Точка' : window.LootI18n.ui('Stop')) + ' ' + (navigation.index + 1);
     const ok = await setGameWaypoint(point.wx, point.wy, point.wz ?? 20, label);
     if (navigation.mode !== 'sending' || point !== state.routePoints[navigation.index]) return;
     navigation.mode = ok ? 'active' : 'paused';
     updateRouteControl();
   }
 
-  function onRouteWaypoint(wp) {
+  function onRouteWaypoint(wp, reason) {
+    if (navigation.mode === 'waiting' && wp) pauseRoute();
     if (navigation.mode !== 'active' && navigation.mode !== 'sending') return;
     if (wp) {
       if (!routeOwnsWaypoint(wp)) pauseRoute();
       return;
     }
     const point = state.routePoints[navigation.index];
+    if (reason !== 'arrival') { pauseRoute(); return; }
     const pos = navigation.lastPosition;
     if (!pos || Date.now() - pos.time > 5000 || Math.hypot(point.wx - pos.x, point.wy - pos.y) > 20) {
       pauseRoute();
@@ -4097,7 +4127,7 @@
     } else {
       navigation.mode = 'done';
       updateRouteControl();
-      showToast(window.LootI18n.getLang() === 'ru' ? 'Маршрут завершён' : 'Route completed');
+      showToast(window.LootI18n.getLang() === 'ru' ? 'Маршрут завершён' : window.LootI18n.ui('Route completed'));
     }
   }
 

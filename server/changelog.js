@@ -2,6 +2,29 @@
 
 const RELEASES = [
   {
+    version: '1.6.0-beta.8',
+    date: '2026-12-19',
+    channel: 'beta',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: false,
+    reinstallNoteEn: '',
+    reinstallNoteRu: '',
+    titleEn: 'PandaMart compatibility, route GPS and dashboard controls',
+    titleRu: 'Совместимость с PandaMart, GPS по маршруту и управление картой',
+    highlightsEn: [
+      'The plugin now uses GET_PLAYER_PED(0) first to avoid a reported PandaMart startup hang. Close the game and update the plugin before testing.',
+      'Zoom to level 9, hide all pins, collapse categories or filter by one of 52 approximate regions.',
+      'Start GPS sends one route stop at a time. Optional service visits stay separate from completion.',
+      'Italian is available for the dashboard. Some controls and game content remain in English.',
+    ],
+    highlightsRu: [
+      'Для устранения зависания с PandaMart плагин сначала вызывает GET_PLAYER_PED(0). Перед проверкой закройте игру и обновите плагин.',
+      'Масштаб до 9, скрытие всех меток, сворачивание категорий и фильтр по 52 регионам с примерными границами.',
+      'GPS передаёт остановки по очереди. Учёт посещений включается отдельно и не меняет прогресс прохождения.',
+      'Добавлен итальянский язык панели. Часть элементов и игровых данных остаётся на английском.',
+    ],
+  },
+  {
     version: '1.6.0-beta.7',
     date: '2026-12-19',
     channel: 'beta',

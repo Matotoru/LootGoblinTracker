@@ -5,6 +5,7 @@
 
   const DICT = {
     it: {
+      track_visits: "Registra visite ai servizi",
       "more_tools": "Altro",
       "map_tools": "Livelli",
       "map_categories": "Categorie mappa",
@@ -136,6 +137,7 @@
       mob_search: "Cerca",
     },
     en: {
+      track_visits: "Record service visits",
       brand_sub: 'VODKA Live Telemetry & The Long Road Checklist',
       ws_offline: 'Offline',
       ws_connected: 'Connected',
@@ -352,6 +354,7 @@
       ov_regions: 'Regions',
     },
     ru: {
+      track_visits: "Отмечать посещения мест",
       brand_sub: 'VODKA Live-телеметрия и трекер прохождения 100%',
       ws_offline: 'Оффлайн',
       ws_connected: 'Подключено',
@@ -687,6 +690,10 @@
 
   // English source strings for UI controls outside the keyed dictionary.
   const italianUI = {
+    "Start GPS": "Avvia GPS", "Stop GPS": "Ferma GPS", "Resume GPS": "Riprendi GPS",
+    "Restart GPS": "Riavvia GPS", "Sending…": "Invio…",
+    "Waiting for game · Stop": "In attesa del gioco · Stop",
+    "Route completed": "Percorso completato", "Stop": "Tappa",
     "GTA VI (VODKA) — 100% Auto-Tracker & Leonida Map": "GTA VI (VODKA) — Progressi al 100% e mappa di Leonida",
     "LEONIDA 100% AUTO-TRACKER": "LEONIDA · PROGRESSI AL 100%",
     "VODKA Live Telemetry & The Long Road Checklist": "Telemetria VODKA e obiettivi di The Long Road",
