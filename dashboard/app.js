@@ -589,12 +589,11 @@
   }
 
   function getFilteredMarkers() {
+    if (state.activeSubcats?.size === 0) return [];
     const base = state.markers.filter((m) => {
       const subKey = m.subcatKey || m.catId;
-      if (state.activeSubcats && state.activeSubcats.size > 0) {
+      if (state.activeSubcats) {
         if (!state.activeSubcats.has(subKey)) return false;
-      } else if (state.activeSubcats) {
-        return false;
       } else if (!state.activeCategories.has(m.category)) {
         return false;
       }
@@ -3290,6 +3289,7 @@
         const name = String(m.name || '').toLowerCase();
         const sub = String(m.subtitle || '').toLowerCase();
         const cat = String(m.catName || '').toLowerCase();
+        if (state.hideFound && isOneTimeMarker(m) && isMarkerFound(m)) continue;
         const reg = String(m.region || '').toLowerCase();
         const gh = String(m.gameHash || '').toLowerCase();
         if (name.startsWith(q)) prefixHits.push(m);
@@ -5439,6 +5439,25 @@
         return '';
       };
 
+      const toggleSections = document.getElementById('toggle-sections');
+      function updateSectionControl() {
+        const expanded = toggleHost.querySelector('.g6-section:not(.is-collapsed)');
+        toggleSections.hidden = !toggleHost.querySelector('.g6-section');
+        toggleSections.dataset.i18n = expanded ? 'collapse_all' : 'expand_all';
+        toggleSections.textContent = window.LootI18n.t(toggleSections.dataset.i18n);
+      }
+
+      function setCollapsed(section, collapsed) {
+        section.classList.toggle('is-collapsed', collapsed);
+        section.querySelector('[data-sec-collapse]').setAttribute('aria-expanded', String(!collapsed));
+      }
+
+      toggleSections.addEventListener('click', () => {
+        const collapse = Boolean(toggleHost.querySelector('.g6-section:not(.is-collapsed)'));
+        toggleHost.querySelectorAll('.g6-section').forEach(section => setCollapsed(section, collapse));
+        updateSectionControl();
+      });
+
       const renderGta6Sidebar = () => {
         if (!toggleHost) return;
         const foundBySubcat = new Map();
@@ -5480,6 +5499,9 @@
 
         const eyeSvg = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
 
+        const collapsedIds = new Set(Array.from(
+          toggleHost.querySelectorAll('.g6-section.is-collapsed'), section => section.dataset.sec
+        ));
         toggleHost.innerHTML = GTA6MAP_SECTIONS.map((sec) => {
           const visibleItems = sec.items.filter((it) => (subcatTotals.get(it.key) || 0) > 0);
           if (!visibleItems.length) return '';
@@ -5572,11 +5594,14 @@
         });
 
         toggleHost.querySelectorAll('[data-sec-collapse]').forEach((btn) => {
+          const section = btn.closest('.g6-section');
+          setCollapsed(section, collapsedIds.has(section.dataset.sec));
           btn.addEventListener('click', () => {
-            const secEl = btn.closest('.g6-section');
-            if (secEl) secEl.classList.toggle('is-collapsed');
+            setCollapsed(section, !section.classList.contains('is-collapsed'));
+            updateSectionControl();
           });
         });
+        updateSectionControl();
       };
 
       state.refreshSidebarCounts = renderGta6Sidebar;
@@ -5832,6 +5857,7 @@
     if (hideFoundBtn) {
       hideFoundBtn.addEventListener('click', () => {
         state.hideFound = !state.hideFound;
+        document.getElementById('map-global-search').dispatchEvent(new Event('input'));
         syncMapButtons();
         saveFilters();
         renderMarkers();
@@ -6055,7 +6081,9 @@
           if (state.allSubcatKeys.has(k)) state.activeSubcats.add(k);
         }
       };
-      if (presetKey === 'all') {
+      if (presetKey === 'none') {
+        state.map?.closePopup?.();
+      } else if (presetKey === 'all') {
         addAll(allKeys);
       } else if (presetKey === 'weapons') {
         addAll(['unique-weapons', 'armor-spawns', 'gun-stores']);
