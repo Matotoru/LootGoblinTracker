@@ -333,7 +333,7 @@
             if (state.routeMode) {
               const wx = Number.isFinite(hit.m.wx) ? hit.m.wx : hit.latlng[1] * WORLD_PER_CRS;
               const wy = Number.isFinite(hit.m.wy) ? hit.m.wy : hit.latlng[0] * WORLD_PER_CRS;
-              appendRoutePoint({ wx, wy, latlng: L.latLng(hit.latlng[0], hit.latlng[1]), label: hit.m.name || 'Stop' });
+              appendRoutePoint({ wx, wy, wz: Number.isFinite(hit.m.wz) ? hit.m.wz : 20, latlng: L.latLng(hit.latlng[0], hit.latlng[1]), label: hit.m.name || 'Stop' });
               return;
             }
             const svgHtml = window.GTA6Icons
@@ -878,6 +878,8 @@
         const wy = Number.isFinite(m.wy)
           ? m.wy
           : LAND_WORLD.yMax - (Number(m.y) || 0.5) * (LAND_WORLD.yMax - LAND_WORLD.yMin);
+        if (navigation.mode === 'sending') return;
+        if (['active', 'waiting'].includes(navigation.mode)) pauseRoute();
         setGameWaypoint(wx, wy, Number.isFinite(m.wz) ? m.wz : 20, m.name || 'Waypoint');
       });
     }
@@ -3142,6 +3144,10 @@
     trackVisit(msg);
     state.lastTelemetry = msg;
     state.lastTelemetryAt = Date.now();
+    if (msg.source !== 'mock_player' && Number.isFinite(msg.x) && Number.isFinite(msg.y)) {
+      navigation.lastPosition = { x: msg.x, y: msg.y, time: Date.now() };
+      if (navigation.mode === 'waiting') void sendRouteStop();
+    }
     refreshGameStatusPill();
     updateWaypointDistance();
     const pos = msg.pos || { x: 0, y: 0, z: 0 };
@@ -3317,6 +3323,7 @@
         }
       } else if (msg.type === 'waypoint_updated') {
         applyActiveWaypoint(msg.waypoint || null);
+        onRouteWaypoint(msg.waypoint);
       } else if (msg.type === 'overlay_mode' && typeof state.syncOverlayModeUI === 'function') {
         state.syncOverlayModeUI(msg.mode);
       } else if (msg.type === 'overlay_blips_ack') {
@@ -3334,6 +3341,9 @@
         state.refreshSidebarCounts?.();
       } else if (msg.type === 'waypoint_ack') {
         if (msg.action === 'set') {
+          if ((!msg.ok || msg.waypoint_active === false) && ['active', 'sending'].includes(navigation.mode)) {
+            pauseRoute();
+          }
           showToast(msg.ok && msg.waypoint_active
             ? '📍 In-game GPS Waypoint set!'
             : '⚠ In-game GPS waypoint not confirmed');
@@ -3358,6 +3368,8 @@
         state.wsPingTimer = null;
       }
       state.ws = null;
+      navigation.lastPosition = null;
+      if (['active', 'sending'].includes(navigation.mode)) pauseRoute();
       scheduleWsReconnect();
     };
   }
@@ -3853,7 +3865,10 @@
     }
   }
 
+  let waypointRequest = 0;
+
   async function setGameWaypoint(wx, wy, wz, name) {
+    const request = ++waypointRequest;
     try {
       const res = await fetch('/api/game/waypoint', {
         method: 'POST',
@@ -3861,12 +3876,14 @@
         body: JSON.stringify({ x: wx, y: wy, z: wz, name })
       });
       const json = await res.json();
+      if (request !== waypointRequest) return false;
       if (json && json.ok && json.waypoint) {
         applyActiveWaypoint(json.waypoint);
         if (!json.gameLive) showToast('Waypoint saved on the dashboard. No live game telemetry.');
         if (json.pluginOutdated) {
           showToast('⚠ Installed auto_tracker.asi is outdated! Open ⚙ Setup → Install Plugin & restart game.');
         }
+        return true;
       } else {
         showToast(json?.error || 'Waypoint request failed');
       }
@@ -3876,16 +3893,110 @@
   }
 
   async function clearGameWaypoint() {
+    const request = ++waypointRequest;
     try {
       const res = await fetch('/api/game/waypoint', { method: 'DELETE' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      applyActiveWaypoint(null);
+      if (request === waypointRequest) applyActiveWaypoint(null);
     } catch (err) {
       showToast(`Waypoint error: ${err.message}`);
     }
   }
 
+  // The game accepts one destination at a time. Wait for the server to
+  // clear the previous destination before sending the next one.
+  const navigation = { index: 0, mode: 'idle', lastPosition: null };
+
+  function updateRouteControl() {
+    const button = document.getElementById('btn-route-gps');
+    const count = state.routePoints.length;
+    button.classList.toggle('hidden', !localDashboard || !count);
+    const ui = (en, ru) => window.LootI18n.getLang() === 'ru' ? ru : en;
+    const labels = {
+      idle: ui('Start GPS', 'Запустить GPS'),
+      waiting: ui('Waiting for game · Stop', 'Ожидание игры · Стоп'),
+      sending: ui('Sending…', 'Отправка…'),
+      active: ui('Stop GPS', 'Остановить GPS'),
+      paused: ui('Resume GPS', 'Продолжить GPS'),
+      done: ui('Restart GPS', 'Перезапустить GPS')
+    };
+    button.textContent = labels[navigation.mode];
+    if (count && navigation.mode !== 'done') {
+      button.textContent += ` · ${navigation.index + 1}/${count}`;
+    }
+    const busy = navigation.mode === 'sending';
+    button.disabled = busy;
+    document.getElementById('btn-route-clear').disabled = busy;
+  }
+
+  function routeOwnsWaypoint(wp) {
+    const point = state.routePoints[navigation.index];
+    return !!point && !!wp && point.wx === wp.x && point.wy === wp.y;
+  }
+
+  function pauseRoute() {
+    if (navigation.mode === 'sending') waypointRequest++;
+    navigation.mode = 'paused';
+    updateRouteControl();
+  }
+
+  async function sendRouteStop() {
+    const point = state.routePoints[navigation.index];
+    if (!point || !localDashboard) return;
+    if (!navigation.lastPosition || Date.now() - navigation.lastPosition.time > 5000) {
+      navigation.mode = 'waiting';
+      updateRouteControl();
+      return;
+    }
+    navigation.mode = 'sending';
+    updateRouteControl();
+    const label = (window.LootI18n.getLang() === 'ru' ? 'Точка' : 'Stop') + ' ' + (navigation.index + 1);
+    const ok = await setGameWaypoint(point.wx, point.wy, point.wz ?? 20, label);
+    if (navigation.mode !== 'sending' || point !== state.routePoints[navigation.index]) return;
+    navigation.mode = ok ? 'active' : 'paused';
+    updateRouteControl();
+  }
+
+  function onRouteWaypoint(wp) {
+    if (navigation.mode !== 'active' && navigation.mode !== 'sending') return;
+    if (wp) {
+      if (!routeOwnsWaypoint(wp)) pauseRoute();
+      return;
+    }
+    const point = state.routePoints[navigation.index];
+    const pos = navigation.lastPosition;
+    if (!pos || Date.now() - pos.time > 5000 || Math.hypot(point.wx - pos.x, point.wy - pos.y) > 20) {
+      pauseRoute();
+      return;
+    }
+    waypointRequest++;
+    navigation.index++;
+    if (navigation.index < state.routePoints.length) {
+      void sendRouteStop();
+    } else {
+      navigation.mode = 'done';
+      updateRouteControl();
+      showToast(window.LootI18n.getLang() === 'ru' ? 'Маршрут завершён' : 'Route completed');
+    }
+  }
+
+  function stopRoute() {
+    const clear = navigation.mode === 'active' && routeOwnsWaypoint(state.activeWaypoint);
+    pauseRoute();
+    if (clear) void clearGameWaypoint();
+  }
+
+  function toggleRouteNavigation() {
+    if (navigation.mode === 'active' || navigation.mode === 'waiting') {
+      stopRoute();
+      return;
+    }
+    if (navigation.mode === 'done') navigation.index = 0;
+    void sendRouteStop();
+  }
+
   function renderRouteOverlay() {
+    updateRouteControl();
     if (state.routeLayer && window.L) {
       state.routeLayer.clearLayers();
       if (state.routePoints.length >= 2) {
@@ -3924,11 +4035,15 @@
   }
 
   function appendRoutePoint(pt) {
+    if (navigation.mode === 'done') navigation.mode = 'paused';
     state.routePoints.push(pt);
     renderRouteOverlay();
   }
 
   function clearRoute() {
+    stopRoute();
+    navigation.index = 0;
+    navigation.mode = 'idle';
     state.routePoints = [];
     renderRouteOverlay();
   }
@@ -3981,6 +4096,7 @@
         const cur = window.LootI18n.getLang();
         window.LootI18n.setLang(cur === 'en' ? 'ru' : 'en');
         syncDynamicI18n(true);
+        updateRouteControl();
         gallery?.rebuild();
       });
     }
@@ -4003,7 +4119,12 @@
     }
 
     document.getElementById('btn-route-clear')?.addEventListener('click', clearRoute);
-    document.getElementById('btn-waypoint-clear')?.addEventListener('click', clearGameWaypoint);
+    document.getElementById('btn-route-gps').addEventListener('click', toggleRouteNavigation);
+    document.getElementById('btn-waypoint-clear')?.addEventListener('click', () => {
+      if (navigation.mode === 'sending') return;
+      if (['active', 'waiting'].includes(navigation.mode)) pauseRoute();
+      void clearGameWaypoint();
+    });
 
     document.querySelectorAll('#filter-presets .preset-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -6292,7 +6413,10 @@
         }
         document.querySelector('#mobile-nav [data-mob-pane="map"]')?.click();
         jumpToMapMarker({...marker, screenshotUrl:''});
-        if (localDashboard) setGameWaypoint(marker.wx, marker.wy, marker.wz ?? 20, name);
+        if (localDashboard && navigation.mode !== 'sending') {
+          if (['active', 'waiting'].includes(navigation.mode)) pauseRoute();
+          setGameWaypoint(marker.wx, marker.wy, marker.wz ?? 20, name);
+        }
       }
     });
     if (standaloneCollection) {
