@@ -536,7 +536,8 @@ const engine = {
       minZoom: -1,
       maxZoom: 6,
       noWrap: true,
-      updateWhenIdle: true,
+      updateWhenIdle: false,
+      updateInterval: 65,
       updateWhenZooming: false,
       keepBuffer: 4,
     });

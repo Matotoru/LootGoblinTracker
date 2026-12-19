@@ -273,6 +273,8 @@
       minZoom: -0.5,
       maxZoom: 6,
       zoomSnap: 0.25,
+      zoomAnimation: false,
+      wheelDebounceTime: 20,
       // Local canvas tiles are painted synchronously. Do not fade the background through them.
       fadeAnimation: false,
       attributionControl: false,
@@ -311,12 +313,6 @@
       opacity: 0.85,
       dashArray: '4 4'
     }).addTo(map);
-
-    map.on('moveend', () => {
-      if (state.canvasMarkerLayer) {
-        state.canvasMarkerLayer.redrawNow();
-      }
-    });
 
     map.on('click', (e) => {
       if (state.calibrating) {
@@ -1010,7 +1006,7 @@
 
   function createCanvasMarkerLayer(L) {
     const HIT_CELL_PX = 28;
-    const CANVAS_PAD = 0.5; // Renders 2x viewport width/height so panning never pops in markers
+    const CANVAS_PAD = 0.35;
 
     const LayerClass = L.Layer.extend({
       initialize() {
@@ -1052,11 +1048,20 @@
         }
 
         this._boundRedraw = () => this._scheduleDraw();
+        // Refresh pins before the drag exceeds the canvas margin.
+        this._duringPan = () => {
+          if (!this._lastOrigin || this._drawZoom !== map.getZoom()) return;
+          const p = map.containerPointToLayerPoint([0,0]);
+          const size = map.getSize();
+          if (Math.abs(p.x-this._lastOrigin.x) > size.x*0.26 ||
+              Math.abs(p.y-this._lastOrigin.y) > size.y*0.26) this._scheduleDraw();
+        };
+        map.on('move', this._duringPan);
         this._boundZoomAnim = (e) => this._onZoomAnim(e);
         this._boundMouseMove = (e) => this._onMouseMove(e);
         this._boundHideTip = () => this.hideTooltip();
 
-        map.on('viewreset resize', this._boundRedraw);
+        map.on('moveend viewreset resize', this._boundRedraw);
         if (map._zoomAnimated) {
           map.on('zoomanim', this._boundZoomAnim);
         }
@@ -1074,7 +1079,8 @@
         if (this._tooltip && this._tooltip.parentNode) {
           this._tooltip.parentNode.removeChild(this._tooltip);
         }
-        map.off('viewreset resize', this._boundRedraw);
+        map.off('move', this._duringPan);
+        map.off('moveend viewreset resize', this._boundRedraw);
         map.off('zoomanim', this._boundZoomAnim);
         map.off('mousemove', this._boundMouseMove);
         map.off('mouseout movestart zoomstart', this._boundHideTip);
@@ -1125,13 +1131,14 @@
 
       redrawNow() {
         if (!this._map || !this._canvas) return;
+        if (this._rafDraw) cancelAnimationFrame(this._rafDraw);
+        this._rafDraw = false;
         this._draw();
       },
 
       _scheduleDraw() {
         if (this._rafDraw || !this._map) return;
-        this._rafDraw = true;
-        requestAnimationFrame(() => {
+        this._rafDraw = requestAnimationFrame(() => {
           this._rafDraw = false;
           if (this._map) this._draw();
         });
@@ -1172,6 +1179,7 @@
         const topLeftLayerPt = map.containerPointToLayerPoint(originContainer);
         this._topLeftLatLng = map.layerPointToLatLng(topLeftLayerPt);
         this._drawZoom = map.getZoom();
+        this._lastOrigin = map.containerPointToLayerPoint([0,0]);
         L.DomUtil.setTransform(canvas, topLeftLayerPt, 1);
 
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1183,7 +1191,7 @@
         let drawnClusters = 0;
 
         const viewBounds = map.getBounds();
-        const drawBounds = viewBounds.pad(0.55);
+        const drawBounds = viewBounds.pad(CANVAS_PAD + 0.05);
         const candidates = [];
         let inViewCount = 0;
 
@@ -1226,11 +1234,12 @@
         }
 
         const addHit = (entry) => {
-          const gx = Math.floor(entry.cx / HIT_CELL_PX);
-          const gy = Math.floor(entry.cy / HIT_CELL_PX);
-          for (let dx = -1; dx <= 1; dx += 1) {
-            for (let dy = -1; dy <= 1; dy += 1) {
-              const key = `${gx + dx},${gy + dy}`;
+          // Index only cells intersecting the clickable bounding box.
+          const xMax = Math.floor((entry.cx + entry.r) / HIT_CELL_PX);
+          const yMax = Math.floor((entry.cy + entry.r) / HIT_CELL_PX);
+          for (let x = Math.floor((entry.cx - entry.r) / HIT_CELL_PX); x <= xMax; x++) {
+            for (let y = Math.floor((entry.cy - entry.r) / HIT_CELL_PX); y <= yMax; y++) {
+              const key = x + ',' + y;
               let bucket = this._hitGrid.get(key);
               if (!bucket) {
                 bucket = [];
