@@ -534,7 +534,7 @@ const engine = {
     this.layer = new VectorTileLayer({
       tileSize: 256,
       minZoom: -1,
-      maxZoom: 6,
+      maxZoom: 9,
       noWrap: true,
       updateWhenIdle: false,
       updateInterval: 65,
