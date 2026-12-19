@@ -33,19 +33,19 @@ call "$VcVars" >nul
 if errorlevel 1 exit /b 1
 
 echo [1/3] Compiling telemetry_core + native_hooks...
-cl.exe /nologo /std:c++20 /EHsc /W4 /O2 /MD /I"$CppDir" /c "$CppDir\telemetry_core.cpp" /Fo"$OutDir\telemetry_core.obj"
+cl.exe /nologo /std:c++20 /EHsc /W4 /O2 /MT /I"$CppDir" /c "$CppDir\telemetry_core.cpp" /Fo"$OutDir\telemetry_core.obj"
 if errorlevel 1 exit /b 1
-cl.exe /nologo /std:c++20 /EHsc /W4 /O2 /MD /I"$CppDir" /c "$CppDir\native_hooks.cpp" /Fo"$OutDir\native_hooks.obj"
+cl.exe /nologo /std:c++20 /EHsc /W4 /O2 /MT /I"$CppDir" /c "$CppDir\native_hooks.cpp" /Fo"$OutDir\native_hooks.obj"
 if errorlevel 1 exit /b 1
 
 echo [2/3] Building auto_tracker.asi...
-cl.exe /nologo /std:c++20 /EHsc /W4 /O2 /MD /LD /I"$CppDir" /I"$ShviInc" "$CppDir\auto_tracker.cpp" "$OutDir\telemetry_core.obj" "$OutDir\native_hooks.obj" /Fe:"$OutDir\auto_tracker.asi" /Fo"$OutDir\auto_tracker.obj" /link ws2_32.lib user32.lib
+cl.exe /nologo /std:c++20 /EHsc /W4 /O2 /MT /LD /I"$CppDir" /I"$ShviInc" "$CppDir\auto_tracker.cpp" "$OutDir\telemetry_core.obj" "$OutDir\native_hooks.obj" /Fe:"$OutDir\auto_tracker.asi" /Fo"$OutDir\auto_tracker.obj" /link ws2_32.lib user32.lib
 if errorlevel 1 exit /b 1
 
 echo [3/3] Building plugin_tests.exe against gta6-modding-sdk mock_backend.c...
-cl.exe /nologo /std:c11 /W3 /O2 /MD /DG6_BUILDING_RUNTIME=1 /I"$G6Inc" /I"$G6RtSrc" /c "$MockC" /Fo"$OutDir\mock_backend.obj"
+cl.exe /nologo /std:c11 /W3 /O2 /MT /DG6_BUILDING_RUNTIME=1 /I"$G6Inc" /I"$G6RtSrc" /c "$MockC" /Fo"$OutDir\mock_backend.obj"
 if errorlevel 1 exit /b 1
-cl.exe /nologo /std:c++20 /EHsc /W4 /O2 /MD /DG6_BUILDING_RUNTIME=1 /I"$CppDir" /I"$ShviInc" /I"$G6Inc" /I"$G6RtSrc" "$TestCpp" "$OutDir\telemetry_core.obj" "$OutDir\native_hooks.obj" "$OutDir\mock_backend.obj" /Fe:"$OutDir\plugin_tests.exe" /Fo"$OutDir\test_plugin.obj" /link ws2_32.lib gdi32.lib user32.lib
+cl.exe /nologo /std:c++20 /EHsc /W4 /O2 /MT /DG6_BUILDING_RUNTIME=1 /I"$CppDir" /I"$ShviInc" /I"$G6Inc" /I"$G6RtSrc" "$TestCpp" "$OutDir\telemetry_core.obj" "$OutDir\native_hooks.obj" "$OutDir\mock_backend.obj" /Fe:"$OutDir\plugin_tests.exe" /Fo"$OutDir\test_plugin.obj" /link ws2_32.lib gdi32.lib user32.lib
 if errorlevel 1 exit /b 1
 "@ | Set-Content -Path $BatPath -Encoding ASCII
 

@@ -794,9 +794,20 @@ void test_loot_container_tracker() {
     CHECK(ev.pos.x == bpos.x && ev.pos.y == bpos.y);
     CHECK(!tracker.update(3600, ppos, true, 101, 202, bpos, true, true, ev));
 
-    // Cancelled loot (disappears before is_fully_looted == true) never emits
+    // Brief flicker (< 400ms) with native present never emits
     CHECK(!tracker.update(5000, ppos, true, 303, 0, Vec3{108.0f, 200.0f, 5.0f, 0.0f}, true, false, ev));
-    CHECK(!tracker.update(5600, ppos, false, 0, 0, Vec3{}, true, false, ev));
+    CHECK(!tracker.update(5200, ppos, false, 0, 0, Vec3{}, true, false, ev));
+
+    // When native is present and target clears AFTER >= 400ms hold, emit (covers Yellow Loot Boxes / Scoop containers
+    // whose looting target clears as soon as the animation completes).
+    CHECK(!tracker.update(6000, ppos, true, 304, 0, Vec3{104.0f, 200.0f, 5.0f, 0.0f}, true, false, ev));
+    CHECK(tracker.update(6500, ppos, false, 0, 0, Vec3{}, true, false, ev));
+    CHECK(ev.pos.x == 104.0f && ev.pos.y == 200.0f);
+
+    // prev_is_fully_looted == true emits immediately even if < 400ms
+    CHECK(!tracker.update(9000, ppos, true, 305, 0, Vec3{108.0f, 200.0f, 5.0f, 0.0f}, true, false, ev));
+    CHECK(tracker.update(9150, ppos, false, 0, 0, Vec3{}, true, false, ev, true));
+    CHECK(ev.pos.x == 108.0f && ev.pos.y == 200.0f);
 
     // Fallback mode (no _IS_ENTITY_FULLY_LOOTED): requires >= 400ms hold + clear within <= 6m
     CHECK(!tracker.update(10000, ppos, true, 404, 0, Vec3{104.0f, 200.0f, 5.0f, 0.0f}, false, false, ev));
@@ -1013,6 +1024,100 @@ void test_shared_map_cam_seqlock() {
     CHECK(std::fabs(dst.fullComposite.c[0][0] - 1.5f) < 0.001f);
 }
 
+void test_minimap_snapshot_and_shm_v2() {
+    using namespace lootgoblin_map;
+    MinimapSnapshot mm{};
+    mm.active = true;
+    mm.hasCrop = true;
+    mm.vpW = 994.0f;
+    mm.vpH = 624.0f;
+    mm.cropX = 94.0f;
+    mm.cropY = 64.0f;
+    mm.cropW = 794.0f;
+    mm.cropH = 496.0f;
+    mm.zPlane = 12.0f;
+    mm.zScale = 0.5f;
+    mm.playerWx = 100.0f;
+    mm.playerWy = 200.0f;
+    mm.playerWz = 30.0f;
+    mm.fullComposite.c[0][0] = 1.0f;
+    mm.fullComposite.c[1][1] = 1.0f;
+    mm.fullComposite.c[2][2] = 1.0f;
+    mm.fullComposite.c[3][3] = 1.0f;
+    mm.fullComposite.c[3][0] = 397.0f;
+    mm.fullComposite.c[3][1] = 248.0f;
+
+    CHECK(std::fabs(mm.projZ(30.0) - 15.0) < 0.001);
+    mm.zScale = -1.0f;
+    CHECK(std::fabs(mm.projZ(30.0) - 12.0) < 0.001);
+    mm.zScale = 0.5f;
+
+    float nx = 0.0f, ny = 0.0f;
+    CHECK(mm.projectWorldToNorm(100.0, 64.0, mm.projZ(30.0), nx, ny));
+    CHECK(std::fabs(nx - (497.0f / 994.0f)) < 0.001f);
+    CHECK(std::fabs(ny - (312.0f / 624.0f)) < 0.001f);
+
+    float cx = 0.0f, cy = 0.0f;
+    CHECK(mm.projectWorldToCropNorm(100.0, 64.0, mm.projZ(30.0), cx, cy));
+    CHECK(std::fabs(cx - ((497.0f - 94.0f) / 794.0f)) < 0.001f);
+    CHECK(std::fabs(cy - ((312.0f - 64.0f) / 496.0f)) < 0.001f);
+
+    SharedMapCamBlock blk{};
+    NativeMapSnapshot mapSrc{};
+    mapSrc.supportedBuild = true;
+    mapSrc.mapMgrOpen = false;
+    write_shared_map_cam(&blk, mapSrc, 777u, 0xABCDULL, 12345ULL, &mm);
+    CHECK(blk.version == kMapCamShmVersion && kMapCamShmVersion == 2u);
+    CHECK((blk.seq & 1L) == 0L);
+
+    NativeMapSnapshot mapDst{};
+    MinimapSnapshot mmDst{};
+    uint32_t pid = 0;
+    uint64_t hwnd = 0, ts = 0;
+    CHECK(read_shared_map_cam(&blk, mapDst, pid, hwnd, ts, &mmDst));
+    CHECK(!mapDst.mapMgrOpen && mmDst.active && mmDst.hasCrop);
+    CHECK(std::fabs(mmDst.vpW - 994.0f) < 0.01f && std::fabs(mmDst.cropW - 794.0f) < 0.01f);
+    CHECK(std::fabs(mmDst.playerWx - 100.0f) < 0.01f && std::fabs(mmDst.playerWy - 200.0f) < 0.01f);
+    CHECK(std::fabs(mmDst.zScale - 0.5f) < 0.001f);
+    CHECK(std::fabs(mmDst.fullComposite.c[3][0] - 397.0f) < 0.001f);
+}
+
+void test_nearby_loot_object_tracker() {
+    NearbyLootObjectTracker tracker;
+    LootCompletionEvent ev{};
+
+    // Pre-looted object seen for the first time MUST NOT emit
+    CHECK(!tracker.observe(1000, 0x1111ULL, {100.0f, 200.0f, 10.0f}, true, ev));
+    CHECK(!tracker.observe(1500, 0x1111ULL, {100.0f, 200.0f, 10.0f}, true, ev));
+
+    // Unlooted object seen -> transitions to looted -> MUST emit exactly once
+    CHECK(!tracker.observe(2000, 0x2222ULL, {150.0f, 250.0f, 12.0f}, false, ev));
+    CHECK(tracker.observe(2400, 0x2222ULL, {150.0f, 250.0f, 12.0f}, true, ev));
+    CHECK(std::fabs(ev.pos.x - 150.0f) < 0.01f && std::fabs(ev.pos.y - 250.0f) < 0.01f);
+    // Repeated looted observation MUST NOT double-emit
+    CHECK(!tracker.observe(2800, 0x2222ULL, {150.0f, 250.0f, 12.0f}, true, ev));
+
+    // Pruning removes stale entries after >15s
+    CHECK(tracker.size() == 2);
+    tracker.prune(18001);
+    CHECK(tracker.size() == 0);
+}
+
+void test_nearby_loot_object_tracker_prelooted() {
+    NearbyLootObjectTracker tracker;
+    LootCompletionEvent ev{};
+
+    // First sight already looted -> PreLooted exactly once
+    CHECK(tracker.observe_ex(1000, 0xAAAAULL, {200.0f, 300.0f, 10.0f}, true, ev) == LootObserveKind::PreLooted);
+    CHECK(std::fabs(ev.pos.x - 200.0f) < 0.01f && std::fabs(ev.pos.y - 300.0f) < 0.01f);
+    CHECK(tracker.observe_ex(1500, 0xAAAAULL, {200.0f, 300.0f, 10.0f}, true, ev) == LootObserveKind::None);
+
+    // First sight unlooted -> None, then looted -> TransitionLooted
+    CHECK(tracker.observe_ex(2000, 0xBBBBULL, {250.0f, 350.0f, 12.0f}, false, ev) == LootObserveKind::None);
+    CHECK(tracker.observe_ex(2400, 0xBBBBULL, {250.0f, 350.0f, 12.0f}, true, ev) == LootObserveKind::TransitionLooted);
+    CHECK(tracker.observe_ex(2800, 0xBBBBULL, {250.0f, 350.0f, 12.0f}, true, ev) == LootObserveKind::None);
+}
+
 void test_world_cluster_grid_pan_invariance_and_hysteresis() {
     using namespace lootgoblin_map;
 
@@ -1081,6 +1186,9 @@ int main() {
     RUN_TEST(test_native_map_cam_projection_and_unproject);
     RUN_TEST(test_camera_sync_buffer_and_auto_delay);
     RUN_TEST(test_shared_map_cam_seqlock);
+    RUN_TEST(test_minimap_snapshot_and_shm_v2);
+    RUN_TEST(test_nearby_loot_object_tracker);
+    RUN_TEST(test_nearby_loot_object_tracker_prelooted);
     RUN_TEST(test_world_cluster_grid_pan_invariance_and_hysteresis);
     RUN_TEST(test_waypoint_delayed_activation_only_writes_once);
     RUN_TEST(test_waypoint_timeout_does_not_retry_or_claim_later_pin);

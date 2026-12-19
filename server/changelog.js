@@ -2,6 +2,31 @@
 
 const RELEASES = [
   {
+    version: '1.6.0-beta.7',
+    date: '2026-12-19',
+    channel: 'beta',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: false,
+    reinstallNoteEn: '',
+    reinstallNoteRu: '',
+    titleEn: 'Native map, progress and compatibility improvements',
+    titleRu: 'Карта Native, прогресс и совместимость',
+    highlightsEn: [
+      'Native and the local dashboard share manual corrections across restarts. Profiles and save slots keep separate progress.',
+      'Sync Filters sends one snapshot. Switching to Native keeps your current tab open.',
+      'Box tracking checks elevation only at verified locations. Five clues alone no longer complete the 1010 mystery.',
+      'Map controls and phone QR generation work locally. The installer preserves custom compatibility flags and third-party loaders.',
+      'Close the game before updating the plugin. Restart it to load the updated core and test map controls.',
+    ],
+    highlightsRu: [
+      'Native и локальная карта сохраняют ручные отметки после перезапуска отдельно для каждого профиля и слота.',
+      'Фильтры передаются в игру один раз по кнопке. При переходе в Native открытая вкладка сохраняется.',
+      'Трекер учитывает высоту ящика только в проверенных местах. Пять подсказок больше не завершают загадку 1010.',
+      'Управление картой и QR-код работают локально. Установщик сохраняет пользовательские настройки совместимости и сторонние загрузчики.',
+      'Перед обновлением плагина закройте игру. После запуска проверьте управление на карте паузы.',
+    ],
+  },
+  {
     version: '1.6.0-beta.6',
     date: '2026-12-18',
     channel: 'beta',

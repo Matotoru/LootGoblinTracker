@@ -155,7 +155,13 @@ test('runUninstall removes LootGoblin plugin files and restores .lootgoblin.bak 
 
     // Verify backup restoration when .lootgoblin.bak exists
     const bakPath = proxyPath + '.lootgoblin.bak';
-    fs.writeFileSync(proxyPath, 'replaced-loader');
+    fs.writeFileSync(proxyPath, 'new-third-party-loader');
+    fs.writeFileSync(bakPath, 'original-before-upgrade');
+    const keep = await runUninstall({vodkaDir:larpRoot,runtimeMode:'larpcity',configPath:cfgPath});
+    assert.equal(keep.ok,true);
+    assert.equal(fs.readFileSync(proxyPath,'utf8'),'new-third-party-loader');
+    assert.equal(fs.readFileSync(bakPath,'utf8'),'original-before-upgrade');
+    fs.copyFileSync(path.resolve(__dirname,'../../runtime/scripthook-vi/runner/runner/xinput1_4.dll'),proxyPath);
     fs.writeFileSync(bakPath, 'restored-original-proxy');
     const res2 = await runUninstall({
       vodkaDir: larpRoot,
@@ -253,4 +259,208 @@ test('Victory / Suspect runtime supports both mods\\ layout and bin\\ runner lay
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('GrandTheftMenu (GTM) detection deploys overlay.off + input.off compatibility flags and uninstall preserves user flags', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lg-gtm-compat-'));
+  try {
+    // 1. Clean LootGoblin-only LARPCity install creates minimal SHVI flags and uninstall removes all 4
+    const soloRoot = path.join(tmp, 'LarpSolo');
+    const soloBin = path.join(soloRoot, 'bin');
+    const soloCfg = path.join(tmp, 'config-solo.json');
+    fs.mkdirSync(soloBin, { recursive: true });
+    fs.writeFileSync(path.join(soloBin, 'larp.exe'), 'stub');
+    saveConfig({ runtimeMode: 'larpcity', vodkaDir: soloRoot }, soloCfg);
+
+    const depSolo = await runDeploy({ vodkaDir: soloRoot, runtimeMode: 'larpcity', configPath: soloCfg });
+    assert.equal(depSolo.ok, true, depSolo.output);
+    assert.equal(detectVodkaEnvironment(soloCfg).detected.gtm, false);
+    for (const f of ['overlay.off', 'input.off', 'minimal_hooks.on', 'crash_report.off']) {
+      assert.equal(fs.existsSync(path.join(soloBin, 'shvi', f)), true, `expected ${f}`);
+    }
+    const unSolo = await runUninstall({ vodkaDir: soloRoot, runtimeMode: 'larpcity', configPath: soloCfg });
+    assert.equal(unSolo.ok, true, unSolo.output);
+    for (const f of ['overlay.off', 'input.off', 'minimal_hooks.on', 'crash_report.off']) {
+      assert.equal(fs.existsSync(path.join(soloBin, 'shvi', f)), false, `expected ${f} removed`);
+    }
+
+    // 2. LARPCity install WITH a third-party SHVI plugin (no GTM/Menyoo/MFG) does NOT disable SHVI hooks
+    const cleanRoot = path.join(tmp, 'LarpClean');
+    const cleanBin = path.join(cleanRoot, 'bin');
+    const cleanCfg = path.join(tmp, 'config-clean.json');
+    fs.mkdirSync(path.join(cleanBin, 'shvi', 'plugins'), { recursive: true });
+    fs.writeFileSync(path.join(cleanBin, 'larp.exe'), 'stub');
+    fs.writeFileSync(path.join(cleanBin, 'shvi', 'plugins', 'trainer.asi'), 'third-party-asi');
+    saveConfig({ runtimeMode: 'larpcity', vodkaDir: cleanRoot }, cleanCfg);
+
+    const depClean = await runDeploy({ vodkaDir: cleanRoot, runtimeMode: 'larpcity', configPath: cleanCfg });
+    assert.equal(depClean.ok, true, depClean.output);
+    assert.equal(detectVodkaEnvironment(cleanCfg).detected.gtm, false);
+    assert.equal(fs.existsSync(path.join(cleanBin, 'shvi', 'overlay.off')), false);
+    assert.equal(fs.existsSync(path.join(cleanBin, 'shvi', 'input.off')), false);
+    assert.equal(fs.existsSync(path.join(cleanBin, 'shvi', 'minimal_hooks.on')), false);
+
+    // 3. Adding GTM_Host.dll alongside third-party plugin triggers autoSyncInstalledPlugin to create flags
+    fs.writeFileSync(path.join(cleanBin, 'GTM_Host.dll'), 'gtm-stub');
+    assert.equal(detectVodkaEnvironment(cleanCfg).detected.gtm, true);
+    const syncRes = autoSyncInstalledPlugin({ configPath: cleanCfg });
+    assert.equal(syncRes.ok, true);
+    assert.ok(syncRes.updatedFiles.includes('overlay.off'));
+    assert.ok(syncRes.updatedFiles.includes('input.off'));
+    assert.equal(fs.existsSync(path.join(cleanBin, 'shvi', 'overlay.off')), true);
+    assert.equal(fs.existsSync(path.join(cleanBin, 'shvi', 'input.off')), true);
+
+    const diagRes = await runDiagnose({ vodkaDir: cleanRoot, runtimeMode: 'larpcity', configPath: cleanCfg });
+    assert.equal(diagRes.ok, true);
+    assert.match(diagRes.output, /GrandTheftMenu \(GTM\) detected/);
+
+    // 4. Uninstall removes LootGoblin-created compatibility flags cleanly
+    const unClean = await runUninstall({ vodkaDir: cleanRoot, runtimeMode: 'larpcity', configPath: cleanCfg });
+    assert.equal(unClean.ok, true, unClean.output);
+    assert.equal(fs.existsSync(path.join(cleanBin, 'shvi', 'overlay.off')), false);
+    assert.equal(fs.existsSync(path.join(cleanBin, 'shvi', 'input.off')), false);
+
+    // 5. Deploy with GTM_PC.asi in plugins/ creates flags; user-owned overlay.off is preserved on uninstall
+    const gtmRoot = path.join(tmp, 'LarpGtm');
+    const gtmBin = path.join(gtmRoot, 'bin');
+    const gtmShvi = path.join(gtmBin, 'shvi');
+    const gtmCfg = path.join(tmp, 'config-gtm.json');
+    fs.mkdirSync(path.join(gtmBin, 'plugins'), { recursive: true });
+    fs.mkdirSync(gtmShvi, { recursive: true });
+    fs.writeFileSync(path.join(gtmBin, 'larp.exe'), 'stub');
+    fs.writeFileSync(path.join(gtmBin, 'plugins', 'GTM_PC.asi'), 'gtm-asi');
+    fs.writeFileSync(path.join(gtmShvi, 'overlay.off'), 'user-created\n');
+    saveConfig({ runtimeMode: 'larpcity', vodkaDir: gtmRoot }, gtmCfg);
+
+    const depGtm = await runDeploy({ vodkaDir: gtmRoot, runtimeMode: 'larpcity', configPath: gtmCfg });
+    assert.equal(depGtm.ok, true, depGtm.output);
+    assert.equal(detectVodkaEnvironment(gtmCfg).detected.gtm, true);
+    assert.equal(fs.readFileSync(path.join(gtmShvi, 'overlay.off'), 'utf8'), 'user-created\n');
+    assert.equal(fs.existsSync(path.join(gtmShvi, 'input.off')), true);
+
+    const unGtm = await runUninstall({ vodkaDir: gtmRoot, runtimeMode: 'larpcity', configPath: gtmCfg });
+    assert.equal(unGtm.ok, true, unGtm.output);
+    assert.equal(fs.existsSync(path.join(gtmShvi, 'overlay.off')), true);
+    assert.equal(fs.readFileSync(path.join(gtmShvi, 'overlay.off'), 'utf8'), 'user-created\n');
+    assert.equal(fs.existsSync(path.join(gtmShvi, 'input.off')), false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('RTX40MFG / MFGUnlocker detection deploys overlay.off + input.off and overlay pins include real world wz', async () => {
+  const { loadOverlayPinsCatalog } = require('../live_action_matcher');
+  const pins = loadOverlayPinsCatalog();
+  assert.ok(pins.length > 5000, `expected >5000 overlay pins, got ${pins.length}`);
+  const finiteZ = pins.filter((p) => Number.isFinite(p.wz));
+  assert.equal(finiteZ.length, pins.length, 'every overlay pin must carry a finite wz');
+  assert.ok(pins.some((p) => p.wz < 0), 'expected negative elevation pin (e.g. underwater/tunnel)');
+  assert.ok(pins.some((p) => p.wz > 20), 'expected elevated pin (>20m)');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lg-mfg-compat-'));
+  try {
+    const larpRoot = path.join(tmp, 'LarpMfg');
+    const larpBin = path.join(larpRoot, 'bin');
+    const cfgPath = path.join(tmp, 'config-mfg.json');
+    fs.mkdirSync(path.join(larpBin, 'mfg'), { recursive: true });
+    fs.writeFileSync(path.join(larpBin, 'larp.exe'), 'stub');
+    fs.writeFileSync(path.join(larpBin, 'RTX40MFG-UI.ini'), '[ui]\n');
+    saveConfig({ runtimeMode: 'larpcity', vodkaDir: larpRoot }, cfgPath);
+
+    const dep = await runDeploy({ vodkaDir: larpRoot, runtimeMode: 'larpcity', configPath: cfgPath });
+    assert.equal(dep.ok, true, dep.output);
+    assert.equal(detectVodkaEnvironment(cfgPath).detected.mfg, true);
+    assert.equal(fs.existsSync(path.join(larpBin, 'shvi', 'overlay.off')), true);
+    assert.equal(fs.existsSync(path.join(larpBin, 'shvi', 'input.off')), true);
+
+    const diag = await runDiagnose({ vodkaDir: larpRoot, runtimeMode: 'larpcity', configPath: cfgPath });
+    assert.equal(diag.ok, true);
+    assert.match(diag.output, /RTX40MFG \/ MFGUnlocker detected/);
+
+    // Remove flags and verify autoSyncInstalledPlugin re-creates them
+    fs.unlinkSync(path.join(larpBin, 'shvi', 'overlay.off'));
+    fs.unlinkSync(path.join(larpBin, 'shvi', 'input.off'));
+    const syncRes = autoSyncInstalledPlugin({ configPath: cfgPath });
+    assert.equal(syncRes.ok, true);
+    assert.ok(syncRes.updatedFiles.includes('overlay.off'));
+    assert.ok(syncRes.updatedFiles.includes('input.off'));
+
+    const un = await runUninstall({ vodkaDir: larpRoot, runtimeMode: 'larpcity', configPath: cfgPath });
+    assert.equal(un.ok, true, un.output);
+    assert.equal(fs.existsSync(path.join(larpBin, 'shvi', 'overlay.off')), false);
+    assert.equal(fs.existsSync(path.join(larpBin, 'shvi', 'input.off')), false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('runUninstall deletes self-upgrade .bak files for auto_tracker.asi and bundled ScriptHookVI.dll while restoring third-party proxy', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lg-uninstall-selfbak-'));
+  try {
+    const larpRoot = path.join(tmp, 'Larp');
+    const larpBin = path.join(larpRoot, 'bin');
+    const shviDir = path.join(larpBin, 'shvi');
+    const pluginsDir = path.join(shviDir, 'plugins');
+    const cfgPath = path.join(tmp, 'config.json');
+    fs.mkdirSync(pluginsDir, { recursive: true });
+    fs.writeFileSync(path.join(larpBin, 'larp.exe'), 'stub');
+    saveConfig({ runtimeMode: 'larpcity', vodkaDir: larpRoot }, cfgPath);
+
+    const dep = await runDeploy({ vodkaDir: larpRoot, runtimeMode: 'larpcity', configPath: cfgPath });
+    assert.equal(dep.ok, true, dep.output);
+
+    const asiPath = path.join(pluginsDir, 'auto_tracker.asi');
+    fs.writeFileSync(`${asiPath}.lootgoblin.bak`, 'old-asi-0');
+    fs.writeFileSync(`${asiPath}.lootgoblin.1.bak`, 'old-asi-1');
+
+    // Simulate an older bundled ScriptHookVI.dll backup (reuse current bundled bytes so hash matches isOwnHash)
+    const shviPath = path.join(shviDir, 'ScriptHookVI.dll');
+    fs.copyFileSync(shviPath, `${shviPath}.lootgoblin.bak`);
+
+    // Simulate a genuine third-party xinput1_4.dll backup
+    const proxyPath = path.join(larpBin, 'xinput1_4.dll');
+    fs.writeFileSync(`${proxyPath}.lootgoblin.bak`, 'third-party-proxy');
+
+    const res = await runUninstall({ vodkaDir: larpRoot, runtimeMode: 'larpcity', configPath: cfgPath });
+    assert.equal(res.ok, true, res.output);
+    assert.equal(fs.existsSync(asiPath), false);
+    assert.equal(fs.existsSync(`${asiPath}.lootgoblin.bak`), false);
+    assert.equal(fs.existsSync(`${asiPath}.lootgoblin.1.bak`), false);
+    assert.equal(fs.existsSync(shviPath), false);
+    assert.equal(fs.existsSync(`${shviPath}.lootgoblin.bak`), false);
+    assert.equal(fs.existsSync(proxyPath), true);
+    assert.equal(fs.readFileSync(proxyPath, 'utf8'), 'third-party-proxy');
+    assert.equal(fs.existsSync(`${proxyPath}.lootgoblin.bak`), false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Adding and removing a second ASI reconciles only tracker-owned compatibility flags',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lgt-flags-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const bin=path.join(dir,'bin'), shvi=path.join(bin,'shvi');
+  const configPath=path.join(dir,'config.json');
+  fs.mkdirSync(shvi,{recursive:true});
+  fs.writeFileSync(path.join(bin,'larp.exe'),'stub');
+  const setup={runtimeMode:'larpcity',vodkaDir:dir};
+  saveConfig(setup,configPath);
+  const own=path.join(shvi,'input.off');
+  fs.writeFileSync(own,'manual');
+  assert.ok((await runDeploy({...setup,configPath})).ok);
+  const extra=path.join(shvi,'plugins','other.asi');
+  const minimal=path.join(shvi,'minimal_hooks.on');
+  assert.ok(fs.existsSync(minimal));
+  fs.writeFileSync(extra,'stub');
+  assert.ok((await runDeploy({...setup,configPath,dryRun:true})).ok);
+  assert.ok(fs.existsSync(minimal));
+  assert.equal(autoSyncInstalledPlugin({configPath}).status,'updated');
+  assert.equal(fs.existsSync(minimal),false);
+  assert.equal(fs.existsSync(path.join(shvi,'overlay.off')),false);
+  assert.equal(fs.readFileSync(own,'utf8'),'manual');
+  assert.equal(autoSyncInstalledPlugin({configPath}).status,'up_to_date');
+  fs.unlinkSync(extra);
+  assert.equal(autoSyncInstalledPlugin({configPath}).status,'updated');
+  assert.ok(fs.existsSync(minimal));
+  assert.equal(fs.readFileSync(own,'utf8'),'manual');
 });

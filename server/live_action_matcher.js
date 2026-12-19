@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const verifiedContainers = new Map(Object.entries(require('./verified_containers.json')));
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_PLACES_PATH = path.join(REPO_ROOT, 'vendor', 'save-garage', 'ui', 'map', 'places.json');
@@ -62,6 +63,8 @@ function loadLiveActionPins(options = {}) {
         name: String(p.name || p.id),
         wx: Number(p.wx),
         wy: Number(p.wy),
+        wz: p.wz,
+        wzVerified: p.wzVerified === true,
       }));
   }
 
@@ -101,6 +104,10 @@ function loadLiveActionPins(options = {}) {
     const key = pin.id.toLowerCase();
     if (seenIds.has(key)) return;
     seenIds.add(key);
+    // A numeric catalog elevation alone is not proof of the object's floor.
+    const verified = verifiedContainers.get(key);
+    pin.wzVerified = Boolean(verified && verified.wx === pin.wx &&
+      verified.wy === pin.wy && verified.wz === pin.wz);
     pins.push(pin);
   };
 
@@ -130,7 +137,7 @@ function loadLiveActionPins(options = {}) {
         const id = getAt(ids, i) || `${catId}_${i}`;
         if (catId === 'kenton' && exactKentonIds.has(id)) continue;
         const title = getAt(titles, i) || getAt(subs, i) || `${meta.name || catId} #${i + 1}`;
-        addPin({ id, subcat: targetSubcat, name: title, wx, wy });
+        addPin({ id, subcat: targetSubcat, name: title, wx, wy, wz: coords[i * 3 + 2] });
       }
     }
   }
@@ -151,6 +158,7 @@ function loadLiveActionPins(options = {}) {
         name: String(ep.name || ep.catName || subcat),
         wx: Number(ep.wx),
         wy: Number(ep.wy),
+        wz: ep.wz,
       });
     }
   }
@@ -180,15 +188,18 @@ function createLiveActionMatcher(options = {}) {
     }
     if (allowedSubcats.size === 0) return null;
 
-    const rawRadius = Number(input.radius);
+    const objectScan = input.action === 'object_already_looted' || input.action === 'object_looted';
+    const rawRadius = input.action === 'object_already_looted' ? 4 : Number(input.radius);
     const radius = Number.isFinite(rawRadius) ? Math.min(25, Math.max(4, rawRadius)) : 12;
 
     const collected = alreadyCollectedSet instanceof Set ? alreadyCollectedSet : new Set();
     const candidates = [];
     for (const pin of pins) {
       if (!allowedSubcats.has(pin.subcat)) continue;
-      if (collected.has(pin.id.toLowerCase())) continue;
-      const d = Math.hypot(pin.wx - x, pin.wy - y);
+      // Only object scans report the object's elevation. Never use inferred map heights.
+      const dz = objectScan && pin.wzVerified && Number.isFinite(input.z) && Number.isFinite(pin.wz) ? pin.wz - input.z : 0;
+      if (Math.abs(dz) > 4) continue;
+      const d = Math.hypot(pin.wx - x, pin.wy - y, dz);
       if (d <= radius) {
         candidates.push({ pin, d });
       }
@@ -198,9 +209,11 @@ function createLiveActionMatcher(options = {}) {
     candidates.sort((a, b) => a.d - b.d);
 
     const best = candidates[0];
+    // A repeat observation of the nearest box must not unlock an unrelated nearby stash.
+    if (collected.has(best.pin.id.toLowerCase())) return null;
     if (candidates.length > 1) {
       const second = candidates[1];
-      if (best.d > 4 && best.d * 1.5 > second.d) {
+      if ((objectScan && second.d - best.d < 0.5) || (best.d > 4 && best.d * 1.5 > second.d)) {
         return null;
       }
     }
@@ -241,6 +254,64 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
   const detailsData = extendedCatalog?.collectionDetails || readJsonSafe(DEFAULT_DETAILS_PATH) || {};
   const cardMapData = readJsonSafe(DEFAULT_CARD_MAP_PATH);
 
+  // Build world Z lookup from places.json (5,797 verified terrain/item heights) so 3D Pause Map
+  // projects every pin at its true world elevation rather than the dynamic cursor zPlane.
+  const placeZById = new Map();
+  const placeZGrid = new Map();
+  const Z_CELL = 250;
+  if (placesData && placesData.pts) {
+    for (const [catId, bucket] of Object.entries(placesData.pts)) {
+      if (!bucket || !Array.isArray(bucket.p)) continue;
+      const count = Math.floor(bucket.p.length / 3);
+      for (let i = 0; i < count; i += 1) {
+        const wx = Number(bucket.p[i * 3]);
+        const wy = Number(bucket.p[i * 3 + 1]);
+        const wz = Number(bucket.p[i * 3 + 2]);
+        if (!Number.isFinite(wx) || !Number.isFinite(wy) || !Number.isFinite(wz)) continue;
+        const pid = bucket.id && bucket.id[i] !== undefined && bucket.id[i] !== null
+          ? String(bucket.id[i])
+          : `${catId}_${i}`;
+        placeZById.set(pid, wz);
+        const cx = Math.floor(wx / Z_CELL);
+        const cy = Math.floor(wy / Z_CELL);
+        const ck = `${cx},${cy}`;
+        let cell = placeZGrid.get(ck);
+        if (!cell) {
+          cell = [];
+          placeZGrid.set(ck, cell);
+        }
+        cell.push({ wx, wy, wz });
+      }
+    }
+  }
+  const resolvePinWz = (id, wx, wy, explicitZ) => {
+    if (Number.isFinite(explicitZ)) return Math.round(explicitZ * 10) / 10;
+    if (id && placeZById.has(String(id))) return Math.round(placeZById.get(String(id)) * 10) / 10;
+    if (Number.isFinite(wx) && Number.isFinite(wy) && placeZGrid.size > 0) {
+      const cx = Math.floor(wx / Z_CELL);
+      const cy = Math.floor(wy / Z_CELL);
+      let bestDistSq = 300 * 300;
+      let bestZ = NaN;
+      for (let dx = -1; dx <= 1; dx += 1) {
+        for (let dy = -1; dy <= 1; dy += 1) {
+          const cell = placeZGrid.get(`${cx + dx},${cy + dy}`);
+          if (!cell) continue;
+          for (const pt of cell) {
+            const ddx = pt.wx - wx;
+            const ddy = pt.wy - wy;
+            const dsq = ddx * ddx + ddy * ddy;
+            if (dsq < bestDistSq) {
+              bestDistSq = dsq;
+              bestZ = pt.wz;
+            }
+          }
+        }
+      }
+      if (Number.isFinite(bestZ)) return Math.round(bestZ * 10) / 10;
+    }
+    return 12;
+  };
+
   const presetByLocation = new Map();
   const standouts = Array.isArray(extendedCatalog?.standouts) ? extendedCatalog.standouts : [];
   for (const preset of standouts) {
@@ -274,11 +345,13 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
         const [, wx, wy, , pid] = pin;
         if (!Number.isFinite(wx) || !Number.isFinite(wy) || !pid) continue;
         replacedIds.add(String(pid));
+        const explicitZ = pin.length >= 6 && pin[5] !== null && pin[5] !== undefined ? Number(pin[5]) : NaN;
         exactPins.push({
           id: String(pid),
           name: String(entry.title || pid),
           wx: Number(wx),
           wy: Number(wy),
+          wz: resolvePinWz(pid, Number(wx), Number(wy), explicitZ),
           c: subcat,
           gh: normHexSimple(hash),
         });
@@ -344,19 +417,25 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
         if (!gh && (catId === 'stunt-jumps' || catId === 'under-bridges' || catId === 'knife-flights') && rawKey) {
           gh = normHexSimple(rawKey);
         }
+        const rawZ = bucket.p[i * 3 + 2];
+        const explicitZ = rawZ !== null && rawZ !== undefined ? Number(rawZ) : NaN;
+        const wz = resolvePinWz(id, wx, wy, explicitZ);
         const name = getAt(bucket.t, i) || getAt(bucket.s, i) || `${meta.name || catId} #${i + 1}`;
-        pushPin({ id, name, wx, wy, c: subcat, gh });
+        pushPin({ id, name, wx, wy, wz, c: subcat, gh });
       }
     }
   }
 
   for (const w of Array.isArray(weaponsData) ? weaponsData : []) {
     if (!w || !w.isUnique || !Number.isFinite(w.wx) || !Number.isFinite(w.wy)) continue;
+    const wid = String(w.id || `weap_${result.length}`);
+    const wExplicitZ = w.wz !== null && w.wz !== undefined ? Number(w.wz) : NaN;
     pushPin({
-      id: String(w.id || `weap_${result.length}`),
+      id: wid,
       name: String(w.name || 'Unique weapon'),
       wx: Number(w.wx),
       wy: Number(w.wy),
+      wz: resolvePinWz(wid, Number(w.wx), Number(w.wy), wExplicitZ),
       c: 'unique-weapons',
       gh: normHexSimple(w.kitHash || ''),
     });
@@ -370,11 +449,13 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
     let subcat = String(ep.subcat || '');
     if (hasAllKenton && subcat === 'kenton') subcat = 'treasures';
     const gh = subcat === 'standouts' ? (presetByLocation.get(id) || '') : (pinHashLookup.get(id) || '');
+    const eExplicitZ = ep.wz !== null && ep.wz !== undefined ? Number(ep.wz) : NaN;
     pushPin({
       id,
       name: String(ep.name || ep.catName || subcat),
       wx: Number(ep.wx),
       wy: Number(ep.wy),
+      wz: resolvePinWz(id, Number(ep.wx), Number(ep.wy), eExplicitZ),
       c: subcat,
       gh,
     });
@@ -385,11 +466,14 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
       const wx = Number(m.wx ?? m.x);
       const wy = Number(m.wy ?? m.y);
       if (!Number.isFinite(wx) || !Number.isFinite(wy)) continue;
+      const mid = String(m.id || `m_${result.length}`);
+      const mExplicitZ = (m.wz ?? m.z) !== null && (m.wz ?? m.z) !== undefined ? Number(m.wz ?? m.z) : NaN;
       pushPin({
-        id: String(m.id || `m_${result.length}`),
+        id: mid,
         name: String(m.name || m.id || ''),
         wx,
         wy,
+        wz: resolvePinWz(mid, wx, wy, mExplicitZ),
         c: String(m.catId || m.subcat || m.category || '').toLowerCase(),
         gh: normHexSimple(m.gameHash || ''),
       });

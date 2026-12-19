@@ -5,6 +5,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 
 namespace lootgoblin {
 
@@ -115,6 +116,9 @@ public:
     static constexpr size_t kMaxRememberedEntities = 128;
 
     void reset() noexcept;
+    bool has_active() const noexcept { return has_active_; }
+    uint64_t active_lo() const noexcept { return active_lo_; }
+    uint64_t active_hi() const noexcept { return active_hi_; }
     bool update(
         uint64_t now_ms,
         const Vec3& player_pos,
@@ -124,7 +128,8 @@ public:
         const Vec3& target_pos,
         bool has_fully_looted_native,
         bool is_fully_looted,
-        LootCompletionEvent& out_ev) noexcept;
+        LootCompletionEvent& out_ev,
+        bool prev_is_fully_looted = false) noexcept;
 
 private:
     bool was_entity_emitted(uint64_t lo, uint64_t hi) const noexcept;
@@ -146,6 +151,51 @@ private:
     uint64_t emitted_hi_[kMaxRememberedEntities]{};
     size_t emitted_cursor_ = 0;
     size_t emitted_count_ = 0;
+};
+
+enum class LootObserveKind {
+    None = 0,
+    TransitionLooted = 1,
+    PreLooted = 2,
+};
+
+// Tracks nearby world objects (via world_get_all(SHVI_ENTITY_OBJECT) + _IS_ENTITY_FULLY_LOOTED).
+// observe() emits ONLY on unlooted -> looted transitions; observe_ex() also reports PreLooted once
+// per entity so already-opened collectible containers within a strict 4m catalog match can auto-tick silently.
+class NearbyLootObjectTracker {
+public:
+    static constexpr uint64_t kStaleMs = 15000ULL;
+    static constexpr size_t kMaxTracked = 512;
+    static constexpr uint64_t kRepeatCooldownMs = 5000ULL;
+    static constexpr float kRepeatRadiusM = 2.5f;
+
+    void clear() noexcept;
+    void prune(uint64_t now_ms) noexcept;
+    LootObserveKind observe_ex(
+        uint64_t now_ms,
+        uint64_t entity_key,
+        const Vec3& obj_pos,
+        bool is_looted,
+        LootCompletionEvent& out_ev) noexcept;
+    bool observe(
+        uint64_t now_ms,
+        uint64_t entity_key,
+        const Vec3& obj_pos,
+        bool is_looted,
+        LootCompletionEvent& out_ev) noexcept;
+    size_t size() const noexcept { return entries_.size(); }
+
+private:
+    struct Entry {
+        bool seen_unlooted = false;
+        bool emitted = false;
+        uint64_t last_seen_ms = 0;
+    };
+
+    std::unordered_map<uint64_t, Entry> entries_;
+    uint64_t last_emit_ms_ = 0;
+    Vec3 last_emit_pos_{};
+    bool has_last_emit_ = false;
 };
 
 struct ProgressUpdateEvent {

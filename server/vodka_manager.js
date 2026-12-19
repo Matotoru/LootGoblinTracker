@@ -202,10 +202,7 @@ function pluginLayout(runtime, dir, repoRoot) {
   const shvi = path.join(root,'shvi');
   const core = viaVise ? path.join(root,'LootGoblinScriptHookVI.asi') :
     path.join(runner ? shvi : root, 'ScriptHookVI.dll');
-  const bridgeConflict = viaVise && fs.existsSync(core) && filesDiffer(firstExisting([
-    path.join(repoRoot,'runtime/scripthook-vi/runner/runner/shvi/ScriptHookVI.dll'),
-    path.join(repoRoot,'runtime/scripthook-vi/mods-folder/mods/ScriptHookVI.dll')
-  ]),core);
+  const bridgeConflict = viaVise && fs.existsSync(core) && filesDiffer(bundledScriptHook(repoRoot),core) && !KNOWN_BUNDLED_SHVI_HASHES.has(fileSha256(core));
   const plugin = path.join(shvi,'plugins','auto_tracker.asi');
   const ini = path.join(base,'vise.ini');
   const customPlugins = viaVise && isFile(ini) && fs.readFileSync(ini,'utf8').split(/\r?\n/)
@@ -213,9 +210,98 @@ function pluginLayout(runtime, dir, repoRoot) {
   const dxgi = path.join(base,'dxgi.dll');
   const menyoo = isFile(dxgi) && (['Menyoo.log','Menyoo.ini','MenyooDX12.log','MenyooDX12.ini']
     .some(name => isFile(path.join(base,name))) || containsMarker(dxgi,'menyoo'));
-  return {base,proxy,own,viaVise,runner,victoryMods,shvi,core,plugin,menyoo,vise,bridgeConflict,
+  const gtmDirs = [base, path.join(base, 'mods'), path.join(base, 'plugins'), path.join(shvi, 'plugins')];
+  const gtm = gtmDirs.some((d) => isFile(path.join(d, 'GTM_Host.dll')) || isFile(path.join(d, 'GTM_PC.asi')));
+  const mfg = fs.existsSync(path.join(base, 'mfg')) ||
+    ['RTX40MFG-UI.ini', 'MFGUnlocker.dll', 'MFGUnlocker64.dll'].some((f) => isFile(path.join(base, f)));
+  return {base,proxy,own,viaVise,runner,victoryMods,shvi,core,plugin,menyoo,gtm,mfg,vise,bridgeConflict,
     conflict: runner && !viaVise && !own && (present || viseCore),
     customPlugins,paused:fs.existsSync(plugin+'.disabled')};
+}
+
+// SHA-256 hashes of older LootGoblin-bundled ScriptHookVI.dll builds that can be safely
+// upgraded in place (with .lootgoblin.bak backup). Unknown/third-party DLLs are never replaced.
+const KNOWN_BUNDLED_SHVI_HASHES = new Set([
+  '996a1d6ff9952c4737170868b1f5fe26efbdb1ba636b0436e54f36f881501232',
+  '7ce80984ac7ab2986a4a3e6b87d9e9caa3ad7b849e2bc4928b41b03d857d1d8c',
+  '2d1672da4e2a7a6e5c2a07e86e8c07f4a54e9f4ab67695a639d7f6de8644fb59',
+]);
+
+function fileSha256(filePath) {
+  try {
+    if (!isFile(filePath)) return '';
+    return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex').toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+const SHVI_COMPAT_FLAG_MARKER = '# LootGoblin compatibility flag (safe to delete)\n';
+
+function isLootGoblinCompatFlag(filePath) {
+  try {
+    if (!isFile(filePath)) return false;
+    return fs.readFileSync(filePath, 'utf8') === SHVI_COMPAT_FLAG_MARKER;
+  } catch {
+    return false;
+  }
+}
+
+function hasThirdPartyShviPlugins(layout) {
+  if (!layout || !layout.shvi) return false;
+  const pluginsDir = path.join(layout.shvi, 'plugins');
+  try {
+    if (!fs.existsSync(pluginsDir)) return false;
+    return fs.readdirSync(pluginsDir).some((name) => {
+      const lower = name.toLowerCase();
+      return lower.endsWith('.asi') && lower !== 'auto_tracker.asi';
+    });
+  } catch {
+    return false;
+  }
+}
+
+function ensureShviCompatFlags(layout, { dryRun = false, logs = [] } = {}) {
+  if (!layout || !layout.shvi) return [];
+  const thirdPartyShvi = hasThirdPartyShviPlugins(layout);
+  const flagSet = new Set();
+  if (layout.gtm || layout.menyoo || layout.mfg || !thirdPartyShvi) flagSet.add('overlay.off');
+  if (layout.gtm || layout.mfg || !thirdPartyShvi) {
+    flagSet.add('input.off');
+    flagSet.add('minimal_hooks.on');
+    flagSet.add('crash_report.off');
+  }
+  const removed = [];
+  for (const name of ['overlay.off','input.off','minimal_hooks.on','crash_report.off']) {
+    const file = path.join(layout.shvi,name);
+    if (flagSet.has(name) || !isLootGoblinCompatFlag(file)) continue;
+    if (!dryRun) fs.unlinkSync(file);
+    logs.push((dryRun ? '[DRY-RUN]' : '[OK]') + ' Remove obsolete compatibility flag ' + name);
+    removed.push(name);
+  }
+  const flagNames = [...flagSet];
+  const created = [];
+  for (const name of flagNames) {
+    const target = path.join(layout.shvi, name);
+    if (fs.existsSync(target)) continue;
+    if (dryRun) {
+      logs.push(`[DRY-RUN] Create ${target}`);
+      created.push(name);
+      continue;
+    }
+    fs.mkdirSync(layout.shvi, { recursive: true });
+    fs.writeFileSync(target, SHVI_COMPAT_FLAG_MARKER, 'utf8');
+    created.push(name);
+  }
+  if (created.length > 0) {
+    const reasons = [];
+    if (layout.gtm) reasons.push('GrandTheftMenu');
+    if (layout.mfg) reasons.push('RTX40MFG / MFGUnlocker');
+    if (layout.menyoo) reasons.push('Menyoo DX12');
+    if (reasons.length === 0) reasons.push('LootGoblin-only SHVI (no DXGI/extra hooks needed)');
+    logs.push(`[OK] Enabled SHVI compatibility flags (${created.join(', ')}) for ${reasons.join(' + ')}`);
+  }
+  return [...created,...removed];
 }
 
 function setPluginPaused(configPath, paused) {
@@ -277,7 +363,10 @@ function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH, repoRoot = REP
   const installedAsiPath = layout.plugin || '';
   let pluginOutdated = false;
   if (asiInstalled && builtAsiExists && installedAsiPath && fs.existsSync(installedAsiPath)) {
-    pluginOutdated = filesDiffer(builtAsiPath, installedAsiPath);
+    const bundledCore = bundledScriptHook(repoRoot);
+    pluginOutdated = filesDiffer(builtAsiPath, installedAsiPath) ||
+      (isFile(bundledCore) && filesDiffer(bundledCore, layout.core) &&
+       KNOWN_BUNDLED_SHVI_HASHES.has(fileSha256(layout.core)));
   }
   const runtimeBundled = fs.existsSync(
     path.join(repoRoot, 'runtime', 'scripthook-vi', 'mods-folder', 'mods', 'ScriptHookVI.dll')
@@ -306,6 +395,8 @@ function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH, repoRoot = REP
       bridgeConflict: !!layout.bridgeConflict,
       customPlugins: !!layout.customPlugins,
       menyoo: !!layout.menyoo,
+      gtm: !!layout.gtm,
+      mfg: !!layout.mfg,
       pluginPaused: !!layout.paused,
       modsDir,
       shviDllInstalled,
@@ -360,6 +451,14 @@ function runPowerShellFile(scriptPath, args = [], timeoutMs = 45000) {
   });
 }
 
+function bundledScriptHook(repoRoot) {
+  // Portable updates ship one shared DLL. A stale runner copy may survive an upgrade.
+  return firstExisting([
+    path.join(repoRoot,'runtime/scripthook-vi/mods-folder/mods/ScriptHookVI.dll'),
+    path.join(repoRoot,'runtime/scripthook-vi/runner/runner/shvi/ScriptHookVI.dll')
+  ]);
+}
+
 function firstExisting(candidates) {
   for (const p of candidates) {
     if (p && fs.existsSync(p)) return p;
@@ -402,8 +501,20 @@ async function runDeploy({
     if (fs.lstatSync(dst,{throwIfNoEntry:false})) {
       if (!filesDiffer(src,dst)) return true;
       preserveFile(dst,dryRun,logs);
-      if (/\.(dll|exe)$/i.test(dst)) {
+      const isUpgradableBundledShvi =
+        path.basename(dst).toLowerCase() === 'scripthookvi.dll' &&
+        KNOWN_BUNDLED_SHVI_HASHES.has(fileSha256(dst));
+      if (/\.(dll|exe)$/i.test(dst) && !isUpgradableBundledShvi) {
         logs.push('[KEEP] Existing runtime: '+dst);
+        return true;
+      }
+      if (isUpgradableBundledShvi && !dryRun) {
+        fs.copyFileSync(src, dst);
+        logs.push('[OK] Upgraded bundled ScriptHookVI.dll -> '+dst);
+        return true;
+      }
+      if (isUpgradableBundledShvi && dryRun) {
+        logs.push(`[DRY-RUN] Upgrade bundled ${path.basename(src)} -> ${dst}`);
         return true;
       }
     }
@@ -420,10 +531,7 @@ async function runDeploy({
   try {
     const rtRunner = path.join(repoRoot, 'runtime', 'scripthook-vi', 'runner');
     const rtMods = path.join(repoRoot, 'runtime', 'scripthook-vi', 'mods-folder');
-    const shviDllSrc = firstExisting([
-      path.join(rtRunner, 'runner', 'shvi', 'ScriptHookVI.dll'),
-      path.join(rtMods, 'mods', 'ScriptHookVI.dll'),
-    ]);
+    const shviDllSrc = bundledScriptHook(repoRoot);
     const crashExeSrc = firstExisting([
       path.join(rtRunner, 'runner', 'shvi', 'shvi_crash.exe'),
       path.join(rtMods, 'mods', 'shvi', 'shvi_crash.exe'),
@@ -438,6 +546,8 @@ async function runDeploy({
     if (layout.conflict) throw new Error('xinput1_4.dll conflict. Restore the original loader first.');
     if (layout.customPlugins) throw new Error('VISE requires the default plugins directory.');
     if (layout.menyoo) logs.push('[WARN] Menyoo DX12: crashes reported with auto_tracker.asi.');
+    if (layout.gtm) logs.push('[INFO] GrandTheftMenu (GTM) detected — disabling SHVI DXGI/input hooks via compatibility flags.');
+    if (layout.mfg) logs.push('[INFO] RTX40MFG / MFGUnlocker detected — disabling SHVI DXGI/input hooks via compatibility flags.');
     if (layout.runner) {
       const shviRoot = layout.shvi;
       const nativesDir = path.join(shviRoot, 'natives');
@@ -462,6 +572,7 @@ async function runDeploy({
       copyFileStep(path.join(repoRoot, 'plugin', 'build', 'auto_tracker.asi'), path.join(pluginsDir, 'auto_tracker.asi'));
       copyFileStep(path.join(repoRoot, 'plugin', 'cpp', 'pickup_natives.ini'), path.join(pluginsDir, 'pickup_natives.ini'));
       copyFileStep(path.join(repoRoot, 'plugin', 'cpp', 'pickup_natives.json'), path.join(pluginsDir, 'pickup_natives.json'));
+      ensureShviCompatFlags(layout, { dryRun, logs });
 
       logs.push('');
       logs.push(layout.viaVise ? 'Experimental VISE mode. Check '+path.join(shviRoot,'shvi.log')+' for (mods-folder start).' :
@@ -505,6 +616,7 @@ async function runDeploy({
       copyFileStep(path.join(repoRoot, 'plugin', 'build', 'auto_tracker.asi'), path.join(pluginsDir, 'auto_tracker.asi'));
       copyFileStep(path.join(repoRoot, 'plugin', 'cpp', 'pickup_natives.ini'), path.join(pluginsDir, 'pickup_natives.ini'));
       copyFileStep(path.join(repoRoot, 'plugin', 'cpp', 'pickup_natives.json'), path.join(pluginsDir, 'pickup_natives.json'));
+      ensureShviCompatFlags(layout, { dryRun, logs });
     }
 
     // 4. Install VISE Luau script
@@ -571,10 +683,7 @@ async function runUninstall({
   const layout = pluginLayout(effectiveRuntime, targetDir, repoRoot);
   const rtRunner = path.join(repoRoot, 'runtime', 'scripthook-vi', 'runner');
   const rtMods = path.join(repoRoot, 'runtime', 'scripthook-vi', 'mods-folder');
-  const shviDllSrc = firstExisting([
-    path.join(rtRunner, 'runner', 'shvi', 'ScriptHookVI.dll'),
-    path.join(rtMods, 'mods', 'ScriptHookVI.dll'),
-  ]);
+  const shviDllSrc = bundledScriptHook(repoRoot);
   const crashExeSrc = firstExisting([
     path.join(rtRunner, 'runner', 'shvi', 'shvi_crash.exe'),
     path.join(rtMods, 'mods', 'shvi', 'shvi_crash.exe'),
@@ -590,25 +699,55 @@ async function runUninstall({
   const locked = [];
   const logs = [];
 
-  const findLatestBackup = (targetFile) => {
-    let best = null;
+  const listBackups = (targetFile) => {
+    const out = [];
     for (let i = 99; i >= 0; --i) {
       const bak = `${targetFile}.lootgoblin${i ? `.${i}` : ''}.bak`;
-      if (isFile(bak)) {
-        best = bak;
-        break;
-      }
+      if (isFile(bak)) out.push(bak);
     }
-    return best;
+    return out;
   };
 
-  const removeOwnedFile = (targetFile, bundledRef = null) => {
+  const removeOwnedFile = (targetFile, bundledRef = null, { alwaysOwned = false, knownHashes = null } = {}) => {
     if (!targetFile) return;
-    const bak = findLatestBackup(targetFile);
+    const allBackups = listBackups(targetFile);
     const exists = fs.existsSync(targetFile);
-    if (!exists && !bak) return;
+    if (!exists && allBackups.length === 0) return;
 
-    if (exists && bundledRef && !bak && isFile(bundledRef) && filesDiffer(bundledRef, targetFile)) {
+    if (alwaysOwned) {
+      try {
+        if (exists) {
+          fs.unlinkSync(targetFile);
+          removed.push(targetFile);
+          logs.push(`[REMOVED] ${targetFile}`);
+        }
+        for (const bak of allBackups) {
+          fs.unlinkSync(bak);
+          removed.push(bak);
+          logs.push(`[REMOVED] ${bak}`);
+        }
+      } catch (err) {
+        locked.push(targetFile);
+        logs.push(`[LOCKED] ${targetFile} (${err.code || err.message} — close the game first)`);
+      }
+      return;
+    }
+
+    const bundledHash = bundledRef ? fileSha256(bundledRef) : '';
+    const isOwnHash = (h) => Boolean(h && ((bundledHash && h === bundledHash) || (knownHashes && knownHashes.has(h))));
+
+    const selfBackups = [];
+    let restoreBak = null;
+    for (const bak of allBackups) {
+      if (isOwnHash(fileSha256(bak))) {
+        selfBackups.push(bak);
+      } else if (!restoreBak) {
+        restoreBak = bak;
+      }
+    }
+
+    // A backup is not proof that the currently installed file is still ours.
+    if (exists && bundledRef && !isOwnHash(fileSha256(targetFile))) {
       logs.push(`[KEEP] ${targetFile} (modified or owned by another mod)`);
       return;
     }
@@ -619,11 +758,16 @@ async function runUninstall({
         removed.push(targetFile);
         logs.push(`[REMOVED] ${targetFile}`);
       }
-      if (bak) {
-        fs.copyFileSync(bak, targetFile);
+      for (const bak of selfBackups) {
         fs.unlinkSync(bak);
+        removed.push(bak);
+        logs.push(`[REMOVED] ${bak}`);
+      }
+      if (restoreBak) {
+        fs.copyFileSync(restoreBak, targetFile);
+        fs.unlinkSync(restoreBak);
         restored.push(targetFile);
-        logs.push(`[RESTORED] ${targetFile} from ${path.basename(bak)}`);
+        logs.push(`[RESTORED] ${targetFile} from ${path.basename(restoreBak)}`);
       }
     } catch (err) {
       locked.push(targetFile);
@@ -650,16 +794,26 @@ async function runUninstall({
     );
   }
   for (const f of ownFiles) {
-    removeOwnedFile(f, f && f.endsWith('1794606036.json') ? nativesSrc : null);
+    const isNatives = Boolean(f && f.endsWith('1794606036.json'));
+    removeOwnedFile(f, isNatives ? nativesSrc : null, { alwaysOwned: !isNatives });
+  }
+  if (shviRoot) {
+    for (const flagName of ['overlay.off', 'input.off', 'minimal_hooks.on', 'crash_report.off']) {
+      const flagPath = path.join(shviRoot, flagName);
+      if (isLootGoblinCompatFlag(flagPath)) {
+        removeOwnedFile(flagPath, null, { alwaysOwned: true });
+      }
+    }
   }
 
-  // 2. Runtime binaries: remove ONLY if identical to bundled copy OR we have a backup to restore
+  // 2. Runtime binaries: remove if owned by LootGoblin (current or previously bundled hash),
+  // and restore only genuine third-party backups.
   if (layout.runner) {
     removeOwnedFile(layout.proxy, xinputSrc);
-    removeOwnedFile(layout.core, shviDllSrc);
+    removeOwnedFile(layout.core, shviDllSrc, { knownHashes: KNOWN_BUNDLED_SHVI_HASHES });
     removeOwnedFile(shviRoot ? path.join(shviRoot, 'shvi_crash.exe') : '', crashExeSrc);
   } else {
-    removeOwnedFile(layout.core, shviDllSrc);
+    removeOwnedFile(layout.core, shviDllSrc, { knownHashes: KNOWN_BUNDLED_SHVI_HASHES });
     removeOwnedFile(shviRoot ? path.join(shviRoot, 'shvi_crash.exe') : '', crashExeSrc);
   }
 
@@ -725,6 +879,8 @@ async function runDiagnose({
         if (layout.conflict) lines.push('[WARN] Unknown or incomplete proxy installation.');
       }
       if (layout.paused) lines.push('[INFO] Tracker ASI paused.');
+      if (layout.gtm) lines.push('[INFO] GrandTheftMenu (GTM) detected — SHVI DXGI/input hooks disabled via shvi\\overlay.off + shvi\\input.off');
+      if (layout.mfg) lines.push('[INFO] RTX40MFG / MFGUnlocker detected — SHVI DXGI/input hooks disabled via shvi\\overlay.off + shvi\\input.off');
       mark(!layout.bridgeConflict && isFile(layout.core), 'ScriptHookVI.dll', layout.core);
       mark(fs.existsSync(natives), 'Natives 1794606036.json', natives);
       mark(fs.existsSync(plugin), 'auto_tracker.asi', plugin);
@@ -1024,6 +1180,23 @@ function autoSyncInstalledPlugin({ configPath = DEFAULT_CONFIG_PATH, repoRoot = 
 
   const updatedFiles = [];
   const lockedFiles = [];
+  const compatLayout = pluginLayout(detected.runtimeMode, detected.vodkaDir, repoRoot);
+  try {
+    const changedFlags = ensureShviCompatFlags(compatLayout);
+    updatedFiles.push(...changedFlags);
+  } catch (err) {
+    lockedFiles.push({
+      file: 'compat-flags',
+      code: (err && err.code) || 'ERR',
+      message: err && err.message ? err.message : String(err),
+    });
+  }
+  const shviDllSrc = bundledScriptHook(repoRoot);
+  if (compatLayout.core && isFile(compatLayout.core) && isFile(shviDllSrc) &&
+      filesDiffer(shviDllSrc, compatLayout.core) &&
+      KNOWN_BUNDLED_SHVI_HASHES.has(fileSha256(compatLayout.core))) {
+    pairs.push([shviDllSrc, compatLayout.core]);
+  }
   for (const [src, dst] of pairs) {
     if (!src || !fs.existsSync(src)) continue;
     if (!filesDiffer(src, dst)) continue;

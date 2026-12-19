@@ -3,6 +3,7 @@
 // adapted from:
 //   - LeonidaInteractiveMap Contributors (MIT)
 //   - Dimouch-Mod / Leonida-Map-Tracker (MIT): https://github.com/dimouch-design/Leonida-Map-Tracker
+//   - Logard0 / Leonida-Map-Tracker-3D (MIT): read-only minimap radar camera offsets for build 1794606036
 #pragma once
 
 #include "map_cam_shm.h"
@@ -42,6 +43,20 @@ inline constexpr uintptr_t kVpCtxSizeOffset        = 0x19A44ull;
 inline constexpr uintptr_t kVpCtxCursorOffset      = 0x19A58ull;
 inline constexpr uintptr_t kVpCtxGrcViewportOffset = 0x1A4E0ull;
 inline constexpr uintptr_t kVpCtxValidFlagOffset   = 0x1ABF4ull;
+
+// Read-only minimap radar viewport constants for build 1794606036 (Logard0 / Leonida-Map-Tracker-3D, MIT)
+inline constexpr uintptr_t kRvaMapViewportMgr        = 0x07BC7E60ull;
+inline constexpr uintptr_t kRvaVpCtxVtable           = 0x0630EBF8ull;
+inline constexpr uintptr_t kVpMgrActivePtrsOffset    = 0x148ull;
+inline constexpr uintptr_t kVpMgrActiveCountOffset   = 0x158ull;
+inline constexpr uintptr_t kVpMgrRenderPtrsOffset    = 0x228ull;
+inline constexpr uintptr_t kVpCtxIdOffset            = 0x19A30ull;
+inline constexpr uintptr_t kVpCtxZScaleOffset        = 0x19A90ull;
+inline constexpr uintptr_t kVpCtxScissorActiveOffset = 0x19AADull;
+inline constexpr uintptr_t kGrcVpSizeOffset          = 0x404ull;
+inline constexpr uintptr_t kGrcVpCamZOffset          = 0x738ull;
+inline constexpr uintptr_t kGrcVpCropRectOffset      = 0x940ull;
+inline constexpr uint32_t  kPauseMapId               = 0x0D90A8D1u;
 
 struct RawMapCapture {
     bool mapMgrOpen;
@@ -252,7 +267,8 @@ inline uintptr_t find_game_image_base() noexcept {
 inline bool detect_frame_gen_loaded() noexcept {
 #if defined(_WIN32)
     for (const wchar_t* name : {L"sl.dlss_g.dll", L"nvngx_dlssg.dll", L"libxess_fg.dll",
-                                L"amd_fidelityfx_framegeneration_dx12.dll"}) {
+                                L"amd_fidelityfx_framegeneration_dx12.dll",
+                                L"MFGUnlocker.dll", L"MFGUnlocker64.dll"}) {
         if (GetModuleHandleW(name) != nullptr) return true;
     }
 #endif
@@ -374,6 +390,189 @@ public:
 private:
     uintptr_t m_base = 0;
     size_t m_imageSize = 0;
+    bool m_verified = false;
+};
+
+struct RawMinimapCapture {
+    uint32_t id;
+    float vpW;
+    float vpH;
+    float zPlane;
+    float zScale;
+    uint8_t scissor;
+    float crop[4];
+    float m00[16];
+    float m40[16];
+    float m80[16];
+    float m200[16];
+};
+
+inline bool minimap_valid_size(float w, float h) noexcept {
+    return std::isfinite(w) && std::isfinite(h) && w > 1.0f && w <= 16384.0f && h > 1.0f && h <= 16384.0f;
+}
+
+inline bool collect_minimap_viewports_seh(uintptr_t base, uint64_t out[4], int* count, int* outActiveCount = nullptr) noexcept {
+    *count = 0;
+    if (outActiveCount) *outActiveCount = -1;
+#if defined(_WIN32)
+    __try {
+        const uint64_t mapMgr = *reinterpret_cast<const uint64_t*>(base + kRvaMapMgr);
+        if (ptr_ok(mapMgr) && *reinterpret_cast<const uint8_t*>(mapMgr + kMapMgrOpenFlagOffset) == 1) {
+            return false;
+        }
+        const uint64_t vpMgr = *reinterpret_cast<const uint64_t*>(base + kRvaMapViewportMgr);
+        if (!ptr_ok(vpMgr)) return false;
+        auto add = [&](uint64_t p) {
+            if (!ptr_ok(p) || *count >= 4) return;
+            for (int i = 0; i < *count; ++i) if (out[i] == p) return;
+            out[(*count)++] = p;
+        };
+        const int32_t rawActive = *reinterpret_cast<const int32_t*>(vpMgr + kVpMgrActiveCountOffset);
+        if (outActiveCount) *outActiveCount = static_cast<int>(rawActive);
+        // Never fall back to stale cached renderPtrs (0x228) when no map viewport is active.
+        if (rawActive <= 0) {
+            return false;
+        }
+        const int active = (rawActive > 2) ? 2 : static_cast<int>(rawActive);
+        for (int i = 0; i < active; ++i) {
+            add(*reinterpret_cast<const uint64_t*>(vpMgr + kVpMgrActivePtrsOffset + static_cast<uintptr_t>(i) * 8ull));
+        }
+        return *count > 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *count = 0;
+        if (outActiveCount) *outActiveCount = -1;
+        return false;
+    }
+#else
+    (void)base;
+    (void)out;
+    return false;
+#endif
+}
+
+inline bool read_minimap_viewport_seh(uintptr_t base, uint64_t vpCtx, RawMinimapCapture* out) noexcept {
+    std::memset(out, 0, sizeof(*out));
+#if defined(_WIN32)
+    __try {
+        if (*reinterpret_cast<const uint64_t*>(vpCtx) != static_cast<uint64_t>(base + kRvaVpCtxVtable)) {
+            return false;
+        }
+        if (*reinterpret_cast<const uint8_t*>(vpCtx + kVpCtxValidFlagOffset) == 0) {
+            return false;
+        }
+        const uintptr_t vp = static_cast<uintptr_t>(vpCtx + kVpCtxGrcViewportOffset);
+        float w = *reinterpret_cast<const float*>(vpCtx + kVpCtxSizeOffset);
+        float h = *reinterpret_cast<const float*>(vpCtx + kVpCtxSizeOffset + 4);
+        if (!minimap_valid_size(w, h)) {
+            w = *reinterpret_cast<const float*>(vp + kGrcVpSizeOffset);
+            h = *reinterpret_cast<const float*>(vp + kGrcVpSizeOffset + 4);
+            if (!minimap_valid_size(w, h)) return false;
+        }
+        float b[4][16];
+        bool same = false;
+        for (int attempt = 0; attempt < 8 && !same; ++attempt) {
+            std::memcpy(out->m00, reinterpret_cast<const void*>(vp + 0x000), 64);
+            std::memcpy(out->m40, reinterpret_cast<const void*>(vp + 0x040), 64);
+            std::memcpy(out->m80, reinterpret_cast<const void*>(vp + 0x080), 64);
+            std::memcpy(out->m200, reinterpret_cast<const void*>(vp + 0x200), 64);
+            MemoryBarrier();
+            std::memcpy(b[0], reinterpret_cast<const void*>(vp + 0x000), 64);
+            std::memcpy(b[1], reinterpret_cast<const void*>(vp + 0x040), 64);
+            std::memcpy(b[2], reinterpret_cast<const void*>(vp + 0x080), 64);
+            std::memcpy(b[3], reinterpret_cast<const void*>(vp + 0x200), 64);
+            same = std::memcmp(out->m00, b[0], 64) == 0 &&
+                   std::memcmp(out->m40, b[1], 64) == 0 &&
+                   std::memcmp(out->m80, b[2], 64) == 0 &&
+                   std::memcmp(out->m200, b[3], 64) == 0;
+            if (!same) YieldProcessor();
+        }
+        if (!same) return false;
+        out->id = *reinterpret_cast<const uint32_t*>(vpCtx + kVpCtxIdOffset);
+        out->vpW = w;
+        out->vpH = h;
+        out->zPlane = *reinterpret_cast<const float*>(vp + kGrcVpCamZOffset);
+        out->zScale = *reinterpret_cast<const float*>(vpCtx + kVpCtxZScaleOffset);
+        out->scissor = *reinterpret_cast<const uint8_t*>(vpCtx + kVpCtxScissorActiveOffset);
+        std::memcpy(out->crop, reinterpret_cast<const void*>(vp + kGrcVpCropRectOffset), 16);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+#else
+    (void)base;
+    (void)vpCtx;
+    return false;
+#endif
+}
+
+class MinimapCamReader {
+public:
+    void init(uintptr_t imageBase, bool verified) noexcept {
+        m_base = imageBase;
+        m_verified = verified && imageBase != 0;
+    }
+
+    bool poll(double playerWx, double playerWy, double playerWz, MinimapSnapshot& out, int* outActiveCount = nullptr) const noexcept {
+        out = MinimapSnapshot{};
+        if (outActiveCount) *outActiveCount = -1;
+        if (!m_verified || !m_base) return false;
+        uint64_t candidates[4] = {};
+        int count = 0;
+        if (!collect_minimap_viewports_seh(m_base, candidates, &count, outActiveCount)) return false;
+
+        MinimapSnapshot best{};
+        int bestScore = -1;
+        for (int i = 0; i < count; ++i) {
+            RawMinimapCapture raw{};
+            if (!read_minimap_viewport_seh(m_base, candidates[i], &raw) || raw.id == kPauseMapId) continue;
+
+            MinimapSnapshot cand{};
+            cand.active = true;
+            cand.vpW = raw.vpW;
+            cand.vpH = raw.vpH;
+            cand.zPlane = std::isfinite(raw.zPlane) ? raw.zPlane : 0.0f;
+            cand.zScale = std::isfinite(raw.zScale) ? raw.zScale : -1.0f;
+            cand.playerWx = static_cast<float>(playerWx);
+            cand.playerWy = static_cast<float>(playerWy);
+            cand.playerWz = static_cast<float>(playerWz);
+
+            Mat4Col m00{}, m40{}, m80{}, m200{};
+            std::memcpy(m00.c, raw.m00, 64);
+            std::memcpy(m40.c, raw.m40, 64);
+            std::memcpy(m80.c, raw.m80, 64);
+            std::memcpy(m200.c, raw.m200, 64);
+            cand.fullComposite = NativeMapCamReader::computeFullComposite(m00, m40, m80, m200);
+
+            const float l = raw.crop[0], bottom = raw.crop[1], r = raw.crop[2], t = raw.crop[3];
+            if (raw.scissor != 0 && std::isfinite(l) && std::isfinite(bottom) && std::isfinite(r) && std::isfinite(t) &&
+                r > l + 1.0f && bottom > t + 1.0f && l >= -1.0f && t >= -1.0f &&
+                r <= cand.vpW + 1.0f && bottom <= cand.vpH + 1.0f) {
+                cand.hasCrop = true;
+                cand.cropX = l;
+                cand.cropY = t;
+                cand.cropW = r - l;
+                cand.cropH = bottom - t;
+            }
+
+            float nx = 0.0f, ny = 0.0f;
+            if (!cand.projectWorldToNorm(playerWx, playerWy, cand.projZ(playerWz), nx, ny)) continue;
+            if (nx < -0.15f || nx > 1.15f || ny < -0.15f || ny > 1.15f) continue;
+
+            int score = 0;
+            if (nx >= 0.0f && nx <= 1.0f && ny >= 0.0f && ny <= 1.0f) score += 2;
+            if (std::fabs(cand.vpW - 994.0f) < 2.0f && std::fabs(cand.vpH - 624.0f) < 2.0f) score += 4;
+            if (score > bestScore) {
+                best = cand;
+                bestScore = score;
+            }
+        }
+        if (!best.active) return false;
+        out = best;
+        return true;
+    }
+
+private:
+    uintptr_t m_base = 0;
     bool m_verified = false;
 };
 

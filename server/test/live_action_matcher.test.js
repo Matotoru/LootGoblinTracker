@@ -227,3 +227,342 @@ test('UDP live_action_pickup records progress, broadcasts WS/notification, updat
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Multi-round UDP live_action_pickup tracks 3 yellow loot boxes & 3 scoop containers via object_looted, loot_entity, and category_counter', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lgm-live-multi-'));
+  const configPath = path.join(tmpDir, 'config.json');
+  const calibrationPath = path.join(tmpDir, 'calibration.json');
+  const liveActionProgressPath = path.join(tmpDir, 'live-action-progress.json');
+  const matcher = createLiveActionMatcher();
+  const allPins = matcher.getPins();
+  const lootSubcats = ['yellow-loot-boxes', 'scoops', 'hidden-packages', 'treasures', 'clothing-pickups'];
+  const isIsolated = (pin, subcatFilter) =>
+    allPins.every(
+      (other) =>
+        other.id === pin.id ||
+        !subcatFilter.includes(other.subcat) ||
+        Math.hypot(other.wx - pin.wx, other.wy - pin.wy) > 30
+    );
+
+  const boxes = allPins
+    .filter((p) => p.subcat === 'yellow-loot-boxes' && isIsolated(p, lootSubcats))
+    .slice(0, 3);
+  const scoops = allPins
+    .filter((p) => p.subcat === 'scoops' && isIsolated(p, lootSubcats))
+    .slice(0, 3);
+  assert.equal(boxes.length, 3, 'Expected 3 isolated real yellow-loot-boxes');
+  assert.equal(scoops.length, 3, 'Expected 3 isolated real scoop containers');
+
+  const cases = [
+    { pin: boxes[0], action: 'object_looted', subcats: lootSubcats, radius: 12.0 },
+    { pin: boxes[1], action: 'loot_entity', subcats: lootSubcats, radius: 16.0 },
+    { pin: boxes[2], action: 'object_looted', subcats: lootSubcats, radius: 12.0 },
+    { pin: scoops[0], action: 'object_looted', subcats: lootSubcats, radius: 12.0 },
+    { pin: scoops[1], action: 'category_counter', subcats: ['scoops'], radius: 16.0 },
+    { pin: scoops[2], action: 'category_counter', subcats: ['scoops'], radius: 16.0 },
+  ];
+
+  const srv1 = createServer({
+    host: '127.0.0.1',
+    httpPort: 0,
+    wsPort: 0,
+    udpPort: 0,
+    commandUdpPort: 0,
+    configPath,
+    calibrationPath,
+    liveActionProgressPath,
+    enableSaveWatcher: false,
+    enableAutoPluginSync: false,
+  });
+
+  let ws;
+  const udp = dgram.createSocket('udp4');
+  const sendUdp = (payload, port) =>
+    new Promise((resolve, reject) =>
+      udp.send(Buffer.from(JSON.stringify(payload), 'utf8'), port, '127.0.0.1', (e) => (e ? reject(e) : resolve()))
+    );
+
+  try {
+    const info1 = await srv1.start();
+    const baseUrl = `http://127.0.0.1:${info1.httpPort}`;
+    ws = new WebSocket(`ws://127.0.0.1:${info1.wsPort}`, { origin: baseUrl });
+    await new Promise((resolve, reject) => {
+      ws.once('open', resolve);
+      ws.once('error', reject);
+    });
+
+    const notifCount = new Map();
+    const progCount = new Map();
+    ws.on('message', (buf) => {
+      try {
+        const m = JSON.parse(buf.toString('utf8'));
+        if (m.type === 'progress_update' && m.pinId) {
+          progCount.set(m.pinId, (progCount.get(m.pinId) || 0) + 1);
+        } else if (m.type === 'live_notification' && m.kind === 'item' && m.title) {
+          notifCount.set(m.title, (notifCount.get(m.title) || 0) + 1);
+        }
+      } catch {
+        // ignore non-JSON
+      }
+    });
+
+    for (const c of cases) {
+      const pProg = nextMessage(ws, (m) => m.type === 'progress_update' && m.pinId === c.pin.id);
+      const pNotif = nextMessage(ws, (m) => m.type === 'live_notification' && m.kind === 'item' && m.title === c.pin.name);
+      await sendUdp(
+        {
+          type: 'live_action_pickup',
+          action: c.action,
+          subcats: c.subcats,
+          x: c.pin.wx + 1.2,
+          y: c.pin.wy - 0.9,
+          z: c.pin.wz ?? 10.0,
+          radius: c.radius,
+        },
+        info1.udpPort
+      );
+      const [progMsg, notifMsg] = await Promise.all([pProg, pNotif]);
+      assert.equal(progMsg.subcat, c.pin.subcat);
+      assert.equal(notifMsg.title, c.pin.name);
+
+      // Duplicate re-fire of the exact same isolated pin MUST be ignored (no second progress_update / notification)
+      await sendUdp(
+        {
+          type: 'live_action_pickup',
+          action: c.action,
+          subcats: c.subcats,
+          x: c.pin.wx + 0.5,
+          y: c.pin.wy - 0.4,
+          z: c.pin.wz ?? 10.0,
+          radius: c.radius,
+        },
+        info1.udpPort
+      );
+    }
+
+    await new Promise((r) => setTimeout(r, 150));
+    for (const c of cases) {
+      assert.equal(progCount.get(c.pin.id), 1, `Duplicate progress_update fired for ${c.pin.id}`);
+    }
+
+    const fullOv = await (await fetch(`${baseUrl}/api/overlay/pins?full=1`)).json();
+    for (const c of cases) {
+      const ovPin = fullOv.pins.find((p) => p.id === c.pin.id);
+      assert.ok(ovPin, `Missing pin ${c.pin.id} in /api/overlay/pins?full=1`);
+      assert.equal(ovPin.f, 1, `Expected f=1 for ${c.pin.id}`);
+    }
+
+    ws.close();
+    await srv1.stop();
+
+    const srv2 = createServer({
+      host: '127.0.0.1',
+      httpPort: 0,
+      wsPort: 0,
+      udpPort: 0,
+      commandUdpPort: 0,
+      configPath,
+      calibrationPath,
+      liveActionProgressPath,
+      enableSaveWatcher: false,
+      enableAutoPluginSync: false,
+    });
+    try {
+      const info2 = await srv2.start();
+      const snap = await (await fetch(`http://127.0.0.1:${info2.httpPort}/api/progress`)).json();
+      for (const c of cases) {
+        assert.ok(
+          snap.items.some((it) => it.pinId === c.pin.id && it.collected === true),
+          `Persisted pin ${c.pin.id} missing after restart`
+        );
+      }
+    } finally {
+      await srv2.stop();
+    }
+  } finally {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.close();
+    udp.close();
+    try {
+      await srv1.stop();
+    } catch {
+      // already stopped
+    }
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('LARP bank and mill loot reports resolve to the correct box even on repeat visits', () => {
+  const matcher = createLiveActionMatcher();
+  const subcats = ['yellow-loot-boxes', 'scoops', 'hidden-packages'];
+  for (const [id, x, y] of [
+    ['yellow-loot-box-790', -4097.1, 7168.5],
+    ['yellow-loot-box-221', -4069.7, 7404.1],
+  ]) {
+    for (const radius of [4, 12]) {
+      const event = { x, y, radius, subcats };
+      assert.equal(matcher.matchLiveActionPickup(event)?.id, id);
+      assert.equal(matcher.matchLiveActionPickup(event, new Set([id])), null);
+    }
+  }
+});
+
+test('UDP object_already_looted silently auto-ticks pins within 4m, rejects 6m, suppresses live_notification, and persists', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lgm-live-preloot-'));
+  const configPath = path.join(tmpDir, 'config.json');
+  const calibrationPath = path.join(tmpDir, 'calibration.json');
+  const liveActionProgressPath = path.join(tmpDir, 'live-action-progress.json');
+  const matcher = createLiveActionMatcher();
+  const allPins = matcher.getPins();
+  const subcats = [
+    'yellow-loot-boxes',
+    'scoops',
+    'hidden-packages',
+    'treasures',
+    'clothing-pickups',
+    'bottles',
+    'playlists',
+    'effigies',
+  ];
+  const isIsolated = (pin) =>
+    allPins.every(
+      (other) =>
+        other.id === pin.id ||
+        !subcats.includes(other.subcat) ||
+        Math.hypot(other.wx - pin.wx, other.wy - pin.wy) > 30
+    );
+
+  const hitPins = [
+    allPins.find((p) => p.subcat === 'yellow-loot-boxes' && isIsolated(p)),
+    allPins.find((p) => p.subcat === 'scoops' && isIsolated(p)),
+    allPins.find((p) => p.subcat === 'bottles' && isIsolated(p)),
+    allPins.find((p) => p.subcat === 'clothing-pickups' && isIsolated(p)),
+  ];
+  const farBox = allPins.filter((p) => p.subcat === 'yellow-loot-boxes' && isIsolated(p))[1];
+  assert.ok(hitPins.every(Boolean) && farBox, 'Expected isolated real pins for pre-looted test');
+
+  const srv1 = createServer({
+    host: '127.0.0.1',
+    httpPort: 0,
+    wsPort: 0,
+    udpPort: 0,
+    commandUdpPort: 0,
+    configPath,
+    calibrationPath,
+    liveActionProgressPath,
+    enableSaveWatcher: false,
+    enableAutoPluginSync: false,
+  });
+
+  let ws;
+  const udp = dgram.createSocket('udp4');
+  const sendUdp = (payload, port) =>
+    new Promise((resolve, reject) =>
+      udp.send(Buffer.from(JSON.stringify(payload), 'utf8'), port, '127.0.0.1', (e) => (e ? reject(e) : resolve()))
+    );
+
+  try {
+    const info1 = await srv1.start();
+    const baseUrl = `http://127.0.0.1:${info1.httpPort}`;
+    ws = new WebSocket(`ws://127.0.0.1:${info1.wsPort}`, { origin: baseUrl });
+    await new Promise((resolve, reject) => {
+      ws.once('open', resolve);
+      ws.once('error', reject);
+    });
+
+    const notifications = [];
+    ws.on('message', (buf) => {
+      try {
+        const m = JSON.parse(buf.toString('utf8'));
+        if (m.type === 'live_notification') notifications.push(m);
+      } catch {
+        // ignore non-JSON
+      }
+    });
+
+    for (const pin of hitPins) {
+      const pProg = nextMessage(ws, (m) => m.type === 'progress_update' && m.pinId === pin.id);
+      await sendUdp(
+        {
+          type: 'live_action_pickup',
+          action: 'object_already_looted',
+          subcats,
+          x: pin.wx + 1.5,
+          y: pin.wy - 1.2,
+          z: pin.wz ?? 10.0,
+          radius: 4.0,
+        },
+        info1.udpPort
+      );
+      const progMsg = await pProg;
+      assert.equal(progMsg.subcat, pin.subcat);
+    }
+
+    // Recorded object positions are independent of the map catalog.
+    for (const [id, x, y, z] of [
+      ['yellow-loot-box-790', -4097.1, 7168.5, 73.9],
+      ['yellow-loot-box-221', -4069.7, 7404.1, 27.9],
+    ]) {
+      const progress = nextMessage(ws, (m) => m.type === 'progress_update' && m.pinId === id);
+      await sendUdp({ type: 'live_action_pickup', action: 'object_already_looted', subcats, x, y, z, radius: 4 }, info1.udpPort);
+      await progress;
+      hitPins.push({ id });
+    }
+    // Object 6m away MUST NOT match strict 4m radius
+    await sendUdp(
+      {
+        type: 'live_action_pickup',
+        action: 'object_already_looted',
+        subcats,
+        x: farBox.wx + 6.0,
+        y: farBox.wy,
+        z: farBox.wz ?? 10.0,
+        radius: 4.0,
+      },
+      info1.udpPort
+    );
+
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(notifications.length, 0, 'Pre-looted auto-sync must NOT fire live_notification');
+
+    const ov1 = await (await fetch(`${baseUrl}/api/overlay/pins?full=1`)).json();
+    for (const pin of hitPins) {
+      assert.equal(ov1.pins.find((p) => p.id === pin.id)?.f, 1, `Expected f=1 for ${pin.id}`);
+    }
+    assert.equal(ov1.pins.find((p) => p.id === farBox.id)?.f, 0, '6m-away object must stay uncollected');
+
+    ws.close();
+    await srv1.stop();
+
+    const srv2 = createServer({
+      host: '127.0.0.1',
+      httpPort: 0,
+      wsPort: 0,
+      udpPort: 0,
+      commandUdpPort: 0,
+      configPath,
+      calibrationPath,
+      liveActionProgressPath,
+      enableSaveWatcher: false,
+      enableAutoPluginSync: false,
+    });
+    try {
+      const info2 = await srv2.start();
+      const snap = await (await fetch(`http://127.0.0.1:${info2.httpPort}/api/progress`)).json();
+      for (const pin of hitPins) {
+        assert.ok(snap.items.some((it) => it.pinId === pin.id && it.collected === true));
+      }
+      assert.ok(!snap.items.some((it) => it.pinId === farBox.id));
+    } finally {
+      await srv2.stop();
+    }
+  } finally {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.close();
+    udp.close();
+    try {
+      await srv1.stop();
+    } catch {
+      // already stopped
+    }
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

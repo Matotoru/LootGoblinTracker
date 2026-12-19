@@ -1,6 +1,7 @@
 ﻿param(
     [string]$OutputZip = "",
-    [bool]$IncludeNode = $true
+    [bool]$IncludeNode = $true,
+    [string]$BinaryRoot = ""
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +18,9 @@ $stageDir = Join-Path $distDir "LootGoblinTracker-Portable"
 function Copy-ItemExact {
     param([string]$RelPath)
     $src = Join-Path $root $RelPath
+    if ($BinaryRoot -and $RelPath -in @('LootGoblinTracker.exe','plugin\build\auto_tracker.asi')) {
+        $src = Join-Path $BinaryRoot $RelPath
+    }
     if (-not (Test-Path -LiteralPath $src)) {
         throw "Missing required file: $src"
     }
@@ -42,7 +46,7 @@ function Copy-DirRecursive {
         $parts = $relFromBase -split '[\\/]'
         $skip = $false
         foreach ($p in $parts) {
-            if ($ExcludeNames -contains $p) { $skip = $true; break }
+            if ($ExcludeNames -contains $p -or $p -match '^(manual|live-action)-progress\.json') { $skip = $true; break }
         }
         if ($skip) { return }
         $dst = Join-Path (Join-Path $stageDir $RelPath) $relFromBase
@@ -79,9 +83,19 @@ if ($IncludeNode) {
     Write-Host ("Bundled node.exe: {0:N1} MB" -f ((Get-Item -LiteralPath $nodeSrc).Length / 1MB))
 }
 
+# Keep the offline guide and download links in sync with the running server.
+$versionMatch = [regex]::Match((Get-Content (Join-Path $root 'server\index.js') -Raw), "const APP_VERSION = '([^']+)'")
+if (!$versionMatch.Success) { throw 'Cannot determine server version' }
+$releaseVersion = $versionMatch.Groups[1].Value
+foreach ($guide in @('README.md','README.ru.md')) {
+    if (!(Get-Content (Join-Path $root $guide) -Raw).Contains("/download/v$releaseVersion/LootGoblinTracker-Portable.zip")) {
+        throw "Missing $releaseVersion download link in $guide"
+    }
+}
+
 # Generate clean Russian user guide
 $readmeText = @"
-LootGoblin Tracker v1.6.0-beta.5 (VODKA, LARPCity & VIctory / Suspect) — Инструкция по запуску
+LootGoblin Tracker v$releaseVersion (VODKA, LARPCity & VIctory / Suspect) — Инструкция по запуску
 ============================================================================================
 
 Node.js и Python входят в архив.
@@ -135,8 +149,8 @@ Copy-ItemExact "scripts\diagnose.ps1"
 Copy-ItemExact "scripts\deploy.ps1"
 
 # 3. Server (excluding personal configs, runtime logs, and test directory)
-Copy-DirRecursive "server" -ExcludeNames @('__pycache__', 'secrets', '.env', '.env.local', 'keys.json', 'credentials.json', 'test', 'config.json', 'calibration.json', 'update_state.json', 'pickup-locations.json', 'pickup-locations.json.tmp', 'live-action-progress.json', 'live-action-progress.json.tmp', 'startup.log', 'state.json', '.git')
-foreach ($personal in @('server\config.json', 'server\calibration.json', 'server\update_state.json', 'server\live-action-progress.json', 'server\startup.log', 'server\state.json')) {
+Copy-DirRecursive "server" -ExcludeNames @('__pycache__', 'secrets', '.env', '.env.local', 'keys.json', 'credentials.json', 'test', 'config.json', 'calibration.json', 'update_state.json', 'pickup-locations.json', 'pickup-locations.json.tmp', 'live-action-progress.json', 'live-action-progress.json.tmp', 'manual-progress.json', 'manual-progress.json.tmp', 'startup.log', 'state.json', '.git')
+foreach ($personal in @('server\config.json', 'server\calibration.json', 'server\update_state.json', 'server\live-action-progress.json', 'server\manual-progress.json', 'server\startup.log', 'server\state.json')) {
     $p = Join-Path $stageDir $personal
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
 }
@@ -212,7 +226,19 @@ if (!$catalog.ok -or $catalog.story.Count -ne 94 -or !$catalog.animals.Count -or
     throw 'Incomplete extended catalog in release'
 }
 [System.IO.File]::WriteAllText((Join-Path $stageDir 'server\extended_catalog.json'), $meta, [System.Text.UTF8Encoding]::new($false))
+foreach ($required in @(
+    'dashboard\lib\leaflet-1.9.4\leaflet.js', 'dashboard\lib\leaflet-1.9.4\leaflet.css',
+    'dashboard\lib\leaflet-1.9.4\LICENSE', 'dashboard\lib\qrcode-generator-1.4.4\qrcode.js',
+    'dashboard\lib\qrcode-generator-1.4.4\LICENSE', 'dashboard\overlay-atlas.png',
+    'server\node_modules\ws\index.js', 'server\manual_progress.js', 'server\verified_containers.json',
+    'runtime\python\vcruntime140.dll', 'runtime\python\vcruntime140_1.dll'
+)) {
+    if (!(Test-Path -LiteralPath (Join-Path $stageDir $required) -PathType Leaf)) {
+        throw "Missing portable dependency: $required"
+    }
+}
 $privateFiles = Get-ChildItem -LiteralPath $stageDir -Recurse -File -Force | Where-Object {
+    $_.Name -match '^(manual|live-action)-progress\.json' -or
     $_.Name -match '^(keys\.json|credentials\.json|\.env(\..*)?|.*\.(key|pem|sav|asav|jsav|pyc))$'
 }
 if ($privateFiles) { throw 'Unexpected private files or bytecode in release' }
@@ -221,5 +247,17 @@ $uncompressedBytes = (Get-ChildItem -LiteralPath $stageDir -Recurse -File | Meas
 Write-Host ("Compressing {0:N1} MB -> {1} ..." -f ($uncompressedBytes / 1MB), $OutputZip)
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory($stageDir, $OutputZip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
+# Both installation modes use the same validated core. Check the actual ZIP bytes.
+$archive = [System.IO.Compression.ZipFile]::OpenRead($OutputZip)
+try {
+    $core = @($archive.Entries | Where-Object { $_.Name -eq 'ScriptHookVI.dll' })
+    if ($core.Count -ne 1) { throw 'Expected one shared ScriptHookVI.dll' }
+    $stream = $core[0].Open()
+    try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+    finally { $stream.Dispose() }
+    if ($hash -ne 'AFD14F7B6CE3B6CA299EA62B1FD0F54DFC7523384BE0B7A36E9F3A3E9A6BF2CD') {
+        throw 'Unexpected ScriptHookVI.dll in ZIP. Validate the new build before updating its hash.'
+    }
+} finally { $archive.Dispose() }
 $zipBytes = (Get-Item -LiteralPath $OutputZip).Length
 Write-Host ("Built Release ZIP: {0} ({1:N1} MB zipped, {2:N1} MB unpacked)" -f $OutputZip, ($zipBytes / 1MB), ($uncompressedBytes / 1MB))

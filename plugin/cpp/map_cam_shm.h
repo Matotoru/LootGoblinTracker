@@ -2,7 +2,7 @@
 // Map camera projection math, sync buffer, and latency delay model adapted from:
 //   - LeonidaInteractiveMap Contributors (MIT)
 //   - Dimouch-Mod / Leonida-Map-Tracker (MIT): https://github.com/dimouch-design/Leonida-Map-Tracker
-//   - Logard0 / Leonida-Map-Tracker-3D (MIT): frame-time auto sync delay formula
+//   - Logard0 / Leonida-Map-Tracker-3D (MIT): frame-time auto sync delay formula & minimap projection math
 // Adapted for LootGoblin Tracker shared-memory IPC between auto_tracker.asi and LootGoblinTracker.exe.
 #pragma once
 
@@ -26,7 +26,7 @@ namespace lootgoblin_map {
 
 inline constexpr wchar_t kMapCamShmName[] = L"Local\\LootGoblinMapCamV1";
 inline constexpr uint32_t kMapCamShmMagic = 0x4C474D43u;  // 'LGMC'
-inline constexpr uint32_t kMapCamShmVersion = 1u;
+inline constexpr uint32_t kMapCamShmVersion = 2u;
 
 template <typename T>
 inline constexpr T clamp_val(T v, T lo, T hi) noexcept {
@@ -116,6 +116,14 @@ struct NativeMapSnapshot {
         float nx = 0.0f;
         float ny = 0.0f;
         if (!projectWorldToNorm(wx, wy, static_cast<double>(zPlane), nx, ny)) return false;
+        normToDip(nx, ny, viewW, viewH, sx, sy);
+        return true;
+    }
+
+    bool projectWorldToDipZ(double wx, double wy, double wz, float viewW, float viewH, float& sx, float& sy) const noexcept {
+        float nx = 0.0f;
+        float ny = 0.0f;
+        if (!projectWorldToNorm(wx, wy, wz, nx, ny)) return false;
         normToDip(nx, ny, viewW, viewH, sx, sy);
         return true;
     }
@@ -428,6 +436,56 @@ enum MapCamFlags : uint32_t {
     kFlagFrameGen       = 1u << 5,
 };
 
+struct MinimapSnapshot {
+    bool active = false;
+    bool hasCrop = false;
+    float vpW = 0.0f;
+    float vpH = 0.0f;
+    float cropX = 0.0f;
+    float cropY = 0.0f;
+    float cropW = 0.0f;
+    float cropH = 0.0f;
+    float zPlane = 0.0f;
+    float zScale = -1.0f;
+    float playerWx = 0.0f;
+    float playerWy = 0.0f;
+    float playerWz = 0.0f;
+    Mat4Col fullComposite{};
+
+    double projZ(double wz) const noexcept {
+        return (zScale >= 0.0f) ? (wz * static_cast<double>(zScale)) : static_cast<double>(zPlane);
+    }
+
+    bool projectWorldToNorm(double wx, double wy, double wz, float& outNx, float& outNy) const noexcept {
+        if (!active || vpW <= 1.0f || vpH <= 1.0f) return false;
+        const float x = static_cast<float>(wx);
+        const float y = static_cast<float>(wy);
+        const float z = static_cast<float>(wz);
+
+        const float cx = fullComposite.c[0][0] * x + fullComposite.c[1][0] * y +
+                         fullComposite.c[2][0] * z + fullComposite.c[3][0];
+        const float cy = fullComposite.c[0][1] * x + fullComposite.c[1][1] * y +
+                         fullComposite.c[2][1] * z + fullComposite.c[3][1];
+        const float cw = fullComposite.c[0][3] * x + fullComposite.c[1][3] * y +
+                         fullComposite.c[2][3] * z + fullComposite.c[3][3];
+
+        if (!std::isfinite(cw) || cw <= 1e-4f) return false;
+        const float invW = 1.0f / cw;
+        outNx = (cx * invW) / vpW;
+        outNy = (cy * invW) / vpH;
+        return std::isfinite(outNx) && std::isfinite(outNy);
+    }
+
+    bool projectWorldToCropNorm(double wx, double wy, double wz, float& outNx, float& outNy) const noexcept {
+        if (!projectWorldToNorm(wx, wy, wz, outNx, outNy)) return false;
+        if (hasCrop && cropW > 1.0f && cropH > 1.0f) {
+            outNx = (outNx * vpW - cropX) / cropW;
+            outNy = (outNy * vpH - cropY) / cropH;
+        }
+        return std::isfinite(outNx) && std::isfinite(outNy);
+    }
+};
+
 struct SharedMapCamBlock {
     volatile LONG seq;
     uint32_t magic;
@@ -448,6 +506,20 @@ struct SharedMapCamBlock {
     float cursorX;
     float cursorY;
     float fullComposite[16];
+    uint32_t mmActive;
+    uint32_t mmHasCrop;
+    float mmVpW;
+    float mmVpH;
+    float mmCropX;
+    float mmCropY;
+    float mmCropW;
+    float mmCropH;
+    float mmZPlane;
+    float mmZScale;
+    float mmPlayerWx;
+    float mmPlayerWy;
+    float mmPlayerWz;
+    float mmComposite[16];
 };
 
 inline void write_shared_map_cam(
@@ -455,7 +527,8 @@ inline void write_shared_map_cam(
     const NativeMapSnapshot& snap,
     uint32_t pid,
     uint64_t hwnd,
-    uint64_t tsUs) noexcept {
+    uint64_t tsUs,
+    const MinimapSnapshot* mm = nullptr) noexcept {
     if (!blk) return;
 #if defined(_WIN32)
     InterlockedIncrement(&blk->seq);
@@ -491,6 +564,38 @@ inline void write_shared_map_cam(
     blk->cursorY = snap.cursorY;
     std::memcpy(blk->fullComposite, snap.fullComposite.c, sizeof(blk->fullComposite));
 
+    if (mm && mm->active) {
+        blk->mmActive = 1u;
+        blk->mmHasCrop = mm->hasCrop ? 1u : 0u;
+        blk->mmVpW = mm->vpW;
+        blk->mmVpH = mm->vpH;
+        blk->mmCropX = mm->cropX;
+        blk->mmCropY = mm->cropY;
+        blk->mmCropW = mm->cropW;
+        blk->mmCropH = mm->cropH;
+        blk->mmZPlane = mm->zPlane;
+        blk->mmZScale = mm->zScale;
+        blk->mmPlayerWx = mm->playerWx;
+        blk->mmPlayerWy = mm->playerWy;
+        blk->mmPlayerWz = mm->playerWz;
+        std::memcpy(blk->mmComposite, mm->fullComposite.c, sizeof(blk->mmComposite));
+    } else {
+        blk->mmActive = 0u;
+        blk->mmHasCrop = 0u;
+        blk->mmVpW = 0.0f;
+        blk->mmVpH = 0.0f;
+        blk->mmCropX = 0.0f;
+        blk->mmCropY = 0.0f;
+        blk->mmCropW = 0.0f;
+        blk->mmCropH = 0.0f;
+        blk->mmZPlane = 0.0f;
+        blk->mmZScale = -1.0f;
+        blk->mmPlayerWx = 0.0f;
+        blk->mmPlayerWy = 0.0f;
+        blk->mmPlayerWz = 0.0f;
+        std::memset(blk->mmComposite, 0, sizeof(blk->mmComposite));
+    }
+
 #if defined(_WIN32)
     MemoryBarrier();
     InterlockedIncrement(&blk->seq);
@@ -504,7 +609,8 @@ inline bool read_shared_map_cam(
     NativeMapSnapshot& outSnap,
     uint32_t& outPid,
     uint64_t& outHwnd,
-    uint64_t& outTsUs) noexcept {
+    uint64_t& outTsUs,
+    MinimapSnapshot* outMm = nullptr) noexcept {
     if (!blk) return false;
     for (int attempt = 0; attempt < 4; ++attempt) {
         const LONG s1 = blk->seq;
@@ -551,6 +657,23 @@ inline bool read_shared_map_cam(
         outSnap.cursorX        = copy.cursorX;
         outSnap.cursorY        = copy.cursorY;
         std::memcpy(outSnap.fullComposite.c, copy.fullComposite, sizeof(outSnap.fullComposite.c));
+        if (outMm) {
+            *outMm = MinimapSnapshot{};
+            outMm->active   = (copy.mmActive != 0u);
+            outMm->hasCrop  = (copy.mmHasCrop != 0u);
+            outMm->vpW      = copy.mmVpW;
+            outMm->vpH      = copy.mmVpH;
+            outMm->cropX    = copy.mmCropX;
+            outMm->cropY    = copy.mmCropY;
+            outMm->cropW    = copy.mmCropW;
+            outMm->cropH    = copy.mmCropH;
+            outMm->zPlane   = copy.mmZPlane;
+            outMm->zScale   = copy.mmZScale;
+            outMm->playerWx = copy.mmPlayerWx;
+            outMm->playerWy = copy.mmPlayerWy;
+            outMm->playerWz = copy.mmPlayerWz;
+            std::memcpy(outMm->fullComposite.c, copy.mmComposite, sizeof(outMm->fullComposite.c));
+        }
         return true;
     }
     return false;

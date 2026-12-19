@@ -252,12 +252,20 @@ async function run() {
       'Settings modal closes cleanly'
     );
 
-    // Reopen guide via More -> Quick Guide
-    await cdp.eval(`document.querySelector('#app-tools summary').click(); document.getElementById('btn-open-guide').click();`);
+    // Reopen guide via dedicated visible topbar button
+    const guideBtnOk = await cdp.eval(`
+      const btn = document.getElementById('btn-open-guide');
+      if (!btn || !btn.offsetWidth) return false;
+      const r = btn.getBoundingClientRect();
+      const topEl = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return btn.contains(topEl);
+    `);
+    assert.equal(guideBtnOk, true, 'Topbar #btn-open-guide must be visible and unobstructed');
+    await cdp.eval(`document.getElementById('btn-open-guide').click();`);
     await cdp.waitFor(
       `const m = document.getElementById('onboarding-modal');
        return m && !m.classList.contains('hidden') && document.getElementById('ob-step-counter')?.textContent?.trim() === '1 / 5' ? true : null;`,
-      'More -> Quick Guide reopens onboarding modal on slide 1'
+      'Topbar Guide button reopens onboarding modal on slide 1'
     );
     await cdp.eval(`document.getElementById('btn-ob-close').click();`);
     await cdp.waitFor(`return document.getElementById('onboarding-modal')?.classList.contains('hidden') ? true : null;`, 'Guide closes cleanly');
@@ -652,7 +660,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.6.0-beta.6') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.6.0-beta.7') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -870,7 +878,7 @@ async function run() {
       }
       await cdp.waitFor("return !document.querySelector('#btn-plugin-pause').hidden;",'VISE installation complete');
       assert.equal(fs.readFileSync(path.join(larp,'xinput1_4.dll'),'utf8'),'vise_core_bootstrap');
-      assert.ok(fs.readFileSync(bridge).equals(fs.readFileSync(path.resolve(__dirname,'../runtime/scripthook-vi/runner/runner/shvi/ScriptHookVI.dll'))));
+      assert.ok(fs.readFileSync(bridge).equals(fs.readFileSync(path.resolve(__dirname,'../runtime/scripthook-vi/mods-folder/mods/ScriptHookVI.dll'))));
       await changeRuntime('vodka',process.env.QA_SETUP_DIR);
       await cdp.eval("document.querySelector('#btn-vodka-save').click()");
     } else {
@@ -899,25 +907,27 @@ async function run() {
        return modal && !modal.classList.contains('hidden') && u && u.startsWith('http://') ? u : null;`,
       'Phone QR modal opened with LAN URL'
     );
+    await cdp.waitFor(`const img=document.querySelector('#phone-qr-img');
+      return img.src.startsWith('data:image/') && img.complete && img.naturalWidth>0;`,'QR rendered locally');
     await cdp.eval(`document.getElementById('btn-qr-close').click();`);
     record('13. Modals (Calibration, Setup, Phone QR)', `larpSwitch=${larpSwitchOk}, lanUrl="${lanUrl}"`);
 
     // 14. Update Checker API, Local Self-Update Modal & What's New Modal
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.6.0-beta.6', 'Update API must report 1.6.0-beta.6');
+    assert.equal(updateApi.currentVersion, '1.6.0-beta.7', 'Update API must report 1.6.0-beta.7');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.6.0-beta.6';
+       pill.textContent = '⬆ Update v1.6.0';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.6.0-beta.6',
-           latestVersion: '1.6.0-beta.6',
+           currentVersion: '1.6.0-beta.7',
+           latestVersion: '1.6.0',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.0-beta.6/LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.6.0-beta.6',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.0/LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.6.0',
            canSelfUpdate: true,
            requiresPluginReinstall: true,
            highlightsEn: ["Automatic What's New modal", 'Plugin reinstall warning'],
@@ -943,7 +953,7 @@ async function run() {
        const wnModal = document.getElementById('whats-new-modal');
        const wnLatest = document.getElementById('wn-latest-section');
        const wnCards = document.querySelectorAll('#wn-history-list .wn-release-card').length;
-       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.6.0-beta.6') && wnCards >= 5);
+       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.6.0-beta.7') && wnCards >= 5);
        document.getElementById('btn-wn-ack')?.click();
        await new Promise((res) => setTimeout(res, 100));
        const okWhatsNewClosed = Boolean(wnModal && wnModal.classList.contains('hidden'));
@@ -1014,7 +1024,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.6.0-beta.6') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.6.0-beta.7') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -1048,7 +1058,7 @@ async function run() {
       'Waypoint pill displays after popup Waypoint click'
     );
     const hasToast = (message, count = 1) => `return Array.from(document.querySelectorAll('#toast-container .toast'))
-      .filter(el => el.textContent.includes(${JSON.stringify(message)})).length >= ${count};`;
+      .filter(el => el.textContent.includes(${JSON.stringify(message)})).reduce((sum,el)=>sum+Number(el.dataset.count || 1),0) >= ${count};`;
     assert.equal(await cdp.eval(hasToast('GPS Waypoint set')), false, 'HTTP acceptance alone cannot confirm GPS');
     const gpsAck = { type: 'waypoint_ack', action: 'set', waypoint_active: true, blip: 0, has_blip_native: false };
     await sendUdpJson(UDP_PORT, '127.0.0.1', { ...gpsAck, ok: false });
@@ -1440,7 +1450,63 @@ async function run() {
     record('16. OBS Overlay, Mobile Responsive & Final Screenshots', `overlay=${ovCheck.status}, mobWidth=${mobCheck.sw}, mobileShot=${mobileShotPath}, desktopShot=${SCREENSHOT_PATH}`);
 
     record('17. GPS arrival, trail, progress and saved filters', 'Reload, live updates and manual overrides passed');
-    console.log(`\nALL ${results.length}/18 LIVE BROWSER QA CHECKS PASSED!`);
+    async function checkNavigation(native) {
+      for (const lang of ['ru','en']) {
+        await cdp.eval("document.getElementById('btn-lang-toggle').click();");
+        for (const width of [360,390,640,1280]) {
+          await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<700});
+          await sleep(200);
+          const bounds = await cdp.eval(`return [...document.querySelectorAll('#screen-nav > button,#overlay-mode-switcher,#screen-nav .overall-progress')].map(e=>{
+            const r=e.getBoundingClientRect();
+            const target=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+            return {clickable:e.contains(target),id:e.id||e.className,left:r.left,right:r.right,top:r.top,bottom:r.bottom,hidden:e.hidden};
+          });`);
+          const visible=bounds.filter(b=>b.right>b.left);
+          for (const id of ['screen-map','screen-gallery',...(native?['btn-overlay-sync-filters']:[])]) {
+            assert.ok(visible.some(b=>b.id===id && b.clickable), JSON.stringify(bounds));
+          }
+          for (const a of visible) {
+            assert.ok(!a.hidden && a.left>=0 && a.right<=width, JSON.stringify(bounds));
+            for(const b of visible) if(a!==b) assert.ok(a.right<=b.left || b.right<=a.left ||
+              a.bottom<=b.top || b.bottom<=a.top, JSON.stringify(bounds));
+          }
+        }
+        assert.ok(await cdp.eval("return document.getElementById('btn-vodka-setup').textContent.includes('Setup')") === (lang==='en'));
+      }
+    }
+    await checkNavigation(false);
+    const switched=await cdp.eval(`document.querySelector('[data-overlay-mode=native]').click();await new Promise(r=>setTimeout(r,250));const tip=document.querySelector('#native-minimap-tip-modal'),shown=!tip.classList.contains('hidden');document.querySelector('#btn-native-tip-ok').click();return [shown,tip.classList.contains('hidden'),document.querySelector('#screen-map').getAttribute('aria-pressed'),(await(await fetch('/api/overlay/state')).json()).mode];`);
+    assert.deepEqual(switched,[true,true,'true','native']);
+    await checkNavigation(true);
+    const syncResult=await cdp.eval(`
+      const btn=document.querySelector('#btn-overlay-sync-filters'),real=window.fetch;
+      const posts=[];
+      const pause=ms=>new Promise(r=>setTimeout(r,ms));
+      window.fetch=(url,options)=>{
+        if(url==='/api/overlay/config' && options?.method==='POST'){
+          posts.push(JSON.parse(options.body));
+          if(posts.length===1)return Promise.resolve(new Response('{}',{status:500}));
+        }
+        return real(url,options);
+      };
+      try {
+        btn.click();
+        await pause(180);
+        const failure=btn.textContent;
+        btn.click();
+        await pause(350);
+        const success=btn.textContent;
+        const filter=document.querySelector('[data-subcat=unique-weapons]');
+        const before=filter.classList.contains('is-active');
+        filter.click();
+        await pause(250);
+        const after=document.querySelector('[data-subcat=unique-weapons]').classList.contains('is-active');
+        const snapshot=(await (await fetch('/api/overlay/state')).json()).config.activeCategories;
+        return [failure,success,posts.length,before!==after,JSON.stringify(snapshot)===JSON.stringify(posts[1].activeCategories)];
+      } finally {window.fetch=real;}`);
+    assert.deepEqual(syncResult,['Failed · retry','✓ Synced',2,true,true]);
+    record('18. Mobile navigation and Native sync','No clipped controls or false success after HTTP 500');
+    console.log(`\nALL ${results.length} LIVE BROWSER QA CHECKS PASSED!`);
   } finally {
     if (cdp) cdp.close();
     try {

@@ -337,6 +337,35 @@ def story_progress(records):
     return rows
 
 
+def add_mural_progress(extended_progress, jsav_bytes):
+    murals_done = False
+    murals_clue_ids = {0x162FD921, 0xE44A767B, 0x60116E03, 0x3CFDA7DC, 0x87CFBD83}
+    matched_mural_clues = set()
+    try:
+        import socialposts
+
+        sp_res = socialposts.read(jsav_bytes)
+        for ev in (sp_res.get("events") or []) if isinstance(sp_res, dict) else []:
+            if isinstance(ev, dict) and ev.get("key") == "collab1010" and ev.get("state") == "done":
+                murals_done = True
+                break
+        try:
+            import featurelib as fl
+            sp_save = fl.Save(jsav_bytes)
+            sp_text = sp_save.text(socialposts.SEC)
+            _, sp_els = socialposts._posts(sp_text)
+            for span in sp_els:
+                pid = socialposts._post_id(sp_text, span)
+                if pid in murals_clue_ids:
+                    matched_mural_clues.add(pid)
+        except Exception:
+            pass
+    except Exception:
+        pass
+    extended_progress["muralsFoundCount"] = len(matched_mural_clues)
+    extended_progress["murals1010Completed"] = bool(murals_done)
+
+
 def extract_from_jsav_bytes(jsav_bytes):
     items = []
     unnamed = []
@@ -728,18 +757,7 @@ def extract_from_jsav_bytes(jsav_bytes):
         for t in (extended_progress.get("sideMissions") or [])
         if isinstance(t, dict)
     )
-    murals_done = False
-    try:
-        import socialposts
-
-        sp_res = socialposts.read(jsav_bytes)
-        for ev in (sp_res.get("events") or []) if isinstance(sp_res, dict) else []:
-            if isinstance(ev, dict) and ev.get("key") == "collab1010" and ev.get("state") == "done":
-                murals_done = True
-                break
-    except Exception:
-        pass
-    extended_progress["murals1010Completed"] = murals_done
+    add_mural_progress(extended_progress, jsav_bytes)
 
     # Message in a bottle count + Vault Radio unlock from save stats/radio
     bottles_cnt = None

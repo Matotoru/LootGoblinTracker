@@ -15,6 +15,9 @@ server/config.json
 server/calibration.json
 server/update_state.json
 server/pickup-locations.json*
+server/live-action-progress.json*
+server/manual-progress.json*
+server/startup.log
 
 # Build outputs & release bundles (shipped in GitHub Releases)
 dist/

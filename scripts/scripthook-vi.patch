@@ -1,0 +1,223 @@
+diff --git a/src/core/core_main.cpp b/src/core/core_main.cpp
+index 4822232..9c55dec 100644
+--- a/src/core/core_main.cpp
++++ b/src/core/core_main.cpp
+@@ -113,7 +113,10 @@ struct Core {
+     std::atomic<bool> warnedOffThread{false};
+     bool notesShown = false;  // the last frame published with the gate closed held notifications
+     bool consoleDrew = false;  // the console appended draw items last tick
++    bool inputDisabled = false;  // shvi\input.off: never install GetAsyncKeyState / XInput hooks
+ };
++
++std::uint32_t EnsureInputHooksInstalled();
+ Core* g = nullptr;
+ alignas(16) std::uint64_t g_zero[4] = {};
+ thread_local bool t_inTickCallback = false;  // natives allowed, WAIT not
+@@ -230,7 +233,7 @@ void OnTick() {  // game script thread, once per frame
+         g->notesShown = notes;
+         g->consoleDrew = drew;
+         // Plugins are paused: the game gets its input back, unless the open console wants the keyboard.
+-        if (ConsoleWantsInputBlock()) {
++        if (ConsoleWantsInputBlock() && (EnsureInputHooksInstalled() & input::kBlockKeyboard)) {
+             input::State().Request(input::kBlockKeyboard);
+             input::State().Publish(GetTickCount64());
+         } else {
+@@ -260,7 +263,8 @@ void OnTick() {  // game script thread, once per frame
+     }
+     // The WndProc path already swallows the console's keys; this also hides them from polling
+     // (GetAsyncKeyState), which is how the layer feeds the game's keyboard bindings.
+-    if (ConsoleWantsInputBlock()) input::State().Request(input::kBlockKeyboard);
++    if (ConsoleWantsInputBlock() && (EnsureInputHooksInstalled() & input::kBlockKeyboard))
++        input::State().Request(input::kBlockKeyboard);
+     draw::FinishTick(true);
+     input::State().Publish(GetTickCount64());  // what plugins asked this tick holds until the next one
+ }
+@@ -475,6 +479,11 @@ int ApiScriptContextLeave() {
+     return g->profile->LeaveScriptContext();
+ }
+
++std::uint32_t EnsureInputHooksInstalled() {
++    if (!g || g->inputDisabled) return 0;
++    return input::Install();
++}
++
+ // ABI 1.11.
+ // Collected during the tick, published at its end (OnTick); the game thread owns the pending flags.
+ int ApiInputBlock(std::uint32_t flags) {
+@@ -483,6 +492,7 @@ int ApiInputBlock(std::uint32_t flags) {
+     if (g->guard.Latched()) return SHVI_E_BLOCKED;
+     if (flags & ~input::kBlockAll) return SHVI_E_INVALID_ARG;
+     if (!InGameCallback("input_block")) return SHVI_E_NOT_READY;
++    if (flags) EnsureInputHooksInstalled();
+     if (flags && !(flags & input::Supported())) return SHVI_E_UNSUPPORTED;
+     input::State().Request(flags);
+     return SHVI_OK;
+@@ -947,7 +957,12 @@ int FinishStart(std::unique_ptr<Core> core, pe::Module exe, ResolveResult rr, st
+         g->guard.Latch("tick hook failed");
+         return SHVI_E_UNSUPPORTED;
+     }
+-    input::Install();  // ABI 1.11 input_block; the hooks pass everything through until a plugin asks
++    if (GetFileAttributesW((g->host.shviDir + L"\\input.off").c_str()) != INVALID_FILE_ATTRIBUTES) {
++        g->inputDisabled = true;
++        SHVI_LOG("input: off (shvi\\input.off)");
++    } else {
++        SHVI_LOG("input: lazy (no GetAsyncKeyState/XInput hooks until requested)");
++    }
+     std::size_t running = 0;
+     for (auto& p : g->plugins) running += p.module && p.rc == SHVI_OK;
+     SHVI_LOG("ready: %zu plugin(s); scripts start after %d offline ticks", running, OnlineGuard::kArmTicks);
+@@ -1007,6 +1022,7 @@ int Start(HostInfo hostIn, StartKind kind) {
+     core->host = std::move(hostIn);
+     HostInfo& host = core->host;
+
++    host.larpRunner = kind == StartKind::Runner && GetModuleHandleW(L"larp.exe") == GetModuleHandleW(nullptr);
+     CreateDirectoryW(host.shviDir.c_str(), nullptr);
+     if (kind == StartKind::Proxy || kind == StartKind::Hosted) log::Init(host.shviDir + L"\\shvi.log");
+     SHVI_LOG("ScriptHook VI core, ABI %d.%d. Host %s %s (%s start)", SHVI_ABI_MAJOR, SHVI_ABI_MINOR,
+diff --git a/src/core/fiber_scheduler.cpp b/src/core/fiber_scheduler.cpp
+index 299432e..2bc0fd2 100644
+--- a/src/core/fiber_scheduler.cpp
++++ b/src/core/fiber_scheduler.cpp
+@@ -115,6 +115,8 @@ void FiberScheduler::Tick() {
+             for (auto& s : scripts_) s->state = State::Removed;
+     }
+
++    if (scripts_.empty()) return;
++
+     // Remember who ticked us: the game thread may already be a fiber (another
+     // hook, or the game itself), and it can change between ticks.
+     callerFiber_ = IsThreadAFiber() ? GetCurrentFiber() : ConvertThreadToFiber(nullptr);
+diff --git a/src/core/game_profile.h b/src/core/game_profile.h
+index 0b8411e..062b52b 100644
+--- a/src/core/game_profile.h
++++ b/src/core/game_profile.h
+@@ -27,6 +27,7 @@ struct HostInfo {
+     std::wstring exePath, exeName, exeDir;
+     std::wstring shviDir;  // ScriptHookVI.dll config, plugins and log
+     pe::FileVersion version;
++    bool larpRunner = false;  // Only the standalone proxy worker may wait for story startup.
+ };
+
+ enum class ResolveResult { Ok, Retry /* code not unpacked yet */, Unsupported };
+diff --git a/src/games/gta6/gta6_profile.cpp b/src/games/gta6/gta6_profile.cpp
+index 4c81c0b..e2927c5 100644
+--- a/src/games/gta6/gta6_profile.cpp
++++ b/src/games/gta6/gta6_profile.cpp
+@@ -1153,14 +1153,6 @@ std::int64_t ScriptCallDetour(void* thread, void* fn, std::uint32_t argc, const
+     }
+     // Tick source: after the outermost script_call on a thread returns (scripts run through
+     // script_call every frame; nested calls from inside a script are skipped).
+-    if (g_heaps.imageBase) {
+-        static std::atomic<std::uint32_t> seen{0};  // bit i: a game script_call arrived with heap index i
+-        std::uint32_t idx = 5;
+-        SehReadHeapIndex(EngineTlsBlock(), &idx);
+-        if (idx > 5) idx = 5;
+-        std::uint32_t bit = 1u << idx, old = seen.fetch_or(bit);
+-        if (!(old & bit)) SHVI_LOG("gta6: a game script_call arrived under script heap index %u (thread %p)", idx, thread);
+-    }
+     thread_local int depth = 0;
+     // Tick after the game's outermost call on this thread returns. Ticking just before it instead (inside
+     // the engine's script scope) was tried in run 16: ordinary natives behave the same there and ped
+@@ -1976,17 +1968,26 @@ public:
+         scriptMgrUpdate_ = r.Get(target::kScriptMgrUpdate);
+         // The guard signal needs both the global and proof of the field layout.
+         if (r.Get(target::kModeLayout)) modeGlobal_ = r.Get(target::kGameModeObj);
+-        ResolveScriptRuntime(r, host, exe);
++        const bool minimalHooks =
++            GetFileAttributesW((host.shviDir + L"\\minimal_hooks.on").c_str()) != INVALID_FILE_ATTRIBUTES;
++        playerPed_ = r.Get(target::kPlayerPedObj);
++        if (host.larpRunner && minimalHooks && !WaitForStoryPlayer()) return ResolveResult::Unsupported;
++        ResolveScriptRuntime(r, host, exe, minimalHooks);
+         entityResolve_ = reinterpret_cast<EntityResolveFn>(r.Get(target::kEntityResolve));
+         entityMakeRef_ = reinterpret_cast<EntityMakeRefFn>(r.Get(target::kEntityMakeRef));
+         poolPeds_ = r.Get(target::kPoolPeds);
+         poolVehicles_ = r.Get(target::kPoolVehicles);
+         poolObjects_ = r.Get(target::kPoolObjects);
+-        playerPed_ = r.Get(target::kPlayerPedObj);
+         versionString_ = r.Get(target::kVersionString);
+         instances_ = r.Get(target::kInstances);
+         LoadNativeTable(host, exe);
+-        InstallHudText(r);
++        // The text detours can leave LARP pause-map actions using stale cursor coordinates.
++        // LootGoblin needs the script tick, but neither subtitle nor help-box replacement.
++        if (minimalHooks) {
++            SHVI_LOG("gta6: HUD text hooks skipped (shvi\\minimal_hooks.on)");
++        } else {
++            InstallHudText(r);
++        }
+         ConfigureThreadContext(host, r);
+         SHVI_LOG("gta6: game-ready signal: player ped global %p%s", reinterpret_cast<void*>(playerPed_),
+                  playerPed_ ? "" : " NOT FOUND (plugins stay off)");
+@@ -2491,6 +2492,36 @@ private:
+         return nullptr;
+     }
+
++    // Installing hooks during LARP startup can leave pause-map actions using stale cursor positions.
++    // Poll only the same read-only signals as QueryMode and GameReady, before installing any detour.
++    bool WaitForStoryPlayer() const {
++        if (!modeGlobal_ || !playerPed_) {
++            SHVI_LOG("gta6: missing story readiness signals; LARP hooks remain off");
++            return false;
++        }
++        SHVI_LOG("gta6: waiting for LARP story player before installing hooks");
++        unsigned stable = 0;
++        const auto start = GetTickCount64();
++        for (;;) {
++            std::uint32_t cur = 0, req = 0;
++            const bool have = ReadModeFields(modeGlobal_, &cur, &req);
++            const auto mode = gta6::ClassifyMode(have, cur, req);
++            if (mode == GameMode::Transition || mode == GameMode::Online) {
++                SHVI_LOG("gta6: non-story mode while waiting; LARP hooks remain off");
++                return false;
++            }
++            if (mode == GameMode::Offline && SehReadPlayerPed(playerPed_) == 1) {
++                if (++stable == 11) {  // Two continuous seconds past initial player creation.
++                    SHVI_LOG("gta6: LARP story player ready after %llu ms", GetTickCount64() - start);
++                    return true;
++                }
++            } else {
++                stable = 0;
++            }
++            Sleep(200);
++        }
++    }
++
+     void InstallHudText(const scan::Report& r) {
+         namespace hud = gta6::hud;
+         hudObjectiveSet_ = FindViNative({"UILOG_SET_CACHED_OBJECTIVE", "_0xBB8C275AF34A2E1E"});
+@@ -2605,7 +2636,7 @@ private:
+
+     // Reads the operand keys back from the image and compares them with the
+     // ones vi_script.h was written against; installs the script inventory.
+-    void ResolveScriptRuntime(const scan::Report& r, const HostInfo& host, const pe::Module& exe) {
++    void ResolveScriptRuntime(const scan::Report& r, const HostInfo& host, const pe::Module& exe, bool minimalHooks) {
+         namespace sc = gta6::script;
+         std::uintptr_t keyA = r.Get(target::kOperandKeyA), mul = r.Get(target::kOperandMul);
+         if (keyA && mul) {
+@@ -2632,8 +2663,12 @@ private:
+         if (build_ == 1794606036u) {
+             g_heaps.imageBase = exe.image.begin;
+             g_ownerCheckBase = exe.image.begin;
+-            SHVI_LOG("gta6: entity update job wait bounded on plugin ticks: %s",
+-                     InstallJobWaitHook(exe.image.begin + 0x542C600) ? "yes" : "NO (hook failed)");
++            if (minimalHooks) {
++                SHVI_LOG("gta6: entity update job wait hook skipped (shvi\\minimal_hooks.on)");
++            } else {
++                SHVI_LOG("gta6: entity update job wait bounded on plugin ticks: %s",
++                         InstallJobWaitHook(exe.image.begin + 0x542C600) ? "yes" : "NO (hook failed)");
++            }
+             // Default heap 2: the pooled types the async creators allocate have regions in heaps 1 and 2, and
+             // heap 1 crashed the game in run 17; ped and object creation completed under heap 2 (2026-11-26).
+             if (int n = std::atoi(ReadSmallFile(host.shviDir + L"\\move_putoff_test.txt").c_str()); n > 0) {
+@@ -2650,7 +2685,10 @@ private:
+             SHVI_LOG("gta6: script heap for script_function_call: %s", g_heaps.mode == -2 ? "unchanged (log only)"
+                                                                        : g_heaps.mode == -1 ? "auto" : "fixed index");
+         }
+-        bool inventory = InstallLinkHook(link);
++        bool inventory = minimalHooks ? false : InstallLinkHook(link);
++        if (minimalHooks) {
++            SHVI_LOG("gta6: script_program_link hook skipped (shvi\\minimal_hooks.on)");
++        }
+         bool threadCheck = InstallCallHook(r.Get(target::kScriptCall));
+         SHVI_LOG("gta6: thread layout check on script_call %s", threadCheck ? "on" : "off");
+         SHVI_LOG("gta6: script runtime: link %p (inventory %s), builtin types %p, native base global %p, "

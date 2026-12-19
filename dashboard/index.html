@@ -6,11 +6,7 @@
   <title>LootGoblin Tracker · Leonida</title>
   <link rel="icon" type="image/x-icon" href="favicon.ico" />
   <link rel="icon" type="image/png" sizes="128x128" href="goblin-icon.png" />
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    crossorigin=""
-  />
+  <link rel="stylesheet" href="lib/leaflet-1.9.4/leaflet.css" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="collection.css" />
 </head>
@@ -24,7 +20,7 @@
         <button type="button" class="mode-btn active" data-overlay-mode="companion" data-i18n="mode_companion">Companion</button>
         <button type="button" class="mode-btn" data-overlay-mode="native" data-i18n="mode_native">Native</button>
       </div>
-      <button type="button" class="btn btn-sm" id="btn-overlay-sync-filters" data-i18n="sync_native_filters" aria-pressed="false" title="Mirror active map filters to Native 3D Map Overlay" hidden>Sync Filters</button>
+      <button type="button" class="btn btn-sm" id="btn-overlay-sync-filters" data-i18n="sync_native_filters" title="Mirror active map filters to Native 3D Map Overlay" hidden>Sync Filters</button>
       <div class="overall-progress" title="Overall 100% Completion">
         <div class="overall-label">
           <span data-i18n="progress_100">100% Progress</span>
@@ -59,13 +55,13 @@
         <button class="btn btn-sm" id="btn-lang-toggle" title="Switch language EN / RU">EN</button>
         <button type="button" class="btn btn-sm btn-update-pill hidden" id="btn-app-update" data-i18n="btn_app_update" hidden>⬆ Update</button>
         <button type="button" class="btn btn-sm btn-warn-pill hidden" id="btn-plugin-reinstall" data-i18n="btn_plugin_reinstall" hidden>⚠ Reinstall Plugin</button>
+        <button type="button" class="btn btn-sm" id="btn-open-guide" data-i18n="btn_guide" title="Open interactive quick start guide">📖 Guide</button>
         <button type="button" class="btn btn-sm" id="btn-open-settings" data-i18n="btn_settings" title="Updates, Beta Channel, Notifications &amp; Overlay URLs">🎛 Settings</button>
         <button class="btn btn-sm btn-accent" id="btn-vodka-setup" data-i18n="btn_setup" title="VODKA &amp; LARPCity Setup, Plugin Installer &amp; Diagnostics">⚙ Setup</button>
         <details class="tool-menu" id="app-tools">
           <summary data-i18n="more_tools">More</summary>
           <div class="tool-sheet">
             <button class="btn btn-sm" id="btn-whats-new" data-i18n="btn_whats_new" title="View release history and new features">✨ What's New</button>
-            <button type="button" class="btn btn-sm" id="btn-open-guide" data-i18n="btn_guide" title="Open interactive quick start guide">📖 Quick Guide</button>
             <button class="btn btn-sm" id="btn-sound-toggle" title="Toggle discovery sound chime"><span aria-hidden="true">🔊</span> <span data-i18n="sound">Sound</span></button>
             <button class="btn btn-sm" id="btn-mock-toggle" data-i18n="btn_demo" title="Test live telemetry without launching GTA VI">▶ Demo</button>
             <button class="btn btn-sm" id="btn-phone-qr" data-i18n="btn_phone" title="Open live map on phone or tablet over Wi-Fi">📱 Phone</button>
@@ -600,7 +596,7 @@
       <div class="modal-header">
         <div class="wn-title-wrap">
           <h3 id="wn-modal-title" data-i18n="wn_title">✨ What's New</h3>
-          <span class="wn-ver-badge" id="wn-version-badge">v1.6.0-beta.6</span>
+          <span class="wn-ver-badge" id="wn-version-badge">v1.6.0-beta.7</span>
         </div>
         <button class="btn-icon" id="btn-wn-close" aria-label="Close">×</button>
       </div>
@@ -657,19 +653,40 @@
     </div>
   </div>
 
+  <!-- Native Mode Minimap Tip Modal -->
+  <div class="modal-backdrop hidden" id="native-minimap-tip-modal" role="dialog" aria-modal="true" aria-labelledby="native-tip-title">
+    <div class="modal-card" style="max-width: 460px;">
+      <div class="modal-header">
+        <h3 id="native-tip-title" data-i18n="native_tip_title">Native Mode — Minimap Tip</h3>
+        <button type="button" class="btn-icon" id="btn-native-tip-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <p data-i18n="native_tip_body" style="margin: 0 0 14px; line-height: 1.5;"></p>
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.88rem;color:var(--text-muted);cursor:pointer;">
+          <input type="checkbox" id="native-tip-dont-show" />
+          <span data-i18n="native_tip_dont_show">Don't show again</span>
+        </label>
+      </div>
+      <div class="modal-footer fp-footer">
+        <span></span>
+        <div class="fp-footer-right">
+          <button type="button" class="btn btn-sm btn-accent" id="btn-native-tip-ok" data-i18n="wn_ack">Got it</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Live Toast Notifications -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script
-    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-    crossorigin=""
-  ></script>
+  <script src="lib/leaflet-1.9.4/leaflet.js"></script>
   <script src="db.js"></script>
   <script src="i18n.js"></script>
   <script src="icons.js"></script>
   <script type="module" src="hd_map_layer.js"></script>
   <script src="collection.js"></script>
   <script src="app.js"></script>
+  <script src="lib/qrcode-generator-1.4.4/qrcode.js"></script>
   <script src="vodka_ui.js"></script>
 </body>
 </html>

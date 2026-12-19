@@ -65,6 +65,7 @@
     progressMap: new Map(), // itemKey -> record
 
     activeCategories: new Set(['landmarks', 'businesses', 'activities']),
+    subcatToCatIds: new Map(),
     activeTab: 'collectibles',
     searchQuery: '',
     statusFilter: 'all',
@@ -134,14 +135,34 @@
     return (h >>> 0).toString(16).padStart(8, '0');
   }
 
+  const notices = [];
   function showToast(message) {
     const container = document.getElementById('toast-container');
     if (!container) return;
-    const el = document.createElement('div');
-    el.className = 'toast';
-    el.textContent = message;
-    container.appendChild(el);
-    setTimeout(() => el.remove(), 4200);
+    const visible = [...container.children].find(el => el.dataset.message === message);
+    const queued = notices.find(item => item.message === message);
+    if (visible) {
+      visible.dataset.count = String(Number(visible.dataset.count) + 1);
+      visible.textContent = message + ' ×' + visible.dataset.count;
+      return;
+    }
+    if (queued) { queued.count++; return; }
+    if (notices.length >= 6) notices.shift();
+    notices.push({message, count:1});
+    function drain() {
+      const limit = window.innerWidth <= 640 ? 1 : 3;
+      while (container.childElementCount < limit && notices.length) {
+        const el = document.createElement('div');
+        el.className = 'toast';
+        const item = notices.shift();
+        el.dataset.message = item.message;
+        el.dataset.count = String(item.count);
+        el.textContent = item.message + (item.count > 1 ? ' ×' + item.count : '');
+        container.appendChild(el);
+        setTimeout(() => { el.remove(); drain(); }, 3200);
+      }
+    }
+    drain();
   }
 
   async function fetchJsonSafe(url) {
@@ -558,6 +579,7 @@
       const byId = state.progressMap.get(makeItemKey(mCat,normalizeHash(m.gameHash)));
       if (byId) return !!byId.collected;
     }
+    if (state.progressMap.get(mk)?.source === 'manual') return state.progressMap.get(mk).collected;
     if (state.progressMap.get(mk)?.collected) return true;
     if (m.gameHash) {
       const gh = normalizeHash(m.gameHash);
@@ -2847,6 +2869,74 @@
     tbody.appendChild(frag);
   }
 
+  const manualPins = new Map();
+  let manualQueue = Promise.resolve();
+  function manualContext() {
+    return { profile: window.VodkaDB.getActiveProfileId(), slot: state.slotId || null, gameSync: state.gameSync };
+  }
+  function manualWarning() {
+    showToast(window.LootI18n?.getLang() === 'ru' ? 'Не удалось синхронизировать отметки' : 'Could not sync map marks');
+  }
+  function manualRequest(endpoint, payload) {
+    const run = manualQueue.then(async () => {
+      const res = await fetch('/api/overlay/' + endpoint, {
+        method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error('Manual progress HTTP ' + res.status);
+      return res.json();
+    });
+    manualQueue = run.catch(manualWarning);
+    return run;
+  }
+  function indexManualPins() {
+    manualPins.clear();
+    for (const pin of state.markers) {
+      if (!pin.id || pin.custom) continue;
+      for (const hash of [pin.id, pin.gameHash]) {
+        if (!hash) continue;
+        for (const cat of [pin.category || 'landmarks', getPinCatalogCategory(pin)]) {
+          manualPins.set(makeItemKey(cat, hash), pin);
+        }
+      }
+    }
+  }
+  function applyManualMarks(marks) {
+    for (const [itemKey, pin] of manualPins) {
+      const id = normalizeHash(pin.id), gh = normalizeHash(pin.gameHash);
+      const value = marks[gh] ?? marks[id];
+      if (typeof value !== 'boolean') continue;
+      const split = itemKey.indexOf(':');
+      state.progressMap.set(itemKey, {
+        itemKey, category:itemKey.slice(0,split), item_hash:itemKey.slice(split+1),
+        item_name:pin.name, collected:value, source:'manual', slotId:state.gameSync ? state.slotId : 'offline', updatedAt:Date.now()
+      });
+    }
+  }
+  async function syncManualScope(slot, reset = false) {
+    if (!localDashboard) return true;
+    const context = {...manualContext(), slot:slot || null};
+    const seed = Object.create(null), seedTimes = Object.create(null);
+    const entries = [...state.progressMap.values()].filter(r=>r.source === 'manual' && manualPins.has(r.itemKey))
+      .sort((a,b)=>a.updatedAt-b.updatedAt);
+    for (const row of entries) {
+      if ((row.slotId || null) === (context.gameSync ? context.slot : 'offline')) {
+        const pin = manualPins.get(row.itemKey);
+        seed[normalizeHash(pin.id)] = row.collected;
+        seedTimes[normalizeHash(pin.id)] = row.updatedAt;
+      }
+    }
+    try {
+      const data = await manualRequest('manual', {...context,seed,seedTimes,reset});
+      if (data.profile !== window.VodkaDB.getActiveProfileId()) return false;
+      state.slotId = data.slot;
+      for (const row of entries) {
+        if (state.progressMap.get(row.itemKey) === row) state.progressMap.delete(row.itemKey);
+      }
+      applyManualMarks(data.marks);
+      return true;
+    } catch { return false; }
+  }
+
   async function toggleItemProgress(item, collected, source = 'manual', pos = null) {
     const itemKey = makeItemKey(item.category, item.hash);
     const record = {
@@ -2856,11 +2946,15 @@
       item_name: item.name,
       collected: Boolean(collected),
       source,
-      slotId: state.slotId,
+      slotId: source === 'manual' && !state.gameSync ? 'offline' : state.slotId,
       pos,
       updatedAt: Date.now()
     };
     state.progressMap.set(itemKey, record);
+    if (source === 'manual' && localDashboard && manualPins.has(itemKey)) {
+      const pin = manualPins.get(itemKey);
+      manualRequest('pin-toggle', {...manualContext(), id:pin.id, found:record.collected});
+    }
     const toPersist = [record];
     let touchedPin = false;
     // Standout locations share one logical record, including manual corrections.
@@ -3042,7 +3136,7 @@
       ? `ws://${WS_HOST}:${state.wsPort}`
       : WS_URL;
     try {
-      state.ws = new WebSocket(wsTarget);
+      state.ws = new WebSocket(wsTarget + '/?role=dashboard');
     } catch (_err) {
       scheduleWsReconnect();
       return;
@@ -3103,26 +3197,19 @@
         applyActiveWaypoint(msg.waypoint || null);
       } else if (msg.type === 'overlay_mode' && typeof state.syncOverlayModeUI === 'function') {
         state.syncOverlayModeUI(msg.mode);
-      } else if (msg.type === 'overlay_config' && msg.config && typeof state.syncOverlayConfigUI === 'function') {
-        state.syncOverlayConfigUI(msg.config);
       } else if (msg.type === 'overlay_blips_ack') {
         state.nativeBlipsActive = Number(msg.active) || 0;
         const nBtn = document.querySelector('#overlay-mode-switcher [data-overlay-mode="native"]');
         if (nBtn) nBtn.title = `3D Map Overlay + ${state.nativeBlipsActive} minimap blips`;
       } else if (msg.type === 'overlay_manual_toggle' && msg.id) {
-        const targetId = String(msg.id).toLowerCase();
-        const pin = state.markers.find((m) => String(m.id || '').toLowerCase() === targetId);
-        if (pin) {
-          const cat = pin.category || 'landmarks';
-          const nowFound = Boolean(msg.found);
-          toggleItemProgress({ category: cat, hash: normalizeHash(pin.id || pin.name), name: pin.name }, nowFound, 'manual', null);
-          const gh = normalizeHash(pin.gameHash);
-          if (gh) toggleItemProgress({ category: cat, hash: gh, name: pin.name }, nowFound, 'manual', null);
-          renderMarkers();
-          updateTabCounts();
-          renderThresholdsAndOverall();
-          renderCatalogTable(false);
-        }
+        if (!localDashboard || msg.profile !== window.VodkaDB.getActiveProfileId() ||
+            (msg.slot || null) !== (state.slotId || null)) return;
+        applyManualMarks({[normalizeHash(msg.id)]:msg.found, [normalizeHash(msg.key)]:msg.found});
+        renderMarkers();
+        updateTabCounts();
+        renderThresholdsAndOverall();
+        renderCatalogTable(false);
+        state.refreshSidebarCounts?.();
       } else if (msg.type === 'waypoint_ack') {
         if (msg.action === 'set') {
           showToast(msg.ok && msg.waypoint_active
@@ -3277,6 +3364,37 @@
     return 'lootgoblin_filters_v1:' + window.VodkaDB.getActiveProfileId();
   }
 
+  function getExpandedOverlayCategories() {
+    const out = new Set();
+    if (!state.activeSubcats) return [];
+    for (const raw of state.activeSubcats) {
+      const k = String(raw || '').trim().toLowerCase();
+      if (!k) continue;
+      out.add(k);
+      const extra = state.subcatToCatIds instanceof Map ? state.subcatToCatIds.get(k) : null;
+      if (Array.isArray(extra)) {
+        for (const cid of extra) {
+          const c = String(cid || '').trim().toLowerCase();
+          if (c) out.add(c);
+        }
+      }
+      if (k === 'weapons') out.add('unique-weapons');
+      if (k === 'style-magazines') out.add('tattoo-magazines');
+      if (k === 'kenton') out.add('treasures');
+      if (k === 'gangs') out.add('gang-operations');
+    }
+    return [...out].sort();
+  }
+
+  async function pushOverlayFiltersToServer() {
+    const res = await fetch('/api/overlay/config', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({syncFilters:true, activeCategories:getExpandedOverlayCategories(),
+        hideFound:Boolean(state.hideFound)})
+    });
+    if (!res.ok || !(await res.json()).ok) throw new Error('Filter sync failed');
+  }
+
   function saveFilters(custom = false) {
     if (!state.activeSubcats || !state.defaultSubcats) return;
     if (custom) document.querySelector('#filter-presets .active')?.classList.remove('active');
@@ -3295,17 +3413,6 @@
       localStorage.setItem(filterStorageKey(), JSON.stringify(filters));
     } catch {
       showToast('Could not save filter preferences');
-    }
-    if (state.overlaySyncFilters && ['localhost', '127.0.0.1'].includes(window.location.hostname)) {
-      fetch('/api/overlay/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          syncFilters: true,
-          activeCategories: [...state.activeSubcats],
-          hideFound: Boolean(state.hideFound),
-        }),
-      }).catch(() => {});
     }
   }
 
@@ -3403,7 +3510,8 @@
         }
         const latestServer = (await fetchJsonSafe('/api/progress')) || state.lastServerProgress;
         if (current !== revision) return;
-        if (state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify({type:'get_state'}));
+        await syncManualScope(latestServer?.slotId);
+        if (current !== revision) return;
         if (typeof applyServerProgressFn === 'function' && latestServer) {
           applyServerProgressFn(latestServer, { persist: false });
         }
@@ -3418,6 +3526,7 @@
       } finally {
         if (current === revision) {
           state.switchingProfile = false;
+          if (state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify({type:'get_state'}));
           select.removeAttribute('aria-busy');
         }
       }
@@ -3455,6 +3564,7 @@
         if (!window.confirm('Reset all manual checkmarks for the active profile? Auto-detected game and save progress will be kept.')) {
           return;
         }
+        if (!await syncManualScope(state.slotId,true)) return;
         await window.VodkaDB.clearManualProgress();
         await reloadActiveProfile();
         showToast('Manual marks cleared (auto-detected progress preserved)');
@@ -3909,6 +4019,13 @@
 
     let statusTimer = null;
     let healthTimer = null;
+    let isSelfUpdating = false;
+
+    window.addEventListener('pagehide', () => {
+      if (localDashboard && !isSelfUpdating && navigator.sendBeacon) {
+        navigator.sendBeacon('/api/app/window-closed', '{}');
+      }
+    });
 
     const closeModal = () => {
       if (modal) modal.classList.add('hidden');
@@ -3958,8 +4075,15 @@
             if (sawDown || (h && curTarget && h.version === curTarget) || Date.now() - started > 4000) {
               clearInterval(healthTimer);
               healthTimer = null;
-              if (statusTxt) statusTxt.textContent = 'Updated! Reloading dashboard…';
-              window.location.reload();
+              if (statusTxt) {
+                statusTxt.textContent = (window.LootI18n?.getLang() === 'ru')
+                  ? 'Обновлено! Закрываем старое окно…'
+                  : 'Updated! Closing old window…';
+              }
+              window.close();
+              setTimeout(() => {
+                if (!window.closed) window.location.reload();
+              }, 500);
             }
           } else {
             sawDown = true;
@@ -3995,7 +4119,9 @@
         if (!res.ok || !data.ok) {
           throw new Error(data.error || `HTTP ${res.status}`);
         }
+        isSelfUpdating = true;
       } catch (err) {
+        isSelfUpdating = false;
         installBtn.disabled = false;
         if (errEl) {
           errEl.textContent = err && err.message ? err.message : 'Failed to start update.';
@@ -4025,6 +4151,7 @@
           if (st.state === 'restarting') {
             waitForServerRestart();
           } else if (st.state === 'error') {
+            isSelfUpdating = false;
             clearInterval(statusTimer);
             statusTimer = null;
             installBtn.disabled = false;
@@ -4334,12 +4461,12 @@
       bulletsEn: [
         'In-app updater verifies SHA-256 locally and preserves your configs.',
         'Turn on Beta Update Notifications to receive v1.x.0-beta.N releases.',
-        'Reopen this tour anytime via More → Quick Guide.',
+        'Reopen this tour anytime via the topbar “📖 Guide” button.',
       ],
       bulletsRu: [
         'Локальное автообновление проверяет SHA-256 и сохраняет ваши настройки.',
         'Включите «Бета-обновления», чтобы получать сборки v1.x.0-beta.N.',
-        'Вернуться к этому гайду можно через «Ещё → Гайд».',
+        'Вернуться к этому гайду можно кнопкой «📖 Гайд» в верхней панели.',
       ],
     },
   ];
@@ -4984,8 +5111,12 @@
       ];
 
       const catIdToItemSpec = new Map();
+      state.subcatToCatIds = new Map();
       for (const sec of GTA6MAP_SECTIONS) {
         for (const item of sec.items) {
+          if (item.key && Array.isArray(item.catIds)) {
+            state.subcatToCatIds.set(String(item.key).toLowerCase(), item.catIds.map((c) => String(c).toLowerCase()));
+          }
           for (const cid of item.catIds) {
             catIdToItemSpec.set(cid, { sec, item });
           }
@@ -5326,6 +5457,17 @@
             foundBySubcat.set(sk, cnt);
           }
         }
+        const epCounts = state.lastServerProgress?.extendedProgress;
+        if (epCounts) {
+          const muralsCnt = Number(epCounts.muralsFoundCount);
+          if (Number.isFinite(muralsCnt) && muralsCnt > (foundBySubcat.get('murals') || 0)) {
+            foundBySubcat.set('murals', muralsCnt);
+          }
+          const bottlesCnt = Number(epCounts.bottlesFoundCount);
+          if (Number.isFinite(bottlesCnt) && bottlesCnt > (foundBySubcat.get('bottles') || 0)) {
+            foundBySubcat.set('bottles', bottlesCnt);
+          }
+        }
 
         const eyeSvg = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
 
@@ -5636,7 +5778,8 @@
       mergeItems(items);
     };
 
-    state.restoreSnapshot = sp => {
+    state.restoreSnapshot = async sp => {
+      if ((sp.slotId || null) !== (state.slotId || null) && !await syncManualScope(sp.slotId)) return;
       applyServerProgress(sp);
       updateCatalogSubcatDropdown();
       updateTabCounts();
@@ -5870,6 +6013,8 @@
         sub:row.group, countsFor100:false});
     }
 
+    indexManualPins();
+    await syncManualScope(serverProgress?.slotId);
     applyServerProgress(serverProgress, { persist: true });
     for (const item of state.catalog.collectibles) bindCollectible(item);
 
@@ -5992,15 +6137,7 @@
 
     const modeBtns = Array.from(document.querySelectorAll('#overlay-mode-switcher .mode-btn'));
     const syncFiltersBtn = document.getElementById('btn-overlay-sync-filters');
-    const syncOverlayConfigUI = (cfg) => {
-      if (!cfg) return;
-      state.overlaySyncFilters = Boolean(cfg.syncFilters);
-      if (syncFiltersBtn) {
-        syncFiltersBtn.classList.toggle('active', state.overlaySyncFilters);
-        syncFiltersBtn.setAttribute('aria-pressed', String(state.overlaySyncFilters));
-      }
-    };
-    state.syncOverlayConfigUI = syncOverlayConfigUI;
+    if (!localDashboard) document.getElementById('overlay-mode-switcher').hidden = true;
     const syncOverlayModeUI = (mode) => {
       const m = mode === 'native' ? 'native' : 'companion';
       state.overlayMode = m;
@@ -6009,30 +6146,27 @@
         b.setAttribute('aria-pressed', String(b.dataset.overlayMode === m));
       }
       if (syncFiltersBtn) {
-        syncFiltersBtn.hidden = (m !== 'native');
+        syncFiltersBtn.hidden = !localDashboard || m !== 'native';
       }
     };
     state.syncOverlayModeUI = syncOverlayModeUI;
     if (syncFiltersBtn) {
+      let syncFeedbackTimer = null;
       syncFiltersBtn.addEventListener('click', async () => {
-        state.overlaySyncFilters = !state.overlaySyncFilters;
-        syncFiltersBtn.classList.toggle('active', state.overlaySyncFilters);
-        syncFiltersBtn.setAttribute('aria-pressed', String(state.overlaySyncFilters));
-        if (['localhost', '127.0.0.1'].includes(window.location.hostname)) {
-          try {
-            await fetch('/api/overlay/config', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                syncFilters: state.overlaySyncFilters,
-                activeCategories: state.overlaySyncFilters && state.activeSubcats ? [...state.activeSubcats] : [],
-                hideFound: Boolean(state.hideFound),
-              }),
-            });
-          } catch {
-            // ignore offline error
-          }
-        }
+        syncFiltersBtn.disabled = true;
+        let ok = false;
+        try { await pushOverlayFiltersToServer(); ok = true; }
+        catch { /* The button reports failure and remains retryable. */ }
+        finally { syncFiltersBtn.disabled = false; }
+        const isRu = window.LootI18n && window.LootI18n.getLang() === 'ru';
+        syncFiltersBtn.textContent = ok ? (isRu ? '✓ Синхронизировано' : '✓ Synced')
+          : (isRu ? 'Ошибка · повторить' : 'Failed · retry');
+        if (syncFeedbackTimer) clearTimeout(syncFeedbackTimer);
+        syncFeedbackTimer = setTimeout(() => {
+          syncFeedbackTimer = null;
+          const label = window.LootI18n ? window.LootI18n.t('sync_native_filters') : 'Sync Filters';
+          syncFiltersBtn.textContent = label || (isRu ? 'Фильтры в игру' : 'Sync Filters');
+        }, 1200);
       });
     }
     if (modeBtns.length) {
@@ -6041,7 +6175,6 @@
         .then((d) => {
           if (d && d.mode) syncOverlayModeUI(d.mode);
           if (d && d.config) {
-            syncOverlayConfigUI(d.config);
             let storedLang = '';
             try {
               storedLang = localStorage.getItem('lootgoblin_lang') || '';
@@ -6060,14 +6193,47 @@
           }
         })
         .catch(() => {});
+      const nativeTipModal = document.getElementById('native-minimap-tip-modal');
+      const nativeTipDontShow = document.getElementById('native-tip-dont-show');
+      const closeNativeTipModal = () => {
+        if (!nativeTipModal) return;
+        if (nativeTipDontShow && nativeTipDontShow.checked) {
+          try {
+            localStorage.setItem('lootgoblin_native_minimap_tip_dismissed', '1');
+          } catch {
+            // ignore storage errors
+          }
+        }
+        nativeTipModal.classList.add('hidden');
+      };
+      if (nativeTipModal) {
+        document.getElementById('btn-native-tip-close')?.addEventListener('click', closeNativeTipModal);
+        document.getElementById('btn-native-tip-ok')?.addEventListener('click', closeNativeTipModal);
+        nativeTipModal.addEventListener('click', (e) => {
+          if (e.target === nativeTipModal) closeNativeTipModal();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && !nativeTipModal.classList.contains('hidden')) {
+            closeNativeTipModal();
+          }
+        });
+      }
       for (const btn of modeBtns) {
         btn.addEventListener('click', async () => {
+          const prevMode = state.overlayMode;
           const next = btn.dataset.overlayMode === 'native' ? 'native' : 'companion';
           syncOverlayModeUI(next);
-          if (next === 'native') {
-            document.getElementById('screen-gallery')?.click();
-          } else if (!standaloneCollection) {
-            document.getElementById('screen-map')?.click();
+          if (next === 'native' && prevMode !== 'native' && nativeTipModal) {
+            let dismissed = false;
+            try {
+              dismissed = localStorage.getItem('lootgoblin_native_minimap_tip_dismissed') === '1';
+            } catch {
+              dismissed = false;
+            }
+            if (!dismissed) {
+              if (nativeTipDontShow) nativeTipDontShow.checked = false;
+              nativeTipModal.classList.remove('hidden');
+            }
           }
           try {
             await fetch('/api/overlay/mode', {

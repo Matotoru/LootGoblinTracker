@@ -8,6 +8,9 @@ const LOCS_PATH = path.join(REPO_ROOT, 'vendor', 'gta6-weapons-data', 'locations
 const OUT_PATH = path.join(REPO_ROOT, 'vendor', 'gta6-weapons-data', 'extra_pois.json');
 const SHOT_BASE = 'https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/';
 
+// Confirmed container positions from LARP object_already_looted reports.
+const verifiedContainers = new Map(Object.entries(require('./verified_containers.json')));
+
 function toWorld(x, y) {
   return {
     wx: Number(((x - 512) * 32).toFixed(2)),
@@ -66,7 +69,7 @@ for (const l of locs) {
   if (!Number.isFinite(l.x) || !Number.isFinite(l.y)) continue;
   const cls = classifyExtra(l);
   if (!cls) continue;
-  const { wx, wy } = toWorld(l.x, l.y);
+  const position = verifiedContainers.get(l.id) || toWorld(l.x, l.y);
   counts[cls.subcat] = (counts[cls.subcat] || 0) + 1;
   extras.push({
     id: l.id || `${cls.subcat}_${extras.length}`,
@@ -77,11 +80,19 @@ for (const l of locs) {
     desc: l.description || '',
     region: l.area || l.region || '',
     screenshotUrl: l.screenshot ? SHOT_BASE + String(l.screenshot).replace(/^\/+/, '') : '',
-    wx,
-    wy,
+    ...position,
   });
 }
 
-fs.writeFileSync(OUT_PATH, JSON.stringify(extras), 'utf8');
+if (fs.existsSync(OUT_PATH)) {
+  const prior = JSON.parse(fs.readFileSync(OUT_PATH, 'utf8'));
+  const ids = new Set(extras.map(item => item.id));
+  const missing = prior.filter(item => !ids.has(item.id));
+  if (missing.length || extras.length < prior.length) {
+    throw new Error('Incomplete POI input. Refusing to replace catalog. Missing IDs: ' + missing.length);
+  }
+}
+fs.writeFileSync(OUT_PATH + '.tmp', JSON.stringify(extras), 'utf8');
+fs.renameSync(OUT_PATH + '.tmp', OUT_PATH);
 console.log('Generated extra_pois.json:', extras.length, 'items');
 console.log(counts);

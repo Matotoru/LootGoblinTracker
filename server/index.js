@@ -54,7 +54,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.6.0-beta.6';
+const APP_VERSION = '1.6.0-beta.7';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -269,6 +269,7 @@ function createServer(options = {}) {
     clusterEnabled: true,
     syncDelayMs: -1,
     minimapBlips: false,
+    showMinimapIcons: true,
     syncFilters: false,
     activeCategories: [],
     lowGpuMode: false,
@@ -316,6 +317,7 @@ function createServer(options = {}) {
       clusterEnabled: typeof src.clusterEnabled === 'boolean' ? src.clusterEnabled : DEFAULT_OVERLAY_CONFIG.clusterEnabled,
       syncDelayMs,
       minimapBlips: typeof src.minimapBlips === 'boolean' ? src.minimapBlips : DEFAULT_OVERLAY_CONFIG.minimapBlips,
+      showMinimapIcons: typeof src.showMinimapIcons === 'boolean' ? src.showMinimapIcons : DEFAULT_OVERLAY_CONFIG.showMinimapIcons,
       syncFilters: typeof src.syncFilters === 'boolean' ? src.syncFilters : DEFAULT_OVERLAY_CONFIG.syncFilters,
       activeCategories,
       lowGpuMode: typeof src.lowGpuMode === 'boolean' ? src.lowGpuMode : DEFAULT_OVERLAY_CONFIG.lowGpuMode,
@@ -338,6 +340,40 @@ function createServer(options = {}) {
     cachedFullOverlayPinsPayload = null;
   }
   const sseClients = new Set();
+  const exitOnWindowClose = options.exitOnWindowClose !== undefined
+    ? Boolean(options.exitOnWindowClose)
+    : (process.argv.includes('--exit-on-close') || process.env.LOOTGOBLIN_EXIT_ON_CLOSE === '1');
+  const exitOnCloseGraceMs = Number.isFinite(options.exitOnCloseGraceMs)
+    ? Math.max(50, options.exitOnCloseGraceMs)
+    : 4000;
+  const localSockets = new WeakSet();
+  const localDashboardSockets = new Set();
+  let hadLocalDashboardClient = false;
+  let windowCloseExitTimer = null;
+
+  function cancelExitOnWindowClose() {
+    if (windowCloseExitTimer) {
+      clearTimeout(windowCloseExitTimer);
+      windowCloseExitTimer = null;
+    }
+  }
+
+  function scheduleExitOnWindowClose(delayMs = exitOnCloseGraceMs) {
+    if (!exitOnWindowClose) return;
+    cancelExitOnWindowClose();
+    windowCloseExitTimer = setTimeout(() => {
+      windowCloseExitTimer = null;
+      const st = selfUpdater.getStatus();
+      if (st && st.state !== 'idle' && st.state !== 'error') return;
+      if (localDashboardSockets.size > 0) return;
+      if (typeof options.onWindowCloseExit === 'function') {
+        options.onWindowCloseExit();
+      } else {
+        stop().finally(() => process.exit(0));
+      }
+    }, delayMs);
+    windowCloseExitTimer.unref?.();
+  }
 
   let overlayAtlasCatMap = {};
   try {
@@ -476,15 +512,24 @@ function createServer(options = {}) {
     }
     return overlayCatalogCache;
   }
+  const manual = require('./manual_progress').createManualProgress(
+    options.configPath ? path.dirname(options.configPath) : __dirname);
+  const pinKey = pin => normHex8(pin.gh || pin.id);
   const liveActionPath = options.liveActionProgressPath ||
     path.join(options.configPath ? path.dirname(options.configPath) : __dirname, 'live-action-progress.json');
   function loadLiveActionStore() {
     try {
       if (!fs.existsSync(liveActionPath)) return {};
       const parsed = JSON.parse(fs.readFileSync(liveActionPath, 'utf8'));
-      return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch {
-      return {};
+      const record = value => value && typeof value === 'object' && !Array.isArray(value);
+      if (!record(parsed) || Object.values(parsed).some(slot =>
+          !record(slot) || Object.values(slot).some(item => !record(item)))) {
+        throw new Error('Invalid live progress format');
+      }
+      return parsed;
+    } catch (error) {
+      console.error('[live] Cannot read progress. Original file preserved.', error.message);
+      return null;
     }
   }
   function saveLiveActionStore(store) {
@@ -493,8 +538,8 @@ function createServer(options = {}) {
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(`${liveActionPath}.tmp`, JSON.stringify(store));
       fs.renameSync(`${liveActionPath}.tmp`, liveActionPath);
-    } catch {
-      // ignore write errors in read-only test environments
+    } catch (error) {
+      console.error('[live] Progress is only available in memory.', error.message);
     }
   }
   function persistLiveActionEntry(slotKey, entry) {
@@ -502,7 +547,8 @@ function createServer(options = {}) {
     const pinKey = String(entry?.pinId || entry?.hash || '').trim().toLowerCase();
     if (!pinKey) return;
     const store = loadLiveActionStore();
-    if (!store[key] || typeof store[key] !== 'object') store[key] = {};
+    if (!store) return;
+    if (!Object.hasOwn(store,key) || typeof store[key] !== 'object') store[key] = {};
     store[key][pinKey] = {
       id: entry.pinId || entry.hash,
       pinId: entry.pinId || entry.hash,
@@ -516,7 +562,7 @@ function createServer(options = {}) {
   function restoreLiveActionSlot(slotKey) {
     const key = String(slotKey || 'default');
     const store = loadLiveActionStore();
-    const saved = store[key];
+    const saved = store?.[key];
     if (!saved || typeof saved !== 'object') return;
     let dirty = false;
     for (const [pinKey, rec] of Object.entries(saved)) {
@@ -568,7 +614,20 @@ function createServer(options = {}) {
   const bindHost = options.bindHost || host;
   let wss = null;
   function attachWssHandlers(wsServer) {
-    wsServer.on('connection', (ws) => {
+    wsServer.on('connection', (ws, req) => {
+      const remoteIp = String(req?.socket?.remoteAddress || '').replace(/^::ffff:/, '');
+      const isLocalWs = isLoopback(remoteIp);
+      if (isLocalWs) localSockets.add(ws);
+      if (isLocalWs && new URLSearchParams((req.url || '').split('?')[1]).get('role') === 'dashboard') {
+        localDashboardSockets.add(ws);
+        hadLocalDashboardClient = true;
+        cancelExitOnWindowClose();
+      }
+      ws.on('close', () => {
+        if (localDashboardSockets.delete(ws) && exitOnWindowClose && hadLocalDashboardClient && localDashboardSockets.size === 0) {
+          scheduleExitOnWindowClose();
+        }
+      });
       ws.on('error', () => ws.terminate());
       ws.on('message', (data) => {
         let msg;
@@ -624,6 +683,7 @@ function createServer(options = {}) {
     const encoded = JSON.stringify(payload);
     if (wss) {
       for (const client of wss.clients) {
+        if (payload.type === 'overlay_manual_toggle' && !localSockets.has(client)) continue;
         if (client.readyState === WebSocket.OPEN) {
           try {
             client.send(encoded);
@@ -640,14 +700,16 @@ function createServer(options = {}) {
         payload.type === 'overlay_mode' ||
         payload.type === 'overlay_config' ||
         payload.type === 'overlay_blips_ack' ||
-        payload.type === 'overlay_manual_toggle' ||
         payload.type === 'overlay_pins_delta' ||
         payload.type === 'waypoint_updated' ||
         payload.type === 'map_open'
       ) {
         broadcastSse(payload.type, payload);
       } else if (payload.type === 'progress_update') {
-        if (Array.isArray(payload.items) && payload.items.length > 0 && payload.items.length <= 10) {
+        if (!manual.gameSync) return;
+        if (Object.keys(manual.current(saveWatcher.slotId)).length) {
+          broadcastSse('overlay_pins_refresh', { ts: payload.ts || Date.now() });
+        } else if (Array.isArray(payload.items) && payload.items.length > 0 && payload.items.length <= 10) {
           broadcastSse('overlay_pins_delta', {
             items: payload.items
               .map((it) => ({ id: it.pinId || it.hash || it.item_hash || '', found: it.collected !== false }))
@@ -754,9 +816,11 @@ function createServer(options = {}) {
         ts: Date.now(),
       };
       broadcast(event);
-      const notifEvents = notificationEngine.evaluateNewItems(addedOrUpdated, { source: defaultSource });
-      for (const nev of notifEvents) broadcast(nev);
-      if (overlayMode === 'native') {
+      if (!meta.silentNotification) {
+        const notifEvents = notificationEngine.evaluateNewItems(addedOrUpdated, { source: defaultSource });
+        for (const nev of notifEvents) broadcast(nev);
+      }
+      if (overlayMode === 'native' && overlayConfig.minimapBlips === true) {
         void syncNativeInGameBlips(true);
       }
       return event;
@@ -841,6 +905,9 @@ function createServer(options = {}) {
       if (activeSet.has(cat)) return true;
       if (cat.startsWith('cardset:') && activeSet.has('cards')) return true;
       if (cat === 'treasures' && activeSet.has('kenton')) return true;
+      if (cat === 'unique-weapons' && activeSet.has('weapons')) return true;
+      if (cat === 'tattoo-magazines' && activeSet.has('style-magazines')) return true;
+      if (cat === 'gang-operations' && activeSet.has('gangs')) return true;
       return false;
     }
     return matchesOverlayPreset(cat, cfg.preset);
@@ -871,6 +938,7 @@ function createServer(options = {}) {
     const skunkDone = Boolean(extProg?.skunkApeCompleted);
     const muralsDone = Boolean(extProg?.murals1010Completed);
 
+    const corrections = manual.current(saveWatcher.slotId);
     const pinsList = getOverlayPinsCatalog();
     const out = [];
     for (const m of pinsList) {
@@ -878,13 +946,13 @@ function createServer(options = {}) {
       const gh = normHex8(m.gh || '');
       const mh = normHex8(m.id || '');
       const rawIdLower = m.id ? String(m.id).trim().toLowerCase() : '';
-      const found = Boolean(
+      const found = corrections[pinKey(m)] ?? (manual.gameSync && Boolean(
         (gh && (progressByHash.get(gh)?.collected || extCollectedHashes.has(gh))) ||
         (mh && (progressByHash.get(mh)?.collected || extCollectedHashes.has(mh))) ||
         (rawIdLower && (progressByHash.get(rawIdLower)?.collected || extCollectedIds.has(rawIdLower))) ||
         (skunkDone && cat === 'effigies') ||
         (muralsDone && cat === 'murals')
-      );
+      ));
       if (!isFull && hideFound && found) continue;
       if (!isFull && !matchesOverlayFilters(cat, { preset, syncFilters, activeCategories })) continue;
       if (isFull) {
@@ -893,6 +961,7 @@ function createServer(options = {}) {
           name: m.name || m.id,
           wx: m.wx,
           wy: m.wy,
+          wz: Number.isFinite(m.wz) ? m.wz : 12,
           c: cat,
           ic: classifyOverlayIconKey(cat),
           catId: cat,
@@ -975,6 +1044,7 @@ function createServer(options = {}) {
         const parsed = JSON.parse(fs.readFileSync(catalogFile, 'utf8'));
         if (parsed.ok && ['animals', 'sideMissions', 'story', 'trophies', 'standouts', 'extraCollectibles'].every(k => parsed[k]?.length)) {
           extendedCatalogCache = parsed;
+          invalidateOverlayPinsCache();
           return Promise.resolve(parsed);
         }
       } catch {
@@ -990,7 +1060,10 @@ function createServer(options = {}) {
         }
         try {
           const parsed = JSON.parse(stdout.trim());
-          if (parsed && parsed.ok) extendedCatalogCache = parsed;
+          if (parsed && parsed.ok) {
+            extendedCatalogCache = parsed;
+            invalidateOverlayPinsCache();
+          }
           resolve(parsed);
         } catch (parseErr) {
           resolve({ ok: false, error: parseErr.message, regions: [], challenges: { categories: [], known: [], of: 80 }, trophies: [], animals: [], sideMissions: [] });
@@ -1200,7 +1273,7 @@ function createServer(options = {}) {
         if (rec.pinId) alreadyCollected.add(String(rec.pinId).toLowerCase());
       }
       const hit = liveActionMatcher.matchLiveActionPickup(
-        { x: msg.x, y: msg.y, subcats: msg.subcats, radius: msg.radius },
+        { x: msg.x, y: msg.y, z: msg.z, action: msg.action, subcats: msg.subcats, radius: msg.radius },
         alreadyCollected
       );
       if (hit) {
@@ -1219,14 +1292,20 @@ function createServer(options = {}) {
         };
         recordProgressItems([entry], 'live_action_pickup', {
           localPlugin: sender.address === '127.0.0.1',
+          silentNotification: msg.action === 'object_already_looted',
         });
-        persistLiveActionEntry(saveWatcher.slotId || 'default', entry);
+        if (waitingForSlot()) pendingLive.set(hit.id, entry);
+        else persistLiveActionEntry(saveWatcher.slotId || 'default', entry);
       }
     }
   });
 
   // Read-only VODKA Save Watcher (automatically includes saveDir saved in server/config.json)
   const initialCfg = loadConfig(options.configPath);
+  const pendingLive = new Map();
+  function waitingForSlot() {
+    return enableSaveWatcher && saveWatcher.saveDirs.length > 0 && !saveWatcher.slotId;
+  }
   const initialSaveDirs = options.saveDirs ?? (initialCfg.saveDir ? [initialCfg.saveDir] :
     initialCfg.saveDiscoveryDisabled ? [] : undefined);
   const saveWatcher = new VodkaSaveWatcher({
@@ -1243,10 +1322,14 @@ function createServer(options = {}) {
       hasParsedFirstSave = false;
       invalidateOverlayPinsCache();
       notificationEngine.resetForSlot();
-      restoreLiveActionSlot(saveWatcher.slotId || 'default');
+      if (saveWatcher.slotId) {
+        for (const entry of pendingLive.values()) persistLiveActionEntry(saveWatcher.slotId, entry);
+      }
+      pendingLive.clear();
+      if (!waitingForSlot()) restoreLiveActionSlot(saveWatcher.slotId || 'default');
       broadcastSse('progress_update', { ts: Date.now() });
       broadcast({type: 'state_snapshot', progress: clientProgress()});
-      if (overlayMode === 'native') void syncNativeInGameBlips(true);
+      if (overlayMode === 'native') void syncNativeInGameBlips(false);
     },
     onProgress: (newItems, meta) => {
       recordProgressItems(newItems, 'save_parser', meta);
@@ -1279,11 +1362,11 @@ function createServer(options = {}) {
       invalidateOverlayPinsCache();
       broadcastSse('progress_update', { ts: Date.now() });
       broadcast({type: 'state_snapshot', progress: clientProgress()});
-      if (overlayMode === 'native') void syncNativeInGameBlips(true);
+      if (overlayMode === 'native') void syncNativeInGameBlips(false);
     },
   });
 
-  restoreLiveActionSlot(saveWatcher.slotId || 'default');
+  if (!waitingForSlot()) restoreLiveActionSlot(saveWatcher.slotId || 'default');
 
   // Static file server helper for ../dashboard/
   function serveDashboardStatic(req, res, pathname) {
@@ -1345,6 +1428,20 @@ function createServer(options = {}) {
     if (remote && (pathname.startsWith('/api/vodka/') || pathname.startsWith('/api/app/') ||
         !['GET', 'HEAD'].includes(req.method))) {
       sendJson(res, 403, {error:'Open Setup on the tracker PC.'});
+      return;
+    }
+
+    if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html' || pathname === '/collection')) {
+      cancelExitOnWindowClose();
+    }
+
+    if (req.method === 'POST' && pathname === '/api/app/window-closed') {
+      if (exitOnWindowClose) {
+        hadLocalDashboardClient = true;
+        scheduleExitOnWindowClose(Math.min(exitOnCloseGraceMs, 2500));
+      }
+      res.writeHead(204);
+      res.end();
       return;
     }
 
@@ -2049,14 +2146,15 @@ function createServer(options = {}) {
     if (req.method === 'POST' && pathname === '/api/overlay/config') {
       try {
         const body = await readJsonBody(req);
-        overlayConfig = normalizeOverlayConfig({ ...overlayConfig, ...(body || {}) });
+        const nextConfig = normalizeOverlayConfig({ ...overlayConfig, ...(body || {}) });
         try {
-          saveConfig({ overlayConfig }, options.configPath);
+          saveConfig({ overlayConfig:nextConfig }, options.configPath);
         } catch {
-          // ignore in read-only test dirs
+          return sendJson(res,500,{ok:false,error:'Could not save overlay settings'});
         }
+        overlayConfig = nextConfig;
         broadcast({ type: 'overlay_config', config: overlayConfig, ts: Date.now() });
-        void syncNativeInGameBlips(true);
+        void syncNativeInGameBlips(false);
         sendJson(res, 200, { ok: true, config: overlayConfig });
       } catch (err) {
         sendJson(res, 400, { ok: false, error: err && err.message ? err.message : 'Invalid overlay config' });
@@ -2083,46 +2181,69 @@ function createServer(options = {}) {
       return;
     }
 
-    if (req.method === 'POST' && pathname === '/api/overlay/pin-toggle') {
+    if (req.method === 'POST' && ['/api/overlay/manual', '/api/overlay/pin-toggle'].includes(pathname)) {
       try {
         const body = await readJsonBody(req);
-        const pinIdRaw = String((body && body.id) || '').trim();
-        if (!pinIdRaw) {
-          sendJson(res, 400, { ok: false, error: 'Missing pin id' });
-          return;
+        const context = pathname.endsWith('/manual');
+        if (!body || typeof body !== 'object') return sendJson(res,400,{error:'Invalid request'});
+        await loadExtendedCatalog();
+        const profile = body.profile ?? manual.profile;
+        const slot = saveWatcher.slotId;
+        if (!manual.validProfile(profile)) return sendJson(res, 400, {error:'Invalid profile'});
+        if (('slot' in body && body.slot !== slot) || (!context && (profile !== manual.profile || ('gameSync' in body && body.gameSync !== manual.gameSync)))) {
+          return sendJson(res, 409, {error:'Profile or save changed'});
         }
-        const pinIdLower = pinIdRaw.toLowerCase();
-        const pinsCatalog = getOverlayPinsCatalog();
-        const matched = pinsCatalog.find((p) => String(p.id || '').toLowerCase() === pinIdLower);
-        const gh = matched && matched.gh ? normHex8(matched.gh) : '';
-        const currentlyFound = Boolean(
-          progressByHash.get(pinIdLower)?.collected || (gh && progressByHash.get(gh)?.collected)
-        );
-        const found = body && body.found !== undefined ? Boolean(body.found) : !currentlyFound;
-        if (found) {
-          const entry = {
-            id: matched ? matched.id : pinIdRaw,
-            pinId: matched ? matched.id : pinIdRaw,
-            name: (matched && matched.name) || pinIdRaw,
-            category: 'collectibles',
-            subcat: (matched && matched.c) || '',
-            source: 'manual_overlay',
-            collected: true,
-            ts: Date.now(),
-          };
-          progressByHash.set(pinIdLower, { ...entry, hash: pinIdLower, item_hash: pinIdLower });
-          if (gh) progressByHash.set(gh, { ...entry, hash: gh, item_hash: gh });
+        const sync = context && typeof body.gameSync === 'boolean' ? body.gameSync : manual.gameSync;
+        const catalog = getOverlayPinsCatalog();
+        let result;
+        const marks = Object.assign(Object.create(null), manual.read(profile, slot, sync));
+        if (context) {
+          if (body.reset === true) {
+            manual.save(profile, slot, sync, {}, true);
+          } else {
+            // A browser import may add records after this scope was first opened.
+            let imported = false;
+            if (body.seed && typeof body.seed === 'object') {
+              for (const pin of catalog) {
+                const seedId = Object.hasOwn(body.seed,pinKey(pin)) ? pinKey(pin) : normHex8(pin.id);
+                const value = body.seed[seedId];
+                const resetAt = manual.resetAt(profile);
+                if (resetAt && !(body.seedTimes?.[seedId] > resetAt)) continue;
+                if (typeof value === 'boolean' && !Object.hasOwn(marks,pinKey(pin))) {
+                  marks[pinKey(pin)] = value;
+                  imported = true;
+                }
+              }
+            }
+            if (imported || manual.profile !== profile || sync !== manual.gameSync || !manual.has(profile,slot,sync)) {
+              manual.save(profile, slot, sync, marks);
+            }
+          }
         } else {
-          progressByHash.delete(pinIdLower);
-          if (gh) progressByHash.delete(gh);
+          const id = normHex8(body.id);
+          if (!id || (body.found !== undefined && typeof body.found !== 'boolean')) {
+            return sendJson(res,400,{error:'Invalid pin or state'});
+          }
+          const pin = catalog.find(p => normHex8(p.id) === id) || catalog.find(p => pinKey(p) === id);
+          if (!pin) return sendJson(res,404,{error:'Unknown pin'});
+          const key = pinKey(pin);
+          const found = body.found ?? !buildOverlayPinsList({isFull:true}).find(p=>p.id === pin.id)?.f;
+          marks[key] = found;
+          result = {ok:true,id:pin.id,found};
+          manual.save(profile, slot, sync, marks);
+          broadcast({type:'overlay_manual_toggle', profile, slot, id:pin.id, key, found, ts:Date.now()});
         }
-        broadcast({ type: 'overlay_manual_toggle', id: matched ? matched.id : pinIdRaw, found, ts: Date.now() });
         invalidateOverlayPinsCache();
-        broadcastSse('overlay_pins_delta', { items: [{ id: matched ? matched.id : pinIdRaw, found }], ts: Date.now() });
-        if (overlayMode === 'native') void syncNativeInGameBlips(true);
-        sendJson(res, 200, { ok: true, id: matched ? matched.id : pinIdRaw, found });
+        broadcastSse('overlay_pins_refresh', {ts:Date.now()});
+        if (overlayMode === 'native') void syncNativeInGameBlips(false);
+        if (context) {
+          sendJson(res,200,{ok:true,profile,slot,marks:manual.current(slot)});
+        } else {
+          sendJson(res,200,result);
+        }
       } catch (err) {
-        sendJson(res, 400, { ok: false, error: err && err.message ? err.message : 'Failed to toggle pin' });
+        console.error('[manual] Could not update overlay marks:', err.message);
+        sendJson(res,500,{ok:false,error:'Could not save manual progress'});
       }
       return;
     }
@@ -2226,7 +2347,7 @@ function createServer(options = {}) {
             .then(() => {
               overlayCatalogCache = null;
               broadcastSse('overlay_pins_refresh', { ts: Date.now() });
-              if (overlayMode === 'native') void syncNativeInGameBlips(true);
+              if (overlayMode === 'native') void syncNativeInGameBlips(false);
             })
             .catch(() => {});
           resolve({
@@ -2325,6 +2446,7 @@ function createServer(options = {}) {
   }
 
   async function stop() {
+    cancelExitOnWindowClose();
     if (lastNativeBlipSyncKey || nativeBlipsActive > 0) {
       lastNativeBlipSyncKey = '';
       nativeBlipsActive = 0;

@@ -232,9 +232,10 @@
       urlEl.href = primary;
     }
     if (qrImg) {
-      qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&bgcolor=0b0e17&color=00f0ff&data=${encodeURIComponent(
-        primary
-      )}`;
+      const qr = window.qrcode(0, 'M');
+      qr.addData(primary);
+      qr.make();
+      qrImg.src = qr.createDataURL(6, 24);
     }
     if (listEl) {
       listEl.textContent = '';

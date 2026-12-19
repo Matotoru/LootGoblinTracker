@@ -196,7 +196,7 @@ bool StartBackendServer(const std::wstring& rootDir) {
         : L"node.exe";
 
     // Pass --no-browser so the launcher opens the browser exactly once after readiness
-    std::wstring cmd = nodeExe + L" \"" + serverScript + L"\" --no-browser";
+    std::wstring cmd = nodeExe + L" \"" + serverScript + L"\" --no-browser --exit-on-close";
     std::wstring logPath = rootDir + L"\\server\\startup.log";
     SECURITY_ATTRIBUTES sa{};
     sa.nLength = sizeof(sa);

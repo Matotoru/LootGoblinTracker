@@ -16,6 +16,8 @@
     tile: 'M8 1H20Q27 1 27 8V20Q27 27 20 27H8Q1 27 1 20V8Q1 1 8 1Z',
     round: 'M14 1A13 13 0 1 1 14 27A13 13 0 1 1 14 1Z',
     diamond: 'M12 1.8Q14 0 16 1.8L26.2 12Q28 14 26.2 16L16 26.2Q14 28 12 26.2L1.8 16Q0 14 1.8 12Z',
+    hex: 'M14 1L26 7.5V20.5L14 27L2 20.5V7.5Z',
+    card_rect: 'M7 1H21Q24 1 24 4V24Q24 27 21 27H7Q4 27 4 24V4Q4 1 7 1Z',
     badge: 'M14 1L26 5V13Q26 21 14 27Q2 21 2 13V5Z',
     tag: 'M6 1H22L26 5V21L14 27L2 21V5Z',
   };
@@ -77,7 +79,7 @@
   pin('kitty_lab', '#c398ff', 'M6 2H14M8 2V8L3 17H17L12 8V2M6 12H14');
   pin('effigy', '#fbb98e', 'M10 8V18M3 6L10 10L17 6M7 5A3 3 0 1 0 13 5A3 3 0 1 0 7 5');
   pin('fence', '#86eee3', 'M2 7H18L10 17ZM2 7L6 3H14L18 7M7 7L10 17L13 7');
-  pin('safe', '#aad3fc', 'M2 3H18V17H2ZM5 10A3 3 0 1 0 11 10A3 3 0 1 0 5 10M15 8V12');
+  pin('safe', '#c5d2e2', 'M2 3H18V17H2ZM5 10A3 3 0 1 0 11 10A3 3 0 1 0 5 10M15 8V12', 'hex');
   pin('gang_compound', '#ff9797', 'M3 3V17H17V3L13 7L10 3L7 7ZM8 17V12H12V17');
 
   pin('hunting', '#e7c696', 'M3 3Q2 10 10 10T17 3M6 3L7 9M14 3L13 9M6 10L10 18L14 10', 'round');
@@ -117,7 +119,7 @@
   pin('loot_box', '#fff071', 'M2 9Q2 4 6 4H14Q18 4 18 9V16H2ZM2 9H18M10 9V12');
   pin('scoop', '#9befff', 'M2 8H6L16 3V15L6 11H2ZM6 11L8 17M6 8V11');
   pin('style_mag', '#e2acff', page + 'M7 7L10 5L13 7L10 12ZM8 15H12');
-  pin('card', '#88ceff', 'M6 3H17V16H6ZM3 6V18H13M9 9L12 6L14 9L12 12Z');
+  pin('card', '#b69cff', 'M6 3H17V16H6ZM3 6V18H13M9 9L12 6L14 9L12 12Z', 'card_rect');
   pin('footwear', '#fdb291', 'M2 7L6 3L12 10Q18 10 18 16H2ZM2 13H17M8 10L10 8');
   pin('hidden_pkg', '#aaf3bd', 'M2 6L10 2L18 6V14L10 18L2 14ZM2 6L10 10L18 6M10 10V18M6 4L14 8');
   pin('clothing_pickup', '#fbc8ee', 'M8 5Q8 1 11 2Q15 4 10 8V10L18 15H2L10 10');

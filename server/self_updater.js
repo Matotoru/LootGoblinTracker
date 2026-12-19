@@ -13,6 +13,7 @@ const PRESERVED_REL_PATHS = [
   'server\\update_state.json',
   'server\\pickup-locations.json',
   'server\\live-action-progress.json',
+  'server\\manual-progress.json',
 ];
 
 function isAllowedReleaseUrl(urlStr) {

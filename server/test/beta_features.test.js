@@ -81,13 +81,13 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
-    assert.equal(health.version, '1.6.0-beta.6');
+    assert.equal(health.version, '1.6.0-beta.7');
     assert.ok(health.pluginSync && typeof health.pluginSync.status === 'string');
 
     const updRes = await fetch(`${baseUrl}/api/app/update-check?force=1`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.6.0-beta.6');
+    assert.equal(upd.currentVersion, '1.6.0-beta.7');
     assert.equal(typeof upd.updateAvailable, 'boolean');
     assert.equal(upd.betaChannel, false);
     assert.equal(typeof upd.canSelfUpdate, 'boolean');
@@ -104,7 +104,7 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     assert.equal(selfUpdStatusRes.status, 200);
     const selfUpdStatus = await selfUpdStatusRes.json();
     assert.equal(selfUpdStatus.state, 'idle');
-    assert.equal(selfUpdStatus.currentVersion, '1.6.0-beta.6');
+    assert.equal(selfUpdStatus.currentVersion, '1.6.0-beta.7');
 
     // 1c. GET /api/vodka/list-dirs returns pure-Node drives & directories without hanging
     const repoRoot = path.resolve(__dirname, '..', '..');
@@ -445,7 +445,7 @@ test('Changelog & reinstall warnings: parseReleaseMetadataFromNotes + /api/app/w
   assert.equal(freshRes.status, 200);
   const freshJson = await freshRes.json();
   assert.equal(freshJson.ok, true);
-  assert.equal(freshJson.currentVersion, '1.6.0-beta.6');
+  assert.equal(freshJson.currentVersion, '1.6.0-beta.7');
   assert.equal(freshJson.shouldAutoOpen, false);
   assert.ok(Array.isArray(freshJson.releases) && freshJson.releases.length >= 6);
 
@@ -474,22 +474,22 @@ test('Changelog & reinstall warnings: parseReleaseMetadataFromNotes + /api/app/w
   assert.equal(upgJson.shouldAutoOpen, true);
   assert.equal(upgJson.updatedFrom, '1.5.1');
   assert.equal(upgJson.reinstall.requiresPluginReinstall, true);
-  assert.ok(upgJson.currentRelease && upgJson.currentRelease.version === '1.6.0-beta.6');
+  assert.ok(upgJson.currentRelease && upgJson.currentRelease.version === '1.6.0-beta.7');
 
   const ackRes = await fetch(`${upgOrigin}/api/app/whats-new/ack`, {
     method: 'POST',
     headers: { origin: upgOrigin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ version: '1.6.0-beta.6' }),
+    body: JSON.stringify({ version: '1.6.0-beta.7' }),
   });
   assert.equal(ackRes.status, 200);
   const ackJson = await ackRes.json();
   assert.equal(ackJson.ok, true);
-  assert.equal(ackJson.lastSeenVersion, '1.6.0-beta.6');
+  assert.equal(ackJson.lastSeenVersion, '1.6.0-beta.7');
 
   const afterAckJson = await (await fetch(`${upgOrigin}/api/app/whats-new`)).json();
   assert.equal(afterAckJson.shouldAutoOpen, false);
   const savedCfg = JSON.parse(fs.readFileSync(upgConfigPath, 'utf8'));
-  assert.equal(savedCfg.lastSeenVersion, '1.6.0-beta.6');
+  assert.equal(savedCfg.lastSeenVersion, '1.6.0-beta.7');
 
   const obRes = await fetch(`${upgOrigin}/api/vodka/config`, {
     method: 'POST',
@@ -567,4 +567,50 @@ test('Perf & UX optimizations: VodkaSaveWatcher skip + PersistentParserBridge sh
   const pins2 = await (await fetch(`${origin}/api/overlay/pins?full=1`)).json();
   const updatedPin = pins2.pins.find((p) => p.id === samplePin.id);
   assert.equal(updatedPin?.f, 1, 'Cached /api/overlay/pins payload must invalidate on pin-toggle');
+});
+
+test('exitOnWindowClose cancels on reload and triggers exit when no local client returns', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'exit-on-close-test-'));
+  let exitCalled = false;
+  const srv = createServer({
+    host: '127.0.0.1',
+    httpPort: 0,
+    wsPort: 0,
+    udpPort: 0,
+    commandUdpPort: 0,
+    enableSaveWatcher: false,
+    enableAutoPluginSync: false,
+    configPath: path.join(root, 'config.json'),
+    calibrationPath: path.join(root, 'calibration.json'),
+    exitOnWindowClose: true,
+    exitOnCloseGraceMs: 120,
+    onWindowCloseExit: () => { exitCalled = true; },
+  });
+  t.after(async () => {
+    await srv.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const origin = `http://127.0.0.1:${(await srv.start()).httpPort}`;
+
+  // Simulate reload: window-closed beacon followed immediately by GET /
+  const beacon1 = await fetch(`${origin}/api/app/window-closed`, {
+    method: 'POST',
+    headers: { origin, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(beacon1.status, 204);
+  await new Promise((r) => setTimeout(r, 30));
+  await fetch(`${origin}/`, { headers: { origin } });
+  await new Promise((r) => setTimeout(r, 180));
+  assert.equal(exitCalled, false, 'GET / reload must cancel pending exit');
+
+  // Simulate closing window with no reconnect
+  const beacon2 = await fetch(`${origin}/api/app/window-closed`, {
+    method: 'POST',
+    headers: { origin, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(beacon2.status, 204);
+  await new Promise((r) => setTimeout(r, 220));
+  assert.equal(exitCalled, true, 'No reconnect after window-closed must trigger app exit');
 });
