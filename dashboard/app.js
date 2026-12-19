@@ -588,9 +588,124 @@
     return false;
   }
 
+  // MapGenie label positions from SuperReshui/LeonidaInteractiveMap, not boundaries.
+  const zoneCenters = new Map([
+    ["Abismo Key", [-4428.18, -7262.69]],
+    ["Ambrosia", [-2765.86, 3923.27]],
+    ["Bel Point", [-8488.52, -129.28]],
+    ["Belville", [-847.82, 2870.21]],
+    ["Bobcat Key", [-6205.63, -2111.89]],
+    ["Bonanza", [-4131.45, 8393.93]],
+    ["Buckskin Swamp", [-3844.42, 1256.67]],
+    ["Capri", [-6848.28, 393.41]],
+    ["Corsair Key", [-930.76, -4093.4]],
+    ["Crude Islands", [-8417.3, 2281.31]],
+    ["Draper Island", [-7441.76, 4984.44]],
+    ["East Lummox County", [-1538.61, 7665.98]],
+    ["Emerald Springs", [-4266.92, 2589.15]],
+    ["Featherstone Islands", [-5518.36, 8079.0]],
+    ["Frampton Islands", [-1529.34, 8257.75]],
+    ["Frogswater", [-4508.68, 4210.48]],
+    ["Gellhorn", [-5879.66, 2147.41]],
+    ["Grassrivers", [-4323.32, -2560.37]],
+    ["Grayson", [-5493.66, 6844.26]],
+    ["Hamlet", [-2752.17, -3247.74]],
+    ["Hyde Island", [-2442.31, 8923.46]],
+    ["Kalaga", [-3704.89, 6445.57]],
+    ["Key Lento", [-2505.84, -6085.85]],
+    ["Little Hardin Island", [558.42, 6120.29]],
+    ["Manifest Canyon", [-5357.93, 5172.48]],
+    ["Maroon Key", [-4374.08, -6735.62]],
+    ["Mile Zero Air Station", [-6906.32, -6685.86]],
+    ["Millport", [-1208.92, 6470.21]],
+    ["Moreau", [-3395.92, 7898.17]],
+    ["North Kelly County", [-3688.43, 5447.65]],
+    ["North Leonard County", [-2092.0, 5711.17]],
+    ["North Mariana County", [-4664.35, -850.24]],
+    ["Permit Keys", [-5721.25, -6180.18]],
+    ["Port Gellhorn", [-6620.98, 3915.34]],
+    ["Richard Barebone National Park", [-243.03, 5629.25]],
+    ["Riquezas Keys", [-7963.66, -5865.27]],
+    ["Saint Attaway Islands", [-3190.1, 8566.92]],
+    ["Sandbars", [-9036.99, 2947.01]],
+    ["Shoeless Keys", [-2109.29, -4618.08]],
+    ["South Kelly County", [-5580.38, 829.08]],
+    ["South Leonard County", [-2011.79, 2193.81]],
+    ["South Vice-Dale County", [-2121.58, -2706.86]],
+    ["Southwest Lummox County", [-5481.54, 6199.3]],
+    ["Southwind", [-6237.01, -6390.08]],
+    ["VCIA", [-2599.64, -680.86]],
+    ["Vice Beach", [1279.08, 1167.67]],
+    ["Vice City", [-980.56, 566.46]],
+    ["Waning Sands", [-140.83, 4523.87]],
+    ["Watson Bay", [-4672.28, -3272.81]],
+    ["West Vice-Dale County", [-4222.06, 140.61]],
+    ["Wild Hog Point", [-7500.05, 3215.47]],
+    ["Zephyr Islands", [-7204.16, 5815.31]]
+  ]);
+  const zoneCache = new WeakMap();
+  function zoneOf(pin) {
+    if (!pin) return '';
+    if (zoneCache.has(pin)) return zoneCache.get(pin);
+    let zone = zoneCenters.has(pin.region) ? pin.region : '';
+    if (!zone && Number.isFinite(pin.wx) && Number.isFinite(pin.wy)) {
+      let best = Infinity;
+      for (const [name,[x,y]] of zoneCenters) {
+        const distance = (pin.wx-x)**2 + (pin.wy-y)**2;
+        if (distance < best) { zone = name; best = distance; }
+      }
+    }
+    zoneCache.set(pin,zone);
+    return zone;
+  }
+  function inZone(pin) { return !state.zone || zoneOf(pin) === state.zone; }
+  function localCatalog(tab) {
+    const rows = getExtendedTabItems(tab) || state.catalog[tab] || [];
+    if (!state.zone || ['story','challenges','trophies'].includes(tab)) return rows;
+    return rows.flatMap(row => {
+      const pins = row.locations?.length ? row.locations : [row.markerRef || row];
+      const pin = pins.find(inZone);
+      if (!pin) return [];
+      return pin === row || pin === row.markerRef ? [row] :
+        [{...row,markerRef:pin,wx:pin.wx,wy:pin.wy,wz:pin.wz}];
+    });
+  }
+  function setupZoneFilter() {
+    const select = document.getElementById('zone-filter');
+    select.replaceChildren();
+    const lang = window.LootI18n.getLang();
+    const [label,all,hint] = ({
+      ru:['Регион','Все регионы','Границы приблизительные. В каталоге только объекты с координатами.']
+    })[lang] || ['Region','All regions','Estimated boundaries for unlabelled pins. Only located entries in filtered categories.'];
+    select.labels[0].textContent = label;
+    select.add(new Option(all,''));
+    for (const name of zoneCenters.keys()) select.add(new Option(name,name));
+    document.getElementById('zone-note').textContent = hint;
+    select.value = state.zone || '';
+    select.onchange = () => {
+      state.zone = select.value;
+      document.getElementById('zone-note').hidden = !state.zone;
+      document.getElementById('map-global-search').value = '';
+      document.getElementById('map-global-search').dispatchEvent(new Event('input'));
+      state.map?.closePopup();
+      if (state.zone && state.map) {
+        state.followPlayer = false;
+        syncMapButtons();
+        state.map.setView(worldToLatLng(...zoneCenters.get(state.zone)),3.25,{animate:false});
+      }
+      state.refreshSidebarCounts?.();
+      renderMarkers();
+      updateCatalogSubcatDropdown();
+      updateTabCounts();
+      renderCatalogTable(true);
+      saveFilters();
+    };
+  }
+
   function getFilteredMarkers() {
     if (state.activeSubcats?.size === 0) return [];
     const base = state.markers.filter((m) => {
+      if (!inZone(m)) return false;
       const subKey = m.subcatKey || m.catId;
       if (state.activeSubcats) {
         if (!state.activeSubcats.has(subKey)) return false;
@@ -602,7 +717,7 @@
       }
       return true;
     });
-    return state.customPins.length ? [...base, ...state.customPins] : base;
+    return state.customPins.length ? [...base, ...state.customPins.filter(inZone)] : base;
   }
 
   function classifyLiveSlotKind(label) {
@@ -2680,7 +2795,8 @@
       'animals',
       'side_missions'
     ]) {
-      const { done, total } = countCollectedInTab(tabKey);
+      const local = state.zone && !['challenges','trophies'].includes(tabKey) ? localCatalog(tabKey) : null;
+      const { done, total } = local ? {done:local.filter(it=>itemDone(it)).length,total:local.length} : countCollectedInTab(tabKey);
       const el = document.getElementById(`tab-cnt-${tabKey}`);
       if (el) el.textContent = `${done}/${total}`;
     }
@@ -2689,7 +2805,7 @@
   function updateCatalogSubcatDropdown() {
     const sel = document.getElementById('catalog-subcat-filter');
     if (!sel) return;
-    const items = getExtendedTabItems(state.activeTab) || state.catalog[state.activeTab] || [];
+    const items = localCatalog(state.activeTab);
     const counts = new Map();
     for (const it of items) {
       const key = String(it.sub || 'Other').trim();
@@ -2728,7 +2844,7 @@
       if (wrap) wrap.scrollTop = 0;
     }
 
-    const items = getExtendedTabItems(state.activeTab) || state.catalog[state.activeTab] || [];
+    const items = localCatalog(state.activeTab);
     const q = state.searchQuery.trim().toLowerCase();
 
     const filtered = items.filter((item) => {
@@ -3413,6 +3529,7 @@
       const prefixHits = [];
       const subHits = [];
       for (const m of state.markers) {
+        if (!inZone(m)) continue;
         const name = String(m.name || '').toLowerCase();
         const sub = String(m.subtitle || '').toLowerCase();
         const cat = String(m.catName || '').toLowerCase();
@@ -3535,7 +3652,7 @@
     if (!state.activeSubcats || !state.defaultSubcats) return;
     if (custom) document.querySelector('#filter-presets .active')?.classList.remove('active');
     const filters = {
-      vehiclePinFilter: true,
+      vehiclePinFilter: true, zone: state.zone,
       subcats: [...state.activeSubcats],
       preset: document.querySelector('#filter-presets .active')?.dataset.preset,
       hideFound: Boolean(state.hideFound),
@@ -3574,6 +3691,9 @@
     }
     selectButton('#filter-presets .preset-btn', 'preset', saved.preset, null);
     state.activeTab = selectButton('#catalog-tabs .tab', 'tab', saved.tab, 'collectibles');
+    state.zone = zoneCenters.has(saved.zone) ? saved.zone : '';
+    document.getElementById('zone-filter').value = state.zone;
+    document.getElementById('zone-note').hidden = !state.zone;
     state.hideFound = saved.hideFound === true;
     state.trailEnabled = saved.trailEnabled !== false;
     state.searchQuery = typeof saved.search === 'string' ? saved.search : '';
@@ -4098,6 +4218,7 @@
         syncDynamicI18n(true);
         updateRouteControl();
         gallery?.rebuild();
+        setupZoneFilter();
       });
     }
     syncDynamicI18n(false);
@@ -5697,9 +5818,18 @@
 
       const renderGta6Sidebar = () => {
         if (!toggleHost) return;
+        const totals = state.zone ? new Map() : subcatTotals;
         const foundBySubcat = new Map();
+        const seen = new Set();
         for (const m of state.markers) {
-          if (!m.alternate && isMarkerFound(m)) {
+          if (!inZone(m)) continue;
+          if (state.zone) {
+            const key = m.subcatKey + ':' + (m.gameHash || m.id);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            totals.set(m.subcatKey,(totals.get(m.subcatKey)||0)+1);
+          }
+          if ((state.zone || !m.alternate) && isMarkerFound(m)) {
             foundBySubcat.set(m.subcatKey, (foundBySubcat.get(m.subcatKey) || 0) + 1);
           } else if (!m.alternate && isVisited(m)) {
             // A visit counts in the sidebar without marking the activity completed.
@@ -5709,7 +5839,7 @@
         // Also merge live synced catalog counts (collectibles, vehicles, weapons, gang_operations, robberies)
         const catalogFoundBySubcat = new Map();
         for (const tabKey of ['collectibles', 'vehicles', 'weapons', 'gang_operations', 'robberies']) {
-          for (const it of state.catalog[tabKey] || []) {
+          for (const it of state.zone ? [] : state.catalog[tabKey] || []) {
             if (it.isStandoutVehicle && !it.markerRef) continue;
             // Only part markers count on the map. Project completion is independent.
             if (tabKey==='collectibles' && /wyman/i.test(it.sub)) continue;
@@ -5743,12 +5873,12 @@
           toggleHost.querySelectorAll('.g6-section.is-collapsed'), section => section.dataset.sec
         ));
         toggleHost.innerHTML = GTA6MAP_SECTIONS.map((sec) => {
-          const visibleItems = sec.items.filter((it) => (subcatTotals.get(it.key) || 0) > 0);
+          const visibleItems = sec.items.filter((it) => (totals.get(it.key) || 0) > 0);
           if (!visibleItems.length) return '';
           const anyOn = visibleItems.some((it) => state.activeSubcats.has(it.key));
           const rowsHtml = visibleItems
             .map((it) => {
-              const total = subcatTotals.get(it.key) || 0;
+              const total = totals.get(it.key) || 0;
               const found = foundBySubcat.get(it.key) || 0;
               const isOn = state.activeSubcats.has(it.key);
               const iconSvg = window.GTA6Icons ? window.GTA6Icons.getIconSvg(it.icon) : '';
@@ -6371,6 +6501,7 @@
       renderMarkers();
     };
 
+    setupZoneFilter();
     restoreFilters();
     if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
     loadCustomPinsForProfile();

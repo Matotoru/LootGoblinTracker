@@ -89,6 +89,11 @@
         <section class="panel-section">
           <h2 class="section-title" data-i18n="map_filters">Map Filters</h2>
           <div class="filter-group">
+            <label class="filter-label" for="zone-filter">Region</label>
+            <select class="select-input" style="width:100%" id="zone-filter" aria-describedby="zone-note"></select>
+            <small id="zone-note" class="muted" hidden></small>
+          </div>
+          <div class="filter-group">
             <div class="filter-label" data-i18n="quick_presets">Quick Presets</div>
             <div class="filter-presets" id="filter-presets">
               <button type="button" class="preset-btn" data-preset="100" data-i18n="preset_100">100% Only</button>
