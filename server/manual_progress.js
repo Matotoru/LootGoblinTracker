@@ -1,5 +1,6 @@
 'use strict';
 
+const {mergeMarks} = require('../dashboard/pin_aliases');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -17,6 +18,7 @@ function createManualProgress(dir) {
             Array.isArray(group) || Object.values(group).some(value => typeof value !== 'boolean'))) {
         throw new Error('Invalid manual progress format');
       }
+      for (const marks of Object.values(loaded.scopes)) mergeMarks(marks);
       data = loaded;
     }
   } catch (error) {

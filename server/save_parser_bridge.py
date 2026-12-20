@@ -10,6 +10,7 @@ Never modifies any input files.
 import argparse
 import csv
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -364,6 +365,31 @@ def add_mural_progress(extended_progress, jsav_bytes):
         pass
     extended_progress["muralsFoundCount"] = len(matched_mural_clues)
     extended_progress["murals1010Completed"] = bool(murals_done)
+
+
+def saved_containers(document):
+    """Read persisted object records, never infer a pickup from the player's position."""
+    models = {"0x1beed6bac0323ac3": "yellow-loot-boxes", "0x30c4edff75b22870": "scoops"}
+    rows = document
+    for key in ("$0x7a47cb05", "$0x5399d3f4", "$0x1abb83d2"):
+        if not isinstance(rows, dict):
+            return []
+        rows = rows.get(key)
+    result = []
+    seen = set()
+    for row in rows[:4096] if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        model, pos = row.get("$0x00e97e62"), row.get("$0x0c928991")
+        if not isinstance(model, dict) or not isinstance(pos, dict):
+            continue
+        kind = models.get(str(model.get("$data")).lower())
+        x, y = pos.get("$x"), pos.get("$y")
+        if kind and all(type(n) in (int, float) and -32768 < n < 32768 and math.isfinite(n) for n in (x, y)):
+            if (kind, x, y) not in seen:
+                seen.add((kind, x, y))
+                result.append({"subcat": kind, "x": x, "y": y})
+    return result
 
 
 def extract_from_jsav_bytes(jsav_bytes):
@@ -789,6 +815,12 @@ def extract_from_jsav_bytes(jsav_bytes):
     ):
         present = {norm_hash(h) for h in extended_progress[group]}
         extended_progress[group].extend(key for key in keys if key not in present)
+    if jsav_bytes.startswith(b"JSAV"):
+        try:
+            section = fl.Save(jsav_bytes).text(0x5399D3F4)
+            extended_progress["savedContainers"] = saved_containers(json.loads(section))
+        except (fl.FeatureError, fl.money.SaveError, KeyError, ValueError, IndexError, TypeError):
+            print("Saved container records unavailable", file=sys.stderr)
     extended_progress["standouts"] = sorted(found_presets)
     extended_progress["unnamedCollectibles"] = unnamed
     return items, checklist_summary, gang_details, explored_regions, extended_progress

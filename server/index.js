@@ -18,6 +18,7 @@ const {
   saveCalibration,
 } = require('./calibration');
 const { loadDataCatalog } = require('./catalog');
+const {canonical} = require('../dashboard/pin_aliases');
 const { pickupPoint } = require('../dashboard/collection');
 const { VodkaSaveWatcher, defaultPython } = require('./save_watcher');
 const { startMockPlayer } = require('./mock_player');
@@ -43,7 +44,8 @@ const { parseReleaseMetadataFromNotes, getChangelogPayload } = require('./change
 const { createNotificationEngine } = require('./notifications');
 const {
   createLiveActionMatcher,
-  withVerifiedContainers,
+  withScoopCoordinates,
+  mapExtras,
   loadOverlayPinsCatalog,
   OVERLAY_COLLECTIBLE_SUBCATS,
 } = require('./live_action_matcher');
@@ -55,7 +57,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -498,6 +500,7 @@ function createServer(options = {}) {
     if (!options.liveActionMatcher) liveActionMatcher = createLiveActionMatcher();
     overlayCatalogCache = null;
     extraPoiCache = null;
+    invalidateOverlayPinsCache();
   }
   let overlayCatalogWithExt = false;
   function getOverlayPinsCatalog() {
@@ -572,13 +575,14 @@ function createServer(options = {}) {
     const saved = store?.[key];
     if (!saved || typeof saved !== 'object') return;
     let dirty = false;
-    for (const [pinKey, rec] of Object.entries(saved)) {
+    for (const [storedKey, rec] of Object.entries(saved)) {
+      const pinKey = canonical(storedKey);
       if (!rec || typeof rec !== 'object' || progressByHash.has(pinKey)) continue;
       dirty = true;
       progressByHash.set(pinKey, {
         hash: pinKey,
         item_hash: pinKey,
-        pinId: rec.pinId || rec.id || pinKey,
+        pinId: canonical(rec.pinId || rec.id || pinKey),
         subcat: rec.subcat || '',
         name: rec.name || rec.pinId || pinKey,
         item_name: rec.name || rec.pinId || pinKey,
@@ -1353,6 +1357,18 @@ function createServer(options = {}) {
       }
       const extProg = summary && summary.extendedProgress;
       if (extProg) {
+        // Save-only marks follow the current slot and never create live notifications.
+        const restored = new Map();
+        for (const row of summary.savedContainers || []) {
+          if (!['scoops','yellow-loot-boxes'].includes(row?.subcat)) continue;
+          const hit = liveActionMatcher.matchLiveActionPickup({
+            action:'saved_container',subcats:[row.subcat],x:row.x,y:row.y,
+          });
+          if (!hit || progressByHash.has(normHex8(hit.id))) continue;
+          restored.set(hit.id,{id:hit.id,pinId:hit.id,category:'collectibles',subcat:hit.subcat,
+            itemType:'saved_container',name:hit.name,source:'save_parser'});
+        }
+        if (restored.size) recordProgressItems([...restored.values()], 'save_parser');
         const extEntries = [
           ...(extProg.weapons || []).map((id) => ({ id, category: 'weapons' })),
           ...(extProg.animals || []).map((id) => ({ id, category: 'animals' })),
@@ -1597,7 +1613,7 @@ function createServer(options = {}) {
       try {
         const {mtimeMs, size} = fs.statSync(extraFile);
         if (!extraPoiCache || extraPoiCache.mtimeMs !== mtimeMs || extraPoiCache.size !== size) {
-          const points = withVerifiedContainers(JSON.parse(fs.readFileSync(extraFile, 'utf8')));
+          const points = mapExtras(JSON.parse(fs.readFileSync(extraFile, 'utf8')));
           extraPoiCache = {mtimeMs, size, body: Buffer.from(JSON.stringify(points))};
         }
         res.writeHead(200, {
@@ -1654,6 +1670,14 @@ function createServer(options = {}) {
         const mapFile = path.resolve(__dirname, '..', 'vendor', 'save-garage', 'ui', 'map', diskName);
         if (!fs.existsSync(mapFile)) {
           sendJson(res, 404, { error: `Map asset not found: ${diskName}` });
+          return;
+        }
+        if (diskName === 'places.json') {
+          try {
+            sendJson(res, 200, withScoopCoordinates(JSON.parse(fs.readFileSync(mapFile,'utf8')),true));
+          } catch {
+            sendJson(res, 500, {error:'Cannot read map places'});
+          }
           return;
         }
         const stat = fs.statSync(mapFile);
@@ -2237,7 +2261,7 @@ function createServer(options = {}) {
             }
           }
         } else {
-          const id = normHex8(body.id);
+          const id = canonical(normHex8(body.id));
           if (!id || (body.found !== undefined && typeof body.found !== 'boolean')) {
             return sendJson(res,400,{error:'Invalid pin or state'});
           }

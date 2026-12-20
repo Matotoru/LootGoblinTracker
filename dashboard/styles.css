@@ -1230,6 +1230,7 @@ body {
   font-weight: 600;
 }
 .gta6-popup-desc {
+  white-space: pre-line;
   font-size: 12px;
   line-height: 1.45;
   color: #d0d7e6;
@@ -1305,6 +1306,19 @@ body {
   object-fit: cover;
   z-index: 1;
 }
+.gta6-card-next-photo {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  color: white;
+  background: #171228db;
+  border: 1px solid #ffffff70;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.gta6-card-next-photo:hover { background: #72305d; }
 .gta6-card-banner.has-shot .gta6-card-banner-tag {
   z-index: 2;
 }

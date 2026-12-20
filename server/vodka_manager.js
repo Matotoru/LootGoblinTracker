@@ -224,6 +224,8 @@ function pluginLayout(runtime, dir, repoRoot) {
 // SHA-256 hashes of older LootGoblin-bundled ScriptHookVI.dll builds that can be safely
 // upgraded in place (with .lootgoblin.bak backup). Unknown/third-party DLLs are never replaced.
 const KNOWN_BUNDLED_SHVI_HASHES = new Set([
+  '153c677417d9210d1b38e03bed277d60c2750f010f36aceff12e250acfa7c715', // v1.6.1 test core
+  '59c634337382e637739303c7ed781b7a0df47a928edc8b5b70d7f797355cb7d2', // v1.6.0
   '1f499174ad901a148379cdd61d9f4a9753b5286b0f912f0f0d2ed21f067a6f38',
   '294f8003cced13eba1e6934678561fd26f70f790afadd5d15b6be7154c319ac6',
   'afd14f7b6ce3b6ca299ea62b1fd0f54dfc7523384be0b7a36e9f3a3e9a6bf2cd',

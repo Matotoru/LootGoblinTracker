@@ -862,6 +862,25 @@
       `  </div>` +
       `</div>`;
 
+    const shot = popupEl.querySelector('.gta6-card-shot');
+    if (shot && Array.isArray(m.screenshotUrls) && m.screenshotUrls.length > 1) {
+      let current = 0;
+      const next = document.createElement('button');
+      next.type = 'button';
+      next.className = 'gta6-card-next-photo';
+      next.setAttribute('aria-label', window.LootI18n?.getLang() === 'ru' ? 'Следующее фото' :
+        window.LootI18n?.getLang() === 'it' ? 'Foto successiva' : 'Next photo');
+      const update = () => { next.textContent = (current + 1) + ' / ' + m.screenshotUrls.length + '  ›'; };
+      next.onclick = event => {
+        event.stopPropagation();
+        current = (current + 1) % m.screenshotUrls.length;
+        shot.style.display = '';
+        shot.src = m.screenshotUrls[current];
+        update();
+      };
+      update();
+      shot.parentElement.append(next);
+    }
     const kvHost = popupEl.querySelector('.gta6-kv-host');
     const renderKvHost = () => {
       if (!kvHost) return;
@@ -3555,7 +3574,8 @@
         const reg = String(m.region || '').toLowerCase();
         const gh = String(m.gameHash || '').toLowerCase();
         if (name.startsWith(q)) prefixHits.push(m);
-        else if (name.includes(q) || sub.includes(q) || cat.includes(q) || reg.includes(q) || gh.includes(q)) {
+        else if (name.includes(q) || sub.includes(q) || cat.includes(q) || reg.includes(q) || gh.includes(q) ||
+                 m.searchNames?.some(label=>label.toLowerCase().includes(q))) {
           subHits.push(m);
         }
         if (prefixHits.length >= 18 && subHits.length >= 18) break;
@@ -4778,7 +4798,7 @@
     return false;
   }
 
-  const GUIDE_VERSION = '1.6.0';
+  const GUIDE_VERSION = '1.6.1';
   const ONBOARDING_SLIDES = [
     {
       img: 'guide/guide-setup.svg',
@@ -4876,9 +4896,28 @@
       ],
     },
     {
+      img: 'guide/guide-containers.svg',
+      kickerEn: 'Step 6 · Containers',
+      kickerRu: 'Шаг 6 · Контейнеры',
+      titleEn: 'Restore earlier finds',
+      titleRu: 'Как вернуть старые находки',
+      descEn: 'Yellow boxes and Scoop containers count as you loot them. Import your story save to recover earlier finds.',
+      descRu: 'Жёлтые ящики и Scoop засчитываются при обыске. Для старых находок подключите сюжетное сохранение.',
+      bulletsEn: [
+        'Save the folder path in Setup and enable Game sync.',
+        'Only unique matches count. Mark missing boxes manually.',
+        'Click the photo counter to switch views on a pin.',
+      ],
+      bulletsRu: [
+        'Сохраните путь в настройках и включите синхронизацию.',
+        'Если нет точного совпадения, отметьте ящик вручную.',
+        'Нажмите на счётчик фото, чтобы сменить снимок.',
+      ],
+    },
+    {
       img: 'guide/guide-settings.svg',
-      kickerEn: 'Step 6 · Settings & Auto-Update',
-      kickerRu: 'Шаг 6 · Настройки и автообновление',
+      kickerEn: 'Step 7 · Settings & Auto-Update',
+      kickerRu: 'Шаг 7 · Настройки и автообновление',
       titleEn: 'Updates, Beta Channel & Diagnostics in One Click',
       titleRu: 'Обновления, бета-канал и диагностика в один клик',
       descEn: 'The dedicated “🎛 Settings” button in the top bar opens local auto-update checks, beta notifications, map data refresh, notification controls, and OBS URLs.',
@@ -5633,6 +5672,7 @@
             name: title,
             subtitle,
             desc: rawHash || meta.desc || '',
+            screenshotUrl: catId === 'scoops' ? getAt(bucket.pictures, i) : '',
             gameHash,
             category: meta.group || 'collectibles',
             sectionTitle,
@@ -5730,6 +5770,8 @@
             subtitle: ep.region || '',
             desc: ep.desc || '',
             screenshotUrl: ep.screenshotUrl || '',
+            screenshotUrls: ep.screenshotUrls,
+            searchNames: ep.searchNames,
             gameHash: preset || '',
             category: ep.subcat && ep.subcat.startsWith('cardset:') ? 'collectibles' : ep.section.toLowerCase(),
             sectionTitle: ep.section,

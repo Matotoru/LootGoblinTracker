@@ -42,3 +42,4 @@ vendor/*
 # OS junk
 .DS_Store
 Thumbs.db
+/server/map_coordinates_cache.json

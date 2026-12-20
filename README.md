@@ -1,6 +1,6 @@
 # LootGoblin Tracker
 
-**English** · [Русский](README.ru.md) · [Download v1.6.0 for Windows](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.0/LootGoblinTracker-Portable.zip) · [Releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new)
+**English** · [Русский](README.ru.md) · [Download v1.6.1 for Windows](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.1/LootGoblinTracker-Portable.zip) · [Releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new)
 
 LootGoblin Tracker is a live map and collection album for **Leonida story mode**. Pick a missing car from the album, compare its known spawn points and send one to the in-game GPS. When you get there, the tracker can recognize supported discoveries and update your checklist while you play.
 
@@ -69,7 +69,11 @@ Scroll through 15 categories with the mouse wheel. Search by name, filter by cla
 
 **Story** groups missions by chapter, hides future titles by default and uses the game's own story percentage. The other tabs cover collectibles, vehicles, gang operations, robberies, weapons, challenges, trophies, animals and side missions. Track 100% requirements separately from full collection totals. Open a gang location to inspect individual **Key Valuables** and jump to related finds.
 
-**Known limitation.** Loot boxes and Scoop containers can be recorded when you loot them. Previously opened containers may be missing, and some loot box pins are offset. Use manual marks for these cases.
+**Yellow loot boxes and Scoop containers.** The tracker marks them as you loot them. To restore earlier finds, save your story save folder in Setup and enable Game sync. A saved object must match the right type and exactly one map location within one metre. If the record is missing or ambiguous, mark the pin manually.
+
+**Map data.** Both maps share coordinates. The tracker checks for data updates at startup with a 12-hour cooldown. For a manual check, choose Setup → Update Map Data and reload the map. Some locations are still approximate. Merged pins remain searchable by their old names. Click the photo counter on a card to see the next image.
+
+Coordinate data from [GTAVIMap by jeanropke](https://jeanropke.github.io/GTAVIMap/).
 
 ## Profiles, second screens and alerts
 

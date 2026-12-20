@@ -79,9 +79,30 @@ int main() {
     objects[4500].pos = ecs::Encode({-4164, 6890, 111});
     objects[4999].pos = ecs::Encode({-4164.2f, 6889.6f, 92.3f});
     const float center[] = {-4164, 6890, 92};
-    SelectNearby(items, center);
+    objects[42].pos = ecs::Encode({-4154, 6890, 92});
+    const auto closeCount = SelectNearby(items, center);
+    CHECK(closeCount == 2);
+    CHECK(items.size() == 3);
+    CHECK(items.back() == reinterpret_cast<std::uintptr_t>(&objects[42]));
+    items.pop_back();
+    CHECK(!CanAllocateLootRef(2, closeCount, 0, 940, 925));
+    CHECK(!CanAllocateLootRef(0, closeCount, 0, 925, 925));
+    CHECK(CanAllocateLootRef(0, closeCount, 0, 926, 925));
+    CHECK(!CanAllocateLootRef(1, closeCount, 24, 940, 925));
     CHECK(items.size() == 2);
     CHECK(items.front() == reinterpret_cast<std::uintptr_t>(&objects[4999]));
     CHECK(items.back() == reinterpret_cast<std::uintptr_t>(&objects[4000]));
+    bool refs[52]{};
+    refs[51] = true; // Existing reference outside the allocation radius.
+    for (const int expected : {24,24,2,0}) {
+        int made = 0;
+        for (int i = 0; i < 52; ++i) {
+            if (refs[i]) continue;
+            if (!CanAllocateLootRef(i, 50, made, 1100 - made, 925)) continue;
+            refs[i] = true;
+            ++made;
+        }
+        CHECK(made == expected && !refs[50] && refs[51]);
+    }
     std::cout << "PASS: nearest loot candidates selected before reference allocation\n";
 }

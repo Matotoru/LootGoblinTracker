@@ -387,6 +387,7 @@
           <button class="btn btn-sm" id="btn-connect-saves" data-i18n="save_connect">Connect save import</button>
           <span id="save-import-status" role="status"></span>
         </div>
+        <small>Map data: <a href="https://jeanropke.github.io/GTAVIMap/" target="_blank" rel="noopener">GTAVIMap by jeanropke</a></small>
         <small>Based on Save Garage by NotHGM (<a href="https://github.com/NotHGM/save-garage" target="_blank" rel="noopener">https://github.com/NotHGM/save-garage</a>)</small>
         </section>
         <section data-page="4" hidden>
@@ -611,7 +612,7 @@
       <div class="modal-header">
         <div class="wn-title-wrap">
           <h3 id="wn-modal-title" data-i18n="wn_title">✨ What's New</h3>
-          <span class="wn-ver-badge" id="wn-version-badge">v1.6.0</span>
+          <span class="wn-ver-badge" id="wn-version-badge">v1.6.1</span>
         </div>
         <button class="btn-icon" id="btn-wn-close" aria-label="Close">×</button>
       </div>
@@ -641,7 +642,7 @@
           <img src="goblin-icon.png" alt="" width="24" height="24" class="ob-brand-icon" />
           <h3 id="ob-modal-title" data-i18n="ob_title">Welcome to LootGoblin Tracker</h3>
         </div>
-        <span class="ob-step-counter" id="ob-step-counter">1 / 6</span>
+        <span class="ob-step-counter" id="ob-step-counter">1 / 7</span>
         <button type="button" class="btn-icon" id="btn-ob-close" aria-label="Close">×</button>
       </div>
       <div class="modal-body ob-body">
@@ -695,6 +696,7 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="lib/leaflet-1.9.4/leaflet.js"></script>
+  <script src="pin_aliases.js"></script>
   <script src="db.js"></script>
   <script src="i18n.js"></script>
   <script src="icons.js"></script>

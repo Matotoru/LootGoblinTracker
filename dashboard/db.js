@@ -172,6 +172,10 @@
   }
 
   async function getAllProgress() {
+    return global.PinAliases.mergeRecords(await readStoredProgress());
+  }
+
+  async function readStoredProgress() {
     const pid = getActiveProfileId();
     const db = await openDb();
     if (!db) {
@@ -276,7 +280,7 @@
 
   async function clearProgressBySource(sourceName) {
     const pid = getActiveProfileId();
-    const all = await getAllProgress();
+    const all = await readStoredProgress();
     const matchingKeys = all.filter((r) => r && r.source === sourceName).map((r) => toStoredKey(r.itemKey, pid));
     if (matchingKeys.length === 0) return 0;
 
@@ -354,7 +358,7 @@
     if (Array.isArray(payload.progress)) {
       const manual = new Set((await getAllProgress()).filter(r => r.source === 'manual').map(r => r.itemKey));
       const records = [];
-      for (const r of payload.progress) {
+      for (const r of global.PinAliases.mergeRecords(payload.progress)) {
         if (typeof r?.itemKey !== 'string' || !r.itemKey || r.itemKey.startsWith('p:')) {
           throw new Error('Invalid profile key in backup');
         }

@@ -530,7 +530,8 @@ class VodkaSaveWatcher {
       this.lastChecklist = parsed.checklist || null;
       this.lastGangDetails = parsed.gangDetails || {};
       this.lastExploredRegions = parsed.exploredRegions || null;
-      this.lastExtendedProgress = parsed.extendedProgress || null;
+      const { savedContainers, ...publicProgress } = parsed.extendedProgress || {};
+      this.lastExtendedProgress = parsed.extendedProgress ? publicProgress : null;
       this.knownHashes.clear();
 
       const newItems = [];
@@ -570,7 +571,8 @@ class VodkaSaveWatcher {
         checklist: parsed.checklist || null,
         gangDetails: parsed.gangDetails || null,
         exploredRegions: parsed.exploredRegions || null,
-        extendedProgress: parsed.extendedProgress || null,
+        extendedProgress: this.lastExtendedProgress,
+        savedContainers,
         newItemCount: newItems.length,
         totalParsedItems: (parsed.items || []).length,
       });

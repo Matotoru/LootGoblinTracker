@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { updateCoordinates } = require('./coordinate_feed');
 const {withVerifiedContainers} = require('./live_action_matcher');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -561,7 +562,8 @@ function rebuildDerivedFromLocations(locationsPath = LOCS_PATH) {
   for (const [subcat, spec] of Object.entries(SHARED_CATEGORIES)) {
     const bucket = sharedBuckets[subcat] || [];
     const nPlaces = pc[subcat] || 0;
-    const useLocs = pickLocations(spec, bucket.length, nPlaces);
+    // Scoop IDs come from GTAVIMap. Do not replace them when source counts change.
+    const useLocs = subcat !== 'scoops' && pickLocations(spec, bucket.length, nPlaces);
     if (useLocs) {
       choices[subcat] = { source: 'fbritoferreira', locations: bucket.length, places: nPlaces, official: spec.official };
       extras.push(...bucket);
@@ -680,6 +682,14 @@ async function _runCheckAndUpdateMapData({ force = false } = {}) {
     } catch (err) {
       logs.push(`[WARN] ${src.repo}/${src.repoPath}: ${err.message}`);
     }
+  }
+
+  try {
+    const changed = await updateCoordinates(atomicWrite);
+    updatedAny ||= changed;
+    logs.push(changed ? '[UPDATED] GTAVIMap coordinates' : '[OK] GTAVIMap coordinates unchanged');
+  } catch (err) {
+    logs.push('[WARN] Keeping previous GTAVIMap coordinates: '+err.message);
   }
 
   if (needRebuild || (force && fs.existsSync(LOCS_PATH))) {

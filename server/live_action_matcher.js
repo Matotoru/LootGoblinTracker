@@ -2,13 +2,128 @@
 
 const fs = require('fs');
 const path = require('path');
+const {canonical} = require('../dashboard/pin_aliases');
 const verifiedContainers = new Map(Object.entries(require('./verified_containers.json')));
+
+// Map data: GTAVIMap by jeanropke (https://jeanropke.github.io/GTAVIMap/).
+// Keep existing IDs for progress. Scoop IDs use the Save Garage FNV-1a key.
+// Box pairs are mutual nearest neighbours within 20 m with a separation
+// margin of max(3 m, 50%); egg pairs were reviewed by name and location.
+const {coordinates} = require('./coordinate_feed');
+function withScoopCoordinates(places, includePhotos = false) {
+  const bucket = places?.pts?.scoops;
+  if (!Array.isArray(bucket?.id) || !Array.isArray(bucket.p)) return places;
+  const id = [...bucket.id], p = [...bucket.p];
+  const indices = new Map(id.map((key,i)=>[key,i]));
+  // Three extra Scoop placements recorded by the story object table.
+  const positions = Object.entries(coordinates.scoops).map(([id,[,x,y,z]])=>[id,[x,y,z]]);
+  for (const [key, [x,y,z]] of [...positions,...Object.entries(coordinates.observedScoops)]) {
+    const index = indices.get(key) ?? id.length;
+    id[index] = key;
+    p[index*3] = x;
+    p[index*3+1] = y;
+    p[index*3+2] = z;
+  }
+  const pictures = {};
+  if (includePhotos) {
+    const source = readJsonSafe(path.join(REPO_ROOT,'vendor','gta6-weapons-data','locations.json'));
+    const matches = new Map();
+    for (const point of Array.isArray(source) ? source : []) {
+      if (point?.kind !== 'scoop' || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+          !/^screenshots\/[a-zA-Z0-9_-]+\.(webp|jpg|png)$/.test(point.screenshot)) continue;
+      const x = (point.x-512)*32, y = (512-point.y)*32;
+      const near = [];
+      for (let i=0;i<id.length;i++) {
+        if ((p[3*i]-x)**2+(p[3*i+1]-y)**2 <= 16) near.push(i);
+      }
+      if (near.length===1) matches.set(near[0], matches.has(near[0]) ? null : point.screenshot);
+    }
+    for (const [index,file] of matches) {
+      if (file) pictures[index]='https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/'+file;
+    }
+  }
+  const cats = places.cats?.map(c => c.id==='scoops' ? {...c,n:id.length} : c);
+  return {...places,cats,pts:{...places.pts,scoops:{...bucket,id,p,pictures}}};
+}
+
+function mapExtras(points) {
+  // Keep the source snapshot intact for subsequent updates and rollbacks.
+  // Reserve the exact placement before proximity matching any new pins.
+  const cards = new Map();
+  const result = withVerifiedContainers(points).filter(pin => {
+    const id = canonical(pin?.id);
+    if (id === pin?.id) return true;
+    if (!cards.has(id)) cards.set(id,[]);
+    cards.get(id).push(pin);
+    return false;
+  });
+  // The GTAVIMap catalog may be newer than the bundled Open map. Preserve
+  // existing IDs even if a future Open snapshot also supplies the same object.
+  const ids = new Set(result.map(p=>p?.id));
+  for (const [subcat,table,additional,label,section] of [
+    ['yellow-loot-boxes',coordinates.boxes,coordinates.additional,'Yellow Loot Box','COLLECTIBLES'],
+    ['easter-eggs',coordinates.eggs,coordinates.extraEggs,'Easter Egg','MISSIONS']
+  ]) {
+    const candidates = result.filter(p=>p?.subcat===subcat && !Object.hasOwn(table,p.id) && !Object.hasOwn(additional,p.id));
+    const pending = new Map(Object.entries(additional));
+    for (const [id,[,x,y,z]] of Object.entries(table)) {
+      if (!ids.has(id)) pending.set(id,[x,y,z]);
+    }
+    const matches = new Map();
+    const exactly = new Map();
+    for (const pin of candidates) {
+      const near = [];
+      for (const [id,[x,y]] of pending) {
+        if (cards.has(id)) continue;
+        const d = Math.hypot(x-pin.wx,y-pin.wy);
+        if (d<4) near.push({id,d});
+      }
+      near.sort((a,b)=>a.d-b.d);
+      if (!near.length || (near.length>1 && near[0].d+0.5>=near[1].d)) continue;
+      const {id,d} = near[0];
+      if (d<0.1) exactly.set(id,pin);
+      matches.set(id,matches.has(id) ? null : pin);
+    }
+    for (const [id,[wx,wy,wz]] of pending) {
+      if (ids.has(id)) continue;
+      const pin = exactly.get(id) || matches.get(id);
+      if (pin) {
+        result[result.indexOf(pin)] = {...pin,id,wx,wy,wz};
+      } else {
+        const name = subcat==='easter-eggs' ? id.replace(/^(native_|easter_egg_)/,'').replaceAll('_',' ') : label;
+        result.push({id,wx,wy,wz,name,section,catName:label,subcat});
+      }
+    }
+  }
+  for (const [id,sources] of cards) {
+    sources.sort((a,b)=>a.id.localeCompare(b.id));
+    const index = result.findIndex(pin=>pin?.id===id);
+    const target = result[index];
+    const rows = [...(target ? [target] : []),...sources];
+    const photos = [...new Set(rows.flatMap(p=>[p.screenshotUrl,...(p.screenshotUrls || [])]).filter(Boolean))];
+    const searchNames = [...new Set(rows.flatMap(p=>[p.name,...(p.searchNames || [])]).filter(Boolean))];
+    const desc = [...new Set(rows.map(p=>p.desc).filter(Boolean))].join('\n\n');
+    const card = sources.find(p=>p.name && p.name !== 'Yellow Loot Box') || sources[0];
+    const merged = {...card,...target,id,desc,name:card.name || target?.name,
+      searchNames,screenshotUrls:photos,screenshotUrl:photos[0] || ''};
+    if (index >= 0) result[index] = merged;
+    else result.push(merged);
+  }
+  return result;
+}
 
 function withVerifiedContainers(points) {
   if (!Array.isArray(points)) return [];
   return points.map(pin => {
     const position = pin?.subcat === 'yellow-loot-boxes' && verifiedContainers.get(pin.id);
-    return position ? {...pin, ...position} : pin;
+    if (position) return {...pin, ...position};
+    const table = pin?.subcat === 'yellow-loot-boxes' ? coordinates.boxes :
+      pin?.subcat === 'easter-eggs' ? coordinates.eggs : null;
+    if (!table || !Object.hasOwn(table,pin.id)) return pin;
+    const [,wx,wy,wz] = table[pin.id];
+    // Do not move a reused upstream ID to a different area.
+    if (!(Math.hypot(pin.wx-wx,pin.wy-wy) <= 27)) return pin;
+    return {...pin, wx, wy, wz};
   });
 }
 
@@ -76,8 +191,8 @@ function loadLiveActionPins(options = {}) {
       }));
   }
 
-  const placesData = options.placesData || readJsonSafe(options.placesPath || DEFAULT_PLACES_PATH);
-  const extraPoisData = withVerifiedContainers(options.extraPoisData || readJsonSafe(options.extrasPath || DEFAULT_EXTRAS_PATH));
+  const placesData = options.placesData || withScoopCoordinates(readJsonSafe(options.placesPath || DEFAULT_PLACES_PATH));
+  const extraPoisData = options.extraPoisData ? withVerifiedContainers(options.extraPoisData) : mapExtras(readJsonSafe(options.extrasPath || DEFAULT_EXTRAS_PATH));
   const detailsData = options.detailsData || readJsonSafe(options.detailsPath || DEFAULT_DETAILS_PATH);
 
   const replacedByExtras = new Set(['standouts', 'jewelry']);
@@ -198,7 +313,7 @@ function createLiveActionMatcher(options = {}) {
 
     const objectScan = input.action === 'object_already_looted' || input.action === 'object_looted';
     const rawRadius = input.action === 'object_already_looted' ? 4 : Number(input.radius);
-    const radius = Number.isFinite(rawRadius) ? Math.min(25, Math.max(4, rawRadius)) : 12;
+    const radius = input.action === 'saved_container' ? 1 : Number.isFinite(rawRadius) ? Math.min(25, Math.max(4, rawRadius)) : 12;
 
     const collected = alreadyCollectedSet instanceof Set ? alreadyCollectedSet : new Set();
     const candidates = [];
@@ -221,7 +336,7 @@ function createLiveActionMatcher(options = {}) {
     if (collected.has(best.pin.id.toLowerCase())) return null;
     if (candidates.length > 1) {
       const second = candidates[1];
-      if ((objectScan && second.d - best.d < 0.5) || (best.d > 4 && best.d * 1.5 > second.d)) {
+      if (input.action === 'saved_container' || (objectScan && second.d - best.d < 0.5) || (best.d > 4 && best.d * 1.5 > second.d)) {
         return null;
       }
     }
@@ -255,9 +370,9 @@ function normHexSimple(v) {
  * places.json + extra_pois.json + unique_weapons.json + collection_details.json + extended standouts.
  */
 function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
-  const placesData = readJsonSafe(DEFAULT_PLACES_PATH);
+  const placesData = withScoopCoordinates(readJsonSafe(DEFAULT_PLACES_PATH));
   const extraPoisRaw = readJsonSafe(DEFAULT_EXTRAS_PATH);
-  const extraPoisData = withVerifiedContainers(extraPoisRaw);
+  const extraPoisData = mapExtras(extraPoisRaw);
   const weaponsData = readJsonSafe(DEFAULT_WEAPONS_PATH);
   const detailsData = extendedCatalog?.collectionDetails || readJsonSafe(DEFAULT_DETAILS_PATH) || {};
   const cardMapData = readJsonSafe(DEFAULT_CARD_MAP_PATH);
@@ -492,6 +607,8 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
 }
 
 module.exports = {
+  mapExtras,
+  withScoopCoordinates,
   withVerifiedContainers,
   ALLOWED_LIVE_ACTION_SUBCATS,
   FORBIDDEN_LIVE_ACTION_SUBCATS,

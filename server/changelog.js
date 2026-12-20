@@ -2,6 +2,27 @@
 
 const RELEASES = [
   {
+    version: '1.6.1',
+    date: '2026-12-20',
+    channel: 'stable',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: true,
+    reinstallNoteEn: 'Close the game and update the plugin in Setup before playing.',
+    reinstallNoteRu: 'Закройте игру и обновите плагин в настройках перед запуском.',
+    titleEn: 'Saved containers and more accurate map pins',
+    titleRu: 'Открытые контейнеры и уточнённые координаты',
+    highlightsEn: [
+      'Restore earlier yellow boxes and Scoop containers from matching story save records. See Guide, step 6.',
+      'Companion and Native share updated box, Scoop and Easter egg coordinates. Some positions are approximate.',
+      'Merged pins keep progress, descriptions and photos. Search by an old name or click the photo counter to switch images.',
+    ],
+    highlightsRu: [
+      'Уже открытые жёлтые ящики и Scoop восстанавливаются по точным записям в сохранении. Подробнее в шаге 6 гайда.',
+      'В Companion и Native уточнены координаты ящиков, Scoop и пасхалок. Часть позиций остаётся приблизительной.',
+      'Объединённые метки сохранили прогресс, описания и фото. Работает поиск по старым названиям. Счётчик фото переключает снимки.',
+    ],
+  },
+  {
     version: '1.6.0',
     date: '2026-12-20',
     channel: 'stable',

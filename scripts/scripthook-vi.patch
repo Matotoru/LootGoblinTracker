@@ -230,7 +230,7 @@ index 0b8411e..4c7bcbd 100644
 
      // Module statics (ABI 1.3, VI's getGlobalPtr): field `field` of module
 diff --git a/src/games/gta6/gta6_profile.cpp b/src/games/gta6/gta6_profile.cpp
-index 4c81c0b..9514ee8 100644
+index 4c81c0b..c34d73f 100644
 --- a/src/games/gta6/gta6_profile.cpp
 +++ b/src/games/gta6/gta6_profile.cpp
 @@ -38,11 +38,14 @@
@@ -417,7 +417,7 @@ index 4c81c0b..9514ee8 100644
          if (physicsFenceTarget) {
              g_tickThreadId.store(0, std::memory_order_release);  // no new callbacks from the fence
              MH_DisableHook(physicsFenceTarget);
-@@ -2065,14 +2179,26 @@ public:
+@@ -2065,14 +2179,27 @@ public:
      // Peds, vehicles and objects: the three pools named by the pool config (T1.8).
      // The build has no pickup pool (no pool config is named for pickups; the
      // pickup natives return objects), so SHVI_ENTITY_PICKUP stays unsupported.
@@ -430,6 +430,7 @@ index 4c81c0b..9514ee8 100644
          bool ok = false;
          std::size_t live = SehLiveItems(pool, objs.data(), objs.size(), &ok);
          if (!ok) return -2;  // not ready
++        std::size_t closeCount = 0;
 +        if (center) {
 +            if (live > objs.size()) {
 +                objs.resize(live);
@@ -437,7 +438,7 @@ index 4c81c0b..9514ee8 100644
 +                if (!ok) return SHVI_E_NOT_READY;
 +            }
 +            if (live < objs.size()) objs.resize(live);
-+            gta6::SelectNearby(objs, center);
++            closeCount = gta6::SelectNearby(objs, center);
 +            live = objs.size();
 +        }
          std::size_t n = live < objs.size() ? live : objs.size();
@@ -445,7 +446,18 @@ index 4c81c0b..9514ee8 100644
          // Entities that already have a script reference cost nothing. New references only within the pool's
          // reserve (above); where the pool is not known, as before.
          const std::uintptr_t refPool = build_ == 1794606036u && g_heaps.imageBase ? g_heaps.imageBase + 0x98F84A0 : 0;
-@@ -2491,6 +2617,33 @@ private:
+@@ -2086,6 +2213,10 @@ public:
+             // Objects are many (thousands): they stop at half the pool, so peds and vehicles still get theirs.
+             const std::uint32_t share = kind == 2 ? st.capacity / 2 : st.capacity / 4;
+             const std::uint32_t reserve = share > 256 ? share : 256;
++            if (center && !gta6::CanAllocateLootRef(i, closeCount, made, st.capacity - st.used, reserve)) {
++                if (i < closeCount && st.ok && st.capacity - st.used <= reserve) ++left;
++                continue;
++            }
+             if (st.ok && st.capacity - st.used > reserve) { SehMakeRef(entityMakeRef_, objs[i], out); ++made; }
+             else ++left;
+         }
+@@ -2491,6 +2622,33 @@ private:
          return nullptr;
      }
 
@@ -479,7 +491,7 @@ index 4c81c0b..9514ee8 100644
      void InstallHudText(const scan::Report& r) {
          namespace hud = gta6::hud;
          hudObjectiveSet_ = FindViNative({"UILOG_SET_CACHED_OBJECTIVE", "_0xBB8C275AF34A2E1E"});
-@@ -2605,7 +2758,7 @@ private:
+@@ -2605,7 +2763,7 @@ private:
 
      // Reads the operand keys back from the image and compares them with the
      // ones vi_script.h was written against; installs the script inventory.
@@ -488,7 +500,7 @@ index 4c81c0b..9514ee8 100644
          namespace sc = gta6::script;
          std::uintptr_t keyA = r.Get(target::kOperandKeyA), mul = r.Get(target::kOperandMul);
          if (keyA && mul) {
-@@ -2632,8 +2785,12 @@ private:
+@@ -2632,8 +2790,12 @@ private:
          if (build_ == 1794606036u) {
              g_heaps.imageBase = exe.image.begin;
              g_ownerCheckBase = exe.image.begin;
@@ -503,7 +515,7 @@ index 4c81c0b..9514ee8 100644
              // Default heap 2: the pooled types the async creators allocate have regions in heaps 1 and 2, and
              // heap 1 crashed the game in run 17; ped and object creation completed under heap 2 (2026-11-26).
              if (int n = std::atoi(ReadSmallFile(host.shviDir + L"\\move_putoff_test.txt").c_str()); n > 0) {
-@@ -2650,7 +2807,10 @@ private:
+@@ -2650,7 +2812,10 @@ private:
              SHVI_LOG("gta6: script heap for script_function_call: %s", g_heaps.mode == -2 ? "unchanged (log only)"
                                                                         : g_heaps.mode == -1 ? "auto" : "fixed index");
          }
@@ -517,10 +529,10 @@ index 4c81c0b..9514ee8 100644
          SHVI_LOG("gta6: script runtime: link %p (inventory %s), builtin types %p, native base global %p, "
 diff --git a/src/games/gta6/nearby_objects.h b/src/games/gta6/nearby_objects.h
 new file mode 100644
-index 0000000..b539ec2
+index 0000000..61bb3dd
 --- /dev/null
 +++ b/src/games/gta6/nearby_objects.h
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,45 @@
 +#pragma once
 +#include "vi_ecs.h"
 +#include <algorithm>
@@ -542,7 +554,7 @@ index 0000000..b539ec2
 +}
 +
 +// Broad phase only. The ASI checks native coordinates and loot state again.
-+inline void SelectNearby(std::vector<std::uintptr_t>& items, const float* center) {
++inline std::size_t SelectNearby(std::vector<std::uintptr_t>& items, const float* center) {
 +    struct Candidate { float distance; std::uintptr_t object; };
 +    std::vector<Candidate> hits;
 +    for (const auto object : items) {
@@ -555,6 +567,15 @@ index 0000000..b539ec2
 +    std::sort(hits.begin(), hits.end(), [](const auto& a, const auto& b) { return a.distance < b.distance; });
 +    items.resize(hits.size());
 +    for (std::size_t i = 0; i < hits.size(); ++i) items[i] = hits[i].object;
++    // Existing references are free to inspect throughout the broad phase. New ones
++    // persist until despawn, so allocate only within five metres, nearest first.
++    return static_cast<std::size_t>(std::count_if(hits.begin(), hits.end(),
++        [](const Candidate& hit) { return hit.distance <= 25.0f; }));
++}
++
++inline bool CanAllocateLootRef(std::size_t index, std::size_t closeCount, std::size_t made,
++                               std::uint32_t available, std::uint32_t reserve) {
++    return index < closeCount && made < 24 && available > reserve;
 +}
 +}  // namespace shvi::gta6
 diff --git a/src/core/story_start.h b/src/core/story_start.h

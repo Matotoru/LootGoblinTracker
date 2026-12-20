@@ -111,6 +111,7 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
    На шаге «Папки» укажите папку игры (с vodka.exe, Larp\bin или victory.exe/mods\) и папку сюжетных сохранений:
    data\7952987A (VODKA), %LOCALAPPDATA%\larp\data\7952987A (LARPCity) или %LOCALAPPDATA%\victory\data\7952987A (VIctory / Suspect).
    Нажмите «Сохранить и далее». Устанавливайте плагин при закрытой игре.
+   Для восстановления ранее открытых жёлтых ящиков и Scoop включите синхронизацию с игрой. Подробнее в шаге 6 гайда.
    Если уже используете VISE с LARPCity, режим установки через VISE экспериментальный.
 4. Переключатель «Компаньон / Нативный» в шапке включает синхронизированный 3D-оверлей прямо поверх игровой карты
    (Direct2D/DirectComposition: те же 111 значков, кластеры с цифрами, карточка при наведении, клавиши [F7] GPS,
@@ -149,7 +150,7 @@ Copy-ItemExact "scripts\diagnose.ps1"
 Copy-ItemExact "scripts\deploy.ps1"
 
 # 3. Server (excluding personal configs, runtime logs, and test directory)
-Copy-DirRecursive "server" -ExcludeNames @('__pycache__', 'secrets', '.env', '.env.local', 'keys.json', 'credentials.json', 'test', 'config.json', 'calibration.json', 'update_state.json', 'pickup-locations.json', 'pickup-locations.json.tmp', 'live-action-progress.json', 'live-action-progress.json.tmp', 'manual-progress.json', 'manual-progress.json.tmp', 'startup.log', 'state.json', '.git')
+Copy-DirRecursive "server" -ExcludeNames @('__pycache__', 'secrets', '.env', '.env.local', 'keys.json', 'credentials.json', 'test', 'config.json', 'calibration.json', 'update_state.json', 'map_coordinates_cache.json', 'pickup-locations.json', 'pickup-locations.json.tmp', 'live-action-progress.json', 'live-action-progress.json.tmp', 'manual-progress.json', 'manual-progress.json.tmp', 'startup.log', 'state.json', '.git')
 foreach ($personal in @('server\config.json', 'server\calibration.json', 'server\update_state.json', 'server\live-action-progress.json', 'server\manual-progress.json', 'server\startup.log', 'server\state.json')) {
     $p = Join-Path $stageDir $personal
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
@@ -229,8 +230,8 @@ if (!$catalog.ok -or $catalog.story.Count -ne 94 -or !$catalog.animals.Count -or
 foreach ($required in @(
     'dashboard\lib\leaflet-1.9.4\leaflet.js', 'dashboard\lib\leaflet-1.9.4\leaflet.css',
     'dashboard\lib\leaflet-1.9.4\LICENSE', 'dashboard\lib\qrcode-generator-1.4.4\qrcode.js',
-    'dashboard\lib\qrcode-generator-1.4.4\LICENSE', 'dashboard\overlay-atlas.png',
-    'server\node_modules\ws\index.js', 'server\manual_progress.js', 'server\verified_containers.json',
+    'dashboard\lib\qrcode-generator-1.4.4\LICENSE', 'dashboard\overlay-atlas.png', 'dashboard\pin_aliases.js',
+    'server\node_modules\ws\index.js', 'server\manual_progress.js', 'server\verified_containers.json', 'server\map_coordinates.json',
     'runtime\python\vcruntime140.dll', 'runtime\python\vcruntime140_1.dll'
 )) {
     if (!(Test-Path -LiteralPath (Join-Path $stageDir $required) -PathType Leaf)) {
@@ -255,7 +256,7 @@ try {
     $stream = $core[0].Open()
     try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
     finally { $stream.Dispose() }
-    if ($hash -ne '59C634337382E637739303C7ED781B7A0DF47A928EDC8B5B70D7F797355CB7D2') {
+    if ($hash -ne 'BA7A8070BD389BA451C4D98758597FD486D1186ADDF69ACECB8BDC246C0E785D') {
         throw 'Unexpected ScriptHookVI.dll in ZIP. Validate the new build before updating its hash.'
     }
 } finally { $archive.Dispose() }

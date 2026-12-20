@@ -51,14 +51,26 @@ test('createLiveActionMatcher loads real pin datasets for all 9 categories', () 
     assert.ok((counts[subcat] || 0) > 0, `Expected real pins for ${subcat}, got ${counts[subcat]}`);
   }
   const ids = new Set(pins.map(p => p.id));
-  const refreshed = ids.has('yellow-loot-box-1002');
+  const rawBoxes = require('../../vendor/gta6-weapons-data/extra_pois.json').filter(p=>p.subcat==='yellow-loot-boxes');
+  const refreshed = rawBoxes.some(p=>p.id==='yellow-loot-box-1002');
   if (refreshed) {
     for (let n = 985; n <= 1002; ++n) assert.ok(ids.has('yellow-loot-box-' + n));
     for (const n of [140, 146]) assert.ok(!ids.has('yellow-loot-box-' + n));
     for (const n of [442, 443]) assert.ok(ids.has('hidden-package-' + n));
   }
-  assert.equal(counts['yellow-loot-boxes'], refreshed ? 998 : 982);
-  assert.equal(counts['scoops'], 309);
+  assert.equal(rawBoxes.length,refreshed ? 998 : 982);
+  const {canonical} = require('../../dashboard/pin_aliases');
+  assert.ok(rawBoxes.every(p=>ids.has(canonical(p.id))));
+  assert.ok(rawBoxes.filter(p=>p.id!==canonical(p.id)).every(p=>!ids.has(p.id)));
+  const seed = require('../map_coordinates.json');
+  const allBoxes = new Set([...Object.keys(seed.boxes),...Object.keys(seed.additional),...rawBoxes.map(p=>canonical(p.id))]);
+  assert.equal(counts['yellow-loot-boxes'],allBoxes.size);
+  assert.ok(ids.has('yellow_box_48d7f431'));
+  const oldScoops = require('../../vendor/save-garage/ui/map/places.json').pts.scoops.id;
+  assert.equal(oldScoops.length, 309);
+  assert.ok(oldScoops.every(id=>ids.has(id)));
+  assert.equal(new Set(pins.filter(p=>p.subcat==='scoops').map(p=>p.id)).size,413);
+  assert.equal(counts['scoops'], 413);
   assert.equal(counts['hidden-packages'], refreshed ? 346 : 344);
   assert.equal(counts['clothing-pickups'], 87);
   assert.equal(counts['bottles'], 6);
@@ -531,6 +543,24 @@ test('UDP object_already_looted silently auto-ticks pins within 4m, rejects 6m, 
     await sendUdp(retry, info1.udpPort);
     hitPins.push(retryBox);
 
+    // Check both rendered map sources, independently of the UDP matching result.
+    const extra = await (await fetch(baseUrl+'/api/map/extra_pois.json')).json();
+    const native = (await (await fetch(baseUrl+'/api/overlay/pins?full=1')).json()).pins;
+    for (const [id,x,y] of [['yellow-loot-box-790',-4097.1,7168.5],
+      ['yellow-loot-box-221',-4069.7,7404.1],['hidden-package-018',-3971.2,-4083.2],
+      ['easter-egg-010',-652.347,662.789],['yellow-loot-box-685',-4022.755,6875.36]]) {
+      for (const rows of [extra,native]) {
+        const pin = rows.find(p => p.id===id);
+        assert.deepEqual([pin?.wx,pin?.wy],[x,y],id);
+      }
+    }
+    const scoop = (await (await fetch(baseUrl+'/api/map/places.json')).json()).pts.scoops;
+    const i = scoop.id.indexOf('1u9fca9');
+    assert.deepEqual(scoop.p.slice(i*3,i*3+3),[-4164.173,6889.649,92.333]);
+    for (const list of [native,allPins]) {
+      const pin = list.find(p=>p.id==='1u9fca9');
+      assert.deepEqual([pin.wx,pin.wy],[-4164.173,6889.649]);
+    }
     // Recorded object positions are independent of the map catalog.
     for (const [id, x, y, z] of [
       ['yellow-loot-box-790', -4097.1, 7168.5, 73.9],
@@ -600,4 +630,80 @@ test('UDP object_already_looted silently auto-ticks pins within 4m, rejects 6m, 
     }
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('saved containers require a recognized model and precise position, and respect slot changes', async t => {
+  const script = `
+import json,sys
+sys.path.insert(0,sys.argv[1])
+from save_parser_bridge import saved_containers
+def row(model,x,y):
+    return {"$0x00e97e62":{"$data":model},"$0x0c928991":{"$x":x,"$y":y,"$z":52.6},"$0x4b621302":0}
+sample = [row('0x1beed6bac0323ac3',-1837.24,7636.26),row('0x30c4edff75b22870',-4164.17,6889.65),
+          row('0xffeeddccc0323ac3',100,200),row('0x30c4edff75b22870',None,30),None,{}]
+from unittest.mock import patch
+import featurelib, save_parser_bridge
+doc = {"$0x7a47cb05":{"$0x5399d3f4":{"$0x1abb83d2":sample*2}}}
+with patch.object(featurelib,"Save") as save:
+    save.return_value.text.side_effect = lambda key: json.dumps(doc).encode() if key==0x5399d3f4 else b"{}"
+    print(json.dumps(save_parser_bridge.extract_from_jsav_bytes(b"JSAV")[-1]["savedContainers"]))
+    save.return_value.text.side_effect = lambda key: (_ for _ in ()).throw(featurelib.money.SaveError("missing")) if key==0x5399d3f4 else b"{}"
+    assert "savedContainers" not in save_parser_bridge.extract_from_jsav_bytes(b"JSAV")[-1]`;
+  const containers = JSON.parse(require('node:child_process').execFileSync('python',
+    ['-c',script,path.resolve(__dirname,'..')],{encoding:'utf8'}));
+  assert.equal(containers.length,2);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'lgt-saved-containers-'));
+  const srv = createServer({host:'127.0.0.1',httpPort:0,wsPort:0,udpPort:0,commandUdpPort:0,
+    configPath:path.join(dir,'config.json'),
+    saveDirs:[],enableSaveWatcher:false,enableAutoPluginSync:false});
+  const info = await srv.start();
+  t.after(async()=>{ await srv.stop(); fs.rmSync(dir,{recursive:true,force:true}); });
+  const watcher=srv.saveWatcher;
+  watcher.resetSlot('test-161');
+  const apply = rows => watcher.onSaveParsed({extendedProgress:{},savedContainers:rows});
+  const get = async () => (await (await fetch('http://127.0.0.1:'+info.httpPort+'/api/progress')).json())
+    .items.filter(i=>i.source==='save_parser' && i.pinId).map(i=>i.pinId).sort();
+  apply([{...containers[0],x:-1833},{...containers[1],subcat:'yellow-loot-boxes'}]);
+  assert.deepEqual(await get(),[]);
+  apply([...containers,...containers]);
+  assert.deepEqual(await get(),['1u9fca9','yellow_box_48d7f431']);
+  const overlay = await (await fetch('http://127.0.0.1:'+info.httpPort+'/api/overlay/pins?full=1')).json();
+  for(const id of await get()) assert.equal(overlay.pins.find(p=>p.id===id).f,1);
+  // Exercise an actual watcher refresh using a stubbed parser transport.
+  const blob=path.join(dir,'sample.jsav');
+  watcher.persistentParser=true;
+  const parse = watcher._parserDaemon.parse;
+  try {
+    let rows = [containers[0]];
+    watcher._parserDaemon.parse = async()=>({ok:true,items:[],extendedProgress:{savedContainers:rows}});
+    fs.writeFileSync(blob,'first');
+    await watcher._processTarget({kind:'file',filePath:blob});
+    assert.deepEqual(await get(),['yellow_box_48d7f431']);
+    assert.ok(!('savedContainers' in watcher.lastExtendedProgress));
+    rows = containers;
+    fs.writeFileSync(blob,'second');
+    await watcher._processTarget({kind:'file',filePath:blob});
+    assert.deepEqual(await get(),['1u9fca9','yellow_box_48d7f431']);
+  } finally { watcher._parserDaemon.parse = parse; }
+  watcher.resetSlot('test-161-other');
+  apply([]);
+  assert.deepEqual(await get(),[]);
+});
+
+test('future map updates preserve the East Lummox pin ID and coordinates', () => {
+  const {mapExtras} = require('../live_action_matcher');
+  const pin = {id:'new-box',name:'New label',subcat:'yellow-loot-boxes',wx:-1835,wy:7636.26};
+  const rows = mapExtras([pin]);
+  assert.deepEqual(rows.filter(p=>p.name===pin.name),[{...pin,id:'yellow_box_48d7f431',
+    wx:-1837.241,wy:7636.257,wz:52.598}]);
+  assert.equal(rows.filter(p=>p.id==='yellow_box_48d7f431').length,1);
+});
+
+test('saved objects require a single matching pin within one metre', () => {
+  const box = {id:'box',subcat:'yellow-loot-boxes',wx:5,wy:7};
+  const match = (x,pins=[box])=>createLiveActionMatcher({pins}).matchLiveActionPickup({
+    x,y:7,action:'saved_container',subcats:[box.subcat]});
+  assert.equal(match(6)?.id,'box');
+  assert.equal(match(6.01),null);
+  assert.equal(match(5,[box,{...box,id:'upper',wx:5.9}]),null);
 });
