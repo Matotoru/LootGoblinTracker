@@ -1134,7 +1134,7 @@ void test_nearby_loot_object_tracker_prelooted() {
     NearbyLootObjectTracker tracker;
     LootCompletionEvent ev{};
 
-    // First sight already looted -> PreLooted exactly once
+    // Retry silent observations after packet loss, but never on each sweep.
     CHECK(tracker.observe_ex(1000, 0xAAAAULL, {200.0f, 300.0f, 10.0f}, true, ev) == LootObserveKind::PreLooted);
     CHECK(std::fabs(ev.pos.x - 200.0f) < 0.01f && std::fabs(ev.pos.y - 300.0f) < 0.01f);
     CHECK(tracker.observe_ex(1500, 0xAAAAULL, {200.0f, 300.0f, 10.0f}, true, ev) == LootObserveKind::None);
@@ -1143,6 +1143,11 @@ void test_nearby_loot_object_tracker_prelooted() {
     CHECK(tracker.observe_ex(2000, 0xBBBBULL, {250.0f, 350.0f, 12.0f}, false, ev) == LootObserveKind::None);
     CHECK(tracker.observe_ex(2400, 0xBBBBULL, {250.0f, 350.0f, 12.0f}, true, ev) == LootObserveKind::TransitionLooted);
     CHECK(tracker.observe_ex(2800, 0xBBBBULL, {250.0f, 350.0f, 12.0f}, true, ev) == LootObserveKind::None);
+    CHECK(tracker.observe_ex(11000, 0xAAAAULL, {200.0f, 300.0f, 10.0f}, true, ev) == LootObserveKind::PreLooted);
+    CHECK(tracker.observe_ex(11100, 0xAAAAULL, {200.0f, 300.0f, 10.0f}, true, ev) == LootObserveKind::None);
+    CHECK(tracker.observe_ex(12399, 0xBBBBULL, {250.0f, 350.0f, 12.0f}, true, ev) == LootObserveKind::None);
+    CHECK(tracker.observe_ex(12400, 0xBBBBULL, {250.0f, 350.0f, 12.0f}, true, ev) == LootObserveKind::TransitionRetry);
+    CHECK(ev.ts_ms == 12400 && ev.pos.x == 250.0f);
 }
 
 void test_world_cluster_grid_pan_invariance_and_hysteresis() {

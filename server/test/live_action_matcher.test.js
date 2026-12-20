@@ -50,9 +50,16 @@ test('createLiveActionMatcher loads real pin datasets for all 9 categories', () 
   for (const subcat of ALLOWED_LIVE_ACTION_SUBCATS) {
     assert.ok((counts[subcat] || 0) > 0, `Expected real pins for ${subcat}, got ${counts[subcat]}`);
   }
-  assert.equal(counts['yellow-loot-boxes'], 982);
+  const ids = new Set(pins.map(p => p.id));
+  const refreshed = ids.has('yellow-loot-box-1002');
+  if (refreshed) {
+    for (let n = 985; n <= 1002; ++n) assert.ok(ids.has('yellow-loot-box-' + n));
+    for (const n of [140, 146]) assert.ok(!ids.has('yellow-loot-box-' + n));
+    for (const n of [442, 443]) assert.ok(ids.has('hidden-package-' + n));
+  }
+  assert.equal(counts['yellow-loot-boxes'], refreshed ? 998 : 982);
   assert.equal(counts['scoops'], 309);
-  assert.equal(counts['hidden-packages'], 344);
+  assert.equal(counts['hidden-packages'], refreshed ? 346 : 344);
   assert.equal(counts['clothing-pickups'], 87);
   assert.equal(counts['bottles'], 6);
   assert.equal(counts['playlists'], 7);
@@ -391,6 +398,18 @@ test('Multi-round UDP live_action_pickup tracks 3 yellow loot boxes & 3 scoop co
   }
 });
 
+test('A refreshed POI list cannot displace verified crates or change other categories', () => {
+  const {withVerifiedContainers} = require('../live_action_matcher');
+  const box = {id:'yellow-loot-box-790', subcat:'yellow-loot-boxes', wx:-4088, wy:7174};
+  const other = {...box, subcat:'scoops'};
+  const data = withVerifiedContainers([box, other]);
+  assert.deepEqual(data[0], {...box, wx:-4097.1, wy:7168.5, wz:73.9});
+  assert.deepEqual(data[1], other);
+  const matcher = createLiveActionMatcher({extraPoisData:[box]});
+  assert.equal(matcher.matchLiveActionPickup({action:'object_already_looted',
+    x:-4097.1, y:7168.5, z:73.9, subcats:[box.subcat]})?.id, box.id);
+});
+
 test('LARP bank and mill loot reports resolve to the correct box even on repeat visits', () => {
   const matcher = createLiveActionMatcher();
   const subcats = ['yellow-loot-boxes', 'scoops', 'hidden-packages'];
@@ -497,6 +516,21 @@ test('UDP object_already_looted silently auto-ticks pins within 4m, rejects 6m, 
       assert.equal(progMsg.subcat, pin.subcat);
     }
 
+    // A retry preserves the transition radius and is silent even if the first UDP packet was lost.
+    const retryBox = allPins.filter(p=>p.subcat==='yellow-loot-boxes' && isIsolated(p))[2];
+    let updates = 0;
+    ws.on('message', data => {
+      const m = JSON.parse(data.toString('utf8'));
+      if (m.type === 'progress_update' && m.pinId === retryBox.id) updates++;
+    });
+    const retry = {type:'live_action_pickup',action:'object_looted',retry:true,subcats,
+      x:retryBox.wx+5, y:retryBox.wy, z:retryBox.wz ?? 0, radius:12};
+    const received = nextMessage(ws, m=>m.type==='progress_update' && m.pinId===retryBox.id);
+    await sendUdp(retry, info1.udpPort);
+    await received;
+    await sendUdp(retry, info1.udpPort);
+    hitPins.push(retryBox);
+
     // Recorded object positions are independent of the map catalog.
     for (const [id, x, y, z] of [
       ['yellow-loot-box-790', -4097.1, 7168.5, 73.9],
@@ -523,6 +557,7 @@ test('UDP object_already_looted silently auto-ticks pins within 4m, rejects 6m, 
 
     await new Promise((r) => setTimeout(r, 150));
     assert.equal(notifications.length, 0, 'Pre-looted auto-sync must NOT fire live_notification');
+    assert.equal(updates, 1, 'A duplicate retry must not broadcast progress again');
 
     const ov1 = await (await fetch(`${baseUrl}/api/overlay/pins?full=1`)).json();
     for (const pin of hitPins) {

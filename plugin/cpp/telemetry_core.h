@@ -157,11 +157,12 @@ enum class LootObserveKind {
     None = 0,
     TransitionLooted = 1,
     PreLooted = 2,
+    TransitionRetry = 3,
 };
 
 // Tracks nearby world objects (via world_get_all(SHVI_ENTITY_OBJECT) + _IS_ENTITY_FULLY_LOOTED).
-// observe() emits ONLY on unlooted -> looted transitions; observe_ex() also reports PreLooted once
-// per entity so already-opened collectible containers within a strict 4m catalog match can auto-tick silently.
+// observe() emits only on transitions. observe_ex() retries silent observations
+// because the UDP receiver can start later or miss the original datagram.
 class NearbyLootObjectTracker {
 public:
     static constexpr uint64_t kStaleMs = 15000ULL;
@@ -190,6 +191,7 @@ private:
         bool seen_unlooted = false;
         bool emitted = false;
         uint64_t last_seen_ms = 0;
+        uint64_t last_report_ms = 0;
     };
 
     std::unordered_map<uint64_t, Entry> entries_;

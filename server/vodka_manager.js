@@ -20,6 +20,7 @@ const DEFAULT_CONFIG = {
   lanAccess: true,
   betaChannel: false,
   onboardingSeen: false,
+  guideVersion: '',
 };
 
 function loadConfig(configPath = DEFAULT_CONFIG_PATH) {
@@ -47,6 +48,7 @@ function saveConfig(patch, configPath = DEFAULT_CONFIG_PATH) {
     ...(Number.isInteger(patch.dashboardPort) && patch.dashboardPort >= 8080 && patch.dashboardPort <= 8089
       ? { dashboardPort: patch.dashboardPort } : {}),
     ...(typeof patch.betaChannel === 'boolean' ? { betaChannel: patch.betaChannel } : {}),
+    ...(typeof patch.guideVersion === 'string' ? { guideVersion: patch.guideVersion.trim() } : {}),
     ...(typeof patch.onboardingSeen === 'boolean' ? { onboardingSeen: patch.onboardingSeen } : {}),
     ...(typeof patch.lastSeenVersion === 'string' ? { lastSeenVersion: patch.lastSeenVersion.trim() } : {}),
     ...(patch.overlayMode === 'native' || patch.overlayMode === 'companion' ? { overlayMode: patch.overlayMode } : {}),
@@ -222,6 +224,9 @@ function pluginLayout(runtime, dir, repoRoot) {
 // SHA-256 hashes of older LootGoblin-bundled ScriptHookVI.dll builds that can be safely
 // upgraded in place (with .lootgoblin.bak backup). Unknown/third-party DLLs are never replaced.
 const KNOWN_BUNDLED_SHVI_HASHES = new Set([
+  '1f499174ad901a148379cdd61d9f4a9753b5286b0f912f0f0d2ed21f067a6f38',
+  '294f8003cced13eba1e6934678561fd26f70f790afadd5d15b6be7154c319ac6',
+  'afd14f7b6ce3b6ca299ea62b1fd0f54dfc7523384be0b7a36e9f3a3e9a6bf2cd',
   '996a1d6ff9952c4737170868b1f5fe26efbdb1ba636b0436e54f36f881501232',
   '7ce80984ac7ab2986a4a3e6b87d9e9caa3ad7b849e2bc4928b41b03d857d1d8c',
   '2d1672da4e2a7a6e5c2a07e86e8c07f4a54e9f4ab67695a639d7f6de8644fb59',
@@ -261,10 +266,14 @@ function hasThirdPartyShviPlugins(layout) {
   }
 }
 
+const SHVI_FLAGS = ['overlay.off', 'input.off', 'minimal_hooks.on', 'crash_report.off', 'map_pick.on'];
+
 function ensureShviCompatFlags(layout, { dryRun = false, logs = [] } = {}) {
   if (!layout || !layout.shvi) return [];
   const thirdPartyShvi = hasThirdPartyShviPlugins(layout);
   const flagSet = new Set();
+  // The bundled core checks the title build and story mode before activating.
+  if (!isFile(path.join(layout.shvi, 'map_pick.off'))) flagSet.add('map_pick.on');
   if (layout.gtm || layout.menyoo || layout.mfg || !thirdPartyShvi) flagSet.add('overlay.off');
   if (layout.gtm || layout.mfg || !thirdPartyShvi) {
     flagSet.add('input.off');
@@ -272,7 +281,7 @@ function ensureShviCompatFlags(layout, { dryRun = false, logs = [] } = {}) {
     flagSet.add('crash_report.off');
   }
   const removed = [];
-  for (const name of ['overlay.off','input.off','minimal_hooks.on','crash_report.off']) {
+  for (const name of SHVI_FLAGS) {
     const file = path.join(layout.shvi,name);
     if (flagSet.has(name) || !isLootGoblinCompatFlag(file)) continue;
     if (!dryRun) fs.unlinkSync(file);
@@ -798,7 +807,7 @@ async function runUninstall({
     removeOwnedFile(f, isNatives ? nativesSrc : null, { alwaysOwned: !isNatives });
   }
   if (shviRoot) {
-    for (const flagName of ['overlay.off', 'input.off', 'minimal_hooks.on', 'crash_report.off']) {
+    for (const flagName of SHVI_FLAGS) {
       const flagPath = path.join(shviRoot, flagName);
       if (isLootGoblinCompatFlag(flagPath)) {
         removeOwnedFile(flagPath, null, { alwaysOwned: true });

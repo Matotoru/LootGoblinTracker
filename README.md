@@ -1,87 +1,90 @@
 # LootGoblin Tracker
 
-**English** · [Русский](README.ru.md)
+**English** · [Русский](README.ru.md) · [Download v1.6.0 for Windows](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.0/LootGoblinTracker-Portable.zip) · [Releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new)
 
-LootGoblin Tracker is a companion & native-overlay map and completion checklist for **Leonida story mode on Windows**. It works with **VODKA**, **LARPCity**, and **VIctory / Victory Suspect**. Follow your character across Leonida, see what you missed in a neighborhood and send the next stop to the in-game GPS. You can start halfway through a playthrough by connecting your existing save.
+LootGoblin Tracker is a live map and collection album for **Leonida story mode**. Pick a missing car from the album, compare its known spawn points and send one to the in-game GPS. When you get there, the tracker can recognize supported discoveries and update your checklist while you play.
 
-[**Download Stable v1.5.1**](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.5.1/LootGoblinTracker-Portable.zip) · [**Download Beta v1.6.0-beta.8**](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.0-beta.8/LootGoblinTracker-Portable.zip) · [Release notes](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report a problem](https://github.com/Matotoru/LootGoblinTracker/issues)
+Use the map in its own window, on a phone or over the in-game pause map. If you already have a playthrough, connect your story save to import supported progress. Windows builds support **VODKA, LARPCity and VIctory / Suspect**.
 
-**Stable** v1.5.1 is the regular release. **Beta** v1.6.0-beta.8 adds the Native overlay and live notifications. Enable beta update notifications in Settings to follow previews.
+![Night map with filters and the completion checklist](media/map.jpg)
 
-![Day map with the player, filters and story chapters](media/map.jpg)
+## First launch
 
-## Beta v1.6.0-beta.8
+1. Close the game. Download **LootGoblinTracker-Portable.zip** and extract the entire folder to a writable location. The portable package includes Node.js, Python, the save reader, ScriptHookVI, the ASI and installation scripts. The source archives omit runtime files.
+2. Run **LootGoblinTracker.exe**. The map opens in an app window on supported browsers. Use the purple goblin in the Windows tray to reopen it or open a browser tab. **Guide** replays the introduction. **What's New** shows release notes and installation guidance.
+3. In **Setup**, select the runtime and browse to the game and story save folders. Click **Save & next**. Selecting a folder alone does not save it.
 
-- **PandaMart compatibility ([#20](https://github.com/Matotoru/LootGoblinTracker/issues/20)).** Close the game and update the ASI in Setup. The plugin now prefers GET_PLAYER_PED(0) to avoid the reported startup hang. Confirmation on the affected setup is pending.
-- **Dashboard map.** Zoom to level 9, collapse categories, hide all pins, or filter by 52 regions. Region boundaries use the nearest label when no explicit match exists. The filter affects the dashboard map, search and location-linked catalog. Global completion stays unchanged.
-- **Route GPS.** Add stops in Route mode, then choose Start GPS on the gaming PC. The next stop is sent on arrival. Manual cancellation, another destination or a lost connection pauses navigation.
-- **Visits.** Enable Record service visits per profile to estimate visits after a short stop near a service. Visits are separate from purchases, robberies and collection progress. Correct them in the popup. Nearby buildings and floors may cause errors.
-- **Italian.** Cycle EN → RU → IT in the dashboard. Some controls, the Native overlay and game content still use English or Russian.
-
-- **Native map.** Switch between Companion and Native without leaving your current tab. Hover over a pin on the pause map for details. Use F7 for GPS, F8 to mark a find and N for filters. Sync Filters copies the current selection once. For minimap icons use a static HUD. The tracker cannot reliably detect when a dynamic minimap is hidden.
-- **Progress.** The local dashboard and Native share manual corrections by profile and save slot. Resetting manual marks clears the active profile across slots and keeps game progress. Box tracking uses height only at verified locations and skips ambiguous matches. Five clues alone no longer complete the 1010 mystery.
-- **Notifications.** Adjust discovery alerts in Settings or use the OBS source at `/notifications`. The map and phone QR use bundled libraries. The plugin installer checks for an outdated bundled ScriptHookVI even if the ASI is current.
-- **Testing.** Close the game before updating. Check the plugin status in Setup and restart the game. Please test A/X after moving the pause map, GPS removal, HUD visibility and new or previously opened containers. These changes still need in-game confirmation.
-
-## Plan a route through Leonida
-
-Search for a place or turn on just the categories you want. Hide found items, switch between day and night, add a note with a right-click or build a route with several stops. **Follow Player** lets you pan away while standing still and centers the map again when you move. You can turn the trail off in **Layers**. Map tiles also serve uncompressed binary data with automatic terrain fallback if a download manager or antivirus blocks `.bin.gz` assets.
-
-A gold diamond marks a Standout vehicle, a white circle marks an ordinary vehicle and a diamond with a question mark indicates an unverified location. **R**, **M** and **W** identify requests from Randy, Moses and Wyman. A pink shield with a star marks a unique weapon. The filters use the same symbols as the map.
-
-Select **Waypoint** on a marker to send it to the game. Clear it manually or let the tracker dismiss it when you get within 20 metres. The split view keeps your checklist next to the map. You can also give either one the full window.
-
-## Browse the collection
-
-![Collection categories](media/collection.jpg)
-
-Scroll through 15 categories with the mouse wheel. Open a category to compare discovered items in color with missing ones in grayscale. Cards include photos, directions, stats and map locations where available. Choose a location to set GPS directly from the album.
-
-- **280 Standout vehicles** each count once, even when they have several spawn points (**276/280** pinned on the map). A known variant can be recognized in the saved collection or garage. Driving a standard model does not unlock its variants.
-- **114 unique weapons** have their own checklist, photos and bilingual RU/EN descriptions. Seeing an item in a shop is insufficient to confirm ownership.
-- **125 flamingos, 112 Ahol street art spots, cards, publications, watches and additional live-action collectibles** (including yellow loot boxes, scoop containers and hidden packages) are auto-tracked cleanly. Use **Progress** for game records and **Locations** for guide points.
-
-![Standout vehicle gallery with stats and a GPS destination](media/vehicles.jpg)
-
-## How progress works
-
-| Source | What you see |
-| --- | --- |
-| Live plugin | Player position and supported pickups during play. Walking past a marker does not mark it found. |
-| Story save | Completed missions by chapter, the game's story percentage, known collection entries and supported activities. The tracker checks the most recently written story slot at startup and every five seconds. |
-| Manual marks | Correct a checklist entry, record a location without a confirmed game ID or enter the completed playlist count. Random events still require manual marks. |
-
-**Story** hides future titles by default. Some missions have several completion records, so the percentage comes from the game. The checklist also covers gang operations, robberies, challenges, trophies, animals and side missions. Some items still lack a confirmed location, image or automatic match.
-
-## Set up the tracker
-
-1. Close the game. Download **LootGoblinTracker-Portable.zip** and extract the entire folder. The beta bundles Node.js, Python, the ASI plugin, ScriptHookVI and the installer scripts. The ASI includes its C++ runtime. A browser is still required. The source archive omits required runtime files.
-2. Launch **LootGoblinTracker.exe**. Supported browsers open a separate app window. Use the purple goblin in the Windows tray to reopen it or select **Open in browser** for a regular tab.
-3. On the gaming PC, open **Setup → Runtime**. Choose your runtime, then select the folders and click **Save & next**.
-
-| Runtime | Installation folder | Typical story saves |
+| Runtime | Game location | Where to look for saves |
 | --- | --- | --- |
-| VODKA | Folder containing `vodka.exe` | `data\7952987A` under the game folder |
-| LARPCity | `Larp` or `Larp\bin` | `%LOCALAPPDATA%\larp\data\7952987A` |
-| VIctory / Suspect | Game root (`mods\` or `bin\`) | `%LOCALAPPDATA%\victory\data\7952987A` |
+| VODKA | Folder containing `vodka.exe` | `data/7952987A` under the game folder |
+| LARPCity | `Larp` or `Larp/bin` | `Larp/data/7952987A` or `%LOCALAPPDATA%/larp/data/7952987A` |
+| VIctory / Suspect | Root containing `mods` or `bin` | `%LOCALAPPDATA%/victory/data/7952987A` |
 
-4. Install the plugin with the game closed. Under **Sync**, enable **Game sync** for the selected profile. For encrypted saves, select **Connect save import** and confirm the one-time download of reader data. Saves are read locally and remain unchanged.
-5. Start the game and load a story slot. Check the import status under **Sync**. If an item is missing, save the game and wait for the next check.
+4. Install the plugin while the game is closed. Under **Sync**, enable **Game sync** for your profile. Encrypted saves may require **Connect save import** to download reader data once. The tracker reads saves locally and leaves them unchanged.
+5. Start story mode and check the connection, plugin status and latest import. To explore the interface without the game, use **More → Demo**. For live tracking, keep the tracker running.
 
-## Profiles, second screens and updates
+## Companion map
 
-- Full **English / Russian** localization across the dashboard, Setup wizard, Calibration, Phone QR, Folder Picker, browser overlays, native GDI+ drawer and Windows tray menu.
-- Filters are saved in the browser. Beta.8 also stores local map corrections in `server/manual-progress.json`. If default port `8080` or WebSocket port `8765` is busy, the server automatically selects the next available port (`8080–8089` / `8765–8774`) and logs startup diagnostics to `server\startup.log`. Before switching browsers or ports, or updating the tracker, use **More → Export JSON** and restore with **Import JSON**.
-- Open **More → Phone** to view the map on another device on your network. Beta.8 generates the QR code locally. Stable v1.5.1 sends the local URL to QRServer. Keep GPS, setup and calibration on the gaming PC. For OBS, copy the overlay URL from **Setup → Tools**.
-- Use **Tools** for diagnostics, application updates and map data updates. When updating manually, close the game and tracker, extract the complete ZIP and check the plugin status before restarting.
-- To **uninstall** completely, close the game and click **Setup → Plugin → Uninstall Plugin** (or run `Uninstall-Tracker.bat`). It removes only LootGoblin plugin files and automatically restores any `.lootgoblin.bak` backups. Then delete the portable folder (no registry entries are created).
+- **Layout and layers.** Switch between Split, Map and Checklist. Use day or night colors, zoom up to level 9, search for places, expand grouped pins and right-click to add a note. Tools can hide or clear your trail and open three-point calibration.
+- **Follow Player.** See your position, heading and whether you are in a vehicle. Pan while standing still. The camera follows again when you move.
+- **Filters.** Show all, hide all, collapse sections or select the 100%, weapon, robbery, stunt or collectible presets. Hide Found keeps repeatable services visible. Filter by one of 52 regions across the map, search and linked checklist entries. Some boundaries are approximate. Global totals stay the same.
+- **Pins.** Gold diamonds identify Standouts, white circles identify regular vehicles and a question mark indicates an unverified location. R, M and W identify Randy, Moses and Wyman requests. A pink starred shield marks unique weapons.
+- **Navigation.** Select **Waypoint** on a pin. Clear it manually or approach within 20 metres. In **Route** mode, click pins or the map to add stops, review distance and choose **Start GPS**. Arrival sends the next stop. A replacement destination, manual cancellation or lost connection pauses navigation. Clear Route removes the itinerary.
+- **Service visits.** Enable recording per profile to estimate visits after a short stop. Correct visits in the popup. They are separate from purchases, robberies and completion. Nearby floors or buildings can affect detection.
 
-## Mod compatibility
+![A Standout location with the in-game GPS destination selected](media/gps.jpg)
 
-- **VISE on LARPCity** requires the original working VISE loader and the default `plugins` folder. Restore VISE first if an older installer replaced its `xinput1_4.dll`. Select **Install via VISE** to try the experimental loader. Check `vise.log` and `plugins/shvi/shvi.log` after launch. Unknown proxies block installation. Look for backup files ending in `.lootgoblin.bak` or numbered variants.
-- **Menyoo DX12** users have reported crashes with the tracker plugin. Close the game and use **Setup → Plugin → Pause plugin** to compare launches. Save import remains available while paused. Live position, pickups and GPS require the plugin. In-game compatibility with these mods is still under investigation.
+## Native overlay and controls
 
-If you [open an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new), include the version, runtime, steps to reproduce and relevant diagnostic lines. Remove private paths and keep keys and save files private.
+Switch to **Native** to see tracker pins, clusters and completion checks on the pause map. Hover over a pin for details. The overlay follows the game's map camera. **Sync Filters** copies the current dashboard selection once. You can also show pins on the minimap. Choose a static HUD because the game may hide a dynamic minimap without telling the tracker.
+
+| Action | Keyboard | Controller |
+| --- | --- | --- |
+| Open or close the filter drawer | N | Hold Y |
+| Select a tracker pin for GPS | F7 | RT + Y |
+| Toggle Found on a tracker pin | F8 | Tap Y |
+| Move through the drawer and confirm | Use the mouse | D-pad and Y |
+
+The game's **A** for a route and **X** for a marker still work on empty ground. The bundled core corrects stale ground coordinates on supported story builds. This was verified on LARPCity with Streamline and MFG Unlocker. Other runtime configurations may behave differently.
+
+## Collection album
+
+![Collection covers](media/collection.jpg)
+
+Scroll through 15 categories with the mouse wheel. Search by name, filter by class and compare color discoveries with grayscale missing items. Inspect photos, hints, vehicle or weapon statistics and available locations. Select a destination to open the map and set GPS. Some items have multiple locations, others have no confirmed pin.
+
+- **280 Standout vehicles** count once per variant across all spawn points. Driving a regular model does not unlock a special variant. The tracker also reads supported collection and garage records.
+- Browse **unique weapons**, **480 cards**, **125 flamingos**, animals, watches, street art, doubloons and meteorites. A shop preview alone does not establish weapon ownership.
+- Explore Kenton's treasures, Wyman's cars, style items, book swaps, magazines and books, and scan targets. Where available, **Progress** lists game records and **Locations** lists guide points.
+
+![Standout vehicle gallery with performance figures](media/vehicles.jpg)
+
+## What counts and when
+
+| Source | Coverage |
+| --- | --- |
+| Live plugin | Player movement, supported pickups, vehicle variants, weapons, stunts and other recognized actions. Walking past a collectible does not count. |
+| Story saves | The most recently written story slot is checked at startup and every five seconds. Supported existing progress includes missions, collection entries and activities. If something is missing, save in game and wait for the next check. |
+| Manual | Correct individual entries, record random events and set the number of completed playlists. Some entries still lack a confirmed automatic match, image or location. |
+
+**Story** groups missions by chapter, hides future titles by default and uses the game's own story percentage. The other tabs cover collectibles, vehicles, gang operations, robberies, weapons, challenges, trophies, animals and side missions. Track 100% requirements separately from full collection totals. Open a gang location to inspect individual **Key Valuables** and jump to related finds.
+
+**Known limitation.** Loot boxes and Scoop containers can be recorded when you loot them. Previously opened containers may be missing, and some loot box pins are offset. Use manual marks for these cases.
+
+## Profiles, second screens and alerts
+
+- Create separate playthrough profiles. Game sync is optional per profile. Manual marks are shared with Native by profile and save slot. **Reset Manual** clears the profile's manual marks across slots and keeps game progress. Use **More → Export JSON** before moving browsers, ports or installations. Restore with **Import JSON**.
+- **More → Phone** generates a QR code locally. Scan it on a phone or tablet on the same trusted network. Keep setup, calibration and GPS controls on the gaming PC. Use the separate album link on another monitor.
+- Adjust discovery and collection-complete notifications, screen corner, size, duration and sound. Preview alerts in Settings. Copy browser source URLs from Tools for the progress widget (`/overlay`), transparent map (`/map-overlay`), alerts (`/notifications`) or standalone album (`/collection`).
+- Select English, Russian or Italian from the language menu. Italian coverage is partial. Some game content and overlay controls remain in English or Russian.
+
+## Updates and troubleshooting
+
+- **Settings** checks for app updates, optional betas and map data refreshes. The updater verifies SHA-256. For a manual upgrade, back up progress, close the game and tracker, extract the complete ZIP and check **Setup → Plugin** before launching again. The installer can update an older bundled ScriptHookVI alongside the ASI.
+- **Diagnostics** shows installation and connection status. If the normal ports are busy, the tracker tries HTTP 8080–8089 and WebSocket 8765–8774. Use the current links from Tools. See `server/startup.log` for startup details.
+- **Pause Plugin** temporarily disables live tracking and GPS. Save import remains available. Close the game before changing plugins. Experimental VISE integration needs a working original loader and the default `plugins` folder. Unknown proxies are left in place. Check `vise.log` and `plugins/shvi/shvi.log` if needed.
+- **Uninstall** through Setup → Plugin or `Uninstall-Tracker.bat` with the game closed. The installer removes its own files and restores recognized third-party backups. Keep exported progress before deleting the portable folder.
+- For support, include the tracker version, runtime, steps to reproduce and relevant diagnostic lines. Remove private paths and keep keys and saves private.
 
 ## Development
 

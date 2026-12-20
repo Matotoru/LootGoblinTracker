@@ -4216,13 +4216,12 @@
       });
     }
 
-    const langBtn = document.getElementById('btn-lang-toggle');
+    const languageSelect = document.getElementById('language-select');
     const syncDynamicI18n = (syncRemote = false) => {
       if (window.LootI18n) {
         const curLang = window.LootI18n.getLang();
         window.LootI18n.apply();
         renderSavedCollection();
-        if (langBtn) langBtn.textContent = curLang.toUpperCase();
         syncMapButtons();
         updateCalibrationStepHint();
         if (state.activeTab === 'story') {
@@ -4244,11 +4243,10 @@
       }
       refreshGameStatusPill();
     };
-    if (langBtn) {
-      langBtn.addEventListener('click', () => {
+    if (languageSelect) {
+      languageSelect.addEventListener('change', () => {
         if (!window.LootI18n) return;
-        const cur = window.LootI18n.getLang();
-        window.LootI18n.setLang({en:'ru',ru:'it',it:'en'}[cur]);
+        window.LootI18n.setLang(languageSelect.value);
         syncDynamicI18n(true);
         updateRouteControl();
         gallery?.rebuild();
@@ -4693,6 +4691,7 @@
   }
   window.openWhatsNewModal = openWhatsNewModal;
 
+  let guideAfterNews = false;
   function initWhatsNewModal() {
     const modal = document.getElementById('whats-new-modal');
     const openBtn = document.getElementById('btn-whats-new');
@@ -4702,6 +4701,10 @@
 
     const closeAndAck = async () => {
       if (modal) modal.classList.add('hidden');
+      if (guideAfterNews) {
+        guideAfterNews = false;
+        void checkOnboardingFirstRun();
+      }
       const curVer = state.whatsNewData?.currentVersion;
       if (curVer) {
         try {
@@ -4730,6 +4733,7 @@
       if (e.target === modal) void closeAndAck();
     });
     setupBtn?.addEventListener('click', () => {
+      guideAfterNews = false;
       void closeAndAck();
       document.getElementById('btn-vodka-setup')?.click();
     });
@@ -4774,6 +4778,7 @@
     return false;
   }
 
+  const GUIDE_VERSION = '1.6.0';
   const ONBOARDING_SLIDES = [
     {
       img: 'guide/guide-setup.svg',
@@ -4781,16 +4786,16 @@
       kickerRu: 'Шаг 1 · Подключение',
       titleEn: 'Connect Your Game & Saves in a Minute',
       titleRu: 'Подключение игры и сохранений за минуту',
-      descEn: 'Pick your runtime once — the tracker installs auto_tracker.asi and automatically watches your story save folder for completed progress.',
-      descRu: 'Выберите способ запуска один раз — трекер установит плагин auto_tracker.asi и начнёт автоматически подхватывать прогресс из сохранений.',
+      descEn: 'Close the game. Choose your runtime and game folder in Setup, then save the path and install the plugin.',
+      descRu: 'Закройте игру. В настройках выберите лаунчер и папку игры, сохраните путь и установите плагин.',
       bulletsEn: [
         'Supports VODKA, LARPCity, and VIctory / Suspect.',
-        'Read-only save monitoring every 5 seconds (never modifies saves).',
+        'Save the story folder path to import existing progress.',
         'Use “⚙ Setup” in the top bar anytime to check plugin health.',
       ],
       bulletsRu: [
         'Поддержка VODKA, LARPCity и VIctory / Suspect.',
-        'Чтение сохранений только на просмотр каждые 5 секунд.',
+        'Сохраните путь к сюжетным сохранениям для импорта прогресса.',
         'Кнопка «⚙ Настройка» сверху всегда откроет мастер установки.',
       ],
     },
@@ -4822,13 +4827,13 @@
       descEn: 'Switch to Native mode to project tracked icons directly onto the in-game Pause Map, with green checkmarks on completed finds and sleek corner discovery popups.',
       descRu: 'В режиме Native значки и зелёные галочки отображаются прямо поверх игровой карты паузы, а находки сопровождаются аккуратными уведомлениями.',
       bulletsEn: [
-        'Press [N] on the Pause Map to toggle the compact filter drawer.',
-        'Hover any pin: [F7] sets GPS waypoint, [F8] toggles found status.',
+        'Use a static HUD for the minimap. Press N or hold Y for filters.',
+        'On a tracker pin, F7 or RT + Y sets GPS. F8 or Y toggles Found.',
         'Customize toast position, size, sound, and duration in Settings.',
       ],
       bulletsRu: [
-        '[N] на карте паузы открывает/скрывает компактную панель фильтров.',
-        'Наведение на метку: [F7] — поставить GPS, [F8] — отметить найденным.',
+        'Для миникарты включите статичный HUD. Фильтры открывает N или удержание Y.',
+        'На значке трекера F7 или RT + Y ставит GPS, F8 или Y меняет отметку.',
         'Позиция, размер, звук и длительность уведомлений настраиваются в «Настройках».',
       ],
     },
@@ -4852,9 +4857,28 @@
       ],
     },
     {
+      img: 'guide/guide-route.svg',
+      kickerEn: 'Step 5 · Route GPS',
+      kickerRu: 'Шаг 5 · Маршрут',
+      titleEn: 'Send one stop at a time',
+      titleRu: 'Навигация по точкам маршрута',
+      descEn: 'In Route mode, add map pins in the order you want to visit them. Choose Start GPS on your gaming PC.',
+      descRu: 'В режиме маршрута добавьте точки в нужном порядке. Запустите GPS на игровом ПК.',
+      bulletsEn: [
+        'Arrive at a stop to send the next one to the game.',
+        'Clearing or replacing the destination pauses navigation.',
+        'Optional service visits are separate from completion.',
+      ],
+      bulletsRu: [
+        'При прибытии игра получит следующую точку.',
+        'Удаление или замена цели приостанавливает навигацию.',
+        'Посещения заведений учитываются отдельно от прохождения.',
+      ],
+    },
+    {
       img: 'guide/guide-settings.svg',
-      kickerEn: 'Step 5 · Settings & Auto-Update',
-      kickerRu: 'Шаг 5 · Настройки и автообновление',
+      kickerEn: 'Step 6 · Settings & Auto-Update',
+      kickerRu: 'Шаг 6 · Настройки и автообновление',
       titleEn: 'Updates, Beta Channel & Diagnostics in One Click',
       titleRu: 'Обновления, бета-канал и диагностика в один клик',
       descEn: 'The dedicated “🎛 Settings” button in the top bar opens local auto-update checks, beta notifications, map data refresh, notification controls, and OBS URLs.',
@@ -4946,14 +4970,14 @@
     if (modal) modal.classList.add('hidden');
     if (!markSeen) return;
     try {
-      localStorage.setItem('lootgoblin_onboarding_seen', '1');
+      localStorage.setItem('lootgoblin_onboarding_seen', GUIDE_VERSION);
     } catch {}
     if (localDashboard) {
       try {
         await fetch('/api/vodka/config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ onboardingSeen: true }),
+          body: JSON.stringify({ onboardingSeen: true, guideVersion: GUIDE_VERSION }),
         });
       } catch {}
     }
@@ -5006,14 +5030,14 @@
     if (!localDashboard || isStandalone) return false;
     let seenLocal = false;
     try {
-      seenLocal = localStorage.getItem('lootgoblin_onboarding_seen') === '1';
+      seenLocal = localStorage.getItem('lootgoblin_onboarding_seen') === GUIDE_VERSION;
     } catch {}
     if (seenLocal) return false;
 
     const cfgPayload = await fetchJsonSafe('/api/vodka/config');
-    if (cfgPayload?.config?.onboardingSeen === true) {
+    if (cfgPayload?.config?.guideVersion === GUIDE_VERSION) {
       try {
-        localStorage.setItem('lootgoblin_onboarding_seen', '1');
+        localStorage.setItem('lootgoblin_onboarding_seen', GUIDE_VERSION);
       } catch {}
       return false;
     }
@@ -6704,8 +6728,10 @@
     initWhatsNewModal();
     initOnboardingModal();
     void (async () => {
+      guideAfterNews = !standaloneCollection;
       const openedWhatsNew = await checkWhatsNew();
       if (!openedWhatsNew) {
+        guideAfterNews = false;
         await checkOnboardingFirstRun(standaloneCollection);
       }
     })();

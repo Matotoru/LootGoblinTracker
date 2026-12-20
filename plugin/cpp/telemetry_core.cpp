@@ -413,13 +413,20 @@ LootObserveKind NearbyLootObjectTracker::observe_ex(
             entries_.emplace(entity_key, Entry{true, false, now_ms});
             return LootObserveKind::None;
         }
-        entries_.emplace(entity_key, Entry{false, true, now_ms});
+        entries_.emplace(entity_key, Entry{false, true, now_ms, now_ms});
         out_ev.ts_ms = now_ms;
         out_ev.pos = obj_pos;
         return LootObserveKind::PreLooted;
     }
 
     it->second.last_seen_ms = now_ms;
+    if (is_looted && it->second.emitted && it->second.last_report_ms && now_ms >= it->second.last_report_ms &&
+        now_ms - it->second.last_report_ms >= 10000ULL) {
+        it->second.last_report_ms = now_ms;
+        out_ev.ts_ms = now_ms;
+        out_ev.pos = obj_pos;
+        return it->second.seen_unlooted ? LootObserveKind::TransitionRetry : LootObserveKind::PreLooted;
+    }
     if (!it->second.seen_unlooted) {
         if (!is_looted) {
             it->second.seen_unlooted = true;
@@ -433,11 +440,13 @@ LootObserveKind NearbyLootObjectTracker::observe_ex(
     }
 
     it->second.emitted = true;
+    it->second.last_report_ms = 0;
     if (has_last_emit_ && now_ms >= last_emit_ms_ && (now_ms - last_emit_ms_) < kRepeatCooldownMs &&
         hypot2d(obj_pos, last_emit_pos_) < kRepeatRadiusM) {
         return LootObserveKind::None;
     }
 
+    it->second.last_report_ms = now_ms;
     has_last_emit_ = true;
     last_emit_ms_ = now_ms;
     last_emit_pos_ = obj_pos;

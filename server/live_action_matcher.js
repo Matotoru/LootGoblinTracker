@@ -4,6 +4,14 @@ const fs = require('fs');
 const path = require('path');
 const verifiedContainers = new Map(Object.entries(require('./verified_containers.json')));
 
+function withVerifiedContainers(points) {
+  if (!Array.isArray(points)) return [];
+  return points.map(pin => {
+    const position = pin?.subcat === 'yellow-loot-boxes' && verifiedContainers.get(pin.id);
+    return position ? {...pin, ...position} : pin;
+  });
+}
+
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_PLACES_PATH = path.join(REPO_ROOT, 'vendor', 'save-garage', 'ui', 'map', 'places.json');
 const DEFAULT_EXTRAS_PATH = path.join(REPO_ROOT, 'vendor', 'gta6-weapons-data', 'extra_pois.json');
@@ -69,7 +77,7 @@ function loadLiveActionPins(options = {}) {
   }
 
   const placesData = options.placesData || readJsonSafe(options.placesPath || DEFAULT_PLACES_PATH);
-  const extraPoisData = options.extraPoisData || readJsonSafe(options.extrasPath || DEFAULT_EXTRAS_PATH);
+  const extraPoisData = withVerifiedContainers(options.extraPoisData || readJsonSafe(options.extrasPath || DEFAULT_EXTRAS_PATH));
   const detailsData = options.detailsData || readJsonSafe(options.detailsPath || DEFAULT_DETAILS_PATH);
 
   const replacedByExtras = new Set(['standouts', 'jewelry']);
@@ -249,7 +257,7 @@ function normHexSimple(v) {
 function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
   const placesData = readJsonSafe(DEFAULT_PLACES_PATH);
   const extraPoisRaw = readJsonSafe(DEFAULT_EXTRAS_PATH);
-  const extraPoisData = Array.isArray(extraPoisRaw) ? [...extraPoisRaw] : [];
+  const extraPoisData = withVerifiedContainers(extraPoisRaw);
   const weaponsData = readJsonSafe(DEFAULT_WEAPONS_PATH);
   const detailsData = extendedCatalog?.collectionDetails || readJsonSafe(DEFAULT_DETAILS_PATH) || {};
   const cardMapData = readJsonSafe(DEFAULT_CARD_MAP_PATH);
@@ -484,6 +492,7 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
 }
 
 module.exports = {
+  withVerifiedContainers,
   ALLOWED_LIVE_ACTION_SUBCATS,
   FORBIDDEN_LIVE_ACTION_SUBCATS,
   OVERLAY_COLLECTIBLE_SUBCATS,

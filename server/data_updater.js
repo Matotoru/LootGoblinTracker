@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const {withVerifiedContainers} = require('./live_action_matcher');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const WEAPONS_DIR = path.join(REPO_ROOT, 'vendor', 'gta6-weapons-data');
@@ -608,7 +609,7 @@ function rebuildDerivedFromLocations(locationsPath = LOCS_PATH) {
   }
 
   atomicWrite(WEAPONS_OUT, JSON.stringify(weapons, null, 2));
-  atomicWrite(EXTRAS_OUT, JSON.stringify(extras));
+  atomicWrite(EXTRAS_OUT, JSON.stringify(withVerifiedContainers(extras)));
   atomicWrite(path.join(WEAPONS_DIR, 'source_choices.json'), JSON.stringify(choices, null, 2));
   return {
     choices,

@@ -31,9 +31,14 @@ test('real catalog retains all matched points and keeps unmapped names out of th
   assert.ok(!ids.includes('standout-vehicle-091'));
   // The local map updater can install the expanded spawn catalog independently.
   const expanded = points.some(p=>p.id==='standout-vehicle-322');
-  assert.equal(points.length,expanded ? 321 : 316);
+  const refreshed = points.some(p=>p.id==='standout-vehicle-323');
+  if (refreshed) {
+    assert.ok(expanded && ids.includes('standout-vehicle-323'));
+    for (const n of [103,142,254]) assert.ok(!points.some(p=>p.id==='standout-vehicle-'+n));
+  }
+  assert.equal(points.length,refreshed ? 319 : expanded ? 321 : 316);
   if (expanded) for (let n=317;n<=322;n++) assert.ok(ids.includes('standout-vehicle-'+n));
-  assert.equal(points.filter(p=>!ids.includes(p.id)).length,38);
+  assert.equal(points.filter(p=>!ids.includes(p.id)).length,refreshed ? 37 : 38);
   assert.equal(rows.find(r=>r.hash==='757c3544').sub,'Standout • Supercars');
   assert.ok(rows.every(r=>r.aliases.length && !r.sub.includes('No confirmed location')));
   assert.ok(!rows.some(r=>r.hash==='9cf77514'));
@@ -41,7 +46,7 @@ test('real catalog retains all matched points and keeps unmapped names out of th
   assert.equal(new Set(allKeys).size,allKeys.length);
   assert.ok(rows.find(r=>r.hash==='757c3544').aliases.includes('35b11e27'));
   assert.equal(rows.length,280);
-  assert.equal(ids.length,expanded ? 298 : 293);
+  assert.equal(ids.length,refreshed ? 297 : expanded ? 298 : 293);
   assert.equal(rows.filter(x=>x.locations.length).length,expanded ? 276 : 273);
   assert.equal(rows.find(r=>r.hash==='149b25ef').locations.length,1);
   assert.equal(rows.find(r=>r.hash==='fd3e679d').locations.length,1);

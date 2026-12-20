@@ -1,8 +1,16 @@
 diff --git a/src/core/core_main.cpp b/src/core/core_main.cpp
-index 4822232..9c55dec 100644
+index 4822232..23027f6 100644
 --- a/src/core/core_main.cpp
 +++ b/src/core/core_main.cpp
-@@ -113,7 +113,10 @@ struct Core {
+@@ -33,6 +33,7 @@
+ #include "engine_call.h"
+ #include "fiber_scheduler.h"
+ #include "game_profile.h"
++#include "story_start.h"
+ #include "host_info.h"
+ #include "hot_reload.h"
+ #include "input_block.h"
+@@ -113,7 +114,10 @@ struct Core {
      std::atomic<bool> warnedOffThread{false};
      bool notesShown = false;  // the last frame published with the gate closed held notifications
      bool consoleDrew = false;  // the console appended draw items last tick
@@ -13,7 +21,7 @@ index 4822232..9c55dec 100644
  Core* g = nullptr;
  alignas(16) std::uint64_t g_zero[4] = {};
  thread_local bool t_inTickCallback = false;  // natives allowed, WAIT not
-@@ -230,7 +233,7 @@ void OnTick() {  // game script thread, once per frame
+@@ -230,7 +234,7 @@ void OnTick() {  // game script thread, once per frame
          g->notesShown = notes;
          g->consoleDrew = drew;
          // Plugins are paused: the game gets its input back, unless the open console wants the keyboard.
@@ -22,7 +30,7 @@ index 4822232..9c55dec 100644
              input::State().Request(input::kBlockKeyboard);
              input::State().Publish(GetTickCount64());
          } else {
-@@ -260,7 +263,8 @@ void OnTick() {  // game script thread, once per frame
+@@ -260,7 +264,8 @@ void OnTick() {  // game script thread, once per frame
      }
      // The WndProc path already swallows the console's keys; this also hides them from polling
      // (GetAsyncKeyState), which is how the layer feeds the game's keyboard bindings.
@@ -32,7 +40,7 @@ index 4822232..9c55dec 100644
      draw::FinishTick(true);
      input::State().Publish(GetTickCount64());  // what plugins asked this tick holds until the next one
  }
-@@ -475,6 +479,11 @@ int ApiScriptContextLeave() {
+@@ -475,6 +480,11 @@ int ApiScriptContextLeave() {
      return g->profile->LeaveScriptContext();
  }
 
@@ -44,7 +52,7 @@ index 4822232..9c55dec 100644
  // ABI 1.11.
  // Collected during the tick, published at its end (OnTick); the game thread owns the pending flags.
  int ApiInputBlock(std::uint32_t flags) {
-@@ -483,6 +492,7 @@ int ApiInputBlock(std::uint32_t flags) {
+@@ -483,6 +493,7 @@ int ApiInputBlock(std::uint32_t flags) {
      if (g->guard.Latched()) return SHVI_E_BLOCKED;
      if (flags & ~input::kBlockAll) return SHVI_E_INVALID_ARG;
      if (!InGameCallback("input_block")) return SHVI_E_NOT_READY;
@@ -52,7 +60,7 @@ index 4822232..9c55dec 100644
      if (flags && !(flags & input::Supported())) return SHVI_E_UNSUPPORTED;
      input::State().Request(flags);
      return SHVI_OK;
-@@ -947,7 +957,12 @@ int FinishStart(std::unique_ptr<Core> core, pe::Module exe, ResolveResult rr, st
+@@ -947,7 +958,12 @@ int FinishStart(std::unique_ptr<Core> core, pe::Module exe, ResolveResult rr, st
          g->guard.Latch("tick hook failed");
          return SHVI_E_UNSUPPORTED;
      }
@@ -66,14 +74,126 @@ index 4822232..9c55dec 100644
      std::size_t running = 0;
      for (auto& p : g->plugins) running += p.module && p.rc == SHVI_OK;
      SHVI_LOG("ready: %zu plugin(s); scripts start after %d offline ticks", running, OnlineGuard::kArmTicks);
-@@ -1007,6 +1022,7 @@ int Start(HostInfo hostIn, StartKind kind) {
+@@ -961,6 +977,8 @@ int FinishStart(std::unique_ptr<Core> core, pe::Module exe, ResolveResult rr, st
+ // open, and title code may already run.
+ enum class StartKind { Proxy, Hosted, Runner, ModsFolder };
+
++std::wstring CoreDir();
++
+ const char* StartKindName(StartKind kind) {
+     switch (kind) {
+     case StartKind::Hosted: return "hosted";
+@@ -1007,11 +1025,18 @@ int Start(HostInfo hostIn, StartKind kind) {
      core->host = std::move(hostIn);
      HostInfo& host = core->host;
 
-+    host.larpRunner = kind == StartKind::Runner && GetModuleHandleW(L"larp.exe") == GetModuleHandleW(nullptr);
++    bool conflict = false;
++    if (hosted) host.shviDir = story::HostedDir(host.shviDir, CoreDir(), conflict).wstring();
++    const auto policy = story::Inspect(host.shviDir);
++    host.waitForStoryPlayer = policy.Wait();
      CreateDirectoryW(host.shviDir.c_str(), nullptr);
      if (kind == StartKind::Proxy || kind == StartKind::Hosted) log::Init(host.shviDir + L"\\shvi.log");
      SHVI_LOG("ScriptHook VI core, ABI %d.%d. Host %s %s (%s start)", SHVI_ABI_MAJOR, SHVI_ABI_MINOR,
+              Narrow(host.exeName).c_str(), host.version.ToString().c_str(), StartKindName(kind));
+     StartCrashReports(host, kind);
++    SHVI_LOG("pause-map startup: loader=%s tracker=%d minimal=%d story_wait=%d",
++             StartKindName(kind), policy.tracker, policy.minimal, host.waitForStoryPlayer);
++    if (conflict) SHVI_LOG("pause-map: existing title SHVI configuration takes precedence over adjacent tracker");
+
+     std::vector<std::unique_ptr<GameProfile>> profiles = CreateGta6Profiles();
+     for (auto& p : profiles)
+@@ -1050,6 +1075,27 @@ int Start(HostInfo hostIn, StartKind kind) {
+         overlay::SetEnabled(false);
+         return SHVI_E_UNSUPPORTED;
+     }
++    // Keep the story wait outside StartOnce so another loader cannot block
++    // the game while it is creating the very player we are waiting for.
++    if (host.waitForStoryPlayer) {
++        try {
++            std::thread([](std::unique_ptr<Core> pending, pe::Module image) {
++                try {
++                    std::string log;
++                    const auto result = pending->profile->Resolve(pending->host, image, &log);
++                    FinishStart(std::move(pending), std::move(image), result, std::move(log));
++                } catch (...) {
++                    SHVI_LOG("pause-map: background initialization failed");
++                    overlay::SetEnabled(false);
++                }
++            }, std::move(core), std::move(*exe)).detach();
++        } catch (...) {
++            SHVI_LOG("pause-map: could not start story worker");
++            overlay::SetEnabled(false);
++            return SHVI_E_FAILED;
++        }
++        return SHVI_OK;
++    }
+     std::string scanLog;
+     ResolveResult rr = core->profile->Resolve(host, *exe, &scanLog);
+     if (hosted && rr == ResolveResult::Retry) {
+@@ -1072,10 +1118,11 @@ bool AnyProfileMatches(const std::wstring& exePath) {
+
+ std::wstring CoreDir() {
+     HMODULE self = nullptr;
+-    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+-                       reinterpret_cast<LPCWSTR>(&CoreDir), &self);
++    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++                            reinterpret_cast<LPCWSTR>(&CoreDir), &self)) return {};
+     wchar_t buf[MAX_PATH * 2];
+     DWORD n = GetModuleFileNameW(self, buf, static_cast<DWORD>(std::size(buf)));
++    if (!n || n >= std::size(buf)) return {};
+     std::wstring path(buf, n);
+     auto slash = path.find_last_of(L"\\/");
+     return slash == std::wstring::npos ? std::wstring() : path.substr(0, slash);
+@@ -1105,6 +1152,7 @@ int FindTitleInRunner(const std::wstring& runnerPath, HostInfo* out) {
+     constexpr DWORD kTimeoutMs = 10 * 60 * 1000;
+     if (g_startClaimed.load(std::memory_order_acquire)) return SHVI_E_NOT_READY;
+     std::wstring shviDir = CoreDir();
++    if (shviDir.empty()) return SHVI_E_FAILED;
+     CreateDirectoryW(shviDir.c_str(), nullptr);
+     log::Init(shviDir + L"\\shvi.log");
+     SHVI_LOG("ScriptHook VI core, ABI %d.%d. Runner %s; looking for the title on its command line", SHVI_ABI_MAJOR,
+@@ -1183,7 +1231,7 @@ title::GameImageRule ModsFolderImageRule() {
+
+ // <mods>\ScriptHookVI.dll keeps its files in <mods>\shvi: the layer loads only files directly in the
+ // mods folder, so the plugins in <mods>\shvi\plugins stay ours to load.
+-std::wstring ModsShviDir() { return CoreDir() + L"\\shvi"; }
++
+
+ // The title's path for the profile match and the log: the exe the layer's command line names
+ // (VIctory: `victory.exe run <game>\game_scarlett_master.exe`), else the exe the image's PDB was
+@@ -1201,7 +1249,9 @@ int FindTitleInModsFolder(HostInfo* out) {
+     constexpr DWORD kSettleMs = 1000;
+     constexpr DWORD kTimeoutMs = 10 * 60 * 1000;
+     if (g_startClaimed.load(std::memory_order_acquire)) return SHVI_E_NOT_READY;
+-    std::wstring shviDir = ModsShviDir();
++    std::wstring shviDir = CoreDir();
++    if (shviDir.empty()) return SHVI_E_FAILED;
++    shviDir += L"\\shvi";
+     CreateDirectoryW(shviDir.c_str(), nullptr);
+     log::Init(shviDir + L"\\shvi.log");
+     wchar_t buf[MAX_PATH * 2];
+@@ -1320,6 +1370,21 @@ extern "C" __declspec(dllexport) int shvi_core_start() {
+     return shvi::ProxyStart();
+ }
+
++// Optional extension for the tracker. Leave the public SHVI ABI and all other callers unchanged.
++extern "C" __declspec(dllexport) int lgt_nearby_objects_v1(float x, float y, float z, shvi_entity_ref* out, int max) {
++    using namespace shvi;
++    if (!g || !g->profile || !out || max <= 0 || max > 4096 ||
++        !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) return SHVI_E_INVALID_ARG;
++    if (g->guard.Latched()) return SHVI_E_BLOCKED;
++    if (!InGameCallback("nearby_objects")) return SHVI_E_NOT_READY;
++    const float center[] = {x, y, z};
++    try {
++        return g->profile->WorldGetAll(SHVI_ENTITY_OBJECT, reinterpret_cast<std::uint64_t*>(out), max, center);
++    } catch (...) {
++        return SHVI_E_FAILED;
++    }
++}
++
+ // Hosted start (spec §6.1): VIctory calls this once with the title image it mapped, before
+ // any title code runs. Nonzero = refused (VIctory logs it and runs on).
+ extern "C" __declspec(dllexport) int __cdecl victory_on_title_mapped(const shvi::VictoryTitleInfo* info) {
 diff --git a/src/core/fiber_scheduler.cpp b/src/core/fiber_scheduler.cpp
 index 299432e..2bc0fd2 100644
 --- a/src/core/fiber_scheduler.cpp
@@ -88,22 +208,47 @@ index 299432e..2bc0fd2 100644
      // hook, or the game itself), and it can change between ticks.
      callerFiber_ = IsThreadAFiber() ? GetCurrentFiber() : ConvertThreadToFiber(nullptr);
 diff --git a/src/core/game_profile.h b/src/core/game_profile.h
-index 0b8411e..062b52b 100644
+index 0b8411e..4c7bcbd 100644
 --- a/src/core/game_profile.h
 +++ b/src/core/game_profile.h
 @@ -27,6 +27,7 @@ struct HostInfo {
      std::wstring exePath, exeName, exeDir;
      std::wstring shviDir;  // ScriptHookVI.dll config, plugins and log
      pe::FileVersion version;
-+    bool larpRunner = false;  // Only the standalone proxy worker may wait for story startup.
++    bool waitForStoryPlayer = false;
  };
 
  enum class ResolveResult { Ok, Retry /* code not unpacked yet */, Unsupported };
+@@ -75,7 +76,8 @@ public:
+     // Entities (ABI 1.2). A reference is the game's 16-byte script entity
+     // reference (two u64). WorldGetAll returns the live count or a negative
+     // SHVI_E_* status (-4 = unsupported). Game thread, inside a script callback.
+-    virtual int WorldGetAll(std::uint32_t /*kind*/, std::uint64_t* /*refs*/, int /*max*/) { return -4; }
++    virtual int WorldGetAll(std::uint32_t /*kind*/, std::uint64_t* /*refs*/, int /*max*/,
++                            const float* /*center*/ = nullptr) { return -4; }
+     virtual void* EntityPtr(const std::uint64_t* /*ref*/) { return nullptr; }
+
+     // Module statics (ABI 1.3, VI's getGlobalPtr): field `field` of module
 diff --git a/src/games/gta6/gta6_profile.cpp b/src/games/gta6/gta6_profile.cpp
-index 4c81c0b..e2927c5 100644
+index 4c81c0b..9514ee8 100644
 --- a/src/games/gta6/gta6_profile.cpp
 +++ b/src/games/gta6/gta6_profile.cpp
-@@ -1153,14 +1153,6 @@ std::int64_t ScriptCallDetour(void* thread, void* fn, std::uint32_t argc, const
+@@ -38,11 +38,14 @@
+ // handlers will join them once the VM's native dispatch is found.
+ #include "core/engine_call.h"
+ #include "core/game_profile.h"
++#include "core/story_start.h"
+ #include "core/log.h"
+ #include "core/pattern.h"
+ #include "core/probes.h"
+ #include "games/gta6/gta6_mode.h"
+ #include "games/gta6/vi_ecs.h"
++#include "games/gta6/nearby_objects.h"
++#include "games/gta6/map_pick.h"
+ #include "games/gta6/vi_hud.h"
+ #include "games/gta6/vi_native_lock.h"
+ #include "games/gta6/vi_script.h"
+@@ -1153,14 +1156,6 @@ std::int64_t ScriptCallDetour(void* thread, void* fn, std::uint32_t argc, const
      }
      // Tick source: after the outermost script_call on a thread returns (scripts run through
      // script_call every frame; nested calls from inside a script are skipped).
@@ -118,7 +263,119 @@ index 4c81c0b..e2927c5 100644
      thread_local int depth = 0;
      // Tick after the game's outermost call on this thread returns. Ticking just before it instead (inside
      // the engine's script scope) was tried in run 16: ordinary natives behave the same there and ped
-@@ -1976,17 +1968,26 @@ public:
+@@ -1937,6 +1932,111 @@ std::string ReadSmallFile(const std::wstring& path) {
+     return s;
+ }
+
++// Story mode, build 1794606036 only. A and X share this ground query.
++// Capture the original click, not the camera position when readback finishes.
++namespace pick {
++using Address = std::uintptr_t;
++using Begin = Address (*)(Address);
++using Result = unsigned char (*)(Address, float*);
++Begin begin;
++Result result;
++Address base, mode;
++void *requestSite, *readSite;
++SRWLOCK lock = SRWLOCK_INIT;
++map_pick::Pending pending{};
++
++bool Story() {
++    std::uint32_t cur = 0, req = 0;
++    const bool ok = ReadModeFields(mode, &cur, &req);
++    return gta6::ClassifyMode(ok, cur, req) == GameMode::Offline;
++}
++
++map_pick::Pending Capture(Address camera) {
++    __try {
++        if (!camera || *reinterpret_cast<unsigned char*>(camera + 0x3CC)) return {};
++        const auto vp = *reinterpret_cast<Address*>(camera + 0x1C0);
++        if (!vp) return {};
++        const auto size = reinterpret_cast<const float*>(vp + 0x19A44);
++        const auto pixel = reinterpret_cast<const float*>(vp + 0x19A58);
++        if (!(size[0] > 1 && size[1] > 1)) return {};
++        alignas(16) float uv[4]{pixel[0]/size[0], pixel[1]/size[1]};
++        if (!(uv[0]>=0 && uv[0]<=1 && uv[1]>=0 && uv[1]<=1)) return {};
++        const float z = *reinterpret_cast<float*>(camera + 0x308);
++        if (!std::isfinite(z)) return {};
++        alignas(16) float world[4]{};
++        using Project = unsigned char(*)(Address, const float*, float, float*);
++        if (!reinterpret_cast<Project>(base + 0x22DA8C0)(vp, uv, z, world)) return {};
++        return {vp, GetTickCount64(), {world[0],world[1],z}};
++    } __except (EXCEPTION_EXECUTE_HANDLER) { return {}; }
++}
++
++Address Request(Address owner) {
++    const auto caller = reinterpret_cast<Address>(_ReturnAddress()) - base;
++    const auto camera = begin(owner);
++    if (caller != 0x2324171) return camera;
++    map_pick::Pending next{};
++    if (Story()) next = Capture(camera);
++    AcquireSRWLockExclusive(&lock);
++    pending = next;
++    ReleaseSRWLockExclusive(&lock);
++    return camera;
++}
++
++unsigned char Read(Address vp, float* out) {
++    const auto ready = result(vp, out);
++    if (ready != 1 || reinterpret_cast<Address>(_ReturnAddress()) != base + 0x23251A3 || !Story())
++        return ready;
++    map_pick::Point point{out[0],out[1],out[2]};
++    AcquireSRWLockExclusive(&lock);
++    const bool changed = pending.Correct(vp, GetTickCount64(), point);
++    ReleaseSRWLockExclusive(&lock);
++    if (changed) {
++        SHVI_LOG("map pick: ground %.1f %.1f -> click %.1f %.1f", out[0],out[1],point.x,point.y);
++        out[0]=point.x; out[1]=point.y; out[2]=point.z;
++    }
++    return ready;
++}
++
++void Stop() {
++    if (requestSite) MH_DisableHook(requestSite);
++    if (readSite) MH_DisableHook(readSite);
++}
++
++bool Install(Address image, Address signal) {
++    base = image;
++    mode = signal;
++    if (!mode || !Story()) { SHVI_LOG("map pick: story check failed"); return false; }
++    auto matches = [](Address offset, const char* bytes, size_t count) {
++        if (std::memcmp(reinterpret_cast<void*>(base + offset), bytes, count) == 0) return true;
++        SHVI_LOG("map pick: unexpected function at %llx", offset);
++        return false;
++    };
++    if (!matches(0x2324150,"\x56\x57\x53\x48\x83\xEC\x50",7) ||
++        !matches(0x232416C,"\xE8\xAF\xFE\xFF\xFF",5) ||
++        !matches(0x23239C4,"\xE8\x87\x07\0\0\x88\x86\xB1",8) ||
++        !matches(0x2323A24,"\xE8\x27\x07\0\0\x88\x86\xB2",8) ||
++        !matches(0x232519E,"\xE8\x5D\x9A\x75\0\x84\xC0",7) ||
++        !matches(0x2A7EC00,"\xE9\x6B\xF0\xFF\xFF",5) ||
++        !matches(0x2324020,"\x56\x57\x48\x83\xEC\x28",6) ||
++        !matches(0x22DA8C0,"\x56\x48\x83\xEC\x30\x48\x89\xCE",8)) return false;
++    auto a = reinterpret_cast<void*>(base + 0x2324020);
++    auto b = reinterpret_cast<void*>(base + 0x2A7EC00);
++    auto status = MH_CreateHook(a, reinterpret_cast<void*>(&Request), reinterpret_cast<void**>(&begin));
++    if (status != MH_OK) { SHVI_LOG("map pick: camera hook failed %d", status); return false; }
++    status = MH_CreateHook(b, reinterpret_cast<void*>(&Read), reinterpret_cast<void**>(&result));
++    if (status != MH_OK) {
++        SHVI_LOG("map pick: read hook failed %d", status);
++        MH_RemoveHook(a);
++        return false;
++    }
++    requestSite = a;
++    readSite = b;
++    if (MH_EnableHook(b) == MH_OK && MH_EnableHook(a) == MH_OK) return true;
++    Stop();
++    return false;
++}
++} // namespace pick
++
+ class Gta6Xbox final : public GameProfile {
+ public:
+     const char* Name() const override { return "GTA VI (Xbox Series build, analysis profile)"; }
+@@ -1976,17 +2076,30 @@ public:
          scriptMgrUpdate_ = r.Get(target::kScriptMgrUpdate);
          // The guard signal needs both the global and proof of the field layout.
          if (r.Get(target::kModeLayout)) modeGlobal_ = r.Get(target::kGameModeObj);
@@ -126,8 +383,12 @@ index 4c81c0b..e2927c5 100644
 +        const bool minimalHooks =
 +            GetFileAttributesW((host.shviDir + L"\\minimal_hooks.on").c_str()) != INVALID_FILE_ATTRIBUTES;
 +        playerPed_ = r.Get(target::kPlayerPedObj);
-+        if (host.larpRunner && minimalHooks && !WaitForStoryPlayer()) return ResolveResult::Unsupported;
++        if (host.waitForStoryPlayer && !WaitForStoryPlayer()) return ResolveResult::Unsupported;
 +        ResolveScriptRuntime(r, host, exe, minimalHooks);
++        if (build_ == 1794606036u && exe.image.size > 0x2A7EC05 && g_call.target &&
++            GetFileAttributesW((host.shviDir + L"\\map_pick.on").c_str()) != INVALID_FILE_ATTRIBUTES) {
++            SHVI_LOG("map pick: %s", pick::Install(exe.image.begin, modeGlobal_) ? "active" : "unsupported");
++        }
          entityResolve_ = reinterpret_cast<EntityResolveFn>(r.Get(target::kEntityResolve));
          entityMakeRef_ = reinterpret_cast<EntityMakeRefFn>(r.Get(target::kEntityMakeRef));
          poolPeds_ = r.Get(target::kPoolPeds);
@@ -148,35 +409,68 @@ index 4c81c0b..e2927c5 100644
          ConfigureThreadContext(host, r);
          SHVI_LOG("gta6: game-ready signal: player ped global %p%s", reinterpret_cast<void*>(playerPed_),
                   playerPed_ ? "" : " NOT FOUND (plugins stay off)");
-@@ -2491,6 +2492,36 @@ private:
+@@ -2052,6 +2165,7 @@ public:
+         return true;
+     }
+     void RemoveTick() override {
++        pick::Stop();
+         if (physicsFenceTarget) {
+             g_tickThreadId.store(0, std::memory_order_release);  // no new callbacks from the fence
+             MH_DisableHook(physicsFenceTarget);
+@@ -2065,14 +2179,26 @@ public:
+     // Peds, vehicles and objects: the three pools named by the pool config (T1.8).
+     // The build has no pickup pool (no pool config is named for pickups; the
+     // pickup natives return objects), so SHVI_ENTITY_PICKUP stays unsupported.
+-    int WorldGetAll(std::uint32_t kind, std::uint64_t* refs, int max) override {
++    int WorldGetAll(std::uint32_t kind, std::uint64_t* refs, int max, const float* center = nullptr) override {
++        if (center && (kind != 2 || build_ != 1794606036u || !g_heaps.imageBase)) return SHVI_E_UNSUPPORTED;
+         std::uintptr_t pool = kind == 0 ? poolPeds_ : kind == 1 ? poolVehicles_ : kind == 2 ? poolObjects_ : 0;
+         if (!pool || !entityMakeRef_) return -4;  // unsupported
+         std::vector<std::uintptr_t> objs(static_cast<std::size_t>(max));
+         bool ok = false;
+         std::size_t live = SehLiveItems(pool, objs.data(), objs.size(), &ok);
+         if (!ok) return -2;  // not ready
++        if (center) {
++            if (live > objs.size()) {
++                objs.resize(live);
++                live = SehLiveItems(pool, objs.data(), objs.size(), &ok);
++                if (!ok) return SHVI_E_NOT_READY;
++            }
++            if (live < objs.size()) objs.resize(live);
++            gta6::SelectNearby(objs, center);
++            live = objs.size();
++        }
+         std::size_t n = live < objs.size() ? live : objs.size();
++        if (n > static_cast<std::size_t>(max)) n = static_cast<std::size_t>(max);
+         // Entities that already have a script reference cost nothing. New references only within the pool's
+         // reserve (above); where the pool is not known, as before.
+         const std::uintptr_t refPool = build_ == 1794606036u && g_heaps.imageBase ? g_heaps.imageBase + 0x98F84A0 : 0;
+@@ -2491,6 +2617,33 @@ private:
          return nullptr;
      }
 
-+    // Installing hooks during LARP startup can leave pause-map actions using stale cursor positions.
++    // Installing script hooks during startup can leave pause-map actions using stale cursor positions.
 +    // Poll only the same read-only signals as QueryMode and GameReady, before installing any detour.
 +    bool WaitForStoryPlayer() const {
 +        if (!modeGlobal_ || !playerPed_) {
-+            SHVI_LOG("gta6: missing story readiness signals; LARP hooks remain off");
++            SHVI_LOG("gta6: missing story readiness signals; script hooks remain off");
 +            return false;
 +        }
-+        SHVI_LOG("gta6: waiting for LARP story player before installing hooks");
-+        unsigned stable = 0;
++        SHVI_LOG("gta6: waiting for story player before installing script hooks");
++        story::PlayerGate gate;
 +        const auto start = GetTickCount64();
 +        for (;;) {
 +            std::uint32_t cur = 0, req = 0;
 +            const bool have = ReadModeFields(modeGlobal_, &cur, &req);
 +            const auto mode = gta6::ClassifyMode(have, cur, req);
-+            if (mode == GameMode::Transition || mode == GameMode::Online) {
-+                SHVI_LOG("gta6: non-story mode while waiting; LARP hooks remain off");
++            const auto result = gate.Observe(mode, mode == GameMode::Offline && SehReadPlayerPed(playerPed_) == 1);
++            if (result == story::Result::Blocked) {
++                SHVI_LOG("gta6: non-story mode while waiting; script hooks remain off");
 +                return false;
 +            }
-+            if (mode == GameMode::Offline && SehReadPlayerPed(playerPed_) == 1) {
-+                if (++stable == 11) {  // Two continuous seconds past initial player creation.
-+                    SHVI_LOG("gta6: LARP story player ready after %llu ms", GetTickCount64() - start);
-+                    return true;
-+                }
-+            } else {
-+                stable = 0;
++            if (result == story::Result::Ready) {
++                SHVI_LOG("gta6: story player ready after %llu ms", GetTickCount64() - start);
++                return true;
 +            }
 +            Sleep(200);
 +        }
@@ -185,7 +479,7 @@ index 4c81c0b..e2927c5 100644
      void InstallHudText(const scan::Report& r) {
          namespace hud = gta6::hud;
          hudObjectiveSet_ = FindViNative({"UILOG_SET_CACHED_OBJECTIVE", "_0xBB8C275AF34A2E1E"});
-@@ -2605,7 +2636,7 @@ private:
+@@ -2605,7 +2758,7 @@ private:
 
      // Reads the operand keys back from the image and compares them with the
      // ones vi_script.h was written against; installs the script inventory.
@@ -194,7 +488,7 @@ index 4c81c0b..e2927c5 100644
          namespace sc = gta6::script;
          std::uintptr_t keyA = r.Get(target::kOperandKeyA), mul = r.Get(target::kOperandMul);
          if (keyA && mul) {
-@@ -2632,8 +2663,12 @@ private:
+@@ -2632,8 +2785,12 @@ private:
          if (build_ == 1794606036u) {
              g_heaps.imageBase = exe.image.begin;
              g_ownerCheckBase = exe.image.begin;
@@ -209,7 +503,7 @@ index 4c81c0b..e2927c5 100644
              // Default heap 2: the pooled types the async creators allocate have regions in heaps 1 and 2, and
              // heap 1 crashed the game in run 17; ped and object creation completed under heap 2 (2026-11-26).
              if (int n = std::atoi(ReadSmallFile(host.shviDir + L"\\move_putoff_test.txt").c_str()); n > 0) {
-@@ -2650,7 +2685,10 @@ private:
+@@ -2650,7 +2807,10 @@ private:
              SHVI_LOG("gta6: script heap for script_function_call: %s", g_heaps.mode == -2 ? "unchanged (log only)"
                                                                         : g_heaps.mode == -1 ? "auto" : "fixed index");
          }
@@ -221,3 +515,143 @@ index 4c81c0b..e2927c5 100644
          bool threadCheck = InstallCallHook(r.Get(target::kScriptCall));
          SHVI_LOG("gta6: thread layout check on script_call %s", threadCheck ? "on" : "off");
          SHVI_LOG("gta6: script runtime: link %p (inventory %s), builtin types %p, native base global %p, "
+diff --git a/src/games/gta6/nearby_objects.h b/src/games/gta6/nearby_objects.h
+new file mode 100644
+index 0000000..b539ec2
+--- /dev/null
++++ b/src/games/gta6/nearby_objects.h
+@@ -0,0 +1,36 @@
++#pragma once
++#include "vi_ecs.h"
++#include <algorithm>
++#include <cmath>
++#include <cstring>
++#include <vector>
++#include <windows.h>
++
++namespace shvi::gta6 {
++inline bool ReadObjectPosition(std::uintptr_t object, ecs::Vec3& pos) {
++    __try {
++        ecs::PackedPosition packed;
++        std::memcpy(&packed, reinterpret_cast<const void*>(object + ecs::object::kPosition), sizeof packed);
++        pos = ecs::Decode(packed);
++        return std::isfinite(pos.x) && std::isfinite(pos.y) && std::isfinite(pos.z);
++    } __except (EXCEPTION_EXECUTE_HANDLER) {
++        return false;
++    }
++}
++
++// Broad phase only. The ASI checks native coordinates and loot state again.
++inline void SelectNearby(std::vector<std::uintptr_t>& items, const float* center) {
++    struct Candidate { float distance; std::uintptr_t object; };
++    std::vector<Candidate> hits;
++    for (const auto object : items) {
++        ecs::Vec3 pos{};
++        if (!object || !ReadObjectPosition(object, pos)) continue;
++        const float dx = pos.x - center[0], dy = pos.y - center[1], dz = pos.z - center[2];
++        if (std::abs(dx) > 20 || std::abs(dy) > 20 || std::abs(dz) > 10) continue;
++        hits.push_back({dx*dx + dy*dy + dz*dz, object});
++    }
++    std::sort(hits.begin(), hits.end(), [](const auto& a, const auto& b) { return a.distance < b.distance; });
++    items.resize(hits.size());
++    for (std::size_t i = 0; i < hits.size(); ++i) items[i] = hits[i].object;
++}
++}  // namespace shvi::gta6
+diff --git a/src/core/story_start.h b/src/core/story_start.h
+new file mode 100644
+index 0000000..c4dc57a
+--- /dev/null
++++ b/src/core/story_start.h
+@@ -0,0 +1,58 @@
++#pragma once
++#include "online_guard.h"
++#include <windows.h>
++#include <filesystem>
++
++namespace shvi::story {
++namespace fs = std::filesystem;
++
++inline bool File(const fs::path& path) {
++    const auto attrs = GetFileAttributesW(path.c_str());
++    return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
++}
++
++inline bool HasTracker(const fs::path& dir) {
++    return File(dir / L"plugins" / L"auto_tracker.asi");
++}
++
++// Old hosted starts can leave a log beside the title. Do not shadow any
++// existing plugins, settings or unreadable directories.
++inline bool EmptyOrLogOnly(const fs::path& dir) {
++    std::error_code ec;
++    fs::directory_iterator it(dir, ec);
++    if (ec) return ec == std::errc::no_such_file_or_directory;
++    for (; it != fs::directory_iterator(); it.increment(ec)) {
++        if (ec || it->path().filename() != L"shvi.log" || !it->is_regular_file(ec) || ec) return false;
++    }
++    return !ec;
++}
++
++inline fs::path HostedDir(const fs::path& title, const fs::path& core, bool& conflict) {
++    conflict = false;
++    if (!core.is_absolute() || HasTracker(title)) return title;
++    const auto adjacent = _wcsicmp(core.filename().c_str(), L"shvi") == 0 ? core : core / L"shvi";
++    if (!HasTracker(adjacent)) return title;
++    if (EmptyOrLogOnly(title)) return adjacent;
++    conflict = true;
++    return title;
++}
++
++struct Policy {
++    bool tracker, minimal;
++    bool Wait() const { return tracker || minimal; }
++};
++
++inline Policy Inspect(const fs::path& dir) {
++    return {HasTracker(dir), File(dir / L"minimal_hooks.on")};
++}
++
++enum class Result { Waiting, Ready, Blocked };
++struct PlayerGate {
++    unsigned stable = 0;
++    Result Observe(GameMode mode, bool player) {
++        if (mode == GameMode::Transition || mode == GameMode::Online) return Result::Blocked;
++        stable = mode == GameMode::Offline && player ? stable + 1 : 0;
++        return stable >= 11 ? Result::Ready : Result::Waiting; // Ten 200 ms intervals.
++    }
++};
++}  // namespace shvi::story
+diff --git a/src/games/gta6/map_pick.h b/src/games/gta6/map_pick.h
+new file mode 100644
+index 0000000..6a8e0c1
+--- /dev/null
++++ b/src/games/gta6/map_pick.h
+@@ -0,0 +1,28 @@
++#pragma once
++#include <cmath>
++#include <cstdint>
++
++namespace shvi::map_pick {
++struct Point {
++    float x, y, z;
++    bool Valid() const {
++        return std::abs(x) < 50000 && std::abs(y) < 50000 && std::abs(z) < 5000;
++    }
++};
++
++struct Pending {
++    std::uintptr_t viewport;
++    std::uint64_t time;
++    Point cursor;
++
++    bool Correct(std::uintptr_t source, std::uint64_t now, Point& ground) {
++        if (!viewport || viewport != source) return false;
++        viewport = 0;
++        // Keep terrain-adjusted answers close to the camera-plane projection.
++        if (now - time > 1500 || !cursor.Valid() ||
++            std::hypot(cursor.x - ground.x, cursor.y - ground.y) <= 3.f) return false;
++        ground = cursor;
++        return true;
++    }
++};
++} // namespace shvi::map_pick

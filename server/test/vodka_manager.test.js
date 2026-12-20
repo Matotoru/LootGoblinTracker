@@ -264,7 +264,7 @@ test('Victory / Suspect runtime supports both mods\\ layout and bin\\ runner lay
 test('GrandTheftMenu (GTM) detection deploys overlay.off + input.off compatibility flags and uninstall preserves user flags', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lg-gtm-compat-'));
   try {
-    // 1. Clean LootGoblin-only LARPCity install creates minimal SHVI flags and uninstall removes all 4
+    // 1. Clean install creates tracker-managed flags and uninstall removes them.
     const soloRoot = path.join(tmp, 'LarpSolo');
     const soloBin = path.join(soloRoot, 'bin');
     const soloCfg = path.join(tmp, 'config-solo.json');
@@ -275,12 +275,12 @@ test('GrandTheftMenu (GTM) detection deploys overlay.off + input.off compatibili
     const depSolo = await runDeploy({ vodkaDir: soloRoot, runtimeMode: 'larpcity', configPath: soloCfg });
     assert.equal(depSolo.ok, true, depSolo.output);
     assert.equal(detectVodkaEnvironment(soloCfg).detected.gtm, false);
-    for (const f of ['overlay.off', 'input.off', 'minimal_hooks.on', 'crash_report.off']) {
+    for (const f of ['overlay.off', 'input.off', 'minimal_hooks.on', 'crash_report.off', 'map_pick.on']) {
       assert.equal(fs.existsSync(path.join(soloBin, 'shvi', f)), true, `expected ${f}`);
     }
     const unSolo = await runUninstall({ vodkaDir: soloRoot, runtimeMode: 'larpcity', configPath: soloCfg });
     assert.equal(unSolo.ok, true, unSolo.output);
-    for (const f of ['overlay.off', 'input.off', 'minimal_hooks.on', 'crash_report.off']) {
+    for (const f of ['overlay.off', 'input.off', 'minimal_hooks.on', 'crash_report.off', 'map_pick.on']) {
       assert.equal(fs.existsSync(path.join(soloBin, 'shvi', f)), false, `expected ${f} removed`);
     }
 
@@ -450,6 +450,14 @@ test('Adding and removing a second ASI reconciles only tracker-owned compatibili
   assert.ok((await runDeploy({...setup,configPath})).ok);
   const extra=path.join(shvi,'plugins','other.asi');
   const minimal=path.join(shvi,'minimal_hooks.on');
+  const pick=path.join(shvi,'map_pick.on');
+  assert.ok(fs.existsSync(pick));
+  fs.writeFileSync(path.join(shvi,'map_pick.off'),'manual');
+  assert.equal(autoSyncInstalledPlugin({configPath}).status,'updated');
+  assert.equal(fs.existsSync(pick),false);
+  fs.unlinkSync(path.join(shvi,'map_pick.off'));
+  assert.equal(autoSyncInstalledPlugin({configPath}).status,'updated');
+  assert.ok(fs.existsSync(pick));
   assert.ok(fs.existsSync(minimal));
   fs.writeFileSync(extra,'stub');
   assert.ok((await runDeploy({...setup,configPath,dryRun:true})).ok);

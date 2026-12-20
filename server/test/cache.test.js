@@ -25,6 +25,19 @@ after(async () => {
   if (server) await server.stop();
 });
 
+test('Map, overlay and silent scanner agree on verified crate coordinates', async () => {
+  const points = await (await fetch(baseUrl + '/api/map/extra_pois.json')).json();
+  const {loadOverlayPinsCatalog,loadLiveActionPins} = require('../live_action_matcher');
+  const overlay = loadOverlayPinsCatalog();
+  const pins = loadLiveActionPins();
+  for (const [id, pos] of Object.entries(require('../verified_containers.json'))) {
+    for (const list of [points, overlay, pins]) {
+      const {wx,wy,wz} = list.find(p=>p.id===id);
+      assert.deepEqual({wx,wy,wz}, pos);
+    }
+  }
+});
+
 for (const path of [
   '/api/map/extra_pois.json',
   '/api/map/weapons.json',

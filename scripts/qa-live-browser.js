@@ -209,7 +209,7 @@ async function run() {
       10000
     );
     const guideImgCheck = [];
-    for (let slideIdx = 0; slideIdx < 5; slideIdx++) {
+    for (let slideIdx = 0; slideIdx < 6; slideIdx++) {
       const slideInfo = await cdp.waitFor(
         `const img = document.getElementById('ob-slide-img');
          const cnt = document.getElementById('ob-step-counter')?.textContent?.trim();
@@ -220,19 +220,44 @@ async function run() {
         `Onboarding slide ${slideIdx + 1} illustration loaded`
       );
       guideImgCheck.push(slideInfo);
-      if (slideIdx < 4) {
+      if (slideIdx < 5) {
         await cdp.eval(`document.getElementById('btn-ob-next').click();`);
       }
     }
-    assert.equal(guideImgCheck[4].cnt, '5 / 5');
-    assert.equal(guideImgCheck[4].finishVis, true, 'Finish button visible on final onboarding slide');
-    assert.equal(guideImgCheck[4].setupVis, true, 'Setup button visible on final onboarding slide');
+    assert.equal(guideImgCheck[4].src, 'guide/guide-route.svg');
+    assert.equal(guideImgCheck[5].cnt, '6 / 6');
+    assert.equal(guideImgCheck[5].finishVis, true, 'Finish button visible on final onboarding slide');
+    assert.equal(guideImgCheck[5].setupVis, true, 'Setup button visible on final onboarding slide');
     await cdp.eval(`document.getElementById('btn-ob-finish').click();`);
     await cdp.waitFor(
       `const m = document.getElementById('onboarding-modal');
-       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1' ? true : null;`,
+       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1.6.0' ? true : null;`,
       'Onboarding modal closes and persists seen flag'
     );
+
+    if (process.env.QA_ISOLATED) {
+      await cdp.eval(`
+        localStorage.setItem('lootgoblin_last_seen_version','1.6.0-beta.8');
+        localStorage.setItem('lootgoblin_onboarding_seen','1');
+        await fetch('/api/vodka/config', {method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({onboardingSeen:true,guideVersion:'',lastSeenVersion:'1.6.0-beta.8'})});
+      `);
+      await cdp.call('Page.reload', {ignoreCache:true});
+      await sleep(600);
+      await cdp.waitFor(`return document.querySelector('#whats-new-modal:not(.hidden)') &&
+        document.querySelector('#onboarding-modal.hidden') && document.querySelector('#wn-latest-section').textContent.includes('1.6.0') ? true : null;`, 'Upgrade shows news first');
+      await cdp.eval(`document.querySelector('#btn-wn-ack').click();`);
+      await cdp.waitFor(`return document.querySelector('#whats-new-modal.hidden') &&
+        document.querySelector('#onboarding-modal:not(.hidden)') ? true : null;`, 'Legacy seen flag does not hide the new guide');
+      await cdp.eval(`document.querySelector('#btn-ob-skip').click();`);
+      await cdp.waitFor(`const {config}=await (await fetch('/api/vodka/config')).json();
+        return config.guideVersion==='1.6.0' && config.lastSeenVersion==='1.6.0' ? true : null;`, 'Updated guide and news persisted');
+      await cdp.call('Page.reload', {ignoreCache:true});
+      await sleep(1500);
+      assert.ok(await cdp.eval(`return !!document.querySelector('#onboarding-modal.hidden') &&
+        !!document.querySelector('#whats-new-modal.hidden');`));
+      record('1c. Upgrade', 'News, then new guide, neither repeats');
+    }
 
     // Dedicated topbar Settings button opens modal directly on step 4 (Updates / Beta / Notifications)
     await cdp.eval(`document.getElementById('btn-open-settings').click();`);
@@ -264,12 +289,12 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-open-guide').click();`);
     await cdp.waitFor(
       `const m = document.getElementById('onboarding-modal');
-       return m && !m.classList.contains('hidden') && document.getElementById('ob-step-counter')?.textContent?.trim() === '1 / 5' ? true : null;`,
+       return m && !m.classList.contains('hidden') && document.getElementById('ob-step-counter')?.textContent?.trim() === '1 / 6' ? true : null;`,
       'Topbar Guide button reopens onboarding modal on slide 1'
     );
     await cdp.eval(`document.getElementById('btn-ob-close').click();`);
     await cdp.waitFor(`return document.getElementById('onboarding-modal')?.classList.contains('hidden') ? true : null;`, 'Guide closes cleanly');
-    record('1b. First-Run Quick Guide & Settings Button', `slides=5 (all SVG loaded), settingsTitle="${settingsState.title}"`);
+    record('1b. First-Run Quick Guide & Settings Button', `slides=6 (all SVG loaded), settingsTitle="${settingsState.title}"`);
 
     const layout = await cdp.eval(`
       const current = () => [document.querySelector('#workspace').dataset.view,
@@ -570,8 +595,18 @@ async function run() {
        return txt.includes('12/') && txt.includes('2/') && txt.includes('3/') ? txt.slice(0, 140) : null;`,
       '100% Thresholds live checklist counters'
     );
-    const catalogEvents = require('../vendor/gta6-weapons-data/extra_pois.json').filter(p=>p.subcat==='encounters').length;
-    assert.ok([883,1028].includes(catalogEvents), 'Unrecognized encounter catalog');
+    const extras = require('../vendor/gta6-weapons-data/extra_pois.json');
+    const encounters = extras.filter(p=>p.subcat==='encounters');
+    const coinIds = extras.filter(p=>p.subcat==='doubloons').map(p=>p.id);
+    const coinTotal = coinIds.includes('treasure-056') ? 104 : 103;
+    if (coinTotal === 103) assert.deepEqual(coinIds.sort(), ['024','028','033','041','050'].map(n=>'treasure-'+n));
+    const catalogEvents = encounters.length;
+    const eventIds = new Set(encounters.map(p=>p.id));
+    assert.equal(eventIds.size, catalogEvents);
+    if (eventIds.has('random-event-1038')) {
+      assert.equal(catalogEvents, 1034);
+      for (let n=1032; n<=1038; ++n) assert.ok(eventIds.has('random-event-'+n));
+    } else assert.ok([883,1028].includes(catalogEvents), 'Unrecognized encounter catalog');
     const all6Counters = await cdp.waitFor(
       `const pills = Array.from(document.querySelectorAll('.g6-subcat-pill'));
        const getCnt = (lbl) => pills.find((p) => p.querySelector('.g6-subcat-label')?.textContent?.trim() === lbl)?.querySelector('.g6-subcat-count')?.textContent?.trim();
@@ -585,8 +620,8 @@ async function run() {
          encounters: getCnt('Random events'),
        };
        window.__qaDiag = s;
-       return s.stunts === '1/130' && s.bridges === '1/202' && s.knife === '1/40' && s.hoops === '0/100' && s.doubloons === '1/104' && s.watches === '1/39' && s.encounters === '0/${catalogEvents}' ? s : null;`,
-      'Five categories updated, hoops ignored and Random events stays 0/883'
+       return s.stunts === '1/130' && s.bridges === '1/202' && s.knife === '1/40' && s.hoops === '0/100' && s.doubloons === '1/${coinTotal}' && s.watches === '1/39' && s.encounters === '0/${catalogEvents}' ? s : null;`,
+      `Five categories updated, hoops ignored and Random events stays 0/${catalogEvents}`
     );
     record('6-7. 5 Exact-Hash Syncs + Manual Hoops + Thresholds + Regions', `region="${liveRegion.txt}", counts=${JSON.stringify(all6Counters)}`);
 
@@ -660,7 +695,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.6.0-beta.8') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.6.0') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -914,20 +949,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & What's New Modal
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.6.0-beta.8', 'Update API must report 1.6.0-beta.8');
+    assert.equal(updateApi.currentVersion, '1.6.0', 'Update API must report 1.6.0');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.6.0';
+       pill.textContent = '⬆ Update v1.6.1';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.6.0-beta.8',
-           latestVersion: '1.6.0',
+           currentVersion: '1.6.0',
+           latestVersion: '1.6.1',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.0/LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.6.0',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.1/LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.6.1',
            canSelfUpdate: true,
            requiresPluginReinstall: true,
            highlightsEn: ["Automatic What's New modal", 'Plugin reinstall warning'],
@@ -953,7 +988,7 @@ async function run() {
        const wnModal = document.getElementById('whats-new-modal');
        const wnLatest = document.getElementById('wn-latest-section');
        const wnCards = document.querySelectorAll('#wn-history-list .wn-release-card').length;
-       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.6.0-beta.8') && wnCards >= 5);
+       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.6.0') && wnCards >= 5);
        document.getElementById('btn-wn-ack')?.click();
        await new Promise((res) => setTimeout(res, 100));
        const okWhatsNewClosed = Boolean(wnModal && wnModal.classList.contains('hidden'));
@@ -980,7 +1015,17 @@ async function run() {
     assert.equal(soundOffTxt, '🔇 Sound');
     await cdp.eval(`document.getElementById('btn-sound-toggle').click();`);
 
-    await cdp.eval(`document.getElementById('btn-lang-toggle').click();`);
+    async function chooseLanguage(lang) {
+      const state = await cdp.eval(`
+        const select = document.querySelector('select#language-select');
+        select.value = ${JSON.stringify(lang)};
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        return [select.value, document.documentElement.lang, localStorage.getItem('lootgoblin_lang')];
+      `);
+      assert.deepEqual(state, [lang, lang, lang]);
+    }
+    await chooseLanguage('it');
+    await chooseLanguage('ru');
     const ruSetupTxt = await cdp.waitFor(
       `const t = document.getElementById('btn-vodka-setup')?.textContent?.trim();
        return t && t.includes('Настройка') &&
@@ -988,10 +1033,10 @@ async function run() {
          document.querySelector('[data-i18n="map_important"]').textContent === 'Недвижимость' ? t : null;`,
       'EN/RU language switch applies Russian labels'
     );
-    await cdp.eval("document.getElementById('btn-lang-toggle').click()");
+    await chooseLanguage('it');
     assert.equal(await cdp.eval("return document.documentElement.lang"),'it');
     assert.ok(await cdp.eval("return document.getElementById('btn-vodka-setup').textContent.includes('Impostazioni')"));
-    await cdp.eval(`document.getElementById('btn-lang-toggle').click();`);
+    await chooseLanguage('en');
     await cdp.waitFor(
       `return document.getElementById('btn-vodka-setup')?.textContent?.includes('Setup');`,
       'EN/RU language switch restores English labels'
@@ -1027,7 +1072,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.6.0-beta.8') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.6.0') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -1278,7 +1323,8 @@ async function run() {
     const reload = async () => {
       await cdp.eval(`window.__oldPage = true;`);
       await cdp.call('Page.reload');
-      await cdp.waitFor(`return !window.__oldPage && document.getElementById('ws-status')?.textContent.trim() === 'Connected';`, 'Reconnect after reload');
+      await cdp.waitFor(`return !window.__oldPage && document.querySelector('#ws-dot.connected') &&
+        document.getElementById('ws-status')?.textContent.trim() === window.LootI18n.t('ws_connected');`, 'Reconnect after reload');
     };
     await cdp.eval(`await fetch('/api/game/waypoint', {method:'POST', body:JSON.stringify({x:900,y:120})});`);
     await cdp.waitFor(`return !!document.querySelector('.gta6-wp-pin');`, 'GPS marker visible');
@@ -1455,17 +1501,17 @@ async function run() {
     record('17. GPS arrival, trail, progress and saved filters', 'Reload, live updates and manual overrides passed');
     async function checkNavigation(native) {
       for (const lang of ['ru','it','en']) {
-        await cdp.eval("document.getElementById('btn-lang-toggle').click();");
+        await chooseLanguage(lang);
         for (const width of [360,390,640,1280]) {
           await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<700});
           await sleep(200);
-          const bounds = await cdp.eval(`return [...document.querySelectorAll('#screen-nav > button,#overlay-mode-switcher,#screen-nav .overall-progress')].map(e=>{
+          const bounds = await cdp.eval(`return [...document.querySelectorAll('#screen-nav > button,#overlay-mode-switcher,#screen-nav .overall-progress,#language-select')].map(e=>{
             const r=e.getBoundingClientRect();
             const target=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
             return {clickable:e.contains(target),id:e.id||e.className,left:r.left,right:r.right,top:r.top,bottom:r.bottom,hidden:e.hidden};
           });`);
           const visible=bounds.filter(b=>b.right>b.left);
-          for (const id of ['screen-map','screen-gallery',...(native?['btn-overlay-sync-filters']:[])]) {
+          for (const id of ['screen-map','screen-gallery','language-select',...(native?['btn-overlay-sync-filters']:[])]) {
             assert.ok(visible.some(b=>b.id===id && b.clickable), JSON.stringify(bounds));
           }
           for (const a of visible) {
@@ -1558,6 +1604,13 @@ async function run() {
       await click('btn-route-clear');
       assert.deepEqual(cdp.exceptions,[]);
       record('21. Route GPS','Two arrivals, restart and external cancellation');
+      await chooseLanguage('it');
+      await reload();
+      await cdp.waitFor(`return document.documentElement.lang === 'it' &&
+        document.querySelector('#language-select')?.value === 'it' &&
+        document.querySelector('#btn-vodka-setup')?.textContent.includes('Impostazioni');`, 'Italian restored after reload');
+      await chooseLanguage('en');
+      record('22. Language dropdown','Italian restored after reload');
     }
     console.log(`\nALL ${results.length} LIVE BROWSER QA CHECKS PASSED!`);
   } finally {

@@ -118,7 +118,7 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 5. На шаге «Прогресс» включите синхронизацию с игрой. Запустите игру и загрузите сюжет.
    Если сохранение зашифровано, нажмите «Подключить сохранения» в настройках трекера на игровом ПК.
 6. Для полного удаления закройте игру и нажмите «Удалить плагин» (Setup → Плагин) или запустите Uninstall-Tracker.bat —
-   скрипт удалит файлы плагина и восстановит резервные копии .lootgoblin.bak.
+   скрипт удалит файлы плагина и восстановит резервные копии сторонних компонентов.
 
 В разделе «Сервис» доступны обновление карты, настройки живых уведомлений и диагностика (лог запуска: server\startup.log).
 Перед отправкой отчёта удалите личные пути. Не публикуйте сохранения или ключи.
@@ -129,7 +129,7 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 Copy-DirRecursive "dashboard"
 Copy-ItemExact "README.md"
 Copy-ItemExact "README.ru.md"
-foreach ($preview in @('map','collection','vehicles')) { Copy-ItemExact "media\$preview.jpg" }
+foreach ($preview in @('map','collection','vehicles','gps')) { Copy-ItemExact "media\$preview.jpg" }
 Copy-ItemExact "runtime\gallery\covers.png"
 Copy-ItemExact "vendor\save-garage\ui\art\texture-sunset-palms-1600.webp"
 Copy-ItemExact "vendor\save-garage\ui\art\pictures.js"
@@ -255,7 +255,7 @@ try {
     $stream = $core[0].Open()
     try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
     finally { $stream.Dispose() }
-    if ($hash -ne 'AFD14F7B6CE3B6CA299EA62B1FD0F54DFC7523384BE0B7A36E9F3A3E9A6BF2CD') {
+    if ($hash -ne '59C634337382E637739303C7ED781B7A0DF47A928EDC8B5B70D7F797355CB7D2') {
         throw 'Unexpected ScriptHookVI.dll in ZIP. Validate the new build before updating its hash.'
     }
 } finally { $archive.Dispose() }

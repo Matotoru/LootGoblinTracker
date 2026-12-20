@@ -6,6 +6,7 @@
   const DICT = {
     it: {
       track_visits: "Registra visite ai servizi",
+      language: 'Lingua',
       "more_tools": "Altro",
       "map_tools": "Livelli",
       "map_categories": "Categorie mappa",
@@ -145,6 +146,7 @@
       game_idle: 'Game: Idle',
       game_live: 'Game: Live',
       progress_100: '100% Progress',
+      language: 'Language',
       more_tools: 'More', map_tools: 'Layers', map_categories: 'Map categories',
       view_split: 'Split',
       view_map: 'Map',
@@ -362,6 +364,7 @@
       game_idle: 'Игра: ждём',
       game_live: 'Игра: в сети',
       progress_100: 'Прогресс 100%',
+      language: 'Язык',
       more_tools: 'Ещё', map_tools: 'Слои', map_categories: 'Категории',
       view_split: 'Вместе',
       view_map: 'Карта',
@@ -749,7 +752,6 @@
     "Live telemetry from in-game ASI plugin (UDP 8766)": "Telemetria dal plugin ASI del gioco (UDP 8766)",
     "Overall 100% Completion": "Completamento complessivo",
     "Toggle discovery sound chime": "Attiva o disattiva il suono delle scoperte",
-    "Switch language IT / EN / RU": "Cambia lingua IT / EN / RU",
     "Test live telemetry without launching GTA VI": "Prova la telemetria senza avviare GTA VI",
     "Open live map on phone or tablet over Wi-Fi": "Apri la mappa in tempo reale sul telefono o sul tablet tramite Wi-Fi",
     "VODKA & LARPCity Setup, Plugin Installer & Diagnostics": "Configurazione di VODKA e LARPCity, plugin e diagnostica",
@@ -777,7 +779,6 @@
     "Select VODKA 7952987A save folder": "Seleziona la cartella dei salvataggi 7952987A",
     "Tracked Items": "Elementi monitorati",
     "Regions: 0 / 52": "Regioni: 0 / 52",
-    "Switch language EN / RU / IT": "Cambia lingua EN / RU / IT",
     "Map preview": "Anteprima mappa",
     "Next": "Avanti",
     "Previous": "Precedente",
@@ -1003,9 +1004,10 @@
       const val = (DICT[lang] && DICT[lang][k]) || DICT.en[k];
       if (val) el.setAttribute('placeholder', val);
     });
-    const langBtn = doc.getElementById('btn-lang-toggle');
-    if (langBtn) {
-      langBtn.textContent = lang.toUpperCase();
+    const select = doc.getElementById('language-select');
+    if (select) {
+      select.value = lang;
+      select.setAttribute('aria-label', DICT[lang]?.language || DICT.en.language);
     }
   }
 

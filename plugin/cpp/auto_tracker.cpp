@@ -115,8 +115,17 @@ LootContainerTracker g_loot_tracker;
 bool g_loot_hook_disabled = false;
 NearbyLootObjectTracker g_nearby_loot_objects;
 uint64_t g_last_obj_loot_scan_ms = 0;
-bool g_logged_obj_loot_scan = false;
-bool g_obj_loot_disabled = false;
+uint64_t g_last_obj_scan_log_ms = 0;
+bool g_loot_diagnostics = false;
+bool g_log_loot_sweep = false;
+int g_logged_loot_candidates = 0;
+int g_missing_loot_refs = 0;
+uint64_t g_obj_retry_after_ms = 0;
+std::unordered_map<uint64_t, uint64_t> g_obj_faults;
+#if defined(_WIN32)
+using NearbyObjectsFn = int (*)(float, float, float, shvi_entity_ref*, int);
+NearbyObjectsFn g_nearby_objects = nullptr;
+#endif
 size_t g_obj_scan_cursor = 0;
 int g_obj_scan_count = 0;
 int g_obj_sweep_nearby = 0;
@@ -1068,6 +1077,20 @@ bool safe_query_entity_fully_looted_pod(
     }
 }
 
+uint32_t diagnostic_object_model(const shvi_api* api, const shvi_entity_ref& object) noexcept {
+    __try {
+        const auto hash = shvi_engine_hash("GET_ENTITY_MODEL");
+        if (!host_has_native(hash)) return 0;
+        api->native_init(hash);
+        api->native_push64(object.lo);
+        api->native_push64(object.hi);
+        const auto* result = api->native_call();
+        return result ? static_cast<uint32_t>(result[0]) : 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+
 bool safe_query_entity_coords_pod(
     const shvi_api* api,
     uint64_t native_hash,
@@ -1075,15 +1098,18 @@ bool safe_query_entity_coords_pod(
     uint64_t ent_hi,
     float* out_x,
     float* out_y,
-    float* out_z) noexcept {
+    float* out_z,
+    bool alive = true) noexcept {
     __try {
         api->native_init(native_hash);
         api->native_push64(ent_lo);
         api->native_push64(ent_hi);
-        api->native_push64(1ULL);
+        api->native_push64(alive ? 1ULL : 0ULL);
+        api->native_push64(0ULL); // realCoords, previously zero-filled by the host
         const uint64_t* r = api->native_call();
         if (!r) return false;
         const Vec3 p = unpack_vec3_slots(r);
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return false;
         *out_x = p.x;
         *out_y = p.y;
         *out_z = p.z;
@@ -1125,7 +1151,7 @@ bool query_hud_hidden_state() {
 
 void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
 #if defined(_WIN32)
-    if (!g_api || g_obj_loot_disabled) return;
+    if (!g_api || now_ms < g_obj_retry_after_ms) return;
     if (!SHVI_API_HAS(g_api, world_get_all) || !g_api->world_get_all) return;
 
     const uint64_t h_full_eng = shvi_engine_hash("_IS_ENTITY_FULLY_LOOTED");
@@ -1143,18 +1169,42 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
         if (g_last_obj_loot_scan_ms != 0 && (now_ms - g_last_obj_loot_scan_ms) < 1200ULL) return;
         g_last_obj_loot_scan_ms = now_ms;
         if (objs.size() < 2048) objs.resize(2048);
-        int n = g_api->world_get_all(SHVI_ENTITY_OBJECT, objs.data(), static_cast<int>(objs.size()));
+        std::erase_if(g_obj_faults, [now_ms](const auto& fault) { return fault.second <= now_ms; });
+        auto enumerate = [&]() {
+            const auto capacity = static_cast<int>(objs.size());
+            if (!g_nearby_objects) {
+                log_info("auto_tracker: nearby object scan requires updated bundled ScriptHookVI; direct loot tracking remains active");
+                g_obj_retry_after_ms = UINT64_MAX;
+                return SHVI_E_UNSUPPORTED;
+            }
+            const int count = g_nearby_objects(player_pos.x, player_pos.y, player_pos.z, objs.data(), capacity);
+            if (count == SHVI_E_UNSUPPORTED) {
+                log_info("auto_tracker: nearby object scan unsupported on this game build; direct loot tracking remains active");
+                g_obj_retry_after_ms = UINT64_MAX;
+            }
+            return count;
+        };
+        int n = enumerate();
         if (n < 0) return;
         if (n > static_cast<int>(objs.size()) && objs.size() < 4096) {
             const size_t wanted = (n > 4096) ? 4096 : static_cast<size_t>(n);
             objs.resize(wanted);
-            n = g_api->world_get_all(SHVI_ENTITY_OBJECT, objs.data(), static_cast<int>(objs.size()));
+            n = enumerate();
             if (n < 0) return;
         }
         g_obj_scan_count = (n > static_cast<int>(objs.size())) ? static_cast<int>(objs.size()) : n;
         g_obj_sweep_nearby = 0;
         g_obj_sweep_unlooted = 0;
         g_obj_sweep_looted = 0;
+        g_log_loot_sweep = g_loot_diagnostics && (!g_last_obj_scan_log_ms || now_ms - g_last_obj_scan_log_ms >= 3000);
+        g_logged_loot_candidates = 0;
+        g_missing_loot_refs = 0;
+        if (g_log_loot_sweep) {
+            char msg[144];
+            std::snprintf(msg, sizeof(msg), "auto_tracker: loot probe player=(%.2f,%.2f,%.2f) candidates=%d",
+                          player_pos.x, player_pos.y, player_pos.z, g_obj_scan_count);
+            log_info(msg);
+        }
     }
 
     constexpr size_t kObjectsPerTick = 256;
@@ -1162,26 +1212,45 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
     const size_t end = ((g_obj_scan_cursor + kObjectsPerTick) < total) ? (g_obj_scan_cursor + kObjectsPerTick) : total;
 
     for (size_t i = g_obj_scan_cursor; i < end; ++i) {
-        if (objs[i].lo == 0ULL && objs[i].hi == 0ULL) continue;
+        if (objs[i].lo == 0ULL && objs[i].hi == 0ULL) {
+            ++g_missing_loot_refs;
+            continue;
+        }
         Vec3 opos{};
-        if (!safe_query_entity_coords_pod(g_api, t_coords, objs[i].lo, objs[i].hi, &opos.x, &opos.y, &opos.z)) {
-            continue;
-        }
-        if (std::fabs(opos.x - player_pos.x) > 18.0f ||
-            std::fabs(opos.y - player_pos.y) > 18.0f ||
-            std::fabs(opos.z - player_pos.z) > 8.0f) {
-            continue;
-        }
+        auto readNearby = [&](bool alive) {
+            return safe_query_entity_coords_pod(g_api, t_coords, objs[i].lo, objs[i].hi,
+                                                &opos.x, &opos.y, &opos.z, alive) &&
+                   std::fabs(opos.x - player_pos.x) <= 18.0f &&
+                   std::fabs(opos.y - player_pos.y) <= 18.0f &&
+                   std::fabs(opos.z - player_pos.z) <= 8.0f;
+        };
+        const bool aliveCoords = readNearby(true);
+        if (!aliveCoords && !readNearby(false)) continue;
+        const uint64_t key = objs[i].lo ^ (objs[i].hi * 0x9E3779B97F4A7C15ULL);
+        if (g_obj_faults.contains(key)) continue;
         bool is_looted = false;
         if (!safe_query_entity_fully_looted_pod(g_api, t_full, objs[i].lo, objs[i].hi, &is_looted)) {
-            g_obj_loot_disabled = true;
-            log_info("auto_tracker: object_pool_scan disabled due to SEH exception in _IS_ENTITY_FULLY_LOOTED");
-            return;
+            g_obj_faults[key] = now_ms + 60000;
+            if (g_obj_faults.size() >= 4) {
+                g_obj_retry_after_ms = now_ms + 10000;
+                g_obj_scan_cursor = 0;
+                log_info("auto_tracker: object scan paused for 10s after repeated loot query exceptions");
+                return;
+            }
+            log_info("auto_tracker: skipping faulting loot object for 60s");
+            continue;
         }
         ++g_obj_sweep_nearby;
         if (is_looted) ++g_obj_sweep_looted; else ++g_obj_sweep_unlooted;
+        if (g_log_loot_sweep && g_logged_loot_candidates < 20 &&
+            std::hypot(opos.x-player_pos.x, opos.y-player_pos.y) <= 8.0f) {
+            ++g_logged_loot_candidates;
+            char msg[160];
+            std::snprintf(msg, sizeof(msg), "auto_tracker: loot probe model=%08X pos=(%.2f,%.2f,%.2f) fully_looted=%d alive_coords=%d",
+                          diagnostic_object_model(g_api, objs[i]), opos.x, opos.y, opos.z, is_looted, aliveCoords);
+            log_info(msg);
+        }
 
-        const uint64_t key = objs[i].lo ^ (objs[i].hi * 0x9E3779B97F4A7C15ULL);
         LootCompletionEvent ev{};
         const LootObserveKind kind = g_nearby_loot_objects.observe_ex(now_ms, key, opos, is_looted, ev);
         if (kind != LootObserveKind::None) {
@@ -1197,14 +1266,15 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
                 sizeof(buf),
                 "{\"type\":\"live_action_pickup\",\"ts\":%llu,\"action\":\"%s\","
                 "\"subcats\":[\"yellow-loot-boxes\",\"scoops\",\"hidden-packages\",\"treasures\",\"clothing-pickups\",\"bottles\",\"playlists\",\"effigies\"],"
-                "\"x\":%.4f,\"y\":%.4f,\"z\":%.4f,\"radius\":%.1f,\"count\":0}",
+                "\"x\":%.4f,\"y\":%.4f,\"z\":%.4f,\"radius\":%.1f,\"count\":0,\"retry\":%s}",
                 static_cast<unsigned long long>(now_ms),
                 actionName,
                 static_cast<double>(px),
                 static_cast<double>(py),
                 static_cast<double>(pz),
-                matchRadius);
+                matchRadius, kind == LootObserveKind::TransitionRetry ? "true" : "false");
             send_raw_json_locked(buf);
+            if (kind == LootObserveKind::TransitionRetry) continue;
             char logbuf[176];
             std::snprintf(
                 logbuf,
@@ -1222,14 +1292,15 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
     g_obj_scan_cursor = (end >= total) ? 0 : end;
     if (g_obj_scan_cursor == 0) {
         g_nearby_loot_objects.prune(now_ms);
-        if (!g_logged_obj_loot_scan && g_obj_scan_count > 0) {
-            g_logged_obj_loot_scan = true;
+        if (g_log_loot_sweep || !g_last_obj_scan_log_ms || now_ms - g_last_obj_scan_log_ms >= 30000) {
+            g_last_obj_scan_log_ms = now_ms;
             char msg[192];
             std::snprintf(
                 msg,
                 sizeof(msg),
-                "auto_tracker: object_pool_scan total=%d nearby=%d unlooted=%d looted=%d",
-                g_obj_scan_count, g_obj_sweep_nearby, g_obj_sweep_unlooted, g_obj_sweep_looted);
+                "auto_tracker: object_pool_scan mode=%s total=%d nearby=%d unlooted=%d looted=%d missing_refs=%d",
+                g_nearby_objects ? "local" : "all", g_obj_scan_count, g_obj_sweep_nearby,
+                g_obj_sweep_unlooted, g_obj_sweep_looted, g_missing_loot_refs);
             log_info(msg);
         }
     }
@@ -1377,8 +1448,9 @@ void reset_plugin_state() {
     g_loot_hook_disabled = false;
     g_nearby_loot_objects.clear();
     g_last_obj_loot_scan_ms = 0;
-    g_logged_obj_loot_scan = false;
-    g_obj_loot_disabled = false;
+    g_last_obj_scan_log_ms = 0;
+    g_obj_retry_after_ms = 0;
+    g_obj_faults.clear();
     g_obj_scan_cursor = 0;
     g_obj_scan_count = 0;
     g_obj_sweep_nearby = 0;
@@ -1748,6 +1820,9 @@ void script_main(void* /*user*/) {
 
 void load_pickup_configs() {
     const std::string dir = get_plugin_directory();
+#if defined(_WIN32)
+    g_loot_diagnostics = !dir.empty() && GetFileAttributesA((dir + "loot_probe.on").c_str()) != INVALID_FILE_ATTRIBUTES;
+#endif
     bool loaded = false;
     if (!dir.empty()) {
         if (g_hooks.load_json_file(dir + "pickup_natives.json")) loaded = true;
@@ -1892,6 +1967,15 @@ SHVI_PLUGIN_EXPORT int shvi_plugin_load(const shvi_api* api) {
     }
 
     g_api = api;
+#if defined(_WIN32)
+    HMODULE core = nullptr;
+    g_nearby_objects = nullptr;
+    if (SHVI_API_HAS(api, world_get_all) && api->world_get_all &&
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(api->world_get_all), &core)) {
+        g_nearby_objects = reinterpret_cast<NearbyObjectsFn>(GetProcAddress(core, "lgt_nearby_objects_v1"));
+    }
+#endif
     g_stopping.store(false, std::memory_order_relaxed);
 
     {

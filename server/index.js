@@ -43,6 +43,7 @@ const { parseReleaseMetadataFromNotes, getChangelogPayload } = require('./change
 const { createNotificationEngine } = require('./notifications');
 const {
   createLiveActionMatcher,
+  withVerifiedContainers,
   loadOverlayPinsCatalog,
   OVERLAY_COLLECTIBLE_SUBCATS,
 } = require('./live_action_matcher');
@@ -54,7 +55,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.6.0-beta.8';
+const APP_VERSION = '1.6.0';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -490,8 +491,14 @@ function createServer(options = {}) {
     },
   });
 
-  const liveActionMatcher = options.liveActionMatcher || createLiveActionMatcher();
+  let liveActionMatcher = options.liveActionMatcher || createLiveActionMatcher();
   let overlayCatalogCache = null;
+  let extraPoiCache = null;
+  function refreshMapCatalogs() {
+    if (!options.liveActionMatcher) liveActionMatcher = createLiveActionMatcher();
+    overlayCatalogCache = null;
+    extraPoiCache = null;
+  }
   let overlayCatalogWithExt = false;
   function getOverlayPinsCatalog() {
     if (!overlayCatalogCache || (!overlayCatalogWithExt && extendedCatalogCache)) {
@@ -1292,7 +1299,8 @@ function createServer(options = {}) {
         };
         recordProgressItems([entry], 'live_action_pickup', {
           localPlugin: sender.address === '127.0.0.1',
-          silentNotification: msg.action === 'object_already_looted',
+          silentNotification: msg.action === 'object_already_looted' ||
+            (msg.action === 'object_looted' && msg.retry === true),
         });
         if (waitingForSlot()) pendingLive.set(hit.id, entry);
         else persistLiveActionEntry(saveWatcher.slotId || 'default', entry);
@@ -1528,6 +1536,7 @@ function createServer(options = {}) {
       try {
         const result = await checkAndUpdateMapData({ force: true });
         if (result.updated) {
+          refreshMapCatalogs();
           if (!options.dataCatalog) {
             dataCatalog = loadDataCatalog();
           }
@@ -1585,13 +1594,21 @@ function createServer(options = {}) {
         sendJson(res, 200, []);
         return;
       }
-      const stat = fs.statSync(extraFile);
-      res.writeHead(200, {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Content-Length': stat.size,
-        'Cache-Control': 'no-store',
-      });
-      fs.createReadStream(extraFile).pipe(res);
+      try {
+        const {mtimeMs, size} = fs.statSync(extraFile);
+        if (!extraPoiCache || extraPoiCache.mtimeMs !== mtimeMs || extraPoiCache.size !== size) {
+          const points = withVerifiedContainers(JSON.parse(fs.readFileSync(extraFile, 'utf8')));
+          extraPoiCache = {mtimeMs, size, body: Buffer.from(JSON.stringify(points))};
+        }
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Length': extraPoiCache.body.length,
+          'Cache-Control': 'no-store',
+        });
+        res.end(extraPoiCache.body);
+      } catch {
+        sendJson(res, 500, {error:'Cannot read map locations'});
+      }
       return;
     }
 
@@ -2505,6 +2522,7 @@ function createServer(options = {}) {
   return {
     start,
     stop,
+    refreshMapCatalogs,
     httpServer,
     get wss() { return wss; },
     udpSocket,
@@ -2543,6 +2561,7 @@ if (require.main === module) {
         checkAndUpdateMapData({ force: false })
           .then((res) => {
             if (res && res.updated) {
+              srv.refreshMapCatalogs();
               console.log('[updater] Fresh map data downloaded:\n' + res.output);
             }
           })

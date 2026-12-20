@@ -2,6 +2,31 @@
 
 const RELEASES = [
   {
+    version: '1.6.0',
+    date: '2026-12-20',
+    channel: 'stable',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: true,
+    reinstallNoteEn: 'Close the game, update the tracker and check Setup → Plugin before starting again.',
+    reinstallNoteRu: 'Закройте игру, обновите трекер и проверьте раздел «Настройка → Плагин» перед запуском.',
+    titleEn: 'Native map, route GPS and live discoveries',
+    titleRu: 'Карта в игре, навигация по маршруту и уведомления',
+    highlightsEn: [
+      'Native projects pins onto the pause map and optional minimap. Hold Y or press N for filters.',
+      'A and X now use the selected ground position on supported builds. Tested with LARPCity and Streamline.',
+      'Send route stops to GPS one at a time. Filter by region and record optional service visits.',
+      'Customize alerts, use OBS sources and switch between English, Russian and partial Italian.',
+      'Loot boxes and Scoop containers register during looting. Previously opened containers may be missing and some box pins are approximate.',
+    ],
+    highlightsRu: [
+      'В режиме Native метки видны на карте паузы и по желанию на миникарте. Удерживайте Y или нажмите N для фильтров.',
+      'Исправлено смещение меток A и X на пустом участке карты. Проверено на LARPCity со Streamline.',
+      'GPS ведёт по точкам маршрута по очереди. Добавлены фильтры по регионам и отдельный учёт посещений.',
+      'Настраивайте уведомления и источники OBS. В меню доступны русский, английский и частичный итальянский перевод.',
+      'Лутбоксы и контейнеры Scoop отмечаются при обыске. Ранее открытые могут не засчитаться. Часть координат лутбоксов приблизительная.',
+    ],
+  },
+  {
     version: '1.6.0-beta.8',
     date: '2026-12-19',
     channel: 'beta',
