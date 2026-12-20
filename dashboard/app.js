@@ -303,6 +303,27 @@
     state.routeLayer = L.layerGroup().addTo(map);
     state.waypointLayer = L.layerGroup().addTo(map);
     state.canvasMarkerLayer = createCanvasMarkerLayer(L).addTo(map);
+    // Keep tracking visits, routes and the trail when the map is not visible.
+    const resumeMap = () => {
+      if (mapPaused()) return;
+      if (state.pendingMarkers) {
+        state.pendingMarkers = false;
+        renderMarkers();
+      }
+      if (state.pendingPlayer && state.lastTelemetry) {
+        state.pendingPlayer = false;
+        updatePlayerOnMap(state.lastTelemetry);
+      }
+    };
+    document.addEventListener('visibilitychange', resumeMap);
+    if (window.ResizeObserver) {
+      const observer = new ResizeObserver(entries => {
+        const rect = entries[0].contentRect;
+        state.mapCollapsed = !rect.width || !rect.height;
+        resumeMap();
+      });
+      observer.observe(map.getContainer());
+    }
     state.calibLayer = L.layerGroup().addTo(map);
     state.latestUpdateInfo = null;
     state.lastNotifiedPluginSync = '';
@@ -1170,7 +1191,7 @@
         this._ctx = null;
         this._tooltip = null;
         this._hitGrid = new Map();
-        this._visiblePinsForStats = [];
+        this._firstVisiblePin = null;
         this._stats = { drawnPins: 0, drawnClusters: 0, spriteCount: 0 };
         this._topLeftLatLng = null;
         this._drawZoom = 0;
@@ -1206,12 +1227,23 @@
           if (Math.abs(p.x-this._lastOrigin.x) > size.x*0.26 ||
               Math.abs(p.y-this._lastOrigin.y) > size.y*0.26) this._scheduleDraw();
         };
+        // Leaflet translates the entire pane on short pans. The padded canvas
+        // still covers the viewport, unless clustering depends on its bounds.
+        this._panEnd = () => {
+          if (this._drawZoom < 2.35 || this._drawZoom !== map.getZoom() ||
+              !this._drawPixelOrigin?.equals(map.getPixelOrigin()) ||
+              !this._drawSize?.equals(map.getSize()) ||
+              this._drawDpr !== Math.min(window.devicePixelRatio || 1, 1.5)) {
+            this._scheduleDraw();
+          } else this._duringPan();
+        };
         map.on('move', this._duringPan);
+        map.on('moveend', this._panEnd);
         this._boundZoomAnim = (e) => this._onZoomAnim(e);
         this._boundMouseMove = (e) => this._onMouseMove(e);
         this._boundHideTip = () => this.hideTooltip();
 
-        map.on('moveend viewreset resize', this._boundRedraw);
+        map.on('viewreset resize', this._boundRedraw);
         if (map._zoomAnimated) {
           map.on('zoomanim', this._boundZoomAnim);
         }
@@ -1230,7 +1262,8 @@
           this._tooltip.parentNode.removeChild(this._tooltip);
         }
         map.off('move', this._duringPan);
-        map.off('moveend viewreset resize', this._boundRedraw);
+        map.off('moveend', this._panEnd);
+        map.off('viewreset resize', this._boundRedraw);
         map.off('zoomanim', this._boundZoomAnim);
         map.off('mousemove', this._boundMouseMove);
         map.off('mouseout movestart zoomstart', this._boundHideTip);
@@ -1329,6 +1362,9 @@
         const topLeftLayerPt = map.containerPointToLayerPoint(originContainer);
         this._topLeftLatLng = map.layerPointToLatLng(topLeftLayerPt);
         this._drawZoom = map.getZoom();
+        this._drawPixelOrigin = map.getPixelOrigin().clone();
+        this._drawSize = size;
+        this._drawDpr = dpr;
         this._lastOrigin = map.containerPointToLayerPoint([0,0]);
         L.DomUtil.setTransform(canvas, topLeftLayerPt, 1);
 
@@ -1336,7 +1372,7 @@
         ctx.clearRect(0, 0, cssW, cssH);
 
         this._hitGrid.clear();
-        this._visiblePinsForStats = [];
+        this._firstVisiblePin = null;
         let drawnPins = 0;
         let drawnClusters = 0;
 
@@ -1353,34 +1389,27 @@
         const minGy = Math.floor((sw.lat * WORLD_PER_CRS) / cellM);
         const maxGy = Math.floor((ne.lat * WORLD_PER_CRS) / cellM);
 
+        // setMarkers stores [lat, lng]. Avoid allocating Leaflet objects for
+        // every bounds test and a wrapper object for every visible marker.
+        const viewSW = viewBounds.getSouthWest(), viewNE = viewBounds.getNorthEast();
+        const consider = m => {
+          const lat = m._latlng[0], lng = m._latlng[1];
+          if (!(lat >= sw.lat && lat <= ne.lat && lng >= sw.lng && lng <= ne.lng)) return;
+          if (lat >= viewSW.lat && lat <= viewNE.lat && lng >= viewSW.lng && lng <= viewNE.lng) inViewCount++;
+          candidates.push(m);
+        };
+
         if ((maxGx - minGx + 1) * (maxGy - minGy + 1) <= this._spatialGrid.size * 1.5 + 16) {
           for (let gx = minGx; gx <= maxGx; gx += 1) {
             for (let gy = minGy; gy <= maxGy; gy += 1) {
               const bucket = this._spatialGrid.get(`${gx},${gy}`);
               if (!bucket) continue;
-              for (const m of bucket) {
-                const latlng = m._latlng;
-                if (!drawBounds.contains(latlng)) continue;
-                if (viewBounds.contains(latlng)) inViewCount += 1;
-                candidates.push({ m, latlng });
-              }
+              for (const m of bucket) consider(m);
             }
           }
-          for (const m of this._fallbackNoWorld) {
-            const latlng = m._latlng;
-            if (!drawBounds.contains(latlng)) continue;
-            if (viewBounds.contains(latlng)) inViewCount += 1;
-            candidates.push({ m, latlng });
-          }
+          for (const m of this._fallbackNoWorld) consider(m);
         } else {
-          for (const m of this._markers) {
-            const latlng = m._latlng || (Number.isFinite(m.wx) && Number.isFinite(m.wy)
-              ? worldToLatLng(m.wx, m.wy)
-              : uvToLatLng(m.x, m.y));
-            if (!drawBounds.contains(latlng)) continue;
-            if (viewBounds.contains(latlng)) inViewCount += 1;
-            candidates.push({ m, latlng });
-          }
+          for (const m of this._markers) consider(m);
         }
 
         const addHit = (entry) => {
@@ -1404,7 +1433,7 @@
           const cp = map.latLngToContainerPoint(latlng);
           const drawX = cp.x - originContainer.x;
           const drawY = cp.y - originContainer.y;
-          const isFound = isMarkerFound(m);
+          const isFound = state.progressMap.size > 0 && isMarkerFound(m);
           const kind = m._iconKind || (window.GTA6Icons ? window.GTA6Icons.classifyMarker(m) : 'landmark');
           const sprite = this._atlas.get(kind);
           const imgCanvas = sprite && sprite.ready ? (isFound ? sprite.found : sprite.normal) : null;
@@ -1438,8 +1467,8 @@
           }
           drawnPins += 1;
           addHit({ type: 'pin', cx: cp.x, cy: cp.y, r: 14, m, latlng });
-          if (cp.x >= 20 && cp.x <= size.x - 20 && cp.y >= 20 && cp.y <= size.y - 20) {
-            this._visiblePinsForStats.push({ m, latlng });
+          if (!this._firstVisiblePin && cp.x >= 20 && cp.x <= size.x - 20 && cp.y >= 20 && cp.y <= size.y - 20) {
+            this._firstVisiblePin = { m, latlng };
           }
         };
 
@@ -1503,8 +1532,8 @@
           const clusterCellM = this._clusterCellMeters;
           const cells = new Map();
           for (const item of candidates) {
-            const wx = Number.isFinite(item.m._wx) ? item.m._wx : item.latlng[1] * WORLD_PER_CRS;
-            const wy = Number.isFinite(item.m._wy) ? item.m._wy : item.latlng[0] * WORLD_PER_CRS;
+            const wx = item._wx;
+            const wy = item._wy;
             const cellKey = `${Math.floor(wx / clusterCellM)},${Math.floor(wy / clusterCellM)}`;
             let bucket = cells.get(cellKey);
             if (!bucket) {
@@ -1515,15 +1544,15 @@
           }
           for (const bucket of cells.values()) {
             if (bucket.length === 1) {
-              drawPin(bucket[0].m, bucket[0].latlng);
+              drawPin(bucket[0], bucket[0]._latlng);
             } else {
               let sumLat = 0;
               let sumLng = 0;
               const catCounts = new Map();
               for (const it of bucket) {
-                sumLat += it.latlng[0];
-                sumLng += it.latlng[1];
-                const label = String(it.m?.catName || it.m?.category || '').trim();
+                sumLat += it._latlng[0];
+                sumLng += it._latlng[1];
+                const label = String(it.catName || it.category || '').trim();
                 if (label) catCounts.set(label, (catCounts.get(label) || 0) + 1);
               }
               let summary = '';
@@ -1537,7 +1566,7 @@
           }
         } else {
           for (const item of candidates) {
-            drawPin(item.m, item.latlng);
+            drawPin(item, item._latlng);
           }
         }
 
@@ -1550,7 +1579,10 @@
 
       hitTestContainerPoint(cp) {
         if (!cp) return null;
-        const key = `${Math.floor(cp.x / HIT_CELL_PX)},${Math.floor(cp.y / HIT_CELL_PX)}`;
+        // The hit grid is in the container coordinates of the last draw.
+        const origin = this._map?.containerPointToLayerPoint([0,0]);
+        const point = origin && this._lastOrigin ? cp.add(origin).subtract(this._lastOrigin) : cp;
+        const key = `${Math.floor(point.x / HIT_CELL_PX)},${Math.floor(point.y / HIT_CELL_PX)}`;
         const bucket = this._hitGrid.get(key);
         if (!bucket || !bucket.length) return null;
         // Iterate reverse so topmost drawn marker wins
@@ -1612,10 +1644,19 @@
 
       getStats() {
         let firstPinClientPos = null;
-        if (this._map && this._visiblePinsForStats.length > 0) {
-          const first = this._visiblePinsForStats[0];
+        if (this._map && this._firstVisiblePin) {
+          let first = this._firstVisiblePin;
           const rect = this._map.getContainer().getBoundingClientRect();
-          const cp = this._map.latLngToContainerPoint(first.latlng);
+          let cp = this._map.latLngToContainerPoint(first.latlng);
+          const inside = p => p.x >= 20 && p.y >= 20 && p.x <= rect.width - 20 && p.y <= rect.height - 20;
+          if (!inside(cp)) {
+            for (const bucket of this._hitGrid.values()) {
+              first = bucket.find(hit => hit.type === 'pin' && inside(this._map.latLngToContainerPoint(hit.latlng)));
+              if (first) break;
+            }
+            if (!first) return { ...this._stats, firstPinClientPos };
+            cp = this._map.latLngToContainerPoint(first.latlng);
+          }
           firstPinClientPos = {
             x: Math.round(rect.left + cp.x),
             y: Math.round(rect.top + cp.y),
@@ -1634,6 +1675,10 @@
   }
 
   window.__markerLayerStats = () => (state.canvasMarkerLayer ? state.canvasMarkerLayer.getStats() : null);
+
+  function mapPaused() {
+    return state.useLeaflet && (document.hidden || state.mapCollapsed);
+  }
 
   function renderMarkers() {
     const filtered = getFilteredMarkers();
@@ -1655,7 +1700,8 @@
     }
 
     if (state.canvasMarkerLayer) {
-      state.canvasMarkerLayer.setMarkers(filtered);
+      state.pendingMarkers = mapPaused();
+      if (!state.pendingMarkers) state.canvasMarkerLayer.setMarkers(filtered);
     }
   }
 
@@ -1673,14 +1719,12 @@
     const mapPos = resolveMapPos(telemetry);
     if (!mapPos) return;
 
-    const headingRad = Number(telemetry.heading_rad || 0);
-    // RAGE GET_ENTITY_HEADING is counter-clockwise from North (+Y); CSS rotate() is clockwise
-    const deg = ((-headingRad * 180) / Math.PI + 360) % 360;
+    const paused = mapPaused();
 
     // Accumulate small steps from the last follow position. Heading and GPS jitter
     // must not pull the view back while the player is inspecting another area.
     const anchor = state.followAnchor;
-    const follow = state.followPlayer && !state.map?._animatingZoom && (!anchor ||
+    const follow = !paused && state.followPlayer && !state.map?._animatingZoom && (!anchor ||
       Math.hypot((mapPos.u-anchor.u)*(LAND_WORLD.xMax-LAND_WORLD.xMin),
                  (mapPos.v-anchor.v)*(LAND_WORLD.yMax-LAND_WORLD.yMin)) >= 0.75);
     if (follow) state.followAnchor = mapPos;
@@ -1697,6 +1741,11 @@
       }
     }
 
+    if (paused) {
+      state.pendingPlayer = true;
+      if (trailChanged) state.pendingTrail = true;
+      return;
+    }
     if (!state.useLeaflet) {
       if (follow) {
         state.cam.x = mapPos.u;
@@ -1718,14 +1767,30 @@
       });
       state.playerMarker = L.marker(latlng, { icon, zIndexOffset: 1000 }).addTo(state.map);
     } else if (!state.playerMarker.getLatLng().equals(latlng)) {
-      state.playerMarker.setLatLng(latlng);
+      const marker = state.playerMarker;
+      const previous = marker.getLatLng();
+      marker.setLatLng(latlng);
+      // Animate just the dot. GPS and the camera always use the live position.
+      const dot = marker.getElement()?.firstElementChild;
+      state.dotMotion?.cancel();
+      if (!state.followPlayer && !state.map._animatingZoom && dot?.animate &&
+          !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const delta = state.map.latLngToLayerPoint(previous).subtract(state.map.latLngToLayerPoint(latlng));
+        const distance = Math.hypot(delta.x,delta.y);
+        if (distance > 1 && distance < 48) {
+          state.dotMotion = dot.animate([
+            {transform:'translate('+delta.x+'px,'+delta.y+'px)'}, {transform:'translate(0,0)'}
+          ], {duration:60});
+        }
+      }
     }
 
-    if (trailChanged && state.trailPolyline) {
-      if (!trailTrimmed && state.trailPolyline.getLatLngs().length === state.trail.length - 1) {
+    if ((trailChanged || state.pendingTrail) && state.trailPolyline) {
+      if (!state.pendingTrail && !trailTrimmed && state.trailPolyline.getLatLngs().length === state.trail.length - 1) {
         state.trailPolyline.addLatLng(latlng);
       } else {
         state.trailPolyline.setLatLngs(state.trail.map((p) => uvToLatLng(p.u, p.v)));
+        state.pendingTrail = false;
       }
     }
 
@@ -3042,6 +3107,8 @@
 
   const manualPins = new Map();
   let manualQueue = Promise.resolve();
+  let snapshotRevision = 0;
+  let refreshManualOnSnapshot = false;
   function manualContext() {
     return { profile: window.VodkaDB.getActiveProfileId(), slot: state.slotId || null, gameSync: state.gameSync };
   }
@@ -3083,7 +3150,7 @@
       });
     }
   }
-  async function syncManualScope(slot, reset = false) {
+  async function syncManualScope(slot, reset = false, revision = null) {
     if (!localDashboard) return true;
     const context = {...manualContext(), slot:slot || null};
     const seed = Object.create(null), seedTimes = Object.create(null);
@@ -3098,7 +3165,8 @@
     }
     try {
       const data = await manualRequest('manual', {...context,seed,seedTimes,reset});
-      if (data.profile !== window.VodkaDB.getActiveProfileId()) return false;
+      if (revision !== null && revision !== snapshotRevision) return false;
+      if (data.profile !== window.VodkaDB.getActiveProfileId() || context.gameSync !== state.gameSync) return false;
       if ((state.slotId || null) !== data.slot) {
         visitCandidate = null;
         state.map?.closePopup?.();
@@ -3110,6 +3178,7 @@
         if (state.progressMap.get(row.itemKey) === row) state.progressMap.delete(row.itemKey);
       }
       applyManualMarks(data.marks);
+      presetManager?.publish();
       return true;
     } catch { return false; }
   }
@@ -3149,12 +3218,14 @@
         const mGh = m.gameHash ? normalizeHash(m.gameHash) : '';
         if (mGh && mGh === hNorm && mId && mId !== hNorm) {
           const pinKey = makeItemKey(mCat, mId);
+          if (source !== 'manual' && state.progressMap.get(pinKey)?.source === 'manual') continue;
           const pinRec = { ...record, category: mCat, itemKey: pinKey, item_hash: mId, item_name: m.name };
           state.progressMap.set(pinKey, pinRec);
           toPersist.push(pinRec);
           touchedPin = true;
         } else if (mId && mId === hNorm && mGh && mGh !== hNorm) {
           const kitKey = makeItemKey(pinCatCat, mGh);
+          if (source !== 'manual' && state.progressMap.get(kitKey)?.source === 'manual') continue;
           const kitRec = { ...record, category: pinCatCat, itemKey: kitKey, item_hash: mGh, item_name: m.name };
           state.progressMap.set(kitKey, kitRec);
           toPersist.push(kitRec);
@@ -3163,11 +3234,9 @@
       }
     }
     try {
-      for (const rec of toPersist) {
-        await window.VodkaDB.setProgressItem(rec);
-      }
+      await window.VodkaDB.bulkSetProgress(toPersist);
     } catch (_err) {
-      // non-fatal
+      showToast(window.LootI18n.ui("Could not save synchronized progress"));
     }
     updateTabCounts();
     renderThresholdsAndOverall();
@@ -3301,12 +3370,16 @@
       navigation.lastPosition = { x: msg.x, y: msg.y, time: Date.now() };
       if (navigation.mode === 'waiting') void sendRouteStop();
     }
+    displayTelemetry(msg);
+  }
+
+  function displayTelemetry(msg) {
     refreshGameStatusPill();
     updateWaypointDistance();
     const pos = msg.pos || { x: 0, y: 0, z: 0 };
     const setTxt = (id, val) => {
       const el = document.getElementById(id);
-      if (el) el.textContent = val;
+      if (el && el.textContent !== val) el.textContent = val;
     };
     setTxt('tel-x', Number(pos.x || 0).toFixed(1));
     setTxt('tel-y', Number(pos.y || 0).toFixed(1));
@@ -3372,10 +3445,14 @@
       name: rawName || rawHash || 'Auto-Tracked Item'
     };
 
-    if (matched && normHash === matched.hash) rememberPickup(item,msg);
+    if (msg.collected !== false && matched && normHash === matched.hash) rememberPickup(item,msg);
     if (state.progressMap.get(makeItemKey(item.category, item.hash))?.source === 'manual') return;
     toggleItemProgress(item, msg.collected !== false, msg.source || 'runtime_hook', msg.pos || null);
 
+    if (msg.collected === false) {
+      renderMarkers();
+      return;
+    }
     // Also sync matching map pin(s) by exact pinId or hash/name
     let pinMatched = false;
     const targetPinId = msg.pinId || (msg.source === 'live_action_pickup' ? (msg.id || msg.item_hash || msg.hash) : '');
@@ -3424,6 +3501,7 @@
     }
 
     state.ws.onopen = () => {
+      if (state.wsReconnectAttempt && !state.switchingProfile) presetManager?.publish();
       state.wsReconnectAttempt = 0;
       setWsStatusUI('connected');
       state.ws.send(JSON.stringify({type: 'get_state'}));
@@ -3515,6 +3593,8 @@
     };
 
     state.ws.onclose = () => {
+      snapshotRevision++;
+      refreshManualOnSnapshot = true;
       visitCandidate = null;
       if (state.wsPingTimer) {
         clearInterval(state.wsPingTimer);
@@ -3656,10 +3736,11 @@
     return 'lootgoblin_filters_v1:' + window.VodkaDB.getActiveProfileId();
   }
 
-  function getExpandedOverlayCategories() {
+  let presetManager;
+  function getExpandedOverlayCategories(keys = state.activeSubcats) {
     const out = new Set();
     if (!state.activeSubcats) return [];
-    for (const raw of state.activeSubcats) {
+    for (const raw of keys) {
       const k = String(raw || '').trim().toLowerCase();
       if (!k) continue;
       out.add(k);
@@ -3681,7 +3762,8 @@
   async function pushOverlayFiltersToServer() {
     const res = await fetch('/api/overlay/config', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({syncFilters:true, activeCategories:getExpandedOverlayCategories(),
+      body:JSON.stringify({profile:window.VodkaDB.getActiveProfileId(),filterName:presetManager?.selection(),
+        syncFilters:true, activeCategories:getExpandedOverlayCategories(),
         hideFound:Boolean(state.hideFound)})
     });
     if (!res.ok || !(await res.json()).ok) throw new Error('Filter sync failed');
@@ -3694,6 +3776,7 @@
       vehiclePinFilter: true, zone: state.zone, trackVisits: Boolean(state.trackVisits),
       subcats: [...state.activeSubcats],
       preset: document.querySelector('#filter-presets .active')?.dataset.preset,
+      named: presetManager?.selection(),
       hideFound: Boolean(state.hideFound),
       trailEnabled: state.trailEnabled,
       tab: state.activeTab,
@@ -3709,6 +3792,8 @@
   }
 
   function restoreFilters() {
+    const search = document.getElementById('filter-search');
+    if (search) search.value = '';
     if (!state.defaultSubcats) return;
     let saved = {};
     try {
@@ -3752,6 +3837,7 @@
     updateCatalogSubcatDropdown();
     clearTrail();
     syncMapButtons();
+    presetManager?.restore(saved.named);
   }
 
   function setProfileSync(enabled) {
@@ -3789,6 +3875,7 @@
     let revision = 0;
     const reloadActiveProfile = async () => {
       const current = ++revision;
+      snapshotRevision++;
       setProfileSync();
       state.switchingProfile = true;
       if (state.routePoints.length) clearRoute();
@@ -4304,6 +4391,7 @@
         document.querySelectorAll('#filter-presets .preset-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         if (typeof applyPresetFn === 'function') applyPresetFn(btn.getAttribute('data-preset'));
+        presetManager?.clear();
         saveFilters();
       });
     });
@@ -4525,6 +4613,8 @@
       installBtn.disabled = true;
 
       try {
+        if (state.switchingProfile) throw new Error('Active profile changed');
+        await window.VodkaDB.saveBeforeUpdate();
         const res = await fetch('/api/app/self-update', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -4723,7 +4813,7 @@
       if (modal) modal.classList.add('hidden');
       if (guideAfterNews) {
         guideAfterNews = false;
-        void checkOnboardingFirstRun();
+        void checkOnboardingFirstRun(false, 1);
       }
       const curVer = state.whatsNewData?.currentVersion;
       if (curVer) {
@@ -4798,7 +4888,7 @@
     return false;
   }
 
-  const GUIDE_VERSION = '1.6.1';
+  const GUIDE_VERSION = '1.6.2';
   const ONBOARDING_SLIDES = [
     {
       img: 'guide/guide-setup.svg',
@@ -4828,12 +4918,12 @@
       descEn: 'Explore Leonida with crisp vector tiles, smooth marker clustering, global search, and one-click GPS waypoints that drop a clean removable route in game.',
       descRu: 'Исследуйте Леониду на чёткой векторной карте с кластеризацией, глобальным поиском и установкой съёмных GPS-маршрутов прямо в игре.',
       bulletsEn: [
-        'Switch Day / Night styles, “Hide Found”, and “100% Only” presets.',
+        'Select categories and press + to save a preset. Star it to pin it to the sidebar.',
         'Follow player live position with an optional movement trail.',
         'Click “Show on map” from any checklist item to jump & open its card.',
       ],
       bulletsRu: [
-        'Переключение тем День / Ночь, «Скрыть найденное» и фильтр «100%».',
+        'Выберите категории и нажмите «+», чтобы сохранить пресет. Звезда закрепляет его на панели.',
         'Следование за игроком в реальном времени и необязательный след пути.',
         'Кнопка «Показать на карте» открывает точку и её карточку сразу.',
       ],
@@ -4847,13 +4937,13 @@
       descEn: 'Switch to Native mode to project tracked icons directly onto the in-game Pause Map, with green checkmarks on completed finds and sleek corner discovery popups.',
       descRu: 'В режиме Native значки и зелёные галочки отображаются прямо поверх игровой карты паузы, а находки сопровождаются аккуратными уведомлениями.',
       bulletsEn: [
-        'Use a static HUD for the minimap. Press N or hold Y for filters.',
-        'On a tracker pin, F7 or RT + Y sets GPS. F8 or Y toggles Found.',
+        'Use a static HUD for the minimap. By default, press N or hold Y for filters.',
+        'Default controls on pins — F7 or RT + Y for GPS, F8 or Y for Found. Change keys in Settings.',
         'Customize toast position, size, sound, and duration in Settings.',
       ],
       bulletsRu: [
-        'Для миникарты включите статичный HUD. Фильтры открывает N или удержание Y.',
-        'На значке трекера F7 или RT + Y ставит GPS, F8 или Y меняет отметку.',
+        'Для миникарты включите статичный HUD. По умолчанию фильтры открывает N или удержание Y.',
+        'По умолчанию F7 или RT + Y ставит GPS, F8 или Y меняет отметку. Клавиши можно сменить в настройках.',
         'Позиция, размер, звук и длительность уведомлений настраиваются в «Настройках».',
       ],
     },
@@ -5065,7 +5155,7 @@
     });
   }
 
-  async function checkOnboardingFirstRun(isStandalone = false) {
+  async function checkOnboardingFirstRun(isStandalone = false, startSlide = 0) {
     if (!localDashboard || isStandalone) return false;
     let seenLocal = false;
     try {
@@ -5081,7 +5171,7 @@
       return false;
     }
 
-    openOnboardingModal(0);
+    openOnboardingModal(startSlide);
     return true;
   }
 
@@ -5269,26 +5359,35 @@
     }
 
     // Export / Import JSON
-    document.getElementById('btn-export')?.addEventListener('click', async () => {
-      const data = await window.VodkaDB.exportAllData();
+    async function downloadProgress(reason) {
+      const data = reason ? await window.VodkaDB.getRecovery(reason) : await window.VodkaDB.exportAllData();
+      if (!data) return showToast(window.LootI18n.t('backup_missing'));
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `gta6-vodka-progress-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `gta6-vodka-progress-${reason ? "before-"+reason+"-" : ""}${data.exportedAt.slice(0,10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
       showToast(window.LootI18n.ui("Progress exported to JSON"));
-    });
+    }
+    for (const [id,reason] of [['btn-export',''],['backup-import','import'],['backup-update','update']]) {
+      document.getElementById(id)?.addEventListener('click', () => {
+        downloadProgress(reason).catch(err=>showToast(err.message));
+      });
+    }
 
     document.getElementById('file-import')?.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       try {
-        const text = await file.text();
-        const json = JSON.parse(text);
+        const pid = window.VodkaDB.getActiveProfileId();
+        const json = JSON.parse(await file.text());
+        if (state.switchingProfile || pid !== window.VodkaDB.getActiveProfileId()) throw new Error('Active profile changed');
         const records = await window.VodkaDB.importAllData(json);
-        state.backupKeys = await window.VodkaDB.getMeta('unnamed:' + window.VodkaDB.getActiveProfileId());
+        const keys = await window.VodkaDB.getMeta('unnamed:' + pid);
+        if (state.switchingProfile || pid !== window.VodkaDB.getActiveProfileId()) return;
+        state.backupKeys = keys;
         state.progressMap.clear();
         for (const r of records) {
           if (!isLegacyWeaponMark(r)) state.progressMap.set(r.itemKey, r);
@@ -5898,9 +5997,36 @@
       };
 
       const toggleSections = document.getElementById('toggle-sections');
+      const search = document.getElementById('filter-search');
+      const filterSections = () => {
+        const query = search.value.trim().toLowerCase();
+        search.setAttribute('aria-label', window.LootI18n.t('filter_search'));
+        let matched = false;
+        for (const section of toggleHost.querySelectorAll('.g6-section')) {
+          const header = section.querySelector('[data-sec-collapse]');
+          const whole = !query || header.textContent.toLowerCase().includes(query);
+          let visible = false;
+          for (const pill of section.querySelectorAll('[data-subcat]')) {
+            const label = pill.querySelector('.g6-subcat-label');
+            pill.hidden = !whole && ![label.textContent,label.dataset.defaultLabel,pill.dataset.subcat]
+              .some(text => text?.toLowerCase().includes(query));
+            if (!pill.hidden) visible = true;
+          }
+          section.hidden = !visible;
+          section.classList.toggle('is-searching', !!query);
+          header.disabled = !!query;
+          header.setAttribute('aria-expanded',String(!!query || !section.classList.contains('is-collapsed')));
+          matched ||= visible;
+        }
+        document.getElementById('filter-no-results').hidden = !query || matched;
+        state.refreshFilterSelection();
+        updateSectionControl();
+      };
+      search.addEventListener('input', filterSections);
+      window.addEventListener('lootgoblin:lang-changed',filterSections);
       function updateSectionControl() {
         const expanded = toggleHost.querySelector('.g6-section:not(.is-collapsed)');
-        toggleSections.hidden = !toggleHost.querySelector('.g6-section');
+        toggleSections.hidden = !!search.value.trim() || !toggleHost.querySelector('.g6-section');
         toggleSections.dataset.i18n = expanded ? 'collapse_all' : 'expand_all';
         toggleSections.textContent = window.LootI18n.t(toggleSections.dataset.i18n);
       }
@@ -5916,6 +6042,23 @@
         updateSectionControl();
       });
 
+      // A filter toggle changes visibility, not progress. Keep the existing
+      // controls, scroll position and keyboard focus until counts change.
+      state.refreshFilterSelection = (root = toggleHost) => {
+        if (!root) return;
+        for (const pill of root.querySelectorAll('[data-subcat]')) {
+          const selected = state.activeSubcats.has(pill.dataset.subcat);
+          if (pill.classList.contains('is-active') !== selected) {
+            pill.classList.toggle('is-active', selected);
+            pill.setAttribute('aria-pressed', String(selected));
+          }
+        }
+        for (const eye of root.querySelectorAll('[data-sec-eye]')) {
+          const selected = !!eye.closest('.g6-section').querySelector('[data-subcat].is-active:not([hidden])');
+          eye.classList.toggle('is-on', selected);
+          eye.setAttribute('aria-pressed', String(selected));
+        }
+      };
       const renderGta6Sidebar = () => {
         if (!toggleHost) return;
         const totals = state.zone ? new Map() : subcatTotals;
@@ -5955,7 +6098,8 @@
             foundBySubcat.set(sk, cnt);
           }
         }
-        const epCounts = state.lastServerProgress?.extendedProgress;
+        // Save totals are global. A region can only count located finds.
+        const epCounts = state.gameSync && !state.zone && state.extendedProgress;
         if (epCounts) {
           const muralsCnt = Number(epCounts.muralsFoundCount);
           if (Number.isFinite(muralsCnt) && muralsCnt > (foundBySubcat.get('murals') || 0)) {
@@ -5988,14 +6132,14 @@
                   ? 'Уникальная одежда (19) засчитывается автоматически из гардероба сохранения; гидрокостюмы и прочие точки — вживую при луте'
                   : 'Unique garments (19) auto-track from save wardrobe; Scuba & other pickups track live when looted',
                 scoops: isRu
-                  ? 'Автотрекинг вживую через счётчик игры (при открытии); из старых сохранений отмечайте вручную'
-                  : 'Live auto-tracking via in-game counter on open; mark earlier save finds manually',
+                  ? 'Отмечается при открытии или по точному совпадению в сюжетном сохранении.'
+                  : 'Tracked on opening or by an exact match in a story save.',
                 bottles: isRu
                   ? 'Автотрекинг вживую по статистике игры; из старых сохранений отмечайте вручную'
                   : 'Live auto-tracking via in-game bottle stat; mark earlier save finds manually',
                 'yellow-loot-boxes': isRu
-                  ? 'Автотрекинг вживую при полном луте контейнера (без proximity); из старых сохранений отмечайте вручную'
-                  : 'Live auto-tracking on completed container loot (not proximity); mark earlier save finds manually',
+                  ? 'Отмечается при полном обыске или по точному совпадению в сюжетном сохранении.'
+                  : 'Tracked when fully looted or by an exact match in a story save.',
                 'hidden-packages': isRu
                   ? 'Автотрекинг вживую при луте (без proximity); из старых сохранений отмечайте вручную'
                   : 'Live auto-tracking on completed loot (not proximity); mark earlier save finds manually',
@@ -6015,7 +6159,7 @@
               const tipText = tierTips[it.key] || '';
               const tipAttr = tipText ? ` title="${escapeHtml(tipText)}"` : '';
               return (
-                `<button type="button" class="g6-subcat-pill${isOn ? ' is-active' : ''}" data-subcat="${escapeHtml(it.key)}"${tipAttr}>` +
+                `<button type="button" class="g6-subcat-pill${isOn ? ' is-active' : ''}" data-subcat="${escapeHtml(it.key)}" aria-pressed="${isOn}"${tipAttr}>` +
                 `  <span class="g6-subcat-icon">${iconSvg}</span>` +
                 `  <span class="g6-subcat-label" data-i18n="filter_${escapeHtml(it.key)}" data-default-label="${escapeHtml(it.label)}">${escapeHtml(window.LootI18n.t("filter_" + it.key, it.label))}</span>` +
                 `  <span class="g6-subcat-count">${found}/${total}</span>` +
@@ -6028,7 +6172,7 @@
             `<div class="g6-section" data-sec="${escapeHtml(sec.id)}">` +
             `  <div class="g6-sec-header">` +
             `    <button type="button" class="g6-sec-toggle" data-sec-collapse="${escapeHtml(sec.id)}"><span class="g6-chevron">▾</span> <span data-i18n="map_${escapeHtml(sec.id)}">${escapeHtml(window.LootI18n.t("map_" + sec.id, sec.title))}</span></button>` +
-            `    <button type="button" class="g6-eye-btn${anyOn ? ' is-on' : ''}" data-sec-eye="${escapeHtml(sec.id)}" title="Show/Hide all ${escapeHtml(sec.title)}">${eyeSvg}</button>` +
+            `    <button type="button" class="g6-eye-btn${anyOn ? ' is-on' : ''}" data-sec-eye="${escapeHtml(sec.id)}" aria-pressed="${anyOn}" title="Show/Hide all ${escapeHtml(sec.title)}">${eyeSvg}</button>` +
             `  </div>` +
             `  <div class="g6-sec-items">${rowsHtml}</div>` +
             `</div>`
@@ -6041,24 +6185,21 @@
             if (state.activeSubcats.has(key)) state.activeSubcats.delete(key);
             else state.activeSubcats.add(key);
             saveFilters(true);
-            renderGta6Sidebar();
+            state.refreshFilterSelection(btn.closest('.g6-section'));
             renderMarkers();
           });
         });
 
         toggleHost.querySelectorAll('[data-sec-eye]').forEach((btn) => {
           btn.addEventListener('click', () => {
-            const secId = btn.getAttribute('data-sec-eye');
-            const sec = GTA6MAP_SECTIONS.find((s) => s.id === secId);
-            if (!sec) return;
-            const keys = sec.items.map((it) => it.key).filter((k) => (subcatTotals.get(k) || 0) > 0);
+            const keys = Array.from(btn.closest('.g6-section').querySelectorAll('[data-subcat]:not([hidden])'), pill=>pill.dataset.subcat);
             const anyOn = keys.some((k) => state.activeSubcats.has(k));
             for (const k of keys) {
               if (anyOn) state.activeSubcats.delete(k);
               else state.activeSubcats.add(k);
             }
             saveFilters(true);
-            renderGta6Sidebar();
+            state.refreshFilterSelection(btn.closest('.g6-section'));
             renderMarkers();
           });
         });
@@ -6071,7 +6212,11 @@
             updateSectionControl();
           });
         });
-        updateSectionControl();
+        if (search.value.trim()) filterSections();
+        else {
+          search.setAttribute('aria-label', window.LootI18n.t('filter_search'));
+          updateSectionControl();
+        }
       };
 
       state.refreshSidebarCounts = renderGta6Sidebar;
@@ -6181,6 +6326,13 @@
       state.liveChecklist = null;
       state.gangDetails = {};
       state.exploredRegions = null;
+      // Recover movement missed while disconnected without generating visits
+      // or sending route commands from a historical position.
+      if (sp.lastTelemetry && Number.isFinite(sp.lastTelemetryAt) && sp.lastTelemetryAt > state.lastTelemetryAt) {
+        state.lastTelemetryAt = sp.lastTelemetryAt;
+        state.lastTelemetry = sp.lastTelemetry;
+        displayTelemetry(sp.lastTelemetry);
+      }
       if (!state.gameSync) {
         applyActiveWaypoint(sp.activeWaypoint || null);
         return;
@@ -6205,9 +6357,6 @@
         state.extendedProgress = sp.extendedProgress;
         syncExtendedCompendiumProgress(sp.extendedProgress);
       }
-      if (Number.isFinite(sp.lastTelemetryAt) && sp.lastTelemetryAt > state.lastTelemetryAt) {
-        state.lastTelemetryAt = sp.lastTelemetryAt;
-      }
       if ('activeWaypoint' in sp) {
         applyActiveWaypoint(sp.activeWaypoint || null);
       }
@@ -6225,11 +6374,11 @@
     const mergeItems = (entries, opts = {}) => {
       const toSave = [];
       for (const p of entries) {
-        if (!p || typeof p !== 'object' || isLegacyWeaponMark(p)) continue;
+        if (!p || typeof p !== 'object' || p.category === 'encounters' || p.source === 'random_event' || isLegacyWeaponMark(p)) continue;
         const cat = p.category || 'collectibles';
         const hash = progressId(cat,p.item_hash || p.hash || p.id || p.item_name);
         if (!hash) continue;
-        if (p.source==='collectible_pickup' && cat==='collectibles') {
+        if (p.collected !== false && p.source==='collectible_pickup' && cat==='collectibles') {
           const item = getExtendedTabItems('collectibles').find(row=>row.hash===hash);
           if (item) rememberPickup(item,p);
         }
@@ -6254,32 +6403,49 @@
         window.VodkaDB.bulkSetProgress(toSave).catch(() => showToast(window.LootI18n.ui("Could not save synchronized progress")));
       }
 
-      // Base vehicles and unique variants require exact IDs for progress.
+      // Pickup corrections above can move hashes between markers. Index only
+      // requested matches for this snapshot, preserving entry and pin order.
+      const hashes = new Map(), names = new Map(), requests = [];
       for (const p of entries) {
-        if (!p || typeof p !== 'object' || p.collected === false || isLegacyWeaponMark(p)) continue;
-        const pHash = normalizeHash(p.pinId || p.item_hash || p.hash || p.id || '');
-        if (state.progressMap.get(makeItemKey(p.category, pHash))?.source === 'manual') continue;
-        const pName = String(p.item_name || p.name || '').toLowerCase();
-        for (const m of state.markers) {
-          const mHash = normalizeHash(m.gameHash || m.id || '');
-          const mName = String(m.name || '').toLowerCase();
-          const hit =
-            (pHash && mHash && pHash === mHash) ||
-            (p.category && p.category !== 'collectibles' && p.category !== 'vehicles' && m.category !== 'weapons' && pName && mName && mName === pName);
-          if (hit && !(m.catId === 'standouts' && m.gameHash)) {
-            const pk = makeItemKey(m.category || 'landmarks', normalizeHash(m.id || m.name));
-            if (!state.progressMap.has(pk)) {
-              state.progressMap.set(pk, {
-                itemKey: pk,
-                category: m.category || 'landmarks',
-                item_hash: normalizeHash(m.id || m.name),
-                item_name: m.name,
-                collected: true,
-                source: p.source || 'server',
-                slotId: state.slotId,
-                updatedAt: Date.now()
-              });
-            }
+        if (!p || typeof p !== 'object' || p.collected === false || p.category === 'encounters' || p.source === 'random_event' || isLegacyWeaponMark(p)) continue;
+        const hash = normalizeHash(p.pinId || p.item_hash || p.hash || p.id || '');
+        const name = !hash && p.category && p.category !== 'collectibles' && p.category !== 'vehicles'
+          ? String(p.item_name || p.name || '').toLowerCase() : '';
+        if (!hash && !name) continue;
+        requests.push({ p, hash, name });
+        if (hash) hashes.set(hash, []);
+        if (name) names.set(name, []);
+      }
+      if (!requests.length) return;
+      const markers = state.markers;
+      for (let i = 0; i < markers.length; i++) {
+        const m = markers[i];
+        if (m.catId === 'standouts' && m.gameHash) continue;
+        hashes.get(normalizeHash(m.gameHash || m.id || ''))?.push(i);
+        if (names.size && m.category !== 'weapons') {
+          names.get(String(m.name || '').toLowerCase())?.push(i);
+        }
+      }
+      for (const { p, hash, name } of requests) {
+        // An earlier entry can create a manual pin during this same batch.
+        if (state.progressMap.get(makeItemKey(p.category, hash))?.source === 'manual') continue;
+        const indexByKey = hash ? hashes : names;
+        const matches = indexByKey.get(hash || name) || [];
+        indexByKey.delete(hash || name);
+        for (const index of matches) {
+          const m = markers[index];
+          const pk = makeItemKey(m.category || 'landmarks', normalizeHash(m.id || m.name));
+          if (!state.progressMap.has(pk)) {
+            state.progressMap.set(pk, {
+              itemKey: pk,
+              category: m.category || 'landmarks',
+              item_hash: normalizeHash(m.id || m.name),
+              item_name: m.name,
+              collected: true,
+              source: p.source || 'server',
+              slotId: state.slotId,
+              updatedAt: Date.now()
+            });
           }
         }
       }
@@ -6291,7 +6457,18 @@
     };
 
     state.restoreSnapshot = async sp => {
-      if ((sp.slotId || null) !== (state.slotId || null) && !await syncManualScope(sp.slotId)) return;
+      const current = ++snapshotRevision;
+      const changedSlot = (sp.slotId || null) !== (state.slotId || null);
+      if (changedSlot || refreshManualOnSnapshot) {
+        const synced = await syncManualScope(sp.slotId, false, current);
+        if (current !== snapshotRevision || state.switchingProfile) return;
+        if (!synced && changedSlot) return;
+        refreshManualOnSnapshot = !synced;
+        if (changedSlot) {
+          clearTrail();
+          state.followAnchor = null;
+        }
+      }
       applyServerProgress(sp);
       updateCatalogSubcatDropdown();
       updateTabCounts();
@@ -6597,12 +6774,32 @@
           ...allKeys.filter((k) => k.startsWith('cardset:') || k.startsWith('standout:'))
         ]);
       }
-      if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
+      state.refreshFilterSelection?.();
       renderMarkers();
     };
 
     setupZoneFilter();
+    presetManager = window.FilterPresets.mount({
+      profile: () => window.VodkaDB.getActiveProfileId(),
+      available: () => state.allSubcatKeys,
+      snapshot: () => ({subcats:[...state.activeSubcats],hideFound:Boolean(state.hideFound)}),
+      apply: row => {
+        state.activeSubcats = new Set(row.subcats.filter(k=>state.allSubcatKeys.has(k)));
+        state.hideFound = row.hideFound;
+        state.map?.closePopup?.();
+        syncMapButtons();
+        state.refreshFilterSelection?.();
+        renderMarkers();
+        document.getElementById('map-global-search').dispatchEvent(new Event('input'));
+        saveFilters(true);
+      },
+      save: () => saveFilters(true),
+      expand: getExpandedOverlayCategories,
+      desktop: localDashboard && location.pathname !== '/collection' && new URLSearchParams(location.search).get('screen')!=='collection',
+      notify: showToast
+    });
     restoreFilters();
+    presetManager.publish();
     if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
     loadCustomPinsForProfile();
     renderMarkers();
@@ -6625,6 +6822,7 @@
     }
 
     gallery = window.CollectionUI.mount({
+      standalone: standaloneCollection,
       catalog: () => ({...state.catalog, pickupPlaces, pickupPoints, collectibles:getExtendedTabItems('collectibles'),
         animals:getExtendedTabItems('animals'), collectionDetails:state.extendedData?.collectionDetails,
         weaponImages:state.extendedData?.weaponImages}),

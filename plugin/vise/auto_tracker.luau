@@ -12,7 +12,6 @@
 --   {"type":"progress_update","ts":<ms>,"source":"runtime_hook","native_id":"0x...","item_hash":"0x...","category":"...","pos":{"x":<f>,"y":<f>,"z":<f>},"zone_hash":"0x..."}
 --
 -- Controls:
---   F9  : Toggle compact telemetry HUD overlay
 --   F10 : Force immediate telemetry + collectible snapshot emit
 
 local TELEMETRY_INTERVAL_S = 0.15
@@ -62,7 +61,6 @@ local function load_bool_pref(key: string, fallback: boolean): boolean
     return fallback
 end
 
-local show_hud: boolean = load_bool_pref("show_hud", true)
 local enabled: boolean = load_bool_pref("enabled", true)
 
 local state: TrackerState = {
@@ -283,21 +281,16 @@ vise.on_unload(function(reason: "reload" | "removed" | "shutdown")
     vise.log("auto_tracker: unloading (" .. reason .. ")")
 end)
 
-vise.log("auto_tracker: loaded (VISE v0.4.0 | F9 HUD | F10 Force Emit)")
+vise.log("auto_tracker: loaded (VISE v0.4.0 | F10 Force Emit)")
 
 vise.on_tick(function(dt: number)
     local step_dt = if dt > 0.0 and dt < 0.5 then dt else (1.0 / 60.0)
 
     if pending_save_prefs then
         pending_save_prefs = false
-        vise.storage.set("show_hud", show_hud)
         vise.storage.set("enabled", enabled)
     end
 
-    if vise.input.just_pressed("F9") then
-        show_hud = not show_hud
-        pending_save_prefs = true
-    end
     if vise.input.just_pressed("F10") then
         pending_force_emit = true
     end
@@ -338,11 +331,6 @@ vise.ui.on_menu(function()
             enabled = next_en
             pending_save_prefs = true
         end
-        local next_hud, ch_hud = vise.ui.checkbox("Show Compact HUD (F9)", show_hud)
-        if ch_hud then
-            show_hud = next_hud
-            pending_save_prefs = true
-        end
         if vise.ui.button("Emit Snapshot Now (F10)") then
             pending_force_emit = true
         end
@@ -352,31 +340,4 @@ vise.ui.on_menu(function()
         w = 340,
         auto_resize = true,
     })
-end)
-
-vise.ui.on_hud(function()
-    if not show_hud then
-        return
-    end
-    local x, y, w, h = 24, 24, 332, 64
-    vise.ui.draw_rect(x, y, w, h, 0.05, 0.08, 0.11, 0.84, 6.0)
-    vise.ui.draw_rect(x, y, w, 3, 0.18, 0.85, 0.56, 0.95, 2.0)
-
-    local line1 = string.format(
-        "AUTO-TRACKER [%s] | PKT %d | PICKUP %d",
-        if state.online then "LIVE" else "WAIT",
-        state.emitted_count,
-        state.progress_events
-    )
-    local line2 = string.format(
-        "(%.1f, %.1f, %.1f) %.2frad %s %s",
-        state.x,
-        state.y,
-        state.z,
-        state.heading_rad,
-        if state.in_vehicle then "VEH" else "FOOT",
-        format_hex32(state.zone_hash)
-    )
-    vise.ui.draw_text(x + 10, y + 10, line1, 0.30, 0.94, 0.68, 1.0)
-    vise.ui.draw_text(x + 10, y + 32, line2, 0.94, 0.96, 0.98, 1.0)
 end)

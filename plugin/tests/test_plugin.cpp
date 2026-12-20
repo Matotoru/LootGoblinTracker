@@ -1207,7 +1207,22 @@ void test_world_cluster_grid_pan_invariance_and_hysteresis() {
 
 }  // namespace
 
+#include "../cpp/minimap_visibility.h"
+
+static void test_minimap_camera_transitions() {
+    MinimapVisibility camera;
+    CHECK(!camera.hidden(false, false, false));
+    CHECK(!camera.hidden(false, true, false));
+    CHECK(camera.hidden(true, false, false));
+    CHECK(!camera.hidden(false, true, true));
+    CHECK(camera.hidden(false, true, false));
+    CHECK(!camera.hidden(false, false, false));
+    CHECK(camera.hidden(true, true, true));
+    CHECK(!camera.hidden(false, true, true));
+}
+
 int main() {
+    RUN_TEST(test_minimap_camera_transitions);
     RUN_TEST(test_pending_waypoint_arrival);
     RUN_TEST(test_shop_preview_and_inventory_acquisition);
     RUN_TEST(test_live_collection_cycle);

@@ -71,7 +71,8 @@ test('createLiveActionMatcher loads real pin datasets for all 9 categories', () 
   assert.ok(oldScoops.every(id=>ids.has(id)));
   assert.equal(new Set(pins.filter(p=>p.subcat==='scoops').map(p=>p.id)).size,413);
   assert.equal(counts['scoops'], 413);
-  assert.equal(counts['hidden-packages'], refreshed ? 346 : 344);
+  assert.ok(ids.has('hidden-package-451'));
+  assert.equal(counts['hidden-packages'], refreshed ? 347 : 345);
   assert.equal(counts['clothing-pickups'], 87);
   assert.equal(counts['bottles'], 6);
   assert.equal(counts['playlists'], 7);

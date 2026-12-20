@@ -232,27 +232,28 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-ob-finish').click();`);
     await cdp.waitFor(
       `const m = document.getElementById('onboarding-modal');
-       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1.6.1' ? true : null;`,
+       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1.6.2' ? true : null;`,
       'Onboarding modal closes and persists seen flag'
     );
 
     if (process.env.QA_ISOLATED) {
       await cdp.eval(`
-        localStorage.setItem('lootgoblin_last_seen_version','1.6.0');
+        localStorage.setItem('lootgoblin_last_seen_version','1.6.1');
         localStorage.setItem('lootgoblin_onboarding_seen','1');
         await fetch('/api/vodka/config', {method:'POST', headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({onboardingSeen:true,guideVersion:'',lastSeenVersion:'1.6.0'})});
+          body:JSON.stringify({onboardingSeen:true,guideVersion:'',lastSeenVersion:'1.6.1'})});
       `);
       await cdp.call('Page.reload', {ignoreCache:true});
       await sleep(600);
       await cdp.waitFor(`return document.querySelector('#whats-new-modal:not(.hidden)') &&
-        document.querySelector('#onboarding-modal.hidden') && document.querySelector('#wn-latest-section').textContent.includes('1.6.1') ? true : null;`, 'Upgrade shows news first');
+        document.querySelector('#onboarding-modal.hidden') && document.querySelector('#wn-latest-section').textContent.includes('1.6.2') ? true : null;`, 'Upgrade shows news first');
       await cdp.eval(`document.querySelector('#btn-wn-ack').click();`);
       await cdp.waitFor(`return document.querySelector('#whats-new-modal.hidden') &&
-        document.querySelector('#onboarding-modal:not(.hidden)') ? true : null;`, 'Legacy seen flag does not hide the new guide');
+        document.querySelector('#onboarding-modal:not(.hidden)') &&
+        document.querySelector('#ob-slide-img').src.endsWith('guide-map.svg') ? true : null;`, 'Upgrade opens the preset slide after news');
       await cdp.eval(`document.querySelector('#btn-ob-skip').click();`);
       await cdp.waitFor(`const {config}=await (await fetch('/api/vodka/config')).json();
-        return config.guideVersion==='1.6.1' && config.lastSeenVersion==='1.6.1' ? true : null;`, 'Updated guide and news persisted');
+        return config.guideVersion==='1.6.2' && config.lastSeenVersion==='1.6.2' ? true : null;`, 'Updated guide and news persisted');
       await cdp.call('Page.reload', {ignoreCache:true});
       await sleep(1500);
       assert.ok(await cdp.eval(`return !!document.querySelector('#onboarding-modal.hidden') &&
@@ -272,6 +273,23 @@ async function run() {
        return m && !m.classList.contains('hidden') && p4 && !p4.hidden && body && !body.inert && upd && beta ? { title, ok: true } : null;`,
       'Topbar Settings button opens step 4 directly'
     );
+    if (process.env.QA_ISOLATED === '1') {
+      await cdp.waitFor("return !!document.querySelector('#native-gpsKey');",'Native key settings');
+      assert.deepEqual(await cdp.eval(`
+        const key=document.querySelector('#native-gpsKey'), save=document.querySelector('#native-keys-save');
+        const choose=value=>{ key.value=value; key.dispatchEvent(new Event('change',{bubbles:true})); };
+        const read=async()=> (await (await fetch('/api/overlay/state')).json()).config.gpsKey;
+        choose(119);
+        const duplicate=save.disabled;
+        choose(117);
+        await save.onclick();
+        const changed=await read();
+        document.querySelector('#native-keys-reset').click();
+        await save.onclick();
+        return [duplicate,changed,await read()];
+      `),[true,117,118]);
+      record('Native keyboard','Duplicate blocked, GPS remapped and defaults restored');
+    }
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
     await cdp.waitFor(
       `return document.getElementById('vodka-modal')?.classList.contains('hidden') ? true : null;`,
@@ -390,6 +408,8 @@ async function run() {
     assert.deepEqual(album,[280,280,3,true,true,true]);
     await cdp.waitFor(`const wp = (await (await fetch('/api/progress',{cache:'no-store'})).json()).activeWaypoint;
       return document.querySelector('#gallery').hidden && wp && wp.x === 2007.1 && wp.y === 813;`,'Alternate Standout location');
+    assert.equal(await cdp.eval("return document.querySelector('#gallery').childElementCount"),0,
+      'Hidden album should release its tiles');
     await cdp.eval(`document.getElementById('btn-waypoint-clear').click();
       document.querySelector('.leaflet-popup-close-button')?.click();`);
     await cdp.waitFor(`return !(await (await fetch('/api/progress',{cache:'no-store'})).json()).activeWaypoint;`,'Gallery GPS cleared');
@@ -713,7 +733,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.6.1') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.6.2') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -801,6 +821,42 @@ async function run() {
     `);
     record('12. Live Telemetry & Toolbar Controls', `tel=${telDom.x},${telDom.y} (${telDom.m}), hideFound=${mcBeforeHide}->${mcAfterHide}`);
 
+    await cdp.eval(`
+      const map=LeonidaHDMap.layer._map;
+      window.qaPlayer=Object.values(map._layers).find(l=>l.getElement?.()?.classList.contains('player-dot-icon'));
+      window.qaStart=qaPlayer.getLatLng();
+      document.querySelector('#screen-gallery').click();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));`);
+    await sendUdpJson(UDP_PORT,'127.0.0.1',{type:'telemetry',x:450,y:-340.2,z:23});
+    await cdp.waitFor("return document.querySelector('#tel-z').textContent==='23.0';",'Telemetry continues behind the album');
+    assert.equal(await cdp.eval('return qaPlayer.getLatLng().equals(qaStart);'),true,'Hidden map must not animate');
+    await cdp.eval("document.querySelector('#screen-map').click();");
+    await cdp.waitFor("return Math.abs(qaPlayer.getLatLng().lng*64-450)<1;",'Map catches up without waiting for another packet');
+    await cdp.eval('delete window.qaPlayer; delete window.qaStart;');
+    if (process.env.QA_ISOLATED && process.env.QA_MEMORY) {
+      const samples=[];
+      const rounds=Number(process.env.QA_MEMORY_ROUNDS || 4);
+      assert.ok(Number.isInteger(rounds) && rounds>=4);
+      for(let batch=0;batch<rounds;batch++){
+        await cdp.eval(`
+          for(let i=0;i<10;i++){
+            document.querySelector('#screen-gallery').click();
+            if (document.querySelector('.album-grid')) document.querySelector('#screen-gallery').click();
+            document.querySelector('[data-group="vehicles"]').click();
+            if(document.querySelectorAll('.album-tile').length!==280)throw Error('Missing cars');
+            document.querySelector('#screen-map').click();
+            await new Promise(resolve=>requestAnimationFrame(resolve));
+          }`);
+        await sleep(500);
+        await cdp.call('HeapProfiler.collectGarbage');
+        samples.push({cycles:(batch+1)*10,heapMiB:Math.round((await cdp.call('Runtime.getHeapUsage')).usedSize/104857.6)/10,
+          ...(await cdp.call('Memory.getDOMCounters'))});
+        if ((batch+1)%20===0) console.log('Stress sample', JSON.stringify(samples.at(-1)));
+      }
+      console.log('Album memory',JSON.stringify(samples));
+      await cdp.eval("document.querySelector('#screen-gallery').click();document.querySelector('#screen-gallery').click();document.querySelector('#screen-map').click();");
+    }
+
     // A stationary player must not restart panning, even when maxBounds clamps the center.
     await cdp.eval(`
       const map = LeonidaHDMap.layer._map;
@@ -822,6 +878,23 @@ async function run() {
       assert.deepEqual(await cdp.eval(`const map=LeonidaHDMap.layer._map;
         return [map.getZoom(),followQA.moves,!!document.querySelector('.leaflet-tile-loaded')];`),
         [zoom,0,true], 'Repeated stationary packets must leave the map still');
+      if (zoom === 4.75) {
+        const pan = await cdp.eval(`
+          const map = LeonidaHDMap.layer._map;
+          const layer = Object.values(map._layers).find(l=>l._hitGrid);
+          const origin = layer._lastOrigin;
+          const pin = layer._firstVisiblePin;
+          const point = () => map.latLngToContainerPoint(pin.latlng);
+          const before = point(), hit = layer.hitTestContainerPoint(before);
+          map.panBy([50,35],{animate:false});
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          const after = point();
+          const result = [before.distanceTo(after)>28, origin===layer._lastOrigin,
+            !!hit && layer.hitTestContainerPoint(after)===hit];
+          map.panBy([-50,-35],{animate:false});
+          return result;`);
+        assert.deepEqual(pan,[true,true,true],'Short pans must reuse pins and move their click targets');
+      }
     }
     const panned = await cdp.eval(`
       const map=LeonidaHDMap.layer._map;
@@ -967,7 +1040,7 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & What's New Modal
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.6.1', 'Update API must report 1.6.1');
+    assert.equal(updateApi.currentVersion, '1.6.2', 'Update API must report 1.6.2');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
@@ -976,7 +1049,7 @@ async function run() {
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.6.1',
+           currentVersion: '1.6.2',
            latestVersion: '1.6.2',
            downloadSize: 28 * 1024 * 1024,
            downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.2/LootGoblinTracker-Portable.zip',
@@ -1006,7 +1079,7 @@ async function run() {
        const wnModal = document.getElementById('whats-new-modal');
        const wnLatest = document.getElementById('wn-latest-section');
        const wnCards = document.querySelectorAll('#wn-history-list .wn-release-card').length;
-       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.6.1') && wnCards >= 5);
+       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.6.2') && wnCards >= 5);
        document.getElementById('btn-wn-ack')?.click();
        await new Promise((res) => setTimeout(res, 100));
        const okWhatsNewClosed = Boolean(wnModal && wnModal.classList.contains('hidden'));
@@ -1090,7 +1163,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.6.1') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.6.2') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -1427,6 +1500,125 @@ async function run() {
     await cdp.waitFor(`return document.querySelector('[data-subcat="garages"].is-active') &&
       document.querySelector('[data-subcat="unique-weapons"].is-active') &&
       !document.querySelector('#filter-presets .active');`, 'Custom map selection survives reload');
+    const searchCheck=await cdp.eval(`
+      const field=document.querySelector('#filter-search');
+      const set=value=>{field.value=value;field.dispatchEvent(new Event('input'));};
+      const active=()=>Array.from(document.querySelectorAll('[data-subcat].is-active'),b=>b.dataset.subcat).sort().join();
+      const before=active();
+      const pill=document.querySelector('[data-subcat="garages"]');
+      const section=pill.closest('.g6-section');
+      const button=section.querySelector('[data-sec-eye]');
+      const collapsed=section.classList.contains('is-collapsed');
+      set('garages');
+      const visible=!pill.hidden && !section.hidden && section.querySelectorAll('[data-subcat]:not([hidden])').length===1;
+      button.click();
+      const changed=active()!==before;
+      button.click();
+      set('not-a-real-category');
+      const empty=!document.getElementById('filter-no-results').hidden;
+      set('');
+      return [visible,changed,empty,active()===before,collapsed===section.classList.contains('is-collapsed')];`);
+    assert.deepEqual(searchCheck,[true,true,true,true,true],'Category search and scoped toggles');
+    const filterTiming=await cdp.eval(`
+      const get=()=>document.querySelector('[data-subcat="garages"]');
+      const original=get();
+      const startCount=document.getElementById('marker-count').textContent;
+      original.focus({preventScroll:true});
+      const timings=[];
+      for(let i=0;i<12;i++){
+        const before=get().classList.contains('is-active');
+        const t=performance.now();
+        get().click();
+        timings.push(performance.now()-t);
+        if(get().classList.contains('is-active')===before) throw Error('Filter did not toggle');
+      }
+      return {ms:timings.sort((a,b)=>a-b)[6],focused:document.activeElement===original,
+        restored:startCount===document.getElementById('marker-count').textContent};`);
+    console.log('Filter timing',filterTiming);
+    assert.ok(filterTiming.restored);
+    assert.ok(filterTiming.focused, 'Filter toggles should retain keyboard focus');
+    const presetUi=await cdp.eval(`
+      const el=id=>document.getElementById(id);
+      const add=name=>{
+        el('save-preset').click();
+        el('preset-name').value=name;
+        el('preset-star').click();
+        el('preset-submit').click();
+      };
+      add('Garage & weapons');
+      el('saved-filters').value='quick:loot';
+      el('saved-filters').dispatchEvent(new Event('change'));
+      const loot=!!document.querySelector('[data-subcat="scoops"].is-active');
+      add('Weekend');
+      el('manage-presets').click();
+      const dlg=el('preset-dialog');
+      const rect=dlg.getBoundingClientRect();
+      document.querySelector('.preset-row button:nth-child(4)').click();
+      return [loot,dlg.open,rect.top>=0 && rect.bottom<=innerHeight,
+        document.querySelector('.preset-row button').textContent.includes('Weekend'),
+        el('favorite-filters').children.length];`);
+    assert.deepEqual(presetUi,[true,true,true,true,2]);
+    const presetShot=await cdp.call('Page.captureScreenshot',{format:'png'});
+    fs.writeFileSync(path.join(path.dirname(SCREENSHOT_PATH),'presets.png'),Buffer.from(presetShot.data,'base64'));
+    await cdp.eval(`
+      document.querySelector('.preset-row button:nth-child(5)').click();
+      document.getElementById('preset-name').value='Loot run';
+      document.getElementById('preset-submit').click();
+      document.querySelector('[data-preset="none"]').click();
+      document.getElementById('btn-hide-found').click();
+      document.querySelector('#favorite-filters button:last-child').click();`);
+    await reload();
+    await cdp.waitFor(`const config=(await (await fetch('/api/overlay/state')).json()).config;
+      return config.filterCount===2 && document.querySelector('#favorite-filters .active')?.textContent.includes('Garage') &&
+        document.querySelector('#btn-hide-found.active') && document.querySelector('[data-subcat="garages"].is-active') &&
+        document.querySelector('[data-subcat="unique-weapons"].is-active');`,'Named preset and hide found restored');
+    assert.equal(await cdp.eval(`const res=await fetch('/api/overlay/config',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({presetStep:1})});
+      const {config}=await res.json();
+      return config.filterName==='Loot run' && config.activeCategories.includes('scoops');`),true);
+    await cdp.eval(`
+      const originalFetch=window.fetch;
+      window.libraryAttempts=0;
+      window.fetch=async (url,options)=>{
+        if(url==='/api/overlay/config' && options?.method==='POST' &&
+            JSON.parse(options.body).filterLibrary?.length===2 &&
+            JSON.parse(options.body).filterLibrary[0].name==='Garage & weapons' &&
+            ++window.libraryAttempts===1) return new Response('',{status:503});
+        return originalFetch(url,options);
+      };
+      window.restoreLibraryFetch=()=>{window.fetch=originalFetch;};
+    `);
+    const presetIO=await cdp.eval(`
+      const el=id=>document.getElementById(id);
+      el('manage-presets').click();
+      const original=HTMLAnchorElement.prototype.click;
+      let download;
+      HTMLAnchorElement.prototype.click=function(){download=fetch(this.href).then(r=>r.json());};
+      try { el('preset-export').click(); } finally { HTMLAnchorElement.prototype.click=original; }
+      const data=await download;
+      const importFile=async obj=>{
+        const dt=new DataTransfer();
+        dt.items.add(new File([JSON.stringify(obj)],'presets.json',{type:'application/json'}));
+        el('preset-file').files=dt.files;
+        await el('preset-file').onchange();
+      };
+      await importFile(data);
+      const rejected=!!el('preset-error').textContent && el('preset-list').children.length===2;
+      const prior=window.confirm;
+      window.confirm=()=>true;
+      try { document.querySelector('.preset-row button:last-child').click(); } finally {window.confirm=prior;}
+      const deleted=el('preset-list').children.length===1;
+      await importFile({version:1,presets:[data.presets[0]]});
+      const restored=el('preset-list').children.length===2 && !el('preset-error').textContent;
+      await importFile({version:1,presets:[{...data.presets[0],name:'Invalid',subcats:['missing-category']}]});
+      const invalid=!!el('preset-error').textContent && el('preset-list').children.length===2;
+      el('preset-close').click();
+      return [data.version,data.presets[0].name,rejected,deleted,restored,invalid];`);
+    assert.deepEqual(presetIO,[1,'Loot run',true,true,true,true]);
+    await cdp.waitFor(`const config=(await (await fetch('/api/overlay/state')).json()).config;
+      return window.libraryAttempts>=2 && config.filterCount===2;`, 'Latest preset list retried after temporary server failure');
+    await cdp.eval('window.restoreLibraryFetch(); delete window.restoreLibraryFetch; delete window.libraryAttempts;');
+    record('Named presets','Create, favorite, reorder, rename, restore, Native selection, delete and JSON round trip');
     await cdp.eval(`document.querySelectorAll('[data-sec-eye]').forEach(b => {
       const current = document.querySelector('[data-sec-eye="' + b.dataset.secEye + '"]');
       if (current.closest('.g6-section').querySelector('[data-subcat].is-active')) current.click();
@@ -1439,6 +1631,8 @@ async function run() {
     await cdp.waitFor(`return !document.querySelector('#profile-sync').checked &&
       document.querySelector('#playlist-count')?.value === '' &&
       document.querySelector('#tab-cnt-vehicles').textContent.startsWith('0/');`, 'New profile excludes earlier game progress');
+    await cdp.waitFor(`return !document.querySelector('#favorite-filters button') &&
+      (await (await fetch('/api/overlay/state')).json()).config.filterCount===0;`,'Profile isolates saved presets');
     await reload();
     await cdp.waitFor(`return !document.querySelector('#profile-sync').checked &&
       document.querySelector('#tab-cnt-vehicles').textContent.startsWith('0/');`, 'Offline profile survives reload');
@@ -1449,6 +1643,24 @@ async function run() {
       ]});
       return !rows.some(r => ['weapons:0094be96','encounters:event'].includes(r.itemKey));`),
       'Legacy shop and random events must not return from backups');
+    const backupCheck=await cdp.eval(`
+      const db=window.VodkaDB;
+      const snapshot=await db.exportAllData();
+      await db.saveBeforeUpdate();
+      const saved=await db.getRecovery('update');
+      const before=await db.getRecovery('import');
+      let rejected=false;
+      try { await db.importAllData({progress:[{itemKey:'p:default::test',collected:true}]}); } catch { rejected=true; }
+      const unchanged=JSON.stringify(before)===JSON.stringify(await db.getRecovery('import'));
+      const original=db.getActiveProfileId();
+      const pending=db.importAllData({progress:[{itemKey:'collectibles:qa-race',collected:true,source:'manual'}]});
+      db.setActiveProfile('default');
+      let isolated=false;
+      try {await pending;} catch {isolated=true;}
+      isolated=isolated && !(await db.getAllProgress()).some(r=>r.itemKey==='collectibles:qa-race') && !(await db.getRecovery('update'));
+      db.setActiveProfile(original);
+      return [!!before,saved.profileId===original,JSON.stringify(snapshot.progress)===JSON.stringify(saved.progress),rejected,unchanged,isolated];`);
+    assert.deepEqual(backupCheck,[true,true,true,true,true,true],'Recovery snapshots and profile isolation');
     await cdp.eval(`document.getElementById('profile-sync').click();`);
     await cdp.waitFor(`return document.querySelector('#playlist-count')?.value === '4' &&
       document.querySelector('#btn-trail[aria-pressed="true"]') &&
@@ -1585,6 +1797,24 @@ async function run() {
         z.value='Key Lento'; z.dispatchEvent(new Event('change'));
         return [z.options.length,total,Number(document.querySelector('#marker-count').textContent)];`);
       assert.ok(zone[0]===53 && zone[1]>zone[2] && zone[2]>0,JSON.stringify(zone));
+      const regionalToggle = await cdp.eval(`
+        const z=document.querySelector('#zone-filter');
+        const change=value=>{ z.value=value; z.dispatchEvent(new Event('change')); };
+        const keys=sec=>Array.from(sec.querySelectorAll('[data-subcat]'), p=>p.dataset.subcat);
+        change('');
+        const groups=new Map(Array.from(document.querySelectorAll('.g6-section'), s=>[s.dataset.sec,keys(s)]));
+        change('Key Lento');
+        const section=Array.from(document.querySelectorAll('.g6-section')).find(s=>keys(s).length<groups.get(s.dataset.sec).length);
+        const visible=new Set(keys(section));
+        const id=section.dataset.sec;
+        section.querySelector('[data-sec-eye]').click();
+        change('');
+        const group=Array.from(document.querySelectorAll('.g6-section')).find(s=>s.dataset.sec===id);
+        const ok=Array.from(group.querySelectorAll('[data-subcat]')).every(p=>p.classList.contains('is-active')!==visible.has(p.dataset.subcat));
+        document.querySelector('[data-preset=all]').click();
+        change('Key Lento');
+        return ok;`);
+      assert.ok(regionalToggle, 'Regional toggles should preserve hidden categories');
       await reload();
       assert.equal(await cdp.eval("return document.querySelector('#zone-filter').value"),'Key Lento');
       await cdp.eval(`const z=document.querySelector('#zone-filter');z.value='';z.dispatchEvent(new Event('change'));
@@ -1629,6 +1859,47 @@ async function run() {
         document.querySelector('#btn-vodka-setup')?.textContent.includes('Impostazioni');`, 'Italian restored after reload');
       await chooseLanguage('en');
       record('22. Language dropdown','Italian restored after reload');
+
+      const slot = async id => assert.equal((await fetch(new URL('/qa-slot-'+id,DASHBOARD_URL),{method:'POST'})).status,200);
+      const marked = "return VodkaDB.snapshotProgress().some(r=>r.item_hash==='yellow-loot-box-221' && r.collected && r.source==='manual');";
+      await slot('a');
+      await cdp.waitFor("return VodkaDB.currentSlot()==='qa-slot-a';",'First slot loaded');
+      await cdp.eval(`
+        const original=window.fetch;
+        window.fetch=async (url,options)=>{
+          const response=await original(url,options);
+          if(url==='/api/overlay/manual' && JSON.parse(options.body).slot==='qa-slot-b'){
+            window.fetch=original;
+            await new Promise(resolve=>window.releaseSlot=resolve);
+          }
+          return response;
+        };`);
+      await slot('b');
+      await cdp.waitFor("return !!window.releaseSlot;",'Second slot response paused');
+      await slot('a');
+      await sleep(120);
+      await cdp.eval('window.releaseSlot();delete window.releaseSlot;');
+      await sleep(200);
+      const finalSlot=await cdp.eval('return VodkaDB.currentSlot();');
+      assert.equal(finalSlot,'qa-slot-a','Late response must not restore the previous slot');
+      assert.equal(await cdp.eval(marked),false);
+      const disconnect=await fetch(new URL('/qa-disconnect',DASHBOARD_URL),{method:'POST'});
+      assert.equal(disconnect.status,200);
+      await cdp.waitFor("return document.getElementById('ws-status').textContent.trim()!=='Connected';",'Disconnected before Native change');
+      await udp({type:'telemetry',x:723.5,y:-252,z:5});
+      const toggle=await cdp.eval(`return (await fetch('/api/overlay/pin-toggle',{method:'POST',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'yellow-loot-box-221',found:true,slot:'qa-slot-a'})})).status;`);
+      assert.equal(toggle,200);
+      await cdp.waitFor("return document.getElementById('ws-status').textContent.trim()==='Connected';",'Reconnect after Native change');
+      await cdp.waitFor(marked,'Recover missed Native correction even in the same slot');
+      await cdp.waitFor("return document.querySelector('#tel-x').textContent==='723.5';",'Recover position without a new telemetry packet');
+      await slot('b');
+      await cdp.waitFor("return VodkaDB.currentSlot()==='qa-slot-b';",'Switch to clean slot');
+      assert.equal(await cdp.eval(marked),false);
+      await slot('a');
+      await cdp.waitFor(marked,'Original slot restores the Native correction');
+      assert.deepEqual(cdp.exceptions,[]);
+      record('23. Slot changes and reconnect','Delayed responses, missed corrections and player position');
     }
     console.log(`\nALL ${results.length} LIVE BROWSER QA CHECKS PASSED!`);
   } finally {

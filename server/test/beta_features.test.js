@@ -81,13 +81,13 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
-    assert.equal(health.version, '1.6.1');
+    assert.equal(health.version, '1.6.2');
     assert.ok(health.pluginSync && typeof health.pluginSync.status === 'string');
 
     const updRes = await fetch(`${baseUrl}/api/app/update-check?force=1`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.6.1');
+    assert.equal(upd.currentVersion, '1.6.2');
     assert.equal(typeof upd.updateAvailable, 'boolean');
     assert.equal(upd.betaChannel, false);
     assert.equal(typeof upd.canSelfUpdate, 'boolean');
@@ -104,7 +104,7 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     assert.equal(selfUpdStatusRes.status, 200);
     const selfUpdStatus = await selfUpdStatusRes.json();
     assert.equal(selfUpdStatus.state, 'idle');
-    assert.equal(selfUpdStatus.currentVersion, '1.6.1');
+    assert.equal(selfUpdStatus.currentVersion, '1.6.2');
 
     // 1c. GET /api/vodka/list-dirs returns pure-Node drives & directories without hanging
     const repoRoot = path.resolve(__dirname, '..', '..');
@@ -326,6 +326,10 @@ test('Beta features: self_updater helpers validate URLs, SHA256SUMS, sha256File 
   assert.ok(ps.includes('server\\calibration.json'));
   assert.ok(ps.includes('server\\update_state.json'));
   assert.ok(ps.includes('LootGoblinTracker.exe'));
+  assert.ok(ps.includes('server\\manual-progress.json'));
+  assert.ok(ps.indexOf('$source.before-update') >= 0 && ps.indexOf('$source.before-update') < ps.indexOf('foreach ($f in $files)'));
+  assert.match(ps,/Copy-Item -LiteralPath \$f\.FullName .* -ErrorAction Stop/);
+  assert.match(ps,/ERROR copying [^\n]+\n\s*throw/);
 });
 
 test('save connection rejects foreign origins before starting the reader', async () => {
@@ -445,7 +449,7 @@ test('Changelog & reinstall warnings: parseReleaseMetadataFromNotes + /api/app/w
   assert.equal(freshRes.status, 200);
   const freshJson = await freshRes.json();
   assert.equal(freshJson.ok, true);
-  assert.equal(freshJson.currentVersion, '1.6.1');
+  assert.equal(freshJson.currentVersion, '1.6.2');
   assert.equal(freshJson.shouldAutoOpen, false);
   assert.ok(Array.isArray(freshJson.releases) && freshJson.releases.length >= 6);
 
@@ -474,32 +478,32 @@ test('Changelog & reinstall warnings: parseReleaseMetadataFromNotes + /api/app/w
   assert.equal(upgJson.shouldAutoOpen, true);
   assert.equal(upgJson.updatedFrom, '1.5.1');
   assert.equal(upgJson.reinstall.requiresPluginReinstall, true);
-  assert.ok(upgJson.currentRelease && upgJson.currentRelease.version === '1.6.1');
+  assert.ok(upgJson.currentRelease && upgJson.currentRelease.version === '1.6.2');
 
   const ackRes = await fetch(`${upgOrigin}/api/app/whats-new/ack`, {
     method: 'POST',
     headers: { origin: upgOrigin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ version: '1.6.1' }),
+    body: JSON.stringify({ version: '1.6.2' }),
   });
   assert.equal(ackRes.status, 200);
   const ackJson = await ackRes.json();
   assert.equal(ackJson.ok, true);
-  assert.equal(ackJson.lastSeenVersion, '1.6.1');
+  assert.equal(ackJson.lastSeenVersion, '1.6.2');
 
   const afterAckJson = await (await fetch(`${upgOrigin}/api/app/whats-new`)).json();
   assert.equal(afterAckJson.shouldAutoOpen, false);
   const savedCfg = JSON.parse(fs.readFileSync(upgConfigPath, 'utf8'));
-  assert.equal(savedCfg.lastSeenVersion, '1.6.1');
+  assert.equal(savedCfg.lastSeenVersion, '1.6.2');
 
   const obRes = await fetch(`${upgOrigin}/api/vodka/config`, {
     method: 'POST',
     headers: { origin: upgOrigin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ onboardingSeen: true, guideVersion: '1.6.1' }),
+    body: JSON.stringify({ onboardingSeen: true, guideVersion: '1.6.2' }),
   });
   assert.equal(obRes.status, 200);
   const obCfg = await (await fetch(`${upgOrigin}/api/vodka/config`)).json();
   assert.equal(obCfg.config.onboardingSeen, true);
-  assert.equal(obCfg.config.guideVersion, '1.6.1');
+  assert.equal(obCfg.config.guideVersion, '1.6.2');
 });
 
 test('Perf & UX optimizations: VodkaSaveWatcher skip + PersistentParserBridge shutdown + 100only/lowGpuMode + /pins cache', async (t) => {

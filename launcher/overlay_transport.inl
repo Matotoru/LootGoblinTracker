@@ -88,6 +88,8 @@ inline void NativeOverlayHost::ApplyNotificationConfigJson(const std::string& js
 }
 
 inline void NativeOverlayHost::ApplyOverlayConfigJson(const std::string& json) {
+    state_.filterName = Utf8ToWide(JsonExtractString(json, "filterName"));
+    state_.hasFilters = JsonExtractNumber(json, "filterCount", 0) > 0;
     std::string pr = JsonExtractString(json, "preset");
     if (!pr.empty()) state_.preset = pr;
     state_.hideFound = JsonExtractBool(json, "hideFound", state_.hideFound);
@@ -110,6 +112,11 @@ inline void NativeOverlayHost::ApplyOverlayConfigJson(const std::string& json) {
     state_.pinSize = JsonExtractNumber(json, "pinSize", state_.pinSize);
     state_.autoOnGameMap = JsonExtractBool(json, "autoOnGameMap", state_.autoOnGameMap);
     state_.forceShow = JsonExtractBool(json, "forceShow", state_.forceShow);
+    state_.gpsKey = static_cast<int>(JsonExtractNumber(json, "gpsKey", state_.gpsKey));
+    state_.markKey = static_cast<int>(JsonExtractNumber(json, "markKey", state_.markKey));
+    state_.menuKey = static_cast<int>(JsonExtractNumber(json, "menuKey", state_.menuKey));
+    state_.delayLessKey = static_cast<int>(JsonExtractNumber(json, "delayLessKey", state_.delayLessKey));
+    state_.delayMoreKey = static_cast<int>(JsonExtractNumber(json, "delayMoreKey", state_.delayMoreKey));
     state_.lowGpuMode = JsonExtractBool(json, "lowGpuMode", state_.lowGpuMode);
     std::string lg = JsonExtractString(json, "lang");
     if (lg == "ru" || lg == "en") {

@@ -330,7 +330,82 @@
       const titleEl = document.getElementById('vodka-modal-title');
       if (titleEl) titleEl.textContent = n === 4 ? text('Settings', 'Настройки') : text('Setup', 'Настройка');
     };
+    async function loadNativeKeys() {
+      const card = document.getElementById('native-keys');
+      if (!['localhost','127.0.0.1'].includes(location.hostname)) {
+        card.hidden = true;
+        return;
+      }
+      const tr = (en,ru,it) => ({en,ru,it})[window.LootI18n.getLang()] || en;
+      const title = document.createElement('strong');
+      title.textContent = tr('Native · Keyboard','Native · Клавиши','Native · Tastiera');
+      const status = document.createElement('span');
+      status.setAttribute('role','status');
+      card.replaceChildren(title,status);
+      const {ok,data} = await apiJson('/api/overlay/state');
+      if (!card.contains(title)) return;
+      if (!ok || !data.keyboard) {
+        status.textContent = tr('Unavailable','Недоступно','Non disponibile');
+        return;
+      }
+      const {defaults,options} = data.keyboard;
+      const fields = {
+        gpsKey:'GPS', markKey:tr('Toggle Found','Отметка находки','Segna come trovato'),
+        menuKey:tr('Filter menu','Меню фильтров','Menu filtri'),
+        delayLessKey:tr('Delay −5 ms','Задержка −5 мс','Ritardo −5 ms'),
+        delayMoreKey:tr('Delay +5 ms','Задержка +5 мс','Ritardo +5 ms'),
+      };
+      const grid = document.createElement('div');
+      grid.className = 'notif-settings-grid';
+      const selects = {};
+      for (const [name, caption] of Object.entries(fields)) {
+        const label = document.createElement('label');
+        label.className = 'notif-field';
+        label.textContent = caption;
+        const select = selects[name] = document.createElement('select');
+        select.className = 'select-input select-sm';
+        select.id = 'native-' + name;
+        for (const code of options) {
+          const key = code === 0 ? tr('Off','Выкл.','Disattivato') : code === 219 ? '[' : code === 221 ? ']' :
+            code >= 112 ? 'F' + (code-111) : String.fromCharCode(code);
+          select.add(new Option(key,code));
+        }
+        select.value = data.config[name];
+        label.append(select);
+        grid.append(label);
+      }
+      const actions = document.createElement('div');
+      actions.className = 'setup-actions-row';
+      const save = document.createElement('button'), reset = document.createElement('button');
+      save.type = reset.type = 'button';
+      save.className = reset.className = 'btn btn-sm';
+      save.id = 'native-keys-save';
+      reset.id = 'native-keys-reset';
+      save.textContent = tr('Save keys','Сохранить клавиши','Salva tasti');
+      reset.textContent = tr('Defaults','По умолчанию','Predefiniti');
+      const values = () => Object.fromEntries(Object.entries(selects).map(([k,s])=>[k,Number(s.value)]));
+      function validate() {
+        const enabled = Object.values(values()).filter(Boolean);
+        save.disabled = new Set(enabled).size !== enabled.length;
+        status.textContent = save.disabled ? tr('Key already in use','Клавиша уже занята','Tasto già in uso') : '';
+      }
+      grid.onchange = validate;
+      reset.onclick = () => {
+        for (const [name,select] of Object.entries(selects)) select.value = defaults[name];
+        validate();
+      };
+      save.onclick = async () => {
+        save.disabled = reset.disabled = grid.inert = true;
+        const result = await apiJson('/api/overlay/config',{method:'POST',body:JSON.stringify(values())});
+        save.disabled = reset.disabled = grid.inert = false;
+        status.textContent = result.ok ? tr('Saved','Сохранено','Salvato') :
+          tr('Could not save','Не удалось сохранить','Salvataggio non riuscito');
+      };
+      actions.append(save,reset,status);
+      card.append(grid,actions);
+    }
     function page(n) {
+      if (n === 4) void loadNativeKeys();
       step=n;
       updateSetupTitle(n);
       output.classList.add('hidden');

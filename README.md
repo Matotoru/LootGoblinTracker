@@ -1,6 +1,6 @@
 # LootGoblin Tracker
 
-**English** · [Русский](README.ru.md) · [Download v1.6.1 for Windows](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.1/LootGoblinTracker-Portable.zip) · [Releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new)
+**English** · [Русский](README.ru.md) · [Download v1.6.2 for Windows](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.2/LootGoblinTracker-Portable.zip) · [Releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new)
 
 LootGoblin Tracker is a live map and collection album for **Leonida story mode**. Pick a missing car from the album, compare its known spawn points and send one to the in-game GPS. When you get there, the tracker can recognize supported discoveries and update your checklist while you play.
 
@@ -28,6 +28,8 @@ Use the map in its own window, on a phone or over the in-game pause map. If you 
 - **Layout and layers.** Switch between Split, Map and Checklist. Use day or night colors, zoom up to level 9, search for places, expand grouped pins and right-click to add a note. Tools can hide or clear your trail and open three-point calibration.
 - **Follow Player.** See your position, heading and whether you are in a vehicle. Pan while standing still. The camera follows again when you move.
 - **Filters.** Show all, hide all, collapse sections or select the 100%, weapon, robbery, stunt or collectible presets. Hide Found keeps repeatable services visible. Filter by one of 52 regions across the map, search and linked checklist entries. Some boundaries are approximate. Global totals stay the same.
+- **My presets.** Select categories, press **+** and name the preset. Star it for quick access, reorder it or export and import JSON. Each profile has its own presets. Switch presets in the Native drawer.
+- **Map accuracy.** Companion and Native share corrected positions. Some indoor stashes and boxes are still approximate. The tracker hides minimap icons when it detects a switch away from the gameplay camera. Detection depends on the game build.
 - **Pins.** Gold diamonds identify Standouts, white circles identify regular vehicles and a question mark indicates an unverified location. R, M and W identify Randy, Moses and Wyman requests. A pink starred shield marks unique weapons.
 - **Navigation.** Select **Waypoint** on a pin. Clear it manually or approach within 20 metres. In **Route** mode, click pins or the map to add stops, review distance and choose **Start GPS**. Arrival sends the next stop. A replacement destination, manual cancellation or lost connection pauses navigation. Clear Route removes the itinerary.
 - **Service visits.** Enable recording per profile to estimate visits after a short stop. Correct visits in the popup. They are separate from purchases, robberies and completion. Nearby floors or buildings can affect detection.
@@ -44,6 +46,8 @@ Switch to **Native** to see tracker pins, clusters and completion checks on the 
 | Select a tracker pin for GPS | F7 | RT + Y |
 | Toggle Found on a tracker pin | F8 | Tap Y |
 | Move through the drawer and confirm | Use the mouse | D-pad and Y |
+
+In **Settings → Native · Keyboard**, remap or disable any of these keys and the camera delay controls (`[` and `]`). If F7 switches the camera in VODKA, choose a free GPS key and click **Save keys**. Gamepad controls stay the same.
 
 The game's **A** for a route and **X** for a marker still work on empty ground. The bundled core corrects stale ground coordinates on supported story builds. This was verified on LARPCity with Streamline and MFG Unlocker. Other runtime configurations may behave differently.
 

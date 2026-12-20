@@ -125,11 +125,7 @@
   }
 
   function saveFallbackState(state) {
-    try {
-      global.localStorage.setItem(FALLBACK_STORAGE_KEY, JSON.stringify(state));
-    } catch (_err) {
-      // ignore
-    }
+    global.localStorage.setItem(FALLBACK_STORAGE_KEY, JSON.stringify(state));
   }
 
   function openDb() {
@@ -228,53 +224,41 @@
     });
   }
 
-  async function bulkSetProgress(records) {
-    if (!Array.isArray(records) || records.length === 0) return;
-    const pid = getActiveProfileId();
+  async function bulkSetProgress(records, metadata = [], pid = getActiveProfileId()) {
+    if (!Array.isArray(records) || (!records.length && !metadata.length)) return;
+    const items = records.filter(r=>r?.itemKey).map(r=>({
+      itemKey: toStoredKey(r.itemKey, pid),
+      category: r.category || 'collectibles',
+      item_hash: r.item_hash || '',
+      item_name: r.item_name || '',
+      collected: Boolean(r.collected),
+      ...(Number.isInteger(r.count) && r.count >= 0 && r.count <= (r.category === 'challenges' ? 80 : 7) ? { count:r.count } : {}),
+      source: r.source || 'import',
+      slotId: r.slotId || null,
+      pos: r.pos || null,
+      updatedAt: r.updatedAt || Date.now()
+    }));
     const db = await openDb();
     if (!db) {
       const state = loadFallbackState();
-      for (const r of records) {
-        if (!r || !r.itemKey) continue;
-        const storedKey = toStoredKey(r.itemKey, pid);
-        state.progress[storedKey] = {
-          itemKey: storedKey,
-          category: r.category || 'collectibles',
-          item_hash: r.item_hash || '',
-          item_name: r.item_name || '',
-          collected: Boolean(r.collected),
-          ...(Number.isInteger(r.count) && r.count >= 0 && r.count <= (r.category === 'challenges' ? 80 : 7) ? { count: r.count } : {}),
-          source: r.source || 'import',
-          slotId: r.slotId || null,
-          pos: r.pos || null,
-          updatedAt: r.updatedAt || Date.now()
-        };
-      }
+      for (const item of items) state.progress[item.itemKey] = item;
+      for (const [key,value] of metadata) state.meta[key] = value;
       saveFallbackState(state);
       return;
     }
-
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_PROGRESS, 'readwrite');
-      const store = tx.objectStore(STORE_PROGRESS);
-      for (const r of records) {
-        if (!r || !r.itemKey) continue;
-        const storedKey = toStoredKey(r.itemKey, pid);
-        store.put({
-          itemKey: storedKey,
-          category: r.category || 'collectibles',
-          item_hash: r.item_hash || '',
-          item_name: r.item_name || '',
-          collected: Boolean(r.collected),
-          ...(Number.isInteger(r.count) && r.count >= 0 && r.count <= (r.category === 'challenges' ? 80 : 7) ? { count: r.count } : {}),
-          source: r.source || 'import',
-          slotId: r.slotId || null,
-          pos: r.pos || null,
-          updatedAt: r.updatedAt || Date.now()
-        });
-      }
+      const stores = metadata.length ? [STORE_PROGRESS, STORE_META] : [STORE_PROGRESS];
+      const tx = db.transaction(stores, 'readwrite');
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Progress write aborted'));
+      try {
+        const store = tx.objectStore(STORE_PROGRESS);
+        for (const item of items) store.put(item);
+        for (const [key,value] of metadata) tx.objectStore(STORE_META).put({key,value,updatedAt:Date.now()});
+      } catch (err) {
+        tx.abort();
+        reject(err);
+      }
     });
   }
 
@@ -336,13 +320,19 @@
     });
   }
 
+  function assertProfile(pid) {
+    if (getActiveProfileId() !== pid) throw new Error('Active profile changed');
+  }
+
   async function exportAllData() {
+    const pid = getActiveProfileId();
     const progress = global.VodkaDB.snapshotProgress?.() ?? await getAllProgress();
     const calibration = await getMeta('calibration');
     const settings = await getMeta('settings');
+    assertProfile(pid);
     return {
       schema: 'vodka-gta6-tracker-v1',
-      profileId: getActiveProfileId(),
+      profileId: pid,
       exportedAt: new Date().toISOString(),
       unnamedCollectibles: global.VodkaDB.unnamedKeys?.() || [],
       progress,
@@ -351,37 +341,49 @@
     };
   }
 
+  const recoveryKey = (reason,pid) => 'recovery:' + reason + ':' + pid;
+  async function saveBeforeUpdate() {
+    const snapshot = await exportAllData();
+    await setMeta(recoveryKey('update',snapshot.profileId), snapshot);
+  }
+
   async function importAllData(payload) {
-    if (!payload || typeof payload !== 'object') {
-      throw new Error('Invalid JSON payload');
+    if (!payload || !Array.isArray(payload.progress) ||
+        (payload.schema && payload.schema !== 'vodka-gta6-tracker-v1')) {
+      throw new Error('Invalid progress backup');
     }
-    if (Array.isArray(payload.progress)) {
-      const manual = new Set((await getAllProgress()).filter(r => r.source === 'manual').map(r => r.itemKey));
-      const records = [];
-      for (const r of global.PinAliases.mergeRecords(payload.progress)) {
-        if (typeof r?.itemKey !== 'string' || !r.itemKey || r.itemKey.startsWith('p:')) {
-          throw new Error('Invalid profile key in backup');
-        }
-        if (r.source === 'random_event' || (r.source === 'runtime_hook' && r.itemKey.startsWith('weapons:'))) continue;
-        if (r.source === 'manual') {
-          records.push(r);
-          manual.add(r.itemKey);
-        } else if (!manual.has(r.itemKey)) {
-          records.push({ ...r, source: 'backup', slotId: global.VodkaDB.currentSlot?.() || null });
-        }
+    const pid = getActiveProfileId();
+    const slot = global.VodkaDB.currentSlot?.() || null;
+    const manual = new Set((await getAllProgress()).filter(r=>r.source==='manual').map(r=>r.itemKey));
+    const records = [];
+    for (const r of payload.progress) {
+      if (typeof r?.itemKey !== 'string' || !r.itemKey.includes(':') || r.itemKey.startsWith('p:') ||
+          (typeof r.collected !== 'boolean' && !(r.collected === undefined && Number.isInteger(r.count)))) {
+        throw new Error('Invalid progress record in backup');
       }
-      await bulkSetProgress(records);
     }
+    for (const r of global.PinAliases.mergeRecords(payload.progress)) {
+      if (r.category === 'encounters' || r.source === 'random_event' ||
+          (r.source === 'runtime_hook' && r.itemKey.startsWith('weapons:'))) continue;
+      if (r.source === 'manual') {
+        records.push(r);
+        manual.add(r.itemKey);
+      } else if (!manual.has(r.itemKey)) {
+        records.push({ ...r, source: 'backup', slotId: slot });
+      }
+    }
+    assertProfile(pid);
+    const metadata = [[recoveryKey('import',pid), await exportAllData()]];
     if (Array.isArray(payload.unnamedCollectibles)) {
       const keys = payload.unnamedCollectibles.filter(k => typeof k === 'string' && /^[a-f0-9]{8}$/.test(k));
-      await setMeta('unnamed:' + getActiveProfileId(), [...new Set(keys)].slice(0, 2048));
+      metadata.push(['unnamed:' + pid, [...new Set(keys)].slice(0, 2048)]);
     }
-    if (payload.calibration) {
-      await setMeta('calibration', payload.calibration);
-    }
-    if (payload.settings) {
-      await setMeta('settings', payload.settings);
-    }
+    if (payload.calibration) metadata.push(['calibration',payload.calibration]);
+    if (payload.settings) metadata.push(['settings',payload.settings]);
+    assertProfile(pid);
+    if ((global.VodkaDB.currentSlot?.() || null) !== slot) throw new Error('Active save changed');
+    await bulkSetProgress(records,metadata,pid);
+    assertProfile(pid);
     return getAllProgress();
   }
 
@@ -399,6 +401,8 @@
     clearManualProgress,
     getMeta,
     setMeta,
+    saveBeforeUpdate,
+    getRecovery: reason => getMeta(recoveryKey(reason,getActiveProfileId())),
     exportAllData,
     importAllData
   };

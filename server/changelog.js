@@ -2,6 +2,29 @@
 
 const RELEASES = [
   {
+    version: '1.6.2',
+    date: '2026-12-21',
+    channel: 'stable',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: true,
+    reinstallNoteEn: 'Close the game and update the plugin in Setup → Plugin.',
+    reinstallNoteRu: 'Закройте игру и обновите плагин в разделе «Настройка → Плагин».',
+    titleEn: 'Map fixes, filter presets and Native controls',
+    titleRu: 'Исправления карты, пресеты фильтров и управление Native',
+    highlightsEn: [
+      'Corrected positions across Companion and Native, including a Little Cuba stash and loot box. Some indoor pins are still approximate.',
+      'Save, pin and share filter presets for each profile. See Guide, step 2.',
+      'Remap or disable Native keys in Settings. Change GPS if F7 conflicts with VODKA.',
+      'Minimap pins hide on detected camera transitions. Removed the VISE debug panel and reduced map and album work.',
+    ],
+    highlightsRu: [
+      'Уточнены позиции в Companion и Native, включая тайник и ящик в Little Cuba. Часть меток в зданиях всё ещё приблизительная.',
+      'Сохраняйте, закрепляйте и переносите пресеты фильтров для каждого профиля. Подробнее в шаге 2 гайда.',
+      'В настройках можно изменить или отключить клавиши Native, в том числе F7 при конфликте с VODKA.',
+      'Значки миникарты скрываются при распознанной смене камеры. Убрана отладочная панель VISE, снижена нагрузка карты и альбома.',
+    ],
+  },
+  {
     version: '1.6.1',
     date: '2026-12-20',
     channel: 'stable',

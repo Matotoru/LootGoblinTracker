@@ -38,8 +38,16 @@
 #include <vector>
 
 #include "overlay_json.h"
+#include "minimap_candidates.h"
 
 namespace lootgoblin_overlay {
+
+inline std::wstring NativeKeyLabel(int key) {
+    if (key >= VK_F1 && key <= VK_F12) return L"F" + std::to_wstring(key - VK_F1 + 1);
+    if (key == VK_OEM_4) return L"[";
+    if (key == VK_OEM_6) return L"]";
+    return key ? std::wstring(1, static_cast<wchar_t>(key)) : L"–";
+}
 
 constexpr UINT WM_OVERLAY_WAKE = WM_APP + 21;
 
@@ -336,6 +344,10 @@ private:
 
     void TriggerDrawerAction(int hitAction) {
         if (!hitAction) return;
+        if (hitAction == 27 || hitAction == 28) {
+            PostHttpJsonAsync(L"/api/overlay/config", hitAction == 27 ? R"({"presetStep":-1})" : R"({"presetStep":1})");
+            return;
+        }
 
         std::string jsonBody;
         {
@@ -711,7 +723,7 @@ private:
                 Gdiplus::SolidBrush txtLight(Gdiplus::Color(255, 242, 245, 255));
                 Gdiplus::SolidBrush txtMint(Gdiplus::Color(255, 46, 242, 165));
                 Gdiplus::SolidBrush txtMuted(Gdiplus::Color(255, 207, 194, 214));
-                g.DrawString(ru ? L"Нативная 3D-карта [N]" : L"Native 3D Map Overlay [N]", -1, &fontHead,
+                g.DrawString(ru ? L"Нативная 3D-карта" : L"Native 3D Map Overlay", -1, &fontHead,
                              Gdiplus::PointF(12.0f * s, py + 10.0f * s), &txtLight);
 
                 wchar_t stBuf[128]{};
@@ -747,6 +759,8 @@ private:
 
                     Gdiplus::SolidBrush bTxt(active ? Gdiplus::Color(255, 49, 24, 51) : Gdiplus::Color(255, 242, 245, 255));
                     Gdiplus::StringFormat fmt;
+                    fmt.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+                    fmt.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                     fmt.SetAlignment(Gdiplus::StringAlignmentCenter);
                     fmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
                     g.DrawString(label, -1, &fontBtn, r, &fmt, &bTxt);
@@ -792,7 +806,9 @@ private:
                 addBtn(93.0f,  360.0f, 75.0f, 23.0f, ru ? L"Обычн." : L"Medium", st->pinSize >= 0.9 && st->pinSize <= 1.15, 19);
                 addBtn(174.0f, 360.0f, 76.0f, 23.0f, ru ? L"Крупн." : L"Large", st->pinSize > 1.15, 20);
 
-                g.DrawString(ru ? L"СИНХРОНИЗАЦИЯ КАМЕРЫ [ / ]" : L"CAMERA SYNC DELAY [ / ]", -1, &fontLbl,
+                const auto syncTitle = (ru ? L"СИНХР. КАМЕРЫ  " : L"CAMERA SYNC  ") +
+                    NativeKeyLabel(st->delayLessKey) + L" / " + NativeKeyLabel(st->delayMoreKey);
+                g.DrawString(syncTitle.c_str(), -1, &fontLbl,
                              Gdiplus::PointF(12.0f * s, py + 392.0f * s), &txtMuted);
                 wchar_t delayLbl[48]{};
                 if (st->syncDelayMs < 0) {
@@ -812,9 +828,19 @@ private:
                           : (st->showMinimapIcons ? L"Minimap Icons: ON" : L"Minimap Icons: OFF"),
                        st->showMinimapIcons, 26);
 
-                g.DrawString(ru ? L"[F7/RT+Y] GPS • [F8/Y] Отм. • [N/Удерж.Y] Меню"
-                                : L"[F7/RT+Y] GPS • [F8/Y] Mark • [N/Hold Y] Menu",
-                             -1, &fontSub, Gdiplus::RectF(12.0f * s, py + 498.0f * s, 240.0f * s, 52.0f * s), nullptr, &txtMuted);
+                if (st->hasFilters) {
+                    const std::wstring label = st->filterName.empty() ? (ru ? L"Мои пресеты  ›" : L"My presets  ›") : st->filterName + L"  ›";
+                    addBtn(12.0f, 494.0f, 32.0f, 23.0f, L"‹", false, 27);
+                    addBtn(49.0f, 494.0f, 201.0f, 23.0f, label.c_str(), !st->filterName.empty(), 28);
+                }
+                const auto shortcut = [](int key, const wchar_t* pad) {
+                    return std::wstring(L"[") + (key ? NativeKeyLabel(key) + L"/" : L"") + pad + L"] ";
+                };
+                const auto controls = shortcut(st->gpsKey, L"RT+Y") + L"GPS • " +
+                    shortcut(st->markKey, L"Y") + (ru ? L"Отм. • " : L"Mark • ") +
+                    shortcut(st->menuKey, ru ? L"Удерж.Y" : L"Hold Y") + (ru ? L"Меню" : L"Menu");
+                g.DrawString(controls.c_str(),
+                             -1, &fontSub, Gdiplus::RectF(12.0f * s, py + 522.0f * s, 240.0f * s, 42.0f * s), nullptr, &txtMuted);
             }
 
             const float tx = c->tabRect.X;
@@ -1122,7 +1148,9 @@ private:
         lootgoblin_map::MapProjectionExtent projExtent;
         lootgoblin_map::WorldClusterGrid worldClusterGrid;
 
-        const std::vector<OverlayPin>* cachedPinsPtr = nullptr;
+        MinimapCandidates minimapCandidates;
+        // CachedPin holds pointers into this immutable snapshot.
+        std::shared_ptr<const std::vector<OverlayPin>> cachedPinsSource;
         std::string cachedPreset;
         bool cachedHideFound = false;
         bool cachedSyncFilters = false;
@@ -1150,7 +1178,7 @@ private:
         int lastClusterCount = 0;
         float lastHoveredClusterSx = 0.0f;
         float lastHoveredClusterSy = 0.0f;
-        const std::vector<OverlayPin>* lastDrawnPinsPtr = nullptr;
+        std::weak_ptr<const std::vector<OverlayPin>> lastDrawnPins;
         std::string lastDrawnPreset;
         bool lastDrawnHideFound = false;
         bool lastDrawnCheckmarks = true;
@@ -1167,11 +1195,11 @@ private:
 
         POINT prevMouseScreen{-1, -1};
         ULONGLONG lastMouseMoveMs = 0;
-        bool prevKeyN = false;
-        bool prevKeyF7 = false;
-        bool prevKeyF8 = false;
-        bool prevKeyLB = false;
-        bool prevKeyRB = false;
+        bool prevKeyMenu = false;
+        bool prevKeyGps = false;
+        bool prevKeyMark = false;
+        bool prevKeyLess = false;
+        bool prevKeyMore = false;
 
         auto releaseGraphics = [&]() {
             targetBmp.Reset();
@@ -1449,7 +1477,7 @@ private:
                             }
                             const bool mmDirty = !hasPresented || lastDrawnMode != 2 ||
                                 !lastDrawnMmComposite.equals(mmSnap.fullComposite) ||
-                                lastDrawnPinsPtr != framePins.get() ||
+                                lastDrawnPins.lock() != framePins ||
                                 lastDrawnPreset != st.preset ||
                                 lastDrawnHideFound != st.hideFound ||
                                 lastDrawnCheckmarks != st.showCheckmarks ||
@@ -1483,13 +1511,13 @@ private:
                                 std::vector<MmCand> nearPins;
                                 if (framePins) {
                                     nearPins.reserve(64);
-                                    constexpr double kMaxDistSq = 360.0 * 360.0;
-                                    for (const auto& p : *framePins) {
-                                        if (!MatchesOverlayFilters(p, st)) continue;
+                                    constexpr double kMaxDistSq = MinimapCandidates::radius * MinimapCandidates::radius;
+                                    for (const auto index : minimapCandidates.nearby(framePins, mmSnap.playerWx, mmSnap.playerWy)) {
+                                        const auto& p = (*framePins)[index];
                                         const double dx = p.wx - static_cast<double>(mmSnap.playerWx);
                                         const double dy = p.wy - static_cast<double>(mmSnap.playerWy);
                                         const double d2 = dx * dx + dy * dy;
-                                        if (d2 > kMaxDistSq) continue;
+                                        if (d2 > kMaxDistSq || !MatchesOverlayFilters(p, st)) continue;
                                         const AtlasSpriteRect* spr = fbSpr;
                                         if (auto it = atlasIcons.find(p.iconKey); it != atlasIcons.end()) spr = &it->second;
                                         nearPins.push_back({ &p, spr, d2 });
@@ -1545,7 +1573,7 @@ private:
                                         lastDrawnMmComposite = mmSnap.fullComposite;
                                         lastDrawCw = mcw;
                                         lastDrawCh = mch;
-                                        lastDrawnPinsPtr = framePins.get();
+                                        lastDrawnPins = framePins;
                                         lastDrawnPreset = st.preset;
                                         lastDrawnHideFound = st.hideFound;
                                         lastDrawnCheckmarks = st.showCheckmarks;
@@ -1647,12 +1675,12 @@ private:
             if (auto lf = landmarkIt->find("landmark"); lf != landmarkIt->end()) {
                 fallbackSprite = &lf->second;
             }
-            if (framePins.get() != cachedPinsPtr ||
+            if (framePins != cachedPinsSource ||
                 cachedPreset != st.preset ||
                 cachedHideFound != st.hideFound ||
                 cachedSyncFilters != st.syncFilters ||
                 (st.syncFilters && cachedActiveCats != st.activeCategories)) {
-                cachedPinsPtr = framePins.get();
+                cachedPinsSource = framePins;
                 cachedPreset = st.preset;
                 cachedHideFound = st.hideFound;
                 cachedSyncFilters = st.syncFilters;
@@ -1788,11 +1816,12 @@ private:
 
             // Edge-triggered hotkeys & XInput gamepad controls ONLY when game has focus and Pause Map is active
             if (fg == gameHwnd) {
-                const bool kN  = (GetAsyncKeyState(0x4E) & 0x8000) != 0;  // 'N'
-                const bool kF7 = (GetAsyncKeyState(VK_F7) & 0x8000) != 0;
-                const bool kF8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
-                const bool kLB = (GetAsyncKeyState(VK_OEM_4) & 0x8000) != 0;  // '['
-                const bool kRB = (GetAsyncKeyState(VK_OEM_6) & 0x8000) != 0;  // ']'
+                const auto down = [](int vk) { return vk && (GetAsyncKeyState(vk) & 0x8000) != 0; };
+                const bool kMenu = down(st.menuKey);
+                const bool kGps = down(st.gpsKey);
+                const bool kMark = down(st.markKey);
+                const bool kLess = down(st.delayLessKey);
+                const bool kMore = down(st.delayMoreKey);
 
                 WORD curPadButtons = 0;
                 BYTE curPadRT = 0;
@@ -1822,7 +1851,7 @@ private:
 
                 // Non-conflicting Pause Map gamepad bindings:
                 //   Short Y       -> Toggle Found on hovered pin (or activate focused drawer button)
-                //   Hold Y >=420ms -> Toggle [N] filter drawer
+                //   Hold Y >=420ms -> Toggle filter drawer
                 //   RT + Y        -> Set Tracker GPS waypoint on hovered pin (A already sets native game GPS!)
                 bool padSetGps = false;
                 bool padToggleFound = false;
@@ -1850,7 +1879,7 @@ private:
                     padYHoldFired = false;
                 }
 
-                if ((kN && !prevKeyN) || padHoldToggleDrawer) {
+                if ((kMenu && !prevKeyMenu) || padHoldToggleDrawer) {
                     {
                         std::lock_guard<std::mutex> lk(mu_);
                         drawerOpen_ = !drawerOpen_;
@@ -1882,7 +1911,7 @@ private:
                     if (wakePad && trayHwnd_) PostMessageW(trayHwnd_, WM_OVERLAY_WAKE, 0, 0);
                 }
 
-                if (((kF7 && !prevKeyF7) || padSetGps) && hovered && hovered->pin) {
+                if (((kGps && !prevKeyGps) || padSetGps) && hovered && hovered->pin) {
                     const std::string lbl = JsonEscape(WideToUtf8(hovered->pin->nameW));
                     char wpJson[512];
                     std::snprintf(wpJson, sizeof(wpJson),
@@ -1890,7 +1919,7 @@ private:
                         hovered->pin->wx, hovered->pin->wy, lbl.c_str());
                     PostHttpJsonAsync(L"/api/game/waypoint", wpJson);
                 }
-                if (((kF8 && !prevKeyF8) || padToggleFound) && hovered && hovered->pin) {
+                if (((kMark && !prevKeyMark) || padToggleFound) && hovered && hovered->pin) {
                     const bool nextFound = !hovered->pin->found;
                     const std::string pid = hovered->pin->id;
                     {
@@ -1909,8 +1938,8 @@ private:
                         JsonEscape(pid).c_str(), nextFound ? "true" : "false");
                     PostHttpJsonAsync(L"/api/overlay/pin-toggle", tJson);
                 }
-                if ((kLB && !prevKeyLB) || (kRB && !prevKeyRB)) {
-                    const int delta = (kLB && !prevKeyLB) ? -5 : 5;
+                if ((kLess && !prevKeyLess) || (kMore && !prevKeyMore)) {
+                    const int delta = (kLess && !prevKeyLess) ? -5 : 5;
                     int nextDelay = 40;
                     {
                         std::lock_guard<std::mutex> lk(mu_);
@@ -1922,15 +1951,15 @@ private:
                     std::snprintf(dJson, sizeof(dJson), "{\"syncDelayMs\":%d}", nextDelay);
                     PostHttpJsonAsync(L"/api/overlay/config", dJson);
                 }
-                prevKeyN = kN;
-                prevKeyF7 = kF7;
-                prevKeyF8 = kF8;
-                prevKeyLB = kLB;
-                prevKeyRB = kRB;
+                prevKeyMenu = kMenu;
+                prevKeyGps = kGps;
+                prevKeyMark = kMark;
+                prevKeyLess = kLess;
+                prevKeyMore = kMore;
                 prevPadButtons = curPadButtons;
                 prevPadY = padYNow;
             } else {
-                prevKeyN = prevKeyF7 = prevKeyF8 = prevKeyLB = prevKeyRB = false;
+                prevKeyMenu = prevKeyGps = prevKeyMark = prevKeyLess = prevKeyMore = false;
                 prevPadButtons = 0;
                 prevPadY = false;
                 padYHoldFired = false;
@@ -1971,7 +2000,7 @@ private:
                 lastClusterCount != hClCnt ||
                 std::fabs(lastHoveredClusterSx - hClSx) > 0.5f ||
                 std::fabs(lastHoveredClusterSy - hClSy) > 0.5f ||
-                lastDrawnPinsPtr != framePins.get() ||
+                lastDrawnPins.lock() != framePins ||
                 lastDrawnPreset != st.preset ||
                 lastDrawnHideFound != st.hideFound ||
                 lastDrawnCheckmarks != st.showCheckmarks ||
@@ -2091,9 +2120,16 @@ private:
                     const D2D1_RECT_F rSub = D2D1::RectF(cx + 10.0f * dpiScale, cy + 30.0f * dpiScale, cx + cardW - 10.0f * dpiScale, cy + 48.0f * dpiScale);
                     d2dCtx->DrawText(statusLine.c_str(), static_cast<UINT32>(statusLine.size()), fmtCardSub.Get(), rSub, hp->found ? brMint.Get() : brPink.Get());
 
-                    const std::wstring hint = gamepadActive
-                        ? (ru ? L"[Y] Отметка   •   [Удерж. Y] Меню" : L"[Y] Mark   •   [Hold Y] Menu")
-                        : (ru ? L"[F7] GPS-маршрут   •   [F8] Переключить" : L"[F7] Set GPS Route   •   [F8] Toggle Found");
+                    std::wstring hint;
+                    if (gamepadActive || (!st.gpsKey && !st.markKey)) {
+                        hint = ru ? L"[RT+Y] GPS   •   [Y] Отметка" : L"[RT+Y] GPS   •   [Y] Mark";
+                    } else {
+                        if (st.gpsKey) hint = L"[" + NativeKeyLabel(st.gpsKey) + L"] GPS";
+                        if (st.markKey) {
+                            if (!hint.empty()) hint += L"   •   ";
+                            hint += L"[" + NativeKeyLabel(st.markKey) + (ru ? L"] Отметка" : L"] Toggle Found");
+                        }
+                    }
                     const D2D1_RECT_F rHint = D2D1::RectF(cx + 10.0f * dpiScale, cy + 49.0f * dpiScale, cx + cardW - 10.0f * dpiScale, cy + 67.0f * dpiScale);
                     d2dCtx->DrawText(hint.c_str(), static_cast<UINT32>(hint.size()), fmtCardSub.Get(), rHint, brMuted.Get());
                 } else if (hoveredClusterIdx >= 0 && fmtCardTitle && fmtCardSub) {
@@ -2145,7 +2181,7 @@ private:
                         lastClusterCount = hClCnt;
                         lastHoveredClusterSx = hClSx;
                         lastHoveredClusterSy = hClSy;
-                        lastDrawnPinsPtr = framePins.get();
+                        lastDrawnPins = framePins;
                         lastDrawnPreset = st.preset;
                         lastDrawnHideFound = st.hideFound;
                         lastDrawnCheckmarks = st.showCheckmarks;

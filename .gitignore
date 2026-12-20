@@ -12,6 +12,8 @@ secrets/
 
 # Personal runtime configs & local state
 server/config.json
+server/*.before-update
+server/*.before-update.tmp
 server/calibration.json
 server/update_state.json
 server/pickup-locations.json*

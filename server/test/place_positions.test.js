@@ -1,0 +1,69 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {precisePlaces,preciseExtra} = require('../place_positions');
+const precision = require('../place_precision.json');
+const {mapExtras,loadOverlayPinsCatalog,createLiveActionMatcher} = require('../live_action_matcher');
+
+test('Little Cuba cash and bedroom box remain separate across refreshes and save recovery',()=>{
+  const crate = {id:'yellow-loot-box-859',subcat:'yellow-loot-boxes',wx:-1262,wy:20};
+  const cash = {id:'hidden-package-451',subcat:'hidden-packages',wx:-1260,wy:30,screenshotUrl:'photo',desc:'bathroom'};
+  const expected = [[crate.id,-1255.5,14.2,2.3],[cash.id,-1262.2042,16.8273,2.5292]];
+  const rows = mapExtras([cash,crate]);
+  const matcher = createLiveActionMatcher();
+  for (const list of [rows,mapExtras(rows),mapExtras([crate]),loadOverlayPinsCatalog(),matcher.getPins()]) {
+    for (const [id,x,y,z] of expected) {
+      const matches=list.filter(p=>p.id===id);
+      assert.equal(matches.length,1);
+      const [pin]=matches;
+      assert.deepEqual([pin.wx,pin.wy,pin.wz],[x,y,z]);
+    }
+  }
+  assert.equal(rows.find(p=>p.id===cash.id).screenshotUrl,'photo');
+  assert.equal(rows.find(p=>p.id===cash.id).desc,'bathroom');
+  for(const action of ['object_looted','object_already_looted','saved_container']) {
+    assert.equal(matcher.matchLiveActionPickup({action,x:-1255.5,y:14.2,z:2.3,
+      subcats:[crate.subcat,cash.subcat]})?.id,crate.id);
+  }
+  assert.equal(matcher.getPins().find(p=>p.id===cash.id).wzVerified,false);
+  for(const original of [cash,crate]) {
+    const moved={...original,wx:100};
+    assert.deepEqual(mapExtras([moved]).find(p=>p.id===moved.id),moved);
+  }
+});
+
+test('place IDs retain attribution and precision without modifying source arrays',()=>{
+  const raw=require('../../vendor/save-garage/ui/map/places.json');
+  const before=JSON.stringify(raw);
+  const updated=precisePlaces(raw);
+  assert.equal(JSON.stringify(raw),before);
+  assert.deepEqual(precisePlaces(updated),updated);
+  for(const [cat,items] of Object.entries(precision.places)){
+    const bucket=updated.pts[cat];
+    for(const [id,xyz] of Object.entries(items)){
+      const i=bucket.id.indexOf(id);
+      assert.ok(i>=0 && xyz.length===3 && xyz.every(Number.isFinite));
+      assert.deepEqual(bucket.p.slice(3*i,3*i+3),xyz);
+    }
+  }
+  const drift={pts:{cards:{id:['1s7wnee'],p:[0,0,0]}}};
+  assert.deepEqual(precisePlaces(drift),drift);
+});
+
+test('each cross-source link is unique, scoped to its category and original position',()=>{
+  const seen=new Set();
+  for(const [id,[subcat,target,wx,wy]] of Object.entries(precision.links)){
+    assert.ok(!seen.has(target));
+    seen.add(target);
+    const pin={id,subcat,wx,wy,replacesPlaces:true,desc:'details',screenshotUrl:'picture'};
+    const [x,y,z]=precision.places[subcat][target];
+    assert.ok(Math.hypot(x-wx,y-wy)<16.01);
+    const fixed=preciseExtra(pin);
+    assert.deepEqual(fixed,{...pin,wx:x,wy:y,wz:z});
+    assert.deepEqual(preciseExtra(fixed),fixed);
+    for(const changed of [{subcat:'other'},{wx:wx+1},{replacesPlaces:false}]){
+      const other={...pin,...changed};
+      assert.equal(preciseExtra(other),other);
+    }
+  }
+});

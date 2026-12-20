@@ -92,7 +92,7 @@ function buildUpdaterScript({
     .map((p) => `'${escapePsSingleQuoted(p.replace(/\//g, '\\').toLowerCase())}'`)
     .join(', ');
 
-  return `$ErrorActionPreference = 'Continue'
+  return `$ErrorActionPreference = 'Stop'
 $serverPid = ${Number(serverPid) || 0}
 $stageDir = '${safeStage}'
 $targetDir = '${safeTarget}'
@@ -129,7 +129,18 @@ Get-Process -Name 'LootGoblinTracker' -ErrorAction SilentlyContinue | ForEach-Ob
 }
 Start-Sleep -Milliseconds 450
 
-$files = Get-ChildItem -LiteralPath $stageDir -Recurse -File
+# Keep the latest server-side marks and learned pickup coordinates outside the package.
+foreach ($rel in $preserved) {
+  $source = Join-Path $targetDir $rel
+  if (Test-Path -LiteralPath $source -PathType Leaf) {
+    $backup = "$source.before-update"
+    Copy-Item -LiteralPath $source -Destination "$backup.tmp" -Force -ErrorAction Stop
+    Move-Item -LiteralPath "$backup.tmp" -Destination $backup -Force -ErrorAction Stop
+  }
+}
+
+$files = @(Get-ChildItem -LiteralPath $stageDir -Recurse -File -ErrorAction Stop)
+if (!$files.Count) { throw 'Empty update package' }
 Write-Log "Applying $($files.Count) files from $stageDir"
 
 foreach ($f in $files) {
@@ -151,12 +162,13 @@ foreach ($f in $files) {
   $copied = $false
   for ($attempt = 1; $attempt -le 12; $attempt++) {
     try {
-      Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+      Copy-Item -LiteralPath $f.FullName -Destination $dest -Force -ErrorAction Stop
       $copied = $true
       break
     } catch {
       if ($attempt -eq 12) {
-        Write-Log "ERROR copying $rel : $($_.Exception.Message)"
+        Write-Log "ERROR copying $rel : $($_.Exception.Message). Update stopped. Staging retained at $stageDir"
+        throw
       } else {
         Start-Sleep -Milliseconds 500
       }

@@ -38,6 +38,26 @@ test('Map, overlay and silent scanner agree on verified crate coordinates', asyn
   }
 });
 
+test('Companion and Native agree on the measured cash, linked pins and unrounded card', async () => {
+  const get=async path=>(await (await fetch(baseUrl+path)).json());
+  const points=await get('/api/map/extra_pois.json');
+  const {pins}=await get('/api/overlay/pins?full=1');
+  const byId=new Map(pins.map(p=>[p.id,p]));
+  const {links}=require('../place_precision.json');
+  const checked=points.filter(p=>p.id==='hidden-package-451' || Object.hasOwn(links,p.id));
+  assert.ok(checked.length>500);
+  for(const p of checked){
+    const pin=byId.get(p.id);
+    assert.ok(pin,p.id);
+    assert.deepEqual([pin.wx,pin.wy,pin.wz],[p.wx,p.wy,p.wz],p.id);
+  }
+  const cards=(await get('/api/map/places.json')).pts.cards;
+  const id='1s7wnee';
+  const i=cards.id.indexOf(id);
+  const pin=byId.get(id);
+  assert.deepEqual([pin.wx,pin.wy,pin.wz],cards.p.slice(i*3,i*3+3));
+});
+
 for (const path of [
   '/api/map/extra_pois.json',
   '/api/map/weapons.json',

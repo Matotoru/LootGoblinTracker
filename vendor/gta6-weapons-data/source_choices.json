@@ -7,7 +7,7 @@
   },
   "encounters": {
     "source": "fbritoferreira",
-    "locations": 1028,
+    "locations": 1034,
     "places": 497,
     "official": null
   },
@@ -31,7 +31,7 @@
   },
   "safes": {
     "source": "fbritoferreira",
-    "locations": 334,
+    "locations": 335,
     "places": 373,
     "official": 138
   },
@@ -164,13 +164,13 @@
   },
   "meteorites": {
     "source": "save-garage",
-    "locations": 327,
+    "locations": 328,
     "places": 305,
     "official": 300
   },
   "flamingos": {
     "source": "save-garage",
-    "locations": 125,
+    "locations": 132,
     "places": 125,
     "official": 124
   },
@@ -201,7 +201,7 @@
   },
   "scoops": {
     "source": "save-garage",
-    "locations": 385,
+    "locations": 392,
     "places": 309,
     "official": 189
   },

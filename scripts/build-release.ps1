@@ -46,7 +46,7 @@ function Copy-DirRecursive {
         $parts = $relFromBase -split '[\\/]'
         $skip = $false
         foreach ($p in $parts) {
-            if ($ExcludeNames -contains $p -or $p -match '^(manual|live-action)-progress\.json') { $skip = $true; break }
+            if ($ExcludeNames -contains $p -or $p -match '\.before-update(\.tmp)?$' -or $p -match '^(manual|live-action)-progress\.json') { $skip = $true; break }
         }
         if ($skip) { return }
         $dst = Join-Path (Join-Path $stageDir $RelPath) $relFromBase
@@ -116,6 +116,8 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 4. Переключатель «Компаньон / Нативный» в шапке включает синхронизированный 3D-оверлей прямо поверх игровой карты
    (Direct2D/DirectComposition: те же 111 значков, кластеры с цифрами, карточка при наведении, клавиши [F7] GPS,
    [F8] отметить найденным, [N] выдвижная панель фильтров слева, опциональные блипы на миникарте) и живые уведомления.
+   Клавиши можно изменить в настройках Native. Чтобы сохранить пресет фильтров, выберите категории и нажмите «+».
+   Часть координат, особенно в зданиях, остаётся приблизительной.
 5. На шаге «Прогресс» включите синхронизацию с игрой. Запустите игру и загрузите сюжет.
    Если сохранение зашифровано, нажмите «Подключить сохранения» в настройках трекера на игровом ПК.
 6. Для полного удаления закройте игру и нажмите «Удалить плагин» (Setup → Плагин) или запустите Uninstall-Tracker.bat —
@@ -232,6 +234,7 @@ foreach ($required in @(
     'dashboard\lib\leaflet-1.9.4\LICENSE', 'dashboard\lib\qrcode-generator-1.4.4\qrcode.js',
     'dashboard\lib\qrcode-generator-1.4.4\LICENSE', 'dashboard\overlay-atlas.png', 'dashboard\pin_aliases.js',
     'server\node_modules\ws\index.js', 'server\manual_progress.js', 'server\verified_containers.json', 'server\map_coordinates.json',
+    'server\place_positions.js', 'server\place_precision.json',
     'runtime\python\vcruntime140.dll', 'runtime\python\vcruntime140_1.dll'
 )) {
     if (!(Test-Path -LiteralPath (Join-Path $stageDir $required) -PathType Leaf)) {
@@ -239,6 +242,7 @@ foreach ($required in @(
     }
 }
 $privateFiles = Get-ChildItem -LiteralPath $stageDir -Recurse -File -Force | Where-Object {
+    $_.Name -match '\.before-update(\.tmp)?$' -or
     $_.Name -match '^(manual|live-action)-progress\.json' -or
     $_.Name -match '^(keys\.json|credentials\.json|\.env(\..*)?|.*\.(key|pem|sav|asav|jsav|pyc))$'
 }

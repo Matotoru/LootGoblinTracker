@@ -809,17 +809,6 @@
     "kitHash": "cfe4614a"
   },
   {
-    "id": "weapon-spawn-074",
-    "name": "Hobo Shotgun (for sale)",
-    "type": "Weapon pickup",
-    "isUnique": false,
-    "description": "A unique weapon you can buy from this store.",
-    "region": "",
-    "screenshotUrl": "",
-    "wx": -1108,
-    "wy": 1325
-  },
-  {
     "id": "weapon-spawn-075",
     "name": "Kingpin Heathen",
     "type": "Unique Weapon",
@@ -2342,17 +2331,6 @@
     "screenshotUrl": "",
     "wx": -2420,
     "wy": 1185
-  },
-  {
-    "id": "weapon-spawn-130",
-    "name": "San4San KZ-59 Assault Rifle",
-    "type": "Weapon pickup",
-    "isUnique": false,
-    "description": "In the room on the passenger side of the target car.",
-    "region": "",
-    "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-weapon-spawn-130.webp",
-    "wx": -1260,
-    "wy": 1213
   },
   {
     "id": "weapon-spawn-127",

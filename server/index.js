@@ -57,7 +57,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.6.1';
+const APP_VERSION = '1.6.2';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -292,6 +292,20 @@ function createServer(options = {}) {
     'all',
     'off',
   ]);
+  const defaultKeys = {"gpsKey":118,"markKey":119,"menuKey":78,"delayLessKey":219,"delayMoreKey":221};
+  const keyOptions = [0, ...Array.from({length:12}, (_,i)=>112+i),
+    ...Array.from({length:26}, (_,i)=>65+i), ...Array.from({length:10}, (_,i)=>48+i), 219, 221];
+  function nativeKeys(src) {
+    const keys = {};
+    const used = new Set();
+    for (const [name, fallback] of Object.entries(defaultKeys)) {
+      const code = Object.hasOwn(src,name) ? src[name] : fallback;
+      if (!keyOptions.includes(code) || (code && used.has(code))) return null;
+      used.add(code);
+      keys[name] = code;
+    }
+    return keys;
+  }
   function normalizeOverlayConfig(raw = {}) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const clamp = (v, min, max, def) => {
@@ -303,9 +317,10 @@ function createServer(options = {}) {
     const rawDelay = Number(src.syncDelayMs);
     const syncDelayMs = !Number.isFinite(rawDelay) || rawDelay < 0 ? -1 : Math.max(0, Math.min(150, Math.round(rawDelay)));
     const activeCategories = Array.isArray(src.activeCategories)
-      ? Array.from(new Set(src.activeCategories.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean))).slice(0, 200)
+      ? Array.from(new Set(src.activeCategories.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean))).slice(0, 512)
       : DEFAULT_OVERLAY_CONFIG.activeCategories;
     return {
+      ...(nativeKeys(src) || defaultKeys),
       preset: VALID_OVERLAY_PRESETS.has(src.preset) ? src.preset : DEFAULT_OVERLAY_CONFIG.preset,
       hideFound: typeof src.hideFound === 'boolean' ? src.hideFound : DEFAULT_OVERLAY_CONFIG.hideFound,
       showCheckmarks: typeof src.showCheckmarks === 'boolean' ? src.showCheckmarks : DEFAULT_OVERLAY_CONFIG.showCheckmarks,
@@ -333,6 +348,38 @@ function createServer(options = {}) {
     ...(bootCfg.overlayConfig || {}),
     minimapBlips: false,
   });
+  // Only the active desktop profile supplies the drawer. Do not copy the
+  // whole library into game settings or broadcast it to other clients.
+  let filterLibrary = [];
+  let filterIndex = -1;
+  function drawerConfig() {
+    return {...overlayConfig,filterCount:filterLibrary.length,filterName:filterLibrary[filterIndex]?.name || ''};
+  }
+  function matchingPreset(rows, config, preferredName) {
+    if (!config.syncFilters || config.preset === 'off') return -1;
+    const active = new Set(config.activeCategories);
+    const matches = row => row.hideFound === config.hideFound &&
+      row.activeCategories.length === active.size && row.activeCategories.every(key => active.has(key));
+    const preferred = rows.findIndex(row => row.name === preferredName && matches(row));
+    return preferred >= 0 ? preferred : rows.findIndex(matches);
+  }
+  function updateFilterLibrary(rows) {
+    if (!Array.isArray(rows) || rows.length>64) throw Error('Invalid preset list');
+    const names = new Set();
+    const next = rows.map(row=>{
+      if (typeof row?.name!=='string' || !row.name.trim() || row.name.length>40 ||
+          /[\x00-\x1f]/.test(row.name) || names.has(row.name.toLowerCase()) ||
+          typeof row.hideFound!=='boolean' || !Array.isArray(row.activeCategories) ||
+          row.activeCategories.length>512 || row.activeCategories.some(k=>typeof k!=='string' || !k || k.length>160)) {
+        throw Error('Invalid filter preset');
+      }
+      names.add(row.name.toLowerCase());
+      return {name:row.name,hideFound:row.hideFound,activeCategories:normalizeOverlayConfig(row).activeCategories};
+    });
+    filterIndex = matchingPreset(next, overlayConfig, filterLibrary[filterIndex]?.name);
+    filterLibrary=next;
+    broadcast({type:'overlay_config',config:drawerConfig(),ts:Date.now()});
+  }
   let gameMapOpen = false;
   let nativeBlipsActive = 0;
   let lastNativeBlipSyncKey = '';
@@ -683,7 +730,9 @@ function createServer(options = {}) {
     const chunk = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
     for (const client of sseClients) {
       try {
-        client.write(chunk);
+        if (eventName==='overlay_config' && !isLoopback(client.socket?.remoteAddress)) {
+          client.write('event: overlay_config\ndata: '+JSON.stringify({...payload,config:overlayConfig})+'\n\n');
+        } else client.write(chunk);
       } catch {
         sseClients.delete(client);
       }
@@ -697,7 +746,8 @@ function createServer(options = {}) {
         if (payload.type === 'overlay_manual_toggle' && !localSockets.has(client)) continue;
         if (client.readyState === WebSocket.OPEN) {
           try {
-            client.send(encoded);
+            client.send(payload.type==='overlay_config' && !localSockets.has(client)
+              ? JSON.stringify({...payload,config:overlayConfig}) : encoded);
           } catch {
             // ignore closing client
           }
@@ -750,7 +800,7 @@ function createServer(options = {}) {
     const addedOrUpdated = [];
 
     for (const raw of itemsArray) {
-      if (!raw || typeof raw !== 'object') continue;
+      if (!raw || typeof raw !== 'object' || raw.category === 'encounters' || raw.source === 'random_event') continue;
       const normalizedHash =
         dataCatalog.normalizeHash(raw.item_hash || raw.hash || raw.key_hash || raw.id) ||
         (typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim().toLowerCase() : null);
@@ -783,7 +833,7 @@ function createServer(options = {}) {
 
       const isNew = !existing;
       progressByHash.set(normalizedHash, entry);
-      if (isNew || raw.forceBroadcast || entry.source === 'collectible_pickup') {
+      if (isNew || existing.collected !== entry.collected || raw.forceBroadcast || entry.source === 'collectible_pickup') {
         addedOrUpdated.push(entry);
       }
     }
@@ -792,7 +842,7 @@ function createServer(options = {}) {
     if (addedOrUpdated.length > 0 && defaultSource !== 'save_parser') {
       if (meta.localPlugin) {
         let changed = false;
-        for (const entry of addedOrUpdated) if (observePickup(entry)) changed = true;
+        for (const entry of addedOrUpdated) if (entry.collected && observePickup(entry)) changed = true;
         if (changed) {
           try {
             fs.writeFileSync(observationPath+'.tmp',JSON.stringify(Object.fromEntries(observations)));
@@ -828,7 +878,7 @@ function createServer(options = {}) {
       };
       broadcast(event);
       if (!meta.silentNotification) {
-        const notifEvents = notificationEngine.evaluateNewItems(addedOrUpdated, { source: defaultSource });
+        const notifEvents = notificationEngine.evaluateNewItems(addedOrUpdated.filter(entry=>entry.collected), { source: defaultSource });
         for (const nev of notifEvents) broadcast(nev);
       }
       if (overlayMode === 'native' && overlayConfig.minimapBlips === true) {
@@ -909,10 +959,9 @@ function createServer(options = {}) {
     return true;
   }
 
-  function matchesOverlayFilters(cat, cfg = overlayConfig) {
-    if (cfg.preset === 'off') return false;
-    if (cfg.syncFilters && Array.isArray(cfg.activeCategories)) {
-      const activeSet = new Set(cfg.activeCategories);
+  function matchesOverlayFilters(cat, preset, activeSet) {
+    if (preset === 'off') return false;
+    if (activeSet) {
       if (activeSet.has(cat)) return true;
       if (cat.startsWith('cardset:') && activeSet.has('cards')) return true;
       if (cat === 'treasures' && activeSet.has('kenton')) return true;
@@ -921,7 +970,7 @@ function createServer(options = {}) {
       if (cat === 'gang-operations' && activeSet.has('gangs')) return true;
       return false;
     }
-    return matchesOverlayPreset(cat, cfg.preset);
+    return matchesOverlayPreset(cat, preset);
   }
 
   function buildOverlayPinsList({
@@ -952,8 +1001,10 @@ function createServer(options = {}) {
     const corrections = manual.current(saveWatcher.slotId);
     const pinsList = getOverlayPinsCatalog();
     const out = [];
+    const activeSet = !isFull && syncFilters && Array.isArray(activeCategories) ? new Set(activeCategories) : null;
     for (const m of pinsList) {
       const cat = String(m.c || '').toLowerCase();
+      if (!isFull && !matchesOverlayFilters(activeSet && m.filterKey ? m.filterKey : cat, preset, activeSet)) continue;
       const gh = normHex8(m.gh || '');
       const mh = normHex8(m.id || '');
       const rawIdLower = m.id ? String(m.id).trim().toLowerCase() : '';
@@ -965,7 +1016,6 @@ function createServer(options = {}) {
         (muralsDone && cat === 'murals')
       ));
       if (!isFull && hideFound && found) continue;
-      if (!isFull && !matchesOverlayFilters(cat, { preset, syncFilters, activeCategories })) continue;
       if (isFull) {
         out.push({
           id: m.id,
@@ -974,6 +1024,7 @@ function createServer(options = {}) {
           wy: m.wy,
           wz: Number.isFinite(m.wz) ? m.wz : 12,
           c: cat,
+          ...(m.filterKey ? {filterKey:m.filterKey} : {}),
           ic: classifyOverlayIconKey(cat),
           catId: cat,
           gameHash: m.gh || '',
@@ -1026,19 +1077,18 @@ function createServer(options = {}) {
       }
     }
     const candidates = Array.from(dedupMap.values());
-    candidates.sort((a, b) => {
-      const da = Math.hypot(a.x - px, a.y - py) + (prioritizeCore && isBulkCrate(a.c) ? 8000 : 0);
-      const db = Math.hypot(b.x - px, b.y - py) + (prioritizeCore && isBulkCrate(b.c) ? 8000 : 0);
-      return da - db;
-    });
+    for (const p of candidates) {
+      p.distance = Math.hypot(p.x - px, p.y - py) + (prioritizeCore && isBulkCrate(p.c) ? 8000 : 0);
+    }
+    candidates.sort((a,b) => a.distance - b.distance);
 
     const blips = candidates.slice(0, limit).map((p) => [p.x, p.y, classifyOverlayKind(p.c)]);
     const key = `${scale.toFixed(2)}:${blips.map((b) => `${b[0]},${b[1]},${b[2]}`).join(';')}`;
-    if (!force && key === lastNativeBlipSyncKey) {
-      return;
-    }
-    lastNativeBlipSyncKey = key;
+    // The movement threshold measures distance since the last calculation,
+    // even when the nearest pins have not changed and no packet is needed.
     lastNativeBlipSyncPos = { x: px, y: py };
+    if (!force && key === lastNativeBlipSyncKey) return;
+    lastNativeBlipSyncKey = key;
     await sendCommandToPlugin({
       cmd: 'set_overlay_blips',
       scale: Number(scale.toFixed(2)),
@@ -2159,7 +2209,8 @@ function createServer(options = {}) {
         mode: overlayMode,
         mapOpen: gameMapOpen,
         nativeBlipsActive,
-        config: overlayConfig,
+        config: remote ? overlayConfig : drawerConfig(),
+        keyboard: {defaults:defaultKeys, options:keyOptions},
         notifications: notificationEngine.getConfig(),
       });
       return;
@@ -2187,16 +2238,41 @@ function createServer(options = {}) {
     if (req.method === 'POST' && pathname === '/api/overlay/config') {
       try {
         const body = await readJsonBody(req);
-        const nextConfig = normalizeOverlayConfig({ ...overlayConfig, ...(body || {}) });
+        if (Object.hasOwn(body,'profile') && body.profile !== manual.profile) {
+          return sendJson(res,409,{ok:false,error:'Profile changed'});
+        }
+        if (Object.hasOwn(body,'filterLibrary')) {
+          if (body.profile!==manual.profile) return sendJson(res,409,{ok:false,error:'Profile changed'});
+          updateFilterLibrary(body.filterLibrary);
+          return sendJson(res,200,{ok:true,config:drawerConfig()});
+        }
+        let nextIndex=filterIndex;
+        let patch=body;
+        if (Object.hasOwn(body,'presetStep')) {
+          if (![1,-1].includes(body.presetStep)) return sendJson(res,400,{ok:false,error:'Invalid direction'});
+          const count=filterLibrary.length;
+          if (!count) return sendJson(res,409,{ok:false,error:'No presets'});
+          nextIndex=filterIndex<0 ? (body.presetStep===1 ? 0 : count-1) :
+            (filterIndex+body.presetStep+count)%count;
+          patch={...filterLibrary[nextIndex],preset:'all',syncFilters:true};
+        }
+        const merged = { ...overlayConfig, ...patch };
+        if (!nativeKeys(merged)) return sendJson(res,400,{ok:false,error:'Invalid or duplicate key'});
+        const nextConfig = normalizeOverlayConfig(merged);
+        if (nextConfig.syncFilters && body.activeCategories && nextConfig.preset==='off') nextConfig.preset='all';
+        if (!Object.hasOwn(body,'presetStep')) {
+          nextIndex = matchingPreset(filterLibrary, nextConfig, body.filterName || filterLibrary[filterIndex]?.name);
+        }
         try {
           saveConfig({ overlayConfig:nextConfig }, options.configPath);
         } catch {
           return sendJson(res,500,{ok:false,error:'Could not save overlay settings'});
         }
+        filterIndex=nextIndex;
         overlayConfig = nextConfig;
-        broadcast({ type: 'overlay_config', config: overlayConfig, ts: Date.now() });
+        broadcast({ type: 'overlay_config', config: drawerConfig(), ts: Date.now() });
         void syncNativeInGameBlips(false);
-        sendJson(res, 200, { ok: true, config: overlayConfig });
+        sendJson(res, 200, { ok: true, config: drawerConfig() });
       } catch (err) {
         sendJson(res, 400, { ok: false, error: err && err.message ? err.message : 'Invalid overlay config' });
       }
@@ -2228,6 +2304,7 @@ function createServer(options = {}) {
         const context = pathname.endsWith('/manual');
         if (!body || typeof body !== 'object') return sendJson(res,400,{error:'Invalid request'});
         await loadExtendedCatalog();
+        const previousProfile=manual.profile;
         const profile = body.profile ?? manual.profile;
         const slot = saveWatcher.slotId;
         if (!manual.validProfile(profile)) return sendJson(res, 400, {error:'Invalid profile'});
@@ -2278,6 +2355,16 @@ function createServer(options = {}) {
         broadcastSse('overlay_pins_refresh', {ts:Date.now()});
         if (overlayMode === 'native') void syncNativeInGameBlips(false);
         if (context) {
+          if (previousProfile!==profile) {
+            if (filterIndex>=0) {
+              const resetConfig=normalizeOverlayConfig({...overlayConfig,preset:'collectibles',
+                syncFilters:false,activeCategories:[],hideFound:false});
+              saveConfig({overlayConfig:resetConfig},options.configPath);
+              overlayConfig=resetConfig;
+              void syncNativeInGameBlips(false);
+            }
+            updateFilterLibrary([]);
+          }
           sendJson(res,200,{ok:true,profile,slot,marks:manual.current(slot)});
         } else {
           sendJson(res,200,result);
@@ -2300,7 +2387,7 @@ function createServer(options = {}) {
           mode: overlayMode,
           mapOpen: gameMapOpen,
           nativeBlipsActive,
-          config: overlayConfig,
+          config: remote ? overlayConfig : drawerConfig(),
           notifications: notificationEngine.getConfig(),
           waypoint: activeWaypoint || null,
           telemetry: lastTelemetry ? { x: lastTelemetry.x, y: lastTelemetry.y, mapOpen: gameMapOpen } : null,

@@ -26,6 +26,7 @@ struct OverlayPin {
     std::string id;
     std::string gameHash;
     std::string cat;
+    std::string filterKey;
     std::string iconKey;
     std::wstring nameW;
     std::wstring catW;
@@ -72,9 +73,16 @@ struct OverlayState {
     int totalInFilter = 0;
     int effectiveSyncMs = 40;
     std::string preset = "collectibles";
+    std::wstring filterName;
+    bool hasFilters = false;
     bool hideFound = false;
     bool showCheckmarks = true;
     bool clusterEnabled = true;
+    int gpsKey = 118;
+    int markKey = 119;
+    int menuKey = 78;
+    int delayLessKey = 219;
+    int delayMoreKey = 221;
     int syncDelayMs = -1;
     bool minimapBlips = false;
     bool showMinimapIcons = true;
@@ -134,6 +142,7 @@ inline bool MatchesOverlayFilters(const OverlayPin& pin, const OverlayState& st)
     if (st.preset == "off") return false;
     if (st.hideFound && pin.found) return false;
     if (st.syncFilters) {
+        if (!pin.filterKey.empty()) return st.activeCategories.count(pin.filterKey) != 0;
         if (st.activeCategories.find(pin.cat) != st.activeCategories.end()) return true;
         if (pin.cat.rfind("cardset:", 0) == 0 && st.activeCategories.find("cards") != st.activeCategories.end()) return true;
         if (pin.cat == "treasures" && st.activeCategories.find("kenton") != st.activeCategories.end()) return true;

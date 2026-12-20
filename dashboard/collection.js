@@ -109,13 +109,19 @@
     return placeId;
   }
 
-  function groupsFor(catalog) {
+  // Omit the key for the complete catalog. The deck only needs progress rows.
+  function groupsFor(catalog, detailKey) {
     const groups = new Map(definitions.map(([key, ru, en, icon]) => [key, {key,ru,en,icon,items:[]}]));
     const seen = new Set();
     function add(key, item) {
       const id = key + ':' + item.hash;
       if (seen.has(id)) return;
       const group = groups.get(key);
+      if (detailKey !== undefined && key !== detailKey) {
+        group.items.push(item);
+        seen.add(id);
+        return;
+      }
       const details = catalog.collectionDetails?.[key];
       const learned = ['style','scans','wyman'].includes(key) ? null : catalog.pickupPlaces?.[item.hash];
       const site = learned && details?.places?.[learned] && !claimedPlace(details,learned) && details.places[learned];
@@ -160,6 +166,7 @@
       add(key,row);
     }
     for (const group of groups.values()) {
+      if (detailKey !== undefined && group.key !== detailKey) continue;
       const places = catalog.collectionDetails?.[group.key]?.places || {};
       const linked = new Map();
       for (const item of group.items) {
@@ -198,7 +205,7 @@
     return b;
   }
 
-  function mount({catalog, done, local, navigate, resume, progress}) {
+  function mount({catalog, done, local, navigate, resume, progress, standalone}) {
     const root = document.getElementById('gallery');
     const app = document.getElementById('app');
     const map = document.getElementById('screen-map');
@@ -222,7 +229,12 @@
       gallery.setAttribute('aria-pressed',String(open));
       map.setAttribute('aria-pressed',String(!open));
       if (open) render();
-      else resume();
+      else {
+        root.onwheel = null;
+        refreshContent = lastProgress = null;
+        root.replaceChildren();
+        resume();
+      }
     }
     map.onclick = () => switchPage(false);
     gallery.disabled = false;
@@ -284,7 +296,7 @@
       root.replaceChildren();
       lastProgress = progress();
       // Keep unresolved save keys available to the tracker, outside the album.
-      const groups = groupsFor(catalog()).filter(g=>g.key!=='unknown');
+      const groups = groupsFor(catalog(), active).filter(g=>g.key!=='unknown');
       const group = groups.find(g=>g.key === active);
       if (group) details(group);
       else deck(groups);
@@ -307,7 +319,7 @@
         next.disabled = position >= groups.length-1;
       }
       groups.forEach((g,i)=>{
-        const card = button('album-cover','',()=>{position=i; active=g.key; showPlaces=g.places.length > g.items.filter(r=>r.entry).length; render();});
+        const card = button('album-cover','',()=>{position=i; active=g.key; showPlaces=null; render();});
         card.dataset.group = g.key;
         card.onfocus = ()=>select(i);
         card.onmouseenter = ()=>{if (performance.now() >= wheelUntil) select(i,false,false);};
@@ -338,6 +350,7 @@
     }
 
     function details(group) {
+      if (showPlaces === null) showPlaces = group.places.length > group.items.filter(r=>r.entry).length;
       const back = button('album-back', '‹  '+ t('Коллекция','Collection'), home);
       const header = element('div','album-title');
       header.append(back,element('span','',' /  '+label(group)));
@@ -441,7 +454,7 @@
       search.oninput=()=>{query=search.value;focusHash='';draw();};
       function go(row,pin) {
         if (!pin || !Number.isFinite(pin.wx) || !Number.isFinite(pin.wy)) return;
-        switchPage(false);
+        if (!standalone) switchPage(false);
         navigate(pin.albumPin ? {...pin,catName:label(group)} : pin,row.name);
       }
       let selected, current=[];

@@ -10,7 +10,9 @@ const verifiedContainers = new Map(Object.entries(require('./verified_containers
 // Box pairs are mutual nearest neighbours within 20 m with a separation
 // margin of max(3 m, 50%); egg pairs were reviewed by name and location.
 const {coordinates} = require('./coordinate_feed');
+const {precisePlaces, preciseExtra, includeSurveyedCards} = require('./place_positions');
 function withScoopCoordinates(places, includePhotos = false) {
+  places = precisePlaces(places);
   const bucket = places?.pts?.scoops;
   if (!Array.isArray(bucket?.id) || !Array.isArray(bucket.p)) return places;
   const id = [...bucket.id], p = [...bucket.p];
@@ -50,7 +52,7 @@ function mapExtras(points) {
   // Keep the source snapshot intact for subsequent updates and rollbacks.
   // Reserve the exact placement before proximity matching any new pins.
   const cards = new Map();
-  const result = withVerifiedContainers(points).filter(pin => {
+  const result = includeSurveyedCards(withVerifiedContainers(points)).map(preciseExtra).filter(pin => {
     const id = canonical(pin?.id);
     if (id === pin?.id) return true;
     if (!cards.has(id)) cards.set(id,[]);
@@ -116,7 +118,7 @@ function withVerifiedContainers(points) {
   if (!Array.isArray(points)) return [];
   return points.map(pin => {
     const position = pin?.subcat === 'yellow-loot-boxes' && verifiedContainers.get(pin.id);
-    if (position) return {...pin, ...position};
+    if (position && Math.hypot(pin.wx-position.wx,pin.wy-position.wy)<=27) return {...pin, ...position};
     const table = pin?.subcat === 'yellow-loot-boxes' ? coordinates.boxes :
       pin?.subcat === 'easter-eggs' ? coordinates.eggs : null;
     if (!table || !Object.hasOwn(table,pin.id)) return pin;
@@ -192,7 +194,7 @@ function loadLiveActionPins(options = {}) {
   }
 
   const placesData = options.placesData || withScoopCoordinates(readJsonSafe(options.placesPath || DEFAULT_PLACES_PATH));
-  const extraPoisData = options.extraPoisData ? withVerifiedContainers(options.extraPoisData) : mapExtras(readJsonSafe(options.extrasPath || DEFAULT_EXTRAS_PATH));
+  const extraPoisData = options.extraPoisData ? withVerifiedContainers(options.extraPoisData).map(preciseExtra) : mapExtras(readJsonSafe(options.extrasPath || DEFAULT_EXTRAS_PATH));
   const detailsData = options.detailsData || readJsonSafe(options.detailsPath || DEFAULT_DETAILS_PATH);
 
   const replacedByExtras = new Set(['standouts', 'jewelry']);
@@ -408,7 +410,7 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
     }
   }
   const resolvePinWz = (id, wx, wy, explicitZ) => {
-    if (Number.isFinite(explicitZ)) return Math.round(explicitZ * 10) / 10;
+    if (Number.isFinite(explicitZ)) return explicitZ;
     if (id && placeZById.has(String(id))) return Math.round(placeZById.get(String(id)) * 10) / 10;
     if (Number.isFinite(wx) && Number.isFinite(wy) && placeZGrid.size > 0) {
       const cx = Math.floor(wx / Z_CELL);
@@ -580,6 +582,7 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
       wy: Number(ep.wy),
       wz: resolvePinWz(id, Number(ep.wx), Number(ep.wy), eExplicitZ),
       c: subcat,
+      ...(subcat==='standouts' ? {filterKey:gh ? 'standout:'+String(ep.vehicleClass || 'Other Standouts').toLowerCase() : 'unassigned-vehicle-pins'} : {}),
       gh,
     });
   }

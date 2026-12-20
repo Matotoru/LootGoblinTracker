@@ -118,6 +118,14 @@ test('album keeps place guides separate from save IDs and never reuses approxima
   const collectibles = require('../catalog').loadDataCatalog().catalog.collectibles.map(
     x=>({hash:x.key_hash,sub:x.category,cardSet:x.cardSet,name:x.name}));
   const groups = groupsFor({vehicles:[], weapons:[], collectibles, collectionDetails});
+  const data = {vehicles:[], weapons:[], collectibles, collectionDetails};
+  const deck = groupsFor(data, '');
+  const ids = list => list.map(group => [group.key, group.items.map(row => row.hash)]);
+  assert.deepEqual(ids(deck), ids(groups));
+  for (const group of groups) {
+    const selected = groupsFor(data, group.key).find(g=>g.key===group.key);
+    assert.deepEqual(selected, group);
+  }
   const cards = groups.find(g=>g.key==='cards');
   assert.equal(cards.items.length,480);
   assert.equal(new Set(cards.items.map(r=>r.image)).size,480);

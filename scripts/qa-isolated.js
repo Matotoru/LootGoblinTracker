@@ -46,6 +46,11 @@ async function run() {
         res.end('ok');
         return;
       }
+      if ((url === '/qa-slot-a' || url === '/qa-slot-b') && req.method === 'POST') {
+        server.saveWatcher.resetSlot(url.slice(1));
+        res.end('ok');
+        return;
+      }
       if (url === '/qa-disconnect' && req.method === 'POST') {
         for (const ws of server.wss.clients) ws.terminate();
         res.end('ok');

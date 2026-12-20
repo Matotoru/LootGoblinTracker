@@ -35,6 +35,23 @@ async function fixture(t, extra = {}) {
     socket:role=>new WebSocket('ws://127.0.0.1:'+info.wsPort+'/?role='+role,{origin:base})};
 }
 
+test('Native keys allow swaps and disabling, reject collisions and survive restart', async t=>{
+  const f=await fixture(t);
+  const state=async()=> (await (await f.request('/api/overlay/state')).json());
+  const {keyboard,config}=await state();
+  assert.equal(config.gpsKey,118);
+  for (const gpsKey of [119,999,null,'117',-2,78.5])
+    assert.equal((await f.request('/api/overlay/config',{gpsKey})).status,400);
+  assert.equal((await state()).config.gpsKey,118);
+  const keys={gpsKey:119,markKey:118,menuKey:77,delayLessKey:0,delayMoreKey:0};
+  await f.post('config',keys);
+  await f.post('config',{hideFound:true});
+  await f.restart();
+  const saved=(await state()).config;
+  for (const [name,value] of Object.entries(keys)) assert.equal(saved[name],value);
+  assert.equal((await f.post('config',keyboard.defaults)).config.gpsKey,118);
+});
+
 test('Native manual corrections survive restart and respect profiles, slots, shared pins and reset', async t=>{
   const f=await fixture(t);
   const id='yellow-loot-box-221';
@@ -118,6 +135,21 @@ test('Invalid manual data cannot be silently replaced', async t=>{
   await f.restart();
   assert.equal((await f.request('/api/overlay/pin-toggle',{id:'yellow-loot-box-221',found:true})).status,500);
   assert.equal(fs.readFileSync(file,'utf8'),'{broken');
+});
+
+test('Native cached pins reflect both directions of live status changes', async t=>{
+  const f=await fixture(t);
+  const id='yellow-loot-box-221';
+  const flag=async()=> (await f.pins()).find(pin=>pin.id===id).f;
+  assert.equal(await flag(),0);
+  const socket=require('node:dgram').createSocket('udp4');
+  t.after(()=>socket.close());
+  for (const collected of [true,false,true]) {
+    const packet=JSON.stringify({type:'progress_update',category:'collectibles',id,collected});
+    await new Promise((resolve,reject)=>socket.send(packet,f.udpPort,'127.0.0.1',err=>err?reject(err):resolve()));
+    for(let i=0;i<20 && await flag()!==Number(collected);i++) await new Promise(resolve=>setTimeout(resolve,25));
+    assert.equal(await flag(),Number(collected));
+  }
 });
 
 async function sendBox(f) {
@@ -207,4 +239,81 @@ test('The beta follows beta.7 and remains upgradeable to stable',()=>{
   assert.equal(info.shouldAutoOpen,true);
   assert.equal(info.currentRelease.version,currentVersion);
   assert.ok(info.currentRelease.highlightsRu.length && info.currentRelease.highlightsEn.length);
+});
+
+test('Native cycles profile presets in both directions, including empty filters and Off',async t=>{
+  const f=await fixture(t);
+  const items=[
+    {name:'Только Scoop',activeCategories:['scoops'],hideFound:true},
+    {name:'Empty',activeCategories:[],hideFound:false}
+  ];
+  await f.post('config',{preset:'off'});
+  await f.post('config',{filterLibrary:items,profile:'default'});
+  const step=async n=>(await f.post('config',{presetStep:n})).config;
+  const first=await step(1);
+  assert.equal(first.filterName,'Только Scoop');
+  assert.equal(first.syncFilters,true);
+  assert.equal(first.hideFound,true);
+  assert.notEqual(first.preset,'off');
+  const get=async()=> (await (await f.request('/api/overlay/pins')).json()).pins;
+  const shown=await get();
+  assert.ok(shown.length && shown.every(p=>p.c==='scoops'));
+  assert.equal((await step(-1)).filterName,'Empty');
+  assert.deepEqual(await get(),[]);
+  assert.equal((await step(1)).filterName,'Только Scoop');
+  await f.post('manual',{profile:'second',slot:null});
+  assert.equal((await f.request('/api/overlay/config',{presetStep:1})).status,409);
+  assert.equal((await f.request('/api/overlay/config',{filterLibrary:items,profile:'default'})).status,409);
+});
+
+test('Sync Filters keeps the named selection and cycle position across order changes', async t=>{
+  const f=await fixture(t);
+  const items=[
+    {name:'A',activeCategories:['scoops'],hideFound:false},
+    {name:'B',activeCategories:['watches','cards'],hideFound:true},
+    {name:'C',activeCategories:['cards','watches'],hideFound:true}
+  ];
+  await f.post('config',{profile:'default',filterLibrary:items});
+  const sync={profile:'default',syncFilters:true,activeCategories:['watches','cards'],hideFound:true,filterName:'C'};
+  assert.equal((await f.post('config',sync)).config.filterName,'C');
+  assert.equal((await f.post('config',{presetStep:1})).config.filterName,'A');
+  assert.equal((await f.post('config',{...sync,filterName:'B'})).config.filterName,'B');
+  assert.equal((await f.post('config',{hideFound:false})).config.filterName,'');
+  assert.equal((await f.post('config',{hideFound:true})).config.filterName,'B');
+  assert.equal((await f.post('config',{preset:'off'})).config.filterName,'');
+});
+
+test('Late dashboard filter sync cannot overwrite the next profile', async t=>{
+  const f=await fixture(t);
+  await f.post('manual',{profile:'second',slot:null});
+  const read=async()=> (await (await f.request('/api/overlay/state')).json()).config;
+  const before=await read();
+  const response=await f.request('/api/overlay/config',{profile:'default',syncFilters:true,activeCategories:['cards']});
+  assert.equal(response.status,409);
+  assert.deepEqual(await read(),before);
+});
+
+test('Invalid Native libraries do not replace saved presets',async t=>{
+  const f=await fixture(t);
+  const item={name:'Test',activeCategories:['watches'],hideFound:false};
+  await f.post('config',{profile:'default',filterLibrary:[item]});
+  for(const filterLibrary of [[{...item,name:''}],[{...item,activeCategories:'bad'}],[item,item],null]){
+    assert.equal((await f.request('/api/overlay/config',{filterLibrary,profile:'default'})).status,400);
+  }
+  assert.equal((await f.post('config',{presetStep:1})).config.filterName,'Test');
+});
+
+test('Sync filters can select an individual Standout class even after hiding all',async t=>{
+  const f=await fixture(t);
+  await f.post('manual',{profile:'default',slot:null});
+  const all=await f.pins();
+  const cars=all.filter(p=>p.c==='standouts');
+  const selected=cars.find(p=>p.filterKey?.startsWith('standout:'))?.filterKey;
+  assert.ok(selected);
+  const expected=cars.filter(p=>p.filterKey===selected);
+  assert.ok(expected.length && expected.length<cars.length);
+  await f.post('config',{preset:'off',syncFilters:false});
+  await f.post('config',{activeCategories:[selected],syncFilters:true,hideFound:false});
+  const result=await (await f.request('/api/overlay/pins')).json();
+  assert.deepEqual(result.pins.map(p=>[p.x,p.y]),expected.map(p=>[Math.round(p.wx),Math.round(p.wy)]));
 });

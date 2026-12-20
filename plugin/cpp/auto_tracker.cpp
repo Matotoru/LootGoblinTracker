@@ -43,6 +43,8 @@
 #  include <windows.h>
 #endif
 
+#include "minimap_visibility.h"
+
 namespace {
 
 using namespace lootgoblin;
@@ -137,6 +139,7 @@ bool g_detect_map_timer_init = false;
 std::atomic<bool> g_map_cam_supported{false};
 std::atomic<bool> g_map_cam_open{false};
 std::atomic<bool> g_map_cam_stop{false};
+MinimapVisibility g_minimap_visibility;
 std::atomic<bool> g_hud_hidden{false};
 std::atomic<float> g_player_wx{0.0f};
 std::atomic<float> g_player_wy{0.0f};
@@ -1123,7 +1126,8 @@ bool safe_query_bool_noarg_pod(const shvi_api* api, uint64_t native_hash, bool* 
     __try {
         api->native_init(native_hash);
         const uint64_t* r = api->native_call();
-        *out_val = (r && (r[0] & 0xFFULL) != 0ULL);
+        if (!r) return false;
+        *out_val = (r[0] & 0xFFULL) != 0ULL;
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         *out_val = false;
@@ -1141,9 +1145,13 @@ bool query_hud_hidden_state() {
         bool val = false;
         return safe_query_bool_noarg_pod(g_api, h, &val) && val;
     };
-    return check("IS_SCREEN_FADED_OUT") ||
+    bool gameplay = false;
+    const auto camera = shvi_engine_hash("IS_GAMEPLAY_CAM_RENDERING");
+    const bool valid = host_has_native(camera) && safe_query_bool_noarg_pod(g_api, camera, &gameplay);
+    const bool cinematic = check("IS_SCREEN_FADED_OUT") ||
            check("IS_CINEMATIC_CAM_RENDERING") ||
            check("IS_CINEMATIC_IDLE_CAM_RENDERING");
+    return g_minimap_visibility.hidden(cinematic, valid, gameplay);
 #else
     return false;
 #endif
@@ -1456,6 +1464,7 @@ void reset_plugin_state() {
     g_obj_sweep_nearby = 0;
     g_obj_sweep_unlooted = 0;
     g_obj_sweep_looted = 0;
+    g_minimap_visibility = {};
     g_hud_hidden.store(false, std::memory_order_release);
     g_detect_map_last_timer = 0;
     g_detect_map_last_advance_ms = 0;

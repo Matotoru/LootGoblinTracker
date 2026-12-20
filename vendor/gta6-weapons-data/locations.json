@@ -501,21 +501,6 @@
         "edition": "ultimate"
     },
     {
-        "id": "gang-compound-001",
-        "kind": "gang",
-        "x": 458.4,
-        "y": 569.2,
-        "name": "PTT Youngin$ Compound",
-        "type": "Gang compound",
-        "description": "The compound of one of Southside Vice City's loudest gangs. Raid it and get away to score special items and contraband. Part of the Ultimate Edition.",
-        "screenshot": "screenshots/gang-compound-001.jpg",
-        "area": "Vice City",
-        "region": "vice",
-        "confidence": "community",
-        "source_urls": [],
-        "edition": "ultimate"
-    },
-    {
         "id": "public-transport-001",
         "kind": "transport",
         "x": 494.5,
@@ -12660,7 +12645,7 @@
         "kind": "stunt",
         "x": 425.2,
         "y": 657.1,
-        "name": "Stunst Jump LTF Airfield",
+        "name": "Stunt Jump LTF Airfield",
         "type": "Stunt jump",
         "description": "Challenge: Land the jump going over 65mph using a personal vehicle.",
         "screenshot": "screenshots/gta6-stunt-jump-001.webp",
@@ -30861,7 +30846,7 @@
         "y": 393.5,
         "name": "Prairie Court Stunt Jump",
         "type": "Stunt jump",
-        "description": "Stunt Jump Challenge: complete the jump with 2 wanted stars on a Maibatsu Sanchez. Challenge: Land the jump with a 2-star wanted level using a Maibatsu Sanchez.",
+        "description": "Challenge: Land the jump with a 2-star wanted level using a Maibatsu Sanchez.",
         "screenshot": "screenshots/gta6-stunt-jump-041.webp",
         "area": "Port Gellhorn",
         "region": "gellhorn",
@@ -32041,7 +32026,7 @@
         "y": 730.8,
         "name": "Mile Zero Air Station Southeast Stunt Jump",
         "type": "Stunt jump",
-        "description": "6. Challenge: Land the jump while listening to The Chamber 106.6.",
+        "description": "Challenge: Land the jump while listening to The Chamber 106.6.",
         "screenshot": "screenshots/gta6-stunt-jump-127.webp",
         "region": "hamlet",
         "confidence": "community",
@@ -38040,20 +38025,6 @@
         "source_urls": []
     },
     {
-        "id": "vehicle-spawn-003",
-        "kind": "vehicle",
-        "x": 354.9,
-        "y": 607,
-        "name": "Pfister sports car",
-        "type": "Vehicle spawn",
-        "description": "",
-        "screenshot": "screenshots/vehicle-spawn-003.webp",
-        "area": "Watson Bay",
-        "region": "watson",
-        "confidence": "community",
-        "source_urls": []
-    },
-    {
         "id": "collectible-card-110",
         "kind": "card",
         "x": 357.5,
@@ -38800,47 +38771,6 @@
         "screenshot": "screenshots/card-ed-comics-001.webp",
         "area": "Port Gellhorn",
         "region": "gellhorn",
-        "confidence": "community",
-        "source_urls": []
-    },
-    {
-        "id": "treasure-003",
-        "kind": "treasure",
-        "x": 453,
-        "y": 731.1,
-        "name": "Urca de Santa Sierra Treasure",
-        "type": "Treasure",
-        "description": "Contains 6 artifacts. Unlocked after completing Kenton's first three requests and checking in with him.",
-        "screenshot": "screenshots/treasure-003.webp",
-        "region": "vice",
-        "confidence": "community",
-        "source_urls": []
-    },
-    {
-        "id": "treasure-004",
-        "kind": "treasure",
-        "x": 430.8,
-        "y": 724.6,
-        "name": "Urca de Cinco Torres Treasure",
-        "type": "Treasure",
-        "description": "Contains 6 artifacts. Unlocked after completing Kenton's first three requests and checking in with him. In shallow water: you can see the wreck from above.",
-        "screenshot": "screenshots/treasure-004.webp",
-        "area": "Key Lento",
-        "region": "keys",
-        "confidence": "community",
-        "source_urls": []
-    },
-    {
-        "id": "treasure-005",
-        "kind": "treasure",
-        "x": 424.7,
-        "y": 728.9,
-        "name": "Nuestra Señora Lujuriosa Treasure",
-        "type": "Treasure",
-        "description": "Contains 6 artifacts. Unlocked after completing Kenton's first three requests and checking in with him. In shallow water: you can see the wreck from above.",
-        "screenshot": "screenshots/treasure-005.webp",
-        "area": "Key Lento",
-        "region": "keys",
         "confidence": "community",
         "source_urls": []
     },
@@ -41051,20 +40981,6 @@
         "source_urls": []
     },
     {
-        "id": "random-event-043",
-        "kind": "event",
-        "x": 295.6,
-        "y": 402.1,
-        "name": "Missing Person: Sunken Car",
-        "type": "Random event",
-        "description": "In a sunken car at the edge of the lake; only the rusted roof racks show above the water.",
-        "screenshot": null,
-        "area": "Port Gellhorn",
-        "region": "gellhorn",
-        "confidence": "community",
-        "source_urls": []
-    },
-    {
         "id": "random-event-044",
         "kind": "event",
         "x": 307.7,
@@ -41841,20 +41757,6 @@
         "screenshot": "screenshots/gta6-safe-050.webp",
         "area": "Vice City",
         "region": "vice",
-        "confidence": "community",
-        "source_urls": []
-    },
-    {
-        "id": "standout-vehicle-103",
-        "kind": "vehicle",
-        "x": 416.90625,
-        "y": 623.28125,
-        "name": "Bravado Driveshaft Banshee",
-        "type": "Standout vehicle",
-        "description": "In the junkyard.",
-        "screenshot": "screenshots/gta6-standout-vehicle-103.webp",
-        "area": "Hamlet",
-        "region": "hamlet",
         "confidence": "community",
         "source_urls": []
     },
@@ -45643,16 +45545,6 @@
         "screenshot": "screenshots/gta6-card-vice-city-narcos-012.webp"
     },
     {
-        "id": "magazine-062",
-        "kind": "magazine",
-        "x": 352.1875,
-        "y": 390.875,
-        "name": "Tattoo Magazine (under the bridge)",
-        "type": "Magazine Tattoo",
-        "description": "Under the bridge.",
-        "screenshot": "screenshots/gta6-magazine-062.webp"
-    },
-    {
         "id": "ahol-street-art-029",
         "kind": "streetart",
         "x": 492.9375,
@@ -45701,16 +45593,6 @@
         "type": "Unique Weapon",
         "description": "Revolver. On the floor of a wrecked cabin in the middle of the Pelican Valley swamp.",
         "screenshot": null
-    },
-    {
-        "id": "collectible-card-123",
-        "kind": "card",
-        "x": 358.53125,
-        "y": 613.21875,
-        "name": "Collectible Card (water tower)",
-        "type": "Collectible card",
-        "description": "At the top of the water tower, in the bird's nest.",
-        "screenshot": "screenshots/gta6-collectible-card-123.webp"
     },
     {
         "id": "ahol-street-art-031",
@@ -47843,16 +47725,6 @@
         "screenshot": null
     },
     {
-        "id": "weapon-spawn-074",
-        "kind": "weapon",
-        "x": 477.375,
-        "y": 470.59375,
-        "name": "Hobo Shotgun (for sale)",
-        "type": "Weapon pickup",
-        "description": "A unique weapon you can buy from this store.",
-        "screenshot": null
-    },
-    {
         "id": "meteorite-045",
         "kind": "meteorite",
         "x": 326.78125,
@@ -47861,16 +47733,6 @@
         "type": "Meteorite",
         "description": "In the middle of the C0-B8 Debris crater.",
         "screenshot": "screenshots/gta6-meteorite-045.webp"
-    },
-    {
-        "id": "standout-vehicle-142",
-        "kind": "vehicle",
-        "x": 532.125,
-        "y": 393.6875,
-        "name": "Vapid Slamvan '56",
-        "type": "Standout vehicle",
-        "description": "In the last garage on the right: the car without a plate.",
-        "screenshot": "screenshots/gta6-standout-vehicle-142.webp"
     },
     {
         "id": "random-event-161",
@@ -52803,16 +52665,6 @@
         "screenshot": "screenshots/gta6-standout-vehicle-253.webp"
     },
     {
-        "id": "standout-vehicle-254",
-        "kind": "vehicle",
-        "x": 511.253125,
-        "y": 512.3125,
-        "name": "Maibatsu Speedy Boomazoom",
-        "type": "Standout vehicle",
-        "description": "Set: Leonida Man; Souped-up Maibatsu Boomazoom with extra speed for a competitive edge. Discovered in a garage in Little Cuba.",
-        "screenshot": "screenshots/gta6-standout-vehicle-254.webp"
-    },
-    {
         "id": "standout-vehicle-255",
         "kind": "vehicle",
         "x": 430.659375,
@@ -53273,16 +53125,6 @@
         "screenshot": "screenshots/gta6-yellow-loot-box-138.webp"
     },
     {
-        "id": "luxury-watch-015",
-        "kind": "watch",
-        "x": 250.40625,
-        "y": 521.28125,
-        "name": "B&G Ark Royal Ashore",
-        "type": "Luxury Watch",
-        "description": "Inside the safe.",
-        "screenshot": null
-    },
-    {
         "id": "random-event-207",
         "kind": "event",
         "x": 526.34375,
@@ -53431,16 +53273,6 @@
         "type": "Hidden package",
         "description": "$1,200 of cocaine in the rearmost deck hatch of Donnie's sunken boat.",
         "screenshot": "screenshots/gta6-hidden-package-118.webp"
-    },
-    {
-        "id": "yellow-loot-box-140",
-        "kind": "loot",
-        "x": 329.15625,
-        "y": 410.375,
-        "name": "Yellow Loot Box",
-        "type": "Yellow Loot Box",
-        "description": "Can contain jewelry.",
-        "screenshot": null
     },
     {
         "id": "meteorite-065",
@@ -53721,16 +53553,6 @@
         "type": "Safe",
         "description": "In the house: a bit of cash and a gun.",
         "screenshot": "screenshots/gta6-safe-082.webp"
-    },
-    {
-        "id": "yellow-loot-box-146",
-        "kind": "loot",
-        "x": 344.0625,
-        "y": 296.1875,
-        "name": "Yellow Loot Box",
-        "type": "Yellow Loot Box",
-        "description": "In the yellow phone box on the wall of the Hillcroft Pasture building. Can contain the Skyla card.",
-        "screenshot": null
     },
     {
         "id": "random-event-209",
@@ -56204,12 +56026,12 @@
     },
     {
         "id": "treasure-006",
-        "kind": "treasure",
+        "kind": "doubloon",
         "x": 307.65625,
         "y": 586.625,
         "name": "Gold Doubloon",
-        "type": "Treasure",
-        "description": "Underwater, below the cluster of three huts.",
+        "type": "Doubloon",
+        "description": "Underwater, below the cluster of three huts, about 3 m down.",
         "screenshot": "screenshots/gta6-treasure-006.webp"
     },
     {
@@ -57151,16 +56973,6 @@
         "type": "Vice City Flamingos card",
         "description": "On the edge of the bench in a dugout on the baseball field.",
         "screenshot": "screenshots/gta6-card-vice-city-flamingos-024.webp"
-    },
-    {
-        "id": "card-nine1nine-001",
-        "kind": "card",
-        "x": 285.40625,
-        "y": 405.1875,
-        "name": "Nine1Nine card: Julia (Premium)",
-        "type": "Nine1nine card",
-        "description": "Inside the small transformer station on the ground, opposite the yellow box.",
-        "screenshot": null
     },
     {
         "id": "random-event-260",
@@ -60073,16 +59885,6 @@
         "screenshot": null
     },
     {
-        "id": "random-event-315",
-        "kind": "event",
-        "x": 473.1875,
-        "y": 292.1875,
-        "name": "Scarlet Sun",
-        "type": "Random event",
-        "description": "Meet the psychic Scarlet Sun.",
-        "screenshot": null
-    },
-    {
         "id": "helipad-017",
         "kind": "transport",
         "x": 242.84375,
@@ -60470,16 +60272,6 @@
         "name": "Meteorite Fragment: near Goose Key",
         "type": "Meteorite",
         "description": "In an underwater base, under a pillar sticking out of the water.",
-        "screenshot": null
-    },
-    {
-        "id": "gang-compound-003",
-        "kind": "gang",
-        "x": 369.09375,
-        "y": 603.65625,
-        "name": "Gang Compound",
-        "type": "Gang compound",
-        "description": "Armed guards; can be robbed for a big payout.",
         "screenshot": null
     },
     {
@@ -64103,16 +63895,6 @@
         "screenshot": "screenshots/gta6-yellow-loot-box-375.webp"
     },
     {
-        "id": "cocaine-flamingo-015",
-        "kind": "flamingo",
-        "x": 300.78125,
-        "y": 392.21875,
-        "name": "Cocaine Flamingo (trailer)",
-        "type": "Cocaine Flamingo",
-        "description": "Next to a trailer.",
-        "screenshot": "screenshots/gta6-cocaine-flamingo-015.webp"
-    },
-    {
         "id": "random-event-385",
         "kind": "event",
         "x": 426.65625,
@@ -66173,16 +65955,6 @@
         "screenshot": "screenshots/gta6-meteorite-108.webp"
     },
     {
-        "id": "weapon-spawn-130",
-        "kind": "weapon",
-        "x": 472.625,
-        "y": 474.09375,
-        "name": "San4San KZ-59 Assault Rifle",
-        "type": "Weapon pickup",
-        "description": "In the room on the passenger side of the target car.",
-        "screenshot": "screenshots/gta6-weapon-spawn-130.webp"
-    },
-    {
         "id": "vehicle-spawn-131",
         "kind": "vehicle",
         "x": 417.84375,
@@ -66527,7 +66299,7 @@
         "kind": "watch",
         "x": 251.28125,
         "y": 522.21875,
-        "name": "Luxury Watch (sunken yacht safe)",
+        "name": "Luxury Watch: B&G Ark Royal Ashore (sunken yacht safe)",
         "type": "Luxury Watch",
         "description": "In the safe inside the sunken yacht.",
         "screenshot": "screenshots/gta6-luxury-watch-036.webp"
@@ -72304,41 +72076,41 @@
     },
     {
         "id": "treasure-051",
-        "kind": "treasure",
+        "kind": "doubloon",
         "x": 497.34375,
         "y": 676.6875,
         "name": "Gold Doubloons (Nuestra Señora del Ocio)",
-        "type": "Treasure",
+        "type": "Doubloon",
         "description": "",
         "screenshot": null
     },
     {
         "id": "treasure-052",
-        "kind": "treasure",
+        "kind": "doubloon",
         "x": 497.6875,
         "y": 676.46875,
         "name": "Gold Doubloon (Nuestra Señora del Ocio)",
-        "type": "Treasure",
+        "type": "Doubloon",
         "description": "",
         "screenshot": null
     },
     {
         "id": "treasure-053",
-        "kind": "treasure",
+        "kind": "doubloon",
         "x": 497.34375,
         "y": 676.875,
         "name": "Gold Doubloon (Nuestra Señora del Ocio) #2",
-        "type": "Treasure",
+        "type": "Doubloon",
         "description": "",
         "screenshot": null
     },
     {
         "id": "treasure-054",
-        "kind": "treasure",
+        "kind": "doubloon",
         "x": 497.78125,
         "y": 676.5625,
         "name": "Gold Doubloon (Nuestra Señora del Ocio) #3",
-        "type": "Treasure",
+        "type": "Doubloon",
         "description": "",
         "screenshot": null
     },
@@ -77794,11 +77566,11 @@
     },
     {
         "id": "treasure-055",
-        "kind": "treasure",
+        "kind": "doubloon",
         "x": 541.03125,
         "y": 363.28125,
         "name": "Gold Doubloon",
-        "type": "Treasure",
+        "type": "Doubloon",
         "description": "Underwater.",
         "screenshot": "screenshots/gta6-treasure-055.webp"
     },
@@ -78964,11 +78736,11 @@
     },
     {
         "id": "treasure-056",
-        "kind": "treasure",
+        "kind": "doubloon",
         "x": 469.40625,
         "y": 710.15625,
         "name": "Gold Doubloon",
-        "type": "Treasure",
+        "type": "Doubloon",
         "description": "Hard to pinpoint: use the metal detector around here.",
         "screenshot": "screenshots/gta6-treasure-056.webp"
     },
@@ -79164,11 +78936,11 @@
     },
     {
         "id": "treasure-057",
-        "kind": "treasure",
+        "kind": "doubloon",
         "x": 250.46875,
         "y": 440.625,
         "name": "Gold Doubloon",
-        "type": "Treasure",
+        "type": "Doubloon",
         "description": "Near a guard post.",
         "screenshot": "screenshots/gta6-treasure-057.webp"
     },
@@ -80764,11 +80536,11 @@
     },
     {
         "id": "treasure-058",
-        "kind": "treasure",
+        "kind": "doubloon",
         "x": 380.65625,
         "y": 721.65625,
         "name": "Gold Doubloon",
-        "type": "Treasure",
+        "type": "Doubloon",
         "description": "Underwater at the base of the pier. Use the metal detector.",
         "screenshot": "screenshots/gta6-treasure-058.webp"
     },
@@ -82283,16 +82055,6 @@
         "screenshot": "screenshots/gta6-yellow-loot-box-644.webp"
     },
     {
-        "id": "vehicle-spawn-234",
-        "kind": "vehicle",
-        "x": 569,
-        "y": 465.78125,
-        "name": "Pegassi Interceptor (police recruitment event)",
-        "type": "Standout vehicle",
-        "description": "A police recruitment event with 5 police cars, including a Pegassi Interceptor.",
-        "screenshot": "screenshots/gta6-vehicle-spawn-234.webp"
-    },
-    {
         "id": "scoop-container-203",
         "kind": "scoop",
         "x": 464.34375,
@@ -82624,21 +82386,21 @@
     },
     {
         "id": "treasure-059",
-        "kind": "treasure",
+        "kind": "doubloon",
         "x": 309.625,
         "y": 604.5,
         "name": "Gold Doubloon",
-        "type": "Treasure",
+        "type": "Doubloon",
         "description": "Underwater: use the metal detector.",
         "screenshot": "screenshots/gta6-treasure-059.webp"
     },
     {
         "id": "treasure-060",
-        "kind": "treasure",
+        "kind": "doubloon",
         "x": 318.625,
         "y": 622.53125,
         "name": "Gold Doubloon",
-        "type": "Treasure",
+        "type": "Doubloon",
         "description": "Underwater: use the metal detector.",
         "screenshot": "screenshots/gta6-treasure-060.webp"
     },
@@ -85031,16 +84793,6 @@
         "type": "Random event",
         "description": "A man shoots a driver to take his car. The trunk holds a load of cocaine.",
         "screenshot": "screenshots/gta6-random-event-667.webp"
-    },
-    {
-        "id": "treasure-061",
-        "kind": "treasure",
-        "x": 433.90625,
-        "y": 732.0625,
-        "name": "Gold Doubloon",
-        "type": "Treasure",
-        "description": "West of the sunken fishing vessel, behind this rock formation, about 75 m from the front of the vessel.",
-        "screenshot": "screenshots/gta6-treasure-061.webp"
     },
     {
         "id": "vehicle-spawn-258",
@@ -88491,16 +88243,6 @@
         "type": "Doubloon",
         "description": "A gold doubloon on the sea floor, about 5 m under water.",
         "screenshot": "screenshots/gta6-doubloon-036.webp"
-    },
-    {
-        "id": "doubloon-037",
-        "kind": "doubloon",
-        "x": 307.40625,
-        "y": 586.9375,
-        "name": "Gold Doubloon",
-        "type": "Doubloon",
-        "description": "A gold doubloon on the sea floor, about 3 m under water.",
-        "screenshot": null
     },
     {
         "id": "doubloon-039",
@@ -100323,16 +100065,6 @@
         "screenshot": "screenshots/gta6-random-event-907.webp"
     },
     {
-        "id": "easter-egg-238",
-        "kind": "easteregg",
-        "x": 294.6875,
-        "y": 402.09375,
-        "name": "Missing Tourist's Car (underwater)",
-        "type": "Easter Egg",
-        "description": "A car sunk in the water, linked to a missing tourist and a murder.",
-        "screenshot": "screenshots/gta6-easter-egg-238.webp"
-    },
-    {
         "id": "hidden-package-399",
         "kind": "package",
         "x": 344.53125,
@@ -100414,12 +100146,12 @@
     },
     {
         "id": "hunting-062",
-        "kind": "hunting",
+        "kind": "bret",
         "x": 463.125,
         "y": 396.4375,
         "name": "Unique Coyote (Bret's request)",
-        "type": "Hunting",
-        "description": "After enough of his hunting missions, Bret texts you to hunt this coyote. Use a Hawk & Little rifle for a pristine kill.",
+        "type": "Target deck",
+        "description": "Target deck 14 of 15. After enough of his hunting missions, Bret texts you to hunt this coyote. Use a Hawk & Little rifle for a pristine kill.",
         "screenshot": "screenshots/gta6-hunting-062.webp"
     },
     {
@@ -100564,12 +100296,12 @@
     },
     {
         "id": "hunting-063",
-        "kind": "hunting",
+        "kind": "bret",
         "x": 362.875,
         "y": 426.59375,
         "name": "Unique White Fox (Bret's request)",
-        "type": "Hunting",
-        "description": "Bret texts you to hunt this fox for his organization. Use a Hawk & Little rifle for a pristine kill; it is around the small patch of water.",
+        "type": "Target deck",
+        "description": "Target deck 15 of 15. Bret texts you to hunt this fox for his organization. Use a Hawk & Little rifle for a pristine kill; it is around the small patch of water.",
         "screenshot": "screenshots/gta6-hunting-063.webp"
     },
     {
@@ -104651,5 +104383,1174 @@
         "type": "Hunting",
         "description": "Spotted here, in the bushes.",
         "screenshot": "screenshots/gta6-hunting-087.webp"
+    },
+    {
+        "id": "scoop-container-219",
+        "kind": "scoop",
+        "x": 463.4375,
+        "y": 488.8125,
+        "name": "SCOOP Crate",
+        "type": "Scoop Container",
+        "description": "A wooden SCOOP crate: break it open, no Cut-Off Tool needed. Random contents.",
+        "screenshot": "screenshots/gta6-scoop-container-219.webp"
+    },
+    {
+        "id": "scoop-container-270",
+        "kind": "scoop",
+        "x": 352.6875,
+        "y": 461.34375,
+        "name": "SCOOP Crate",
+        "type": "Scoop Container",
+        "description": "A wooden SCOOP crate: break it open, no Cut-Off Tool needed. Random contents.",
+        "screenshot": "screenshots/gta6-scoop-container-270.webp"
+    },
+    {
+        "id": "scoop-container-301",
+        "kind": "scoop",
+        "x": 448.3125,
+        "y": 576.03125,
+        "name": "SCOOP Crate",
+        "type": "Scoop Container",
+        "description": "A wooden SCOOP crate: break it open, no Cut-Off Tool needed. Random contents: can contain sticky bombs and Molotov cocktails.",
+        "screenshot": null
+    },
+    {
+        "id": "vehicle-spawn-514",
+        "kind": "vehicle",
+        "x": 566.09375,
+        "y": 469.65625,
+        "name": "Whiffler Bus",
+        "type": "Standout vehicle",
+        "description": "City bus in service as part of Leonida's mass transit system.",
+        "screenshot": null
+    },
+    {
+        "id": "cocaine-flamingo-069",
+        "kind": "flamingo",
+        "x": 344.6875,
+        "y": 258.84375,
+        "name": "Cocaine Flamingo (sandbar by the shipwreck)",
+        "type": "Cocaine Flamingo",
+        "description": "Standing on the small sandbar in front of the shipwreck.",
+        "screenshot": null
+    },
+    {
+        "id": "hunting-088",
+        "kind": "hunting",
+        "x": 274.875,
+        "y": 406.28125,
+        "name": "Spotted Wild Boar",
+        "type": "Hunting",
+        "description": "",
+        "screenshot": "screenshots/gta6-hunting-088.webp"
+    },
+    {
+        "id": "cocaine-flamingo-070",
+        "kind": "flamingo",
+        "x": 510.59375,
+        "y": 331.75,
+        "name": "Cocaine Flamingo (outside the shipwreck)",
+        "type": "Cocaine Flamingo",
+        "description": "On the ground outside the ruins of the ship. Use Focus to find the right one.",
+        "screenshot": "screenshots/gta6-cocaine-flamingo-070.webp"
+    },
+    {
+        "id": "hunting-089",
+        "kind": "hunting",
+        "x": 302.65625,
+        "y": 406.875,
+        "name": "Soot-Spotted Cottontail Rabbit",
+        "type": "Hunting",
+        "description": "A spawn area: search the grass here for the rabbit.",
+        "screenshot": "screenshots/gta6-hunting-089.webp"
+    },
+    {
+        "id": "random-event-1032",
+        "kind": "event",
+        "x": 422.6875,
+        "y": 420.96875,
+        "name": "Bridge Jump",
+        "type": "Random event",
+        "description": "Three people are on the bridge and one jumps into the canal as you arrive. The other two dare you to jump too. Keep an eye on your car.",
+        "screenshot": "screenshots/gta6-random-event-1032.webp"
+    },
+    {
+        "id": "hidden-package-442",
+        "kind": "package",
+        "x": 493.390625,
+        "y": 477.878125,
+        "name": "Weed and Crystal (crime scene apartment)",
+        "type": "Hidden package",
+        "description": "3rd-floor apartment at the end, with crime scene tape across the door. A bag of weed is on the table and crystal is on the floor at the back of the room.",
+        "screenshot": "screenshots/gta6-hidden-package-442.webp"
+    },
+    {
+        "id": "helipad-059",
+        "kind": "transport",
+        "x": 475.9375,
+        "y": 573.75,
+        "name": "Peacock Bay Condominiums Helipads",
+        "type": "Helipad",
+        "description": "Two rooftop helipads: one on the north tower and one on the south tower.",
+        "screenshot": "screenshots/gta6-helipad-059.webp"
+    },
+    {
+        "id": "vehicle-spawn-516",
+        "kind": "vehicle",
+        "x": 529.78125,
+        "y": 478.96875,
+        "name": "Pfister Neon",
+        "type": "Standout vehicle",
+        "description": "In the driveway in front of the house. Other cars can spawn here instead.",
+        "screenshot": "screenshots/gta6-vehicle-spawn-516.webp"
+    },
+    {
+        "id": "hunting-090",
+        "kind": "hunting",
+        "x": 370.59375,
+        "y": 649.71875,
+        "name": "Unique Crocodile (Bret's request)",
+        "type": "Hunting",
+        "description": "Hides underwater here: take its picture with Snapmatic and send it to Bret.",
+        "screenshot": "screenshots/gta6-hunting-090.webp"
+    },
+    {
+        "id": "hunting-091",
+        "kind": "bret",
+        "x": 248.0625,
+        "y": 528.625,
+        "name": "Unique Panther (Bret's request)",
+        "type": "Target deck",
+        "description": "Target deck 13 of 15. Bret's Snapmatic panther, with purple fur. It roams the middle of Belpoint Island; found here under a tree.",
+        "screenshot": "screenshots/gta6-hunting-091.webp"
+    },
+    {
+        "id": "hunting-092",
+        "kind": "hunting",
+        "x": 322.15625,
+        "y": 334.40625,
+        "name": "Leonida Black Bobcat",
+        "type": "Hunting",
+        "description": "Two were found around here.",
+        "screenshot": "screenshots/gta6-hunting-092.webp"
+    },
+    {
+        "id": "vehicle-spawn-513",
+        "kind": "vehicle",
+        "x": 315.78125,
+        "y": 712.1875,
+        "name": "Vapid Riata '70",
+        "type": "Standout vehicle",
+        "description": "",
+        "screenshot": "screenshots/gta6-vehicle-spawn-513.webp"
+    },
+    {
+        "id": "hunting-093",
+        "kind": "hunting",
+        "x": 350.09375,
+        "y": 308.40625,
+        "name": "Spotted Wild Boar",
+        "type": "Hunting",
+        "description": "",
+        "screenshot": "screenshots/gta6-hunting-093.webp"
+    },
+    {
+        "id": "hunting-094",
+        "kind": "hunting",
+        "x": 374.4375,
+        "y": 445.09375,
+        "name": "Mosaic Mottled Duck",
+        "type": "Hunting",
+        "description": "In these river channels, in the darker, deeper water.",
+        "screenshot": "screenshots/gta6-hunting-094.webp"
+    },
+    {
+        "id": "vehicle-spawn-512",
+        "kind": "vehicle",
+        "x": 310,
+        "y": 409.28125,
+        "name": "Declasse Mamba GT '64",
+        "type": "Standout vehicle",
+        "description": "Random spawn for the rare Mamba GT (1964) vehicle. The spawn is random; you may or may not find it.",
+        "screenshot": "screenshots/gta6-vehicle-spawn-512.webp"
+    },
+    {
+        "id": "hunting-095",
+        "kind": "hunting",
+        "x": 346.03125,
+        "y": 552.65625,
+        "name": "Soot-Spotted Cottontail Rabbit",
+        "type": "Hunting",
+        "description": "Found here during the day (around 3:30 PM, light clouds).",
+        "screenshot": "screenshots/gta6-hunting-095.webp"
+    },
+    {
+        "id": "hunting-096",
+        "kind": "hunting",
+        "x": 316.625,
+        "y": 358.4375,
+        "name": "Albino American Alligator",
+        "type": "Hunting",
+        "description": "",
+        "screenshot": "screenshots/gta6-hunting-096.webp"
+    },
+    {
+        "id": "yellow-loot-box-985",
+        "kind": "loot",
+        "x": 423.90625,
+        "y": 601.990625,
+        "name": "Yellow Loot Box (prison roof)",
+        "type": "Yellow Loot Box",
+        "description": "On the table next to the two SCOOP crates, on the roof of a building inside the Hamlet prison. Random contents (a card, cash, jewelry...). Can contain the JD Wild card. You get a wanted level here.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-985.webp"
+    },
+    {
+        "id": "vehicle-spawn-515",
+        "kind": "vehicle",
+        "x": 471.25,
+        "y": 494.03125,
+        "name": "Dominator Buggy '67 (Standard)",
+        "type": "Standout vehicle",
+        "description": "Random spawn for the rare Dominator Buggy. Found by u/Tori-lee1997",
+        "screenshot": "screenshots/gta6-vehicle-spawn-515.webp"
+    },
+    {
+        "id": "cocaine-flamingo-071",
+        "kind": "flamingo",
+        "x": 512.75,
+        "y": 563.5,
+        "name": "Cocaine Flamingo (souvenir cart #2)",
+        "type": "Cocaine Flamingo",
+        "description": "Next to the green Makenzi Souvenirs cart. There is one on each side.",
+        "screenshot": null
+    },
+    {
+        "id": "cocaine-flamingo-072",
+        "kind": "flamingo",
+        "x": 416.90625,
+        "y": 250.25,
+        "name": "Cocaine Flamingo (inside the cave)",
+        "type": "Cocaine Flamingo",
+        "description": "Inside the cave full of flamingos. Use Focus to find the right one.",
+        "screenshot": "screenshots/gta6-cocaine-flamingo-072.webp"
+    },
+    {
+        "id": "cocaine-flamingo-073",
+        "kind": "flamingo",
+        "x": 532,
+        "y": 320.90625,
+        "name": "Cocaine Flamingo (Little Hardin Island #2)",
+        "type": "Cocaine Flamingo",
+        "description": "In the gap between the rocks on the shore, just south of the other one.",
+        "screenshot": null
+    },
+    {
+        "id": "cocaine-flamingo-074",
+        "kind": "flamingo",
+        "x": 238.4375,
+        "y": 496.40625,
+        "name": "Cocaine Flamingo (pier #2)",
+        "type": "Cocaine Flamingo",
+        "description": "In the shallow water by the dock, a few steps from the other one.",
+        "screenshot": null
+    },
+    {
+        "id": "cocaine-flamingo-075",
+        "kind": "flamingo",
+        "x": 241.96875,
+        "y": 522.375,
+        "name": "Cocaine Flamingo (next to the dead body)",
+        "type": "Cocaine Flamingo",
+        "description": "On the beach near the fire, next to a dead body.",
+        "screenshot": "screenshots/gta6-cocaine-flamingo-075.webp"
+    },
+    {
+        "id": "cocaine-flamingo-076",
+        "kind": "flamingo",
+        "x": 241.0625,
+        "y": 523.5625,
+        "name": "Cocaine Flamingo (half-submerged container)",
+        "type": "Cocaine Flamingo",
+        "description": "On top of the yellow shipping container half-submerged in the water.",
+        "screenshot": "screenshots/gta6-cocaine-flamingo-076.webp"
+    },
+    {
+        "id": "hunting-097",
+        "kind": "hunting",
+        "x": 422.0625,
+        "y": 711.09375,
+        "name": "Super Red Iguana",
+        "type": "Hunting",
+        "description": "A spawn point in Key Lento.",
+        "screenshot": "screenshots/gta6-hunting-097.webp"
+    },
+    {
+        "id": "hunting-098",
+        "kind": "hunting",
+        "x": 306.34375,
+        "y": 567.125,
+        "name": "Blue Axanthic Iguana",
+        "type": "Hunting",
+        "description": "Found fighting a Super Red Iguana on the path at the crossroads.",
+        "screenshot": "screenshots/gta6-hunting-098.webp"
+    },
+    {
+        "id": "safe-336",
+        "kind": "safe",
+        "x": 237.78125,
+        "y": 723,
+        "name": "Safe (Burg Facility 1)",
+        "type": "Safe",
+        "description": "Inside Burg Facility 1, the underwater base below the yellow buoy. Code: 80085. It holds a meteorite fragment.",
+        "screenshot": "screenshots/gta6-safe-336.webp"
+    },
+    {
+        "id": "hunting-099",
+        "kind": "hunting",
+        "x": 409.625,
+        "y": 283.28125,
+        "name": "Albino American Alligator",
+        "type": "Hunting",
+        "description": "Found right after the Mount Kalaga BASE jump.",
+        "screenshot": "screenshots/gta6-hunting-099.webp"
+    },
+    {
+        "id": "hunting-100",
+        "kind": "hunting",
+        "x": 316.1875,
+        "y": 533.571875,
+        "name": "Northern Albino Raccoon",
+        "type": "Hunting",
+        "description": "Spawned behind the clothing shop.",
+        "screenshot": "screenshots/gta6-hunting-100.webp"
+    },
+    {
+        "id": "landmark-068",
+        "kind": "building",
+        "x": 442.9375,
+        "y": 682.34375,
+        "name": "Mandy's House",
+        "type": "Landmark",
+        "description": "The light blue house with the wooden deck and the white fence, next to the yellow house. Mandy lives here.",
+        "screenshot": "screenshots/gta6-landmark-068.webp"
+    },
+    {
+        "id": "hunting-101",
+        "kind": "hunting",
+        "x": 343.3125,
+        "y": 739,
+        "name": "Northern Albino Raccoon",
+        "type": "Hunting",
+        "description": "On the shore by a house with a weed stash.",
+        "screenshot": "screenshots/gta6-hunting-101.webp"
+    },
+    {
+        "id": "animal-spawn-001",
+        "kind": "other",
+        "x": 424.21875,
+        "y": 709,
+        "name": "Balinese",
+        "type": "Animal Spawn",
+        "description": "A cat in an orange vest, inside the store near the staff doors.",
+        "screenshot": "screenshots/gta6-animal-spawn-001.webp"
+    },
+    {
+        "id": "meteorite-332",
+        "kind": "meteorite",
+        "x": 435.6875,
+        "y": 310.3125,
+        "name": "Meteorite Fragment (water mill 2)",
+        "type": "Meteorite",
+        "description": "In the water by the wooden post, next to the mill wheel.",
+        "screenshot": "screenshots/gta6-meteorite-332.webp"
+    },
+    {
+        "id": "yellow-loot-box-986",
+        "kind": "loot",
+        "x": 527.25,
+        "y": 524.59375,
+        "name": "Yellow Loot Box (rooftop vents)",
+        "type": "Yellow Loot Box",
+        "description": "On the roof, between the round vents. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-986.webp"
+    },
+    {
+        "id": "luxury-watch-048",
+        "kind": "watch",
+        "x": 558.15625,
+        "y": 424.53125,
+        "name": "Luxury Watch: B&G Ark Royal Ashore 'Charlie' (dog on the beach)",
+        "type": "Luxury Watch",
+        "description": "On the sand behind the low wall, among the bushes. A dog on the beach to the south can lead you here.",
+        "screenshot": "screenshots/gta6-luxury-watch-048.webp"
+    },
+    {
+        "id": "yellow-loot-box-987",
+        "kind": "loot",
+        "x": 556.28125,
+        "y": 447.65625,
+        "name": "Yellow Loot Box (billboard)",
+        "type": "Yellow Loot Box",
+        "description": "Climb the ladder up the big \"Love Awaits\" billboard: the box is on the walkway. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-987.webp"
+    },
+    {
+        "id": "yellow-loot-box-988",
+        "kind": "loot",
+        "x": 484.53125,
+        "y": 538.6875,
+        "name": "Yellow Loot Box (roof, by the A/C unit)",
+        "type": "Yellow Loot Box",
+        "description": "Go up to the roof, head south past the helipad and climb the ladder: the box is next to an A/C unit. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-988.webp"
+    },
+    {
+        "id": "yellow-loot-box-993",
+        "kind": "loot",
+        "x": 493.28125,
+        "y": 491.3125,
+        "name": "Yellow Loot Box (rooftop phone box)",
+        "type": "Yellow Loot Box",
+        "description": "Climb the ladders next to the garage: the phone box is on the wall on the left, next to a louvered door. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-993.webp"
+    },
+    {
+        "id": "yellow-loot-box-989",
+        "kind": "loot",
+        "x": 483.28125,
+        "y": 456.8125,
+        "name": "Yellow Loot Box (under the bridge)",
+        "type": "Yellow Loot Box",
+        "description": "Under the bridge, by the water. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-989.webp"
+    },
+    {
+        "id": "scoop-container-397",
+        "kind": "scoop",
+        "x": 305.28125,
+        "y": 725.78125,
+        "name": "SCOOP Crate (by the hand truck)",
+        "type": "Scoop Container",
+        "description": "A wooden SCOOP crate outside the building, next to a hand truck: break it open, no Cut-Off Tool needed. Random contents.",
+        "screenshot": "screenshots/gta6-scoop-container-397.webp"
+    },
+    {
+        "id": "random-event-1033",
+        "kind": "event",
+        "x": 309.375,
+        "y": 391.125,
+        "name": "Snake in the Trunk",
+        "type": "Random event",
+        "description": "A snake hides in the trunk of the car and attacks when you open it.",
+        "screenshot": "screenshots/gta6-random-event-1033.webp"
+    },
+    {
+        "id": "yellow-loot-box-990",
+        "kind": "loot",
+        "x": 487.740625,
+        "y": 484.15,
+        "name": "Yellow Loot Box (intake vent)",
+        "type": "Yellow Loot Box",
+        "description": "Behind the building, on top of an intake vent: drop from the roof and grab onto the vent. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-990.webp"
+    },
+    {
+        "id": "vehicle-spawn-517",
+        "kind": "vehicle",
+        "x": 416.9375,
+        "y": 718.9375,
+        "name": "Ocelot Jugular",
+        "type": "Standout vehicle",
+        "description": "Behind Joey's Workshop, down the road.",
+        "screenshot": "screenshots/gta6-vehicle-spawn-517.webp"
+    },
+    {
+        "id": "yellow-loot-box-991",
+        "kind": "loot",
+        "x": 496.78125,
+        "y": 464.25,
+        "name": "Yellow Loot Box (hotel office)",
+        "type": "Yellow Loot Box",
+        "description": "Behind the hotel reception desk: in the office behind the security room, on the shelf next to the yellow door. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-991.webp"
+    },
+    {
+        "id": "yellow-loot-box-992",
+        "kind": "loot",
+        "x": 461.25,
+        "y": 482.125,
+        "name": "Yellow Loot Box (Fleeca Stadium ledge)",
+        "type": "Yellow Loot Box",
+        "description": "On a ledge of Fleeca Stadium. Easiest to reach by helicopter. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-992.webp"
+    },
+    {
+        "id": "vehicle-spawn-518",
+        "kind": "vehicle",
+        "x": 532.25,
+        "y": 568.9375,
+        "name": "Dundreary Chino '65",
+        "type": "Standout vehicle",
+        "description": "In the parking lot on the right side of the Aqua Stadium.",
+        "screenshot": "screenshots/gta6-vehicle-spawn-518.webp"
+    },
+    {
+        "id": "vehicle-spawn-519",
+        "kind": "vehicle",
+        "x": 498.4875,
+        "y": 598.4125,
+        "name": "Declasse Tulip M-100 '78",
+        "type": "Standout vehicle",
+        "description": "In front of the garage.",
+        "screenshot": "screenshots/gta6-vehicle-spawn-519.webp"
+    },
+    {
+        "id": "vehicle-spawn-520",
+        "kind": "vehicle",
+        "x": 486.5625,
+        "y": 447.75,
+        "name": "Vapid Caracara 4x4",
+        "type": "Standout vehicle",
+        "description": "Parked near the bridge, next to Davey's Bait and Tackle.",
+        "screenshot": "screenshots/gta6-vehicle-spawn-520.webp"
+    },
+    {
+        "id": "vehicle-spawn-521",
+        "kind": "vehicle",
+        "x": 442.90625,
+        "y": 680.21875,
+        "name": "Albany Buccaneer '65",
+        "type": "Standout vehicle",
+        "description": "Parked on the grass by a small house.",
+        "screenshot": "screenshots/gta6-vehicle-spawn-521.webp"
+    },
+    {
+        "id": "vehicle-spawn-523",
+        "kind": "vehicle",
+        "x": 517.6875,
+        "y": 359.71875,
+        "name": "Buckingham Windsor Drop",
+        "type": "Standout vehicle",
+        "description": "Parked in the driveway in front of the garage. On Randy's wish list.",
+        "screenshot": "screenshots/gta6-vehicle-spawn-523.webp"
+    },
+    {
+        "id": "yellow-loot-box-994",
+        "kind": "loot",
+        "x": 338,
+        "y": 504.3125,
+        "name": "Yellow Loot Box (beach picnic)",
+        "type": "Yellow Loot Box",
+        "description": "On the beach, next to the picnic blanket and the cooler. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-994.webp"
+    },
+    {
+        "id": "random-event-1034",
+        "kind": "event",
+        "x": 485.375,
+        "y": 558.28125,
+        "name": "Sobriety Test",
+        "type": "Random event",
+        "description": "At night the police give a drunk man a sobriety test. Check the trunk of the car for loot.",
+        "screenshot": "screenshots/gta6-random-event-1034.webp"
+    },
+    {
+        "id": "scoop-container-398",
+        "kind": "scoop",
+        "x": 542.8125,
+        "y": 445.0625,
+        "name": "SCOOP Crate (hospital warehouse, by the red bins)",
+        "type": "Scoop Container",
+        "description": "In the hospital warehouse, behind the red rubbish bins. A wooden SCOOP crate: break it open, no Cut-Off Tool needed. Random contents.",
+        "screenshot": "screenshots/gta6-scoop-container-398.webp"
+    },
+    {
+        "id": "scoop-container-399",
+        "kind": "scoop",
+        "x": 544.75,
+        "y": 444.34375,
+        "name": "SCOOP Crate (hospital storage, by the drums)",
+        "type": "Scoop Container",
+        "description": "Inside the hospital storage, behind the yellow waste drums. A wooden SCOOP crate: break it open, no Cut-Off Tool needed. Random contents.",
+        "screenshot": "screenshots/gta6-scoop-container-399.webp"
+    },
+    {
+        "id": "easter-egg-275",
+        "kind": "easteregg",
+        "x": 528.5,
+        "y": 466.59375,
+        "name": "Red Dead Redemption: Undead Nightmare Paintings",
+        "type": "Easter Egg",
+        "description": "Paintings in the garage art studio show the jade mask from Red Dead Redemption: Undead Nightmare.",
+        "screenshot": "screenshots/gta6-easter-egg-275.webp"
+    },
+    {
+        "id": "yellow-loot-box-995",
+        "kind": "loot",
+        "x": 455.75,
+        "y": 514.75,
+        "name": "Yellow Loot Box (car wash phone box)",
+        "type": "Yellow Loot Box",
+        "description": "The yellow phone box on the wall before you enter the car wash. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-995.webp"
+    },
+    {
+        "id": "yellow-loot-box-996",
+        "kind": "loot",
+        "x": 490.625,
+        "y": 486.96875,
+        "name": "Yellow Loot Box (courthouse roof, phone box)",
+        "type": "Yellow Loot Box",
+        "description": "On the roof of the courthouse (take the elevator): the phone box is on the wall. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-996.webp"
+    },
+    {
+        "id": "yellow-loot-box-997",
+        "kind": "loot",
+        "x": 497.25,
+        "y": 501.5625,
+        "name": "Yellow Loot Box (rooftop corner)",
+        "type": "Yellow Loot Box",
+        "description": "On top of the building, in a corner. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-997.webp"
+    },
+    {
+        "id": "vehicle-spawn-522",
+        "kind": "vehicle",
+        "x": 275.875,
+        "y": 417.53125,
+        "name": "Mer-Can Blast",
+        "type": "Standout vehicle",
+        "description": "Parked on the dirt track.",
+        "screenshot": "screenshots/gta6-vehicle-spawn-522.webp"
+    },
+    {
+        "id": "yellow-loot-box-998",
+        "kind": "loot",
+        "x": 487.4375,
+        "y": 499.34375,
+        "name": "Yellow Loot Box (roof by the big dome)",
+        "type": "Yellow Loot Box",
+        "description": "On the roof next to the big round dome. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-998.webp"
+    },
+    {
+        "id": "yellow-loot-box-999",
+        "kind": "loot",
+        "x": 449.78125,
+        "y": 619.21875,
+        "name": "Yellow Loot Box (behind the building, by the generators)",
+        "type": "Yellow Loot Box",
+        "description": "Behind the building, next to the yellow generators by the fence. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-999.webp"
+    },
+    {
+        "id": "hidden-package-443",
+        "kind": "package",
+        "x": 562.284375,
+        "y": 508.446875,
+        "name": "Cash Box (LTD Food Mart office)",
+        "type": "Hidden package",
+        "description": "In the office of the LTD Food Mart, where the security cameras are. Enter through the garage door to avoid the alarm.",
+        "screenshot": "screenshots/gta6-hidden-package-443.webp"
+    },
+    {
+        "id": "yellow-loot-box-1000",
+        "kind": "loot",
+        "x": 303.40625,
+        "y": 506.21875,
+        "name": "Yellow Loot Box (by the ladder, pool side)",
+        "type": "Yellow Loot Box",
+        "description": "On the ground next to the ladder, by the pool. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-1000.webp"
+    },
+    {
+        "id": "random-event-1035",
+        "kind": "event",
+        "x": 473.71875,
+        "y": 507.125,
+        "name": "ATM Theft",
+        "type": "Random event",
+        "description": "Two men pull an ATM off the wall with a tow truck but cannot open the cash boxes spilled in the street. Break them open and take the marked cash.",
+        "screenshot": "screenshots/gta6-random-event-1035.webp"
+    },
+    {
+        "id": "scoop-container-400",
+        "kind": "scoop",
+        "x": 421.8125,
+        "y": 411.53125,
+        "name": "SCOOP Container (warehouse entrance)",
+        "type": "Scoop Container",
+        "description": "At the entrance of the warehouse. Open it with the Cut-Off Tool. Random contents.",
+        "screenshot": "screenshots/gta6-scoop-container-400.webp"
+    },
+    {
+        "id": "yellow-loot-box-1001",
+        "kind": "loot",
+        "x": 467.4375,
+        "y": 493.75,
+        "name": "Yellow Loot Box (rooftop)",
+        "type": "Yellow Loot Box",
+        "description": "On the rooftop, by the chair. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-1001.webp"
+    },
+    {
+        "id": "magazine-166",
+        "kind": "magazine",
+        "x": 442.6875,
+        "y": 611.5875,
+        "name": "Body Copy",
+        "type": "Magazine",
+        "description": "On the shelf next to the cashier.",
+        "screenshot": "screenshots/gta6-magazine-166.webp"
+    },
+    {
+        "id": "magazine-167",
+        "kind": "magazine",
+        "x": 406.55625,
+        "y": 424.15625,
+        "name": "Foiled",
+        "type": "Magazine",
+        "description": "On the magazine rack inside the 24/7.",
+        "screenshot": "screenshots/gta6-magazine-167.webp"
+    },
+    {
+        "id": "magazine-168",
+        "kind": "magazine",
+        "x": 492.275,
+        "y": 451.8125,
+        "name": "Legends of Ratface: Vermin Vigilante",
+        "type": "Magazine",
+        "description": "On the magazine racks in the gas station shop.",
+        "screenshot": "screenshots/gta6-magazine-168.webp"
+    },
+    {
+        "id": "random-event-9002",
+        "kind": "event",
+        "x": 493.2,
+        "y": 383.8,
+        "name": "Give Ole' Beefslap a Ride",
+        "type": "Random event",
+        "description": "Ole' Beefslap asks you for a ride. Reported in Waning Sands, near Evergreen Shopping Mall.",
+        "screenshot": null
+    },
+    {
+        "id": "target-deck-001",
+        "kind": "bret",
+        "x": 405,
+        "y": 313,
+        "name": "Target Deck 1: Adrenal Glands and Venison",
+        "type": "Target deck",
+        "description": "Target deck 1 of 15. Targets: Whitetail Buck, Whitetail Doe. The circles are approximate: Bret marks the exact search areas on the map once he sends the deck.",
+        "screenshot": null,
+        "areas": [
+            [
+                405,
+                313,
+                12
+            ],
+            [
+                427,
+                330,
+                12
+            ]
+        ]
+    },
+    {
+        "id": "target-deck-002",
+        "kind": "bret",
+        "x": 402,
+        "y": 276,
+        "name": "Target Deck 2: Hog Endocrine Glands",
+        "type": "Target deck",
+        "description": "Target deck 2 of 15. Targets: Leonida Wild White Tom, Spotted Skunk (at night), Wild Boar. The circles are approximate: Bret marks the exact search areas on the map once he sends the deck.",
+        "screenshot": null,
+        "areas": [
+            [
+                402,
+                276,
+                12
+            ],
+            [
+                386,
+                255,
+                12
+            ],
+            [
+                405,
+                313,
+                12
+            ]
+        ]
+    },
+    {
+        "id": "target-deck-003",
+        "kind": "bret",
+        "x": 393,
+        "y": 461,
+        "name": "Target Deck 3: Cane Toad Venom Glands",
+        "type": "Target deck",
+        "description": "Target deck 3 of 15. Targets: Cane Toad, Nutria, Nile Monitor. The circles are approximate: Bret marks the exact search areas on the map once he sends the deck.",
+        "screenshot": null,
+        "areas": [
+            [
+                393,
+                461,
+                12
+            ],
+            [
+                373,
+                459,
+                12
+            ],
+            [
+                409,
+                670,
+                12
+            ]
+        ]
+    },
+    {
+        "id": "target-deck-004",
+        "kind": "bret",
+        "x": 402,
+        "y": 413,
+        "name": "Target Deck 4",
+        "type": "Target deck",
+        "description": "Target deck 4 of 15. Targets: Golden Fox, Rattlesnake, Armadillo. The circles are approximate: Bret marks the exact search areas on the map once he sends the deck.",
+        "screenshot": null,
+        "areas": [
+            [
+                402,
+                413,
+                12
+            ],
+            [
+                371,
+                397,
+                12
+            ]
+        ]
+    },
+    {
+        "id": "target-deck-005",
+        "kind": "bret",
+        "x": 356,
+        "y": 567,
+        "name": "Target Deck 5",
+        "type": "Target deck",
+        "description": "Target deck 5 of 15. Targets: Black Coyote, Black Fox, Leonida Black Panther. The circles are approximate: Bret marks the exact search areas on the map once he sends the deck.",
+        "screenshot": null,
+        "areas": [
+            [
+                356,
+                567,
+                12
+            ],
+            [
+                395,
+                345,
+                12
+            ],
+            [
+                397,
+                625,
+                12
+            ]
+        ]
+    },
+    {
+        "id": "target-deck-006",
+        "kind": "bret",
+        "x": 409,
+        "y": 670,
+        "name": "Target Deck 6",
+        "type": "Target deck",
+        "description": "Target deck 6 of 15. Targets: American Crocodile, Marsh Rabbit, Cottonmouth. The circles are approximate: Bret marks the exact search areas on the map once he sends the deck.",
+        "screenshot": null,
+        "areas": [
+            [
+                409,
+                670,
+                12
+            ],
+            [
+                372,
+                745,
+                12
+            ]
+        ]
+    },
+    {
+        "id": "target-deck-007",
+        "kind": "bret",
+        "x": 395,
+        "y": 345,
+        "name": "Target Deck 7",
+        "type": "Target deck",
+        "description": "Target deck 7 of 15. Targets: Northern Albino Raccoon (at night), Canada Goose, North American White River Otter. The circles are approximate: Bret marks the exact search areas on the map once he sends the deck.",
+        "screenshot": null,
+        "areas": [
+            [
+                395,
+                345,
+                12
+            ],
+            [
+                371,
+                397,
+                12
+            ],
+            [
+                402,
+                413,
+                12
+            ]
+        ]
+    },
+    {
+        "id": "target-deck-008",
+        "kind": "bret",
+        "x": 475,
+        "y": 312,
+        "name": "Target Deck 8",
+        "type": "Target deck",
+        "description": "Target deck 8 of 15. Targets: Gloriana Opossum (at night), Spotted Wild Boar, American Black Bear. The circles are approximate: Bret marks the exact search areas on the map once he sends the deck.",
+        "screenshot": null,
+        "areas": [
+            [
+                475,
+                312,
+                12
+            ],
+            [
+                333,
+                461,
+                12
+            ],
+            [
+                345,
+                313,
+                12
+            ]
+        ]
+    },
+    {
+        "id": "target-deck-009",
+        "kind": "bret",
+        "x": 316,
+        "y": 551,
+        "name": "Target Deck 9",
+        "type": "Target deck",
+        "description": "Target deck 9 of 15. Targets: Leonida Black Bobcat, Blue Axanthic Iguana, Gulf Coast Box Turtle. The circles are approximate: Bret marks the exact search areas on the map once he sends the deck.",
+        "screenshot": null,
+        "areas": [
+            [
+                316,
+                551,
+                12
+            ],
+            [
+                311,
+                538,
+                12
+            ],
+            [
+                318,
+                579,
+                12
+            ]
+        ]
+    },
+    {
+        "id": "target-deck-010",
+        "kind": "bret",
+        "x": 450,
+        "y": 364,
+        "name": "Target Deck 10: Musk Glands and Gator Skin",
+        "type": "Target deck",
+        "description": "Target deck 10 of 15. Targets: Mosaic Mottled Duck, Albino American Alligator, Round-tailed Muskrat. The circles are approximate: Bret marks the exact search areas on the map once he sends the deck.",
+        "screenshot": null,
+        "areas": [
+            [
+                450,
+                364,
+                12
+            ],
+            [
+                393,
+                461,
+                12
+            ],
+            [
+                402,
+                413,
+                12
+            ]
+        ]
+    },
+    {
+        "id": "target-deck-011",
+        "kind": "bret",
+        "x": 421,
+        "y": 611,
+        "name": "Target Deck 11: Iguana Glands and Turtle Meat",
+        "type": "Target deck",
+        "description": "Target deck 11 of 15. Targets: Super Red Iguana, Softshell Turtle, Piebald Whitetail Buck. The circles are approximate: Bret marks the exact search areas on the map once he sends the deck.",
+        "screenshot": null,
+        "areas": [
+            [
+                421,
+                611,
+                12
+            ],
+            [
+                473,
+                654,
+                12
+            ],
+            [
+                372,
+                745,
+                12
+            ]
+        ]
+    },
+    {
+        "id": "target-deck-012",
+        "kind": "bret",
+        "x": 378,
+        "y": 448,
+        "name": "Target Deck 12: Rare Pelts and Rarer Glands",
+        "type": "Target deck",
+        "description": "Target deck 12 of 15. Targets: Northern Silver Coyote, Soot-Spotted Cottontail Rabbit, Albino Spectacled Caiman. The circles are approximate: Bret marks the exact search areas on the map once he sends the deck.",
+        "screenshot": null,
+        "areas": [
+            [
+                378,
+                448,
+                12
+            ],
+            [
+                396,
+                608,
+                12
+            ],
+            [
+                397,
+                625,
+                12
+            ]
+        ]
+    },
+    {
+        "id": "parachuting-040",
+        "kind": "basejump",
+        "x": 509.15625,
+        "y": 539.15625,
+        "name": "Parachute (top of the crane)",
+        "type": "Parachuting",
+        "description": "At the top of the construction crane.",
+        "screenshot": "screenshots/gta6-parachuting-040.webp"
+    },
+    {
+        "id": "vehicle-spawn-526",
+        "kind": "vehicle",
+        "x": 520.5,
+        "y": 365.875,
+        "name": "Vapid Dominator '65",
+        "type": "Standout vehicle",
+        "description": "Parked in the driveway of the house.",
+        "screenshot": "screenshots/gta6-vehicle-spawn-526.webp"
+    },
+    {
+        "id": "random-event-1037",
+        "kind": "event",
+        "x": 498.8125,
+        "y": 520.40625,
+        "name": "Robbed at the ATM",
+        "type": "Random event",
+        "description": "A nervous kid asks you about the ATM, then pulls a gun and demands all your cash. Calmly refuse and he puts the gun away and walks off.",
+        "screenshot": "screenshots/gta6-random-event-1037.webp"
+    },
+    {
+        "id": "vehicle-spawn-525",
+        "kind": "vehicle",
+        "x": 531.125,
+        "y": 474.15625,
+        "name": "Pegassi Vitello",
+        "type": "Standout vehicle",
+        "description": "Parked in front of the garage. On Randy's wish list.",
+        "screenshot": "screenshots/gta6-vehicle-spawn-525.webp"
+    },
+    {
+        "id": "yellow-loot-box-1002",
+        "kind": "loot",
+        "x": 513.15625,
+        "y": 495.125,
+        "name": "Yellow Loot Box (under the bridge, by the trailer)",
+        "type": "Yellow Loot Box",
+        "description": "Under the bridge where the workers are, next to the site trailer. Random contents.",
+        "screenshot": "screenshots/gta6-yellow-loot-box-1002.webp"
+    },
+    {
+        "id": "random-event-1038",
+        "kind": "event",
+        "x": 440.5,
+        "y": 498.46875,
+        "name": "Failed Carjacking",
+        "type": "Random event",
+        "description": "Around 3 AM in the parking lot, a man tries to steal a car by the lamppost, but the driver fights back and takes him down. Check the green car's trunk for loot.",
+        "screenshot": "screenshots/gta6-random-event-1038.webp"
+    },
+    {
+        "id": "random-event-1036",
+        "kind": "event",
+        "x": 361.115625,
+        "y": 617.875,
+        "name": "Gasoline Bath",
+        "type": "Random event",
+        "description": "A man fills the bed of his pickup with gasoline at the gas station and accuses you of being a robot. Mock him and he pours gasoline on you.",
+        "screenshot": "screenshots/gta6-random-event-1036.webp"
+    },
+    {
+        "id": "standout-vehicle-323",
+        "kind": "vehicle",
+        "x": 477.09375,
+        "y": 474.21875,
+        "name": "Nagasaki KD's SFB 1000",
+        "type": "Standout vehicle",
+        "description": "Set: Race Bikes; Unique Nagasaki SFB 1000 used to rescue Dre'Quan and KD from Cash City. Comes with custom mods and an iridescent finish.; Unlocked: Dre'Quan's Gift, a few in-game days after Photo/Shoot (Chapter 4)",
+        "screenshot": null
+    },
+    {
+        "id": "vehicle-spawn-524",
+        "kind": "vehicle",
+        "x": 438.6875,
+        "y": 685.34375,
+        "name": "Vapid Ganado '70",
+        "type": "Standout vehicle",
+        "description": "Jason's own car, parked outside his house in the Leonida Keys.",
+        "screenshot": "screenshots/gta6-vehicle-spawn-524.webp"
+    },
+    {
+        "id": "vehicle-spawn-527",
+        "kind": "vehicle",
+        "x": 484.5625,
+        "y": 482.90625,
+        "name": "Sirius Transgressor '67",
+        "type": "Standout vehicle",
+        "description": "Rare spawn: on a trailer towed by a truck, inside the fenced police impound under the I-97 overpass. Another car can spawn instead: save first and reload until the Transgressor is there.",
+        "screenshot": "screenshots/gta6-vehicle-spawn-527.webp"
+    },
+    {
+        "id": "vehicle-spawn-528",
+        "kind": "vehicle",
+        "x": 315.625,
+        "y": 380.5,
+        "name": "Schyster Deviant '72",
+        "type": "Standout vehicle",
+        "description": "Rare spawn: loaded on a trailer hitched to a pickup, near Wasteland Off-Road. Lower the trailer, get in and unhitch it to drive away.",
+        "screenshot": null
     }
 ]

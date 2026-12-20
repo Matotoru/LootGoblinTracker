@@ -70,6 +70,8 @@
             <button class="btn btn-sm" id="btn-mock-toggle" data-i18n="btn_demo" title="Test live telemetry without launching GTA VI">▶ Demo</button>
             <button class="btn btn-sm" id="btn-phone-qr" data-i18n="btn_phone" title="Open live map on phone or tablet over Wi-Fi">📱 Phone</button>
             <button class="btn btn-sm" id="btn-export" data-i18n="btn_export" title="Export progress &amp; settings as JSON">Export JSON</button>
+            <button type="button" class="btn btn-sm" id="backup-import" data-i18n="backup_import">Download pre-import backup</button>
+            <button type="button" class="btn btn-sm" id="backup-update" data-i18n="backup_update">Download pre-update backup</button>
             <label class="btn btn-sm" for="file-import" title="Import progress from JSON">
               <span data-i18n="btn_import">Import JSON</span>
               <input type="file" id="file-import" accept="application/json" hidden />
@@ -100,6 +102,12 @@
           </div>
           <div class="filter-group">
             <div class="filter-label" data-i18n="quick_presets">Quick Presets</div>
+            <div class="preset-tools">
+              <select id="saved-filters" class="select-input"></select>
+              <button type="button" class="preset-btn" id="save-preset">＋</button>
+              <button type="button" class="preset-btn" id="manage-presets">•••</button>
+            </div>
+            <div id="favorite-filters"></div>
             <div class="filter-presets" id="filter-presets">
               <button type="button" class="preset-btn" data-preset="100" data-i18n="preset_100">100% Only</button>
               <button type="button" class="preset-btn" data-preset="all" data-i18n="preset_all">All</button>
@@ -116,6 +124,8 @@
               <span><span data-i18n="map_categories">Map categories</span> (<span id="marker-count">0</span>)</span>
               <button type="button" class="preset-btn" id="toggle-sections" aria-controls="category-toggles" hidden></button>
             </div>
+            <input id="filter-search" type="search" class="select-input" autocomplete="off" data-i18n-placeholder="filter_search" aria-controls="category-toggles" />
+            <small id="filter-no-results" class="muted" data-i18n="filter_empty" hidden>No matching categories</small>
             <div class="toggle-list" id="category-toggles">
               <div class="empty-hint" data-i18n="loading_categories">Loading map categories…</div>
             </div>
@@ -438,6 +448,8 @@
           </div>
         </div>
 
+        <div class="notif-settings-card" id="native-keys"></div>
+
         <div class="notif-settings-card" id="notif-settings-card">
           <div class="notif-settings-head">
             <strong data-i18n="setup_notif_title">Live Notifications Overlay</strong>
@@ -612,7 +624,7 @@
       <div class="modal-header">
         <div class="wn-title-wrap">
           <h3 id="wn-modal-title" data-i18n="wn_title">✨ What's New</h3>
-          <span class="wn-ver-badge" id="wn-version-badge">v1.6.1</span>
+          <span class="wn-ver-badge" id="wn-version-badge">v1.6.2</span>
         </div>
         <button class="btn-icon" id="btn-wn-close" aria-label="Close">×</button>
       </div>
@@ -702,6 +714,28 @@
   <script src="icons.js"></script>
   <script type="module" src="hd_map_layer.js"></script>
   <script src="collection.js"></script>
+  <dialog id="preset-dialog" aria-labelledby="preset-title">
+    <header><h2 id="preset-title"></h2><button class="preset-btn" id="preset-close" type="button">×</button></header>
+    <form id="preset-editor">
+      <div class="preset-fields">
+        <select class="select-input" id="preset-icon"></select>
+        <input id="preset-name" class="select-input" maxlength="40" required autocomplete="off">
+        <button type="button" id="preset-star" class="preset-btn" aria-pressed="false">☆</button>
+      </div>
+      <p class="muted" id="preset-summary"></p>
+      <label id="preset-replace"><input type="checkbox"><span></span></label>
+      <footer><button type="button" class="preset-btn" id="preset-cancel"></button>
+        <button type="submit" class="preset-btn active" id="preset-submit"></button></footer>
+    </form>
+    <section id="preset-library">
+      <p class="muted" id="preset-help"></p>
+      <div id="preset-list"></div>
+      <footer><button class="preset-btn" id="preset-import"></button><button class="preset-btn" id="preset-export"></button></footer>
+      <input id="preset-file" type="file" accept=".json,application/json" hidden>
+    </section>
+    <p role="alert" id="preset-error"></p>
+  </dialog>
+  <script src="filter_presets.js"></script>
   <script src="app.js"></script>
   <script src="lib/qrcode-generator-1.4.4/qrcode.js"></script>
   <script src="vodka_ui.js"></script>

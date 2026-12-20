@@ -227,6 +227,7 @@ inline void ParsePinsJson(const std::string& json, std::vector<OverlayPin>& out)
         if (pin.id.empty()) continue;
         pin.gameHash = NormalizePinMatchKey(JsonExtractString(json, "gameHash", objStart, objEnd));
         std::string nm = JsonExtractString(json, "name", objStart, objEnd);
+        pin.filterKey = JsonExtractString(json, "filterKey", objStart, objEnd);
         pin.cat = JsonExtractString(json, "c", objStart, objEnd);
         for (char& ch : pin.cat) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
         pin.iconKey = JsonExtractString(json, "ic", objStart, objEnd);

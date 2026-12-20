@@ -7,7 +7,7 @@ This directory contains the two in-game telemetry and collectible-tracking plugi
    - Hot-reloads automatically while in-game.
    - Polls player position, heading (radians), vehicle state, zone hash (`MAP::_GET_ALL_ZONES_OF_TYPE_AT_COORD`), and collectible category deltas every 150 ms.
    - Because VISE's Luau sandbox is `KERNEL32.dll`-only (no raw sockets), it atomically writes the exact telemetry JSON to `<runner>/scripts/.data/auto_tracker.json` (`vise.storage`) and broadcasts `auto_tracker:telemetry` / `auto_tracker:progress_update` on `vise.events`.
-   - Hotkeys: `F9` toggles the compact HUD, `F10` forces an immediate snapshot emit.
+   - Telemetry diagnostics are available in the VISE menu. Press `F10` to emit a snapshot immediately.
 
 2. **ScriptHook VI / VODKA C++ `.asi` Plugin (`plugin/cpp/auto_tracker.cpp`)**
    - Build with `powershell -ExecutionPolicy Bypass -File plugin/cpp/build.ps1`.
