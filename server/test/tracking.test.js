@@ -30,9 +30,9 @@ async function setup(t, configPath) {
     }
     assert.fail('Timed out waiting for ' + predicate);
   }
-  async function waypoint(x, y) {
+  async function waypoint(x, y, z) {
     const r = await fetch(base + '/api/game/waypoint', {
-      method: 'POST', body: JSON.stringify({ x, y }), headers: { Origin: base, 'Content-Type': 'application/json' }
+      method: 'POST', body: JSON.stringify({ x, y, z }), headers: { Origin: base, 'Content-Type': 'application/json' }
     });
     assert.equal(r.status, 200);
   }
@@ -53,6 +53,22 @@ test('arrival clears one tracked GPS only on valid nearby XY telemetry', async t
   await until(p => p.lastTelemetry?.x === 10);
   assert.deepEqual(commands.map(c => c.cmd), ['set_waypoint', 'clear_waypoint']);
   assert.deepEqual(commands[1], { cmd: 'clear_waypoint', x: 10, y: 10 });
+});
+
+test('arrival respects known elevation but never treats fallback heights as measured', async t => {
+  const { waypoint, send, until, commands } = await setup(t);
+  await waypoint(-2547.111, -2337.101, 400.667);
+  send({ type:'telemetry', pos:{ x:-2547, y:-2337, z:0 } });
+  const below = await until(p => p.lastTelemetry?.x === -2547);
+  assert.equal(below.activeWaypoint.z, 400.667);
+  send({ type:'telemetry', x:-2547, y:-2337, z:399 });
+  await until(p => !p.activeWaypoint && commands.length === 2);
+  await waypoint(1, 2, 20);
+  send({ type:'telemetry', x:1, y:2, z:155 });
+  await until(p => !p.activeWaypoint && commands.length === 4);
+  await waypoint(3, 4, 150);
+  send({ type:'telemetry', x:3, y:4 });
+  await until(p => !p.activeWaypoint && commands.length === 6);
 });
 
 test('in-game GPS removal is scoped to its coordinates and sends no clear command', async t => {

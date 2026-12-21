@@ -346,9 +346,9 @@ function preserveFile(file, dryRun = false, logs = []) {
   throw new Error('Backup limit reached for '+file);
 }
 
-function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH, repoRoot = REPO_ROOT) {
+function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH, repoRoot = REPO_ROOT, selection = null) {
   // Explicit user-chosen paths only (no brittle auto-detection across random drives)
-  const saved = loadConfig(configPath);
+  const saved = selection || loadConfig(configPath);
   const runtimeMode = VALID_RUNTIMES.has(saved.runtimeMode) ? saved.runtimeMode : 'vodka';
   const vodkaDir = saved.vodkaDir || '';
   const gameDir = saved.gameDir || '';
@@ -851,6 +851,23 @@ async function runUninstall({
   };
 }
 
+// Avoid blocking telemetry or allocating the entire game log for a short preview.
+async function readDiagnosticTail(file) {
+  const handle = await fs.promises.open(file, 'r');
+  try {
+    const {size} = await handle.stat();
+    const length = Math.min(size, 64 * 1024);
+    if (!length) return [];
+    const buffer = Buffer.alloc(length);
+    const {bytesRead} = await handle.read(buffer, 0, length, size - length);
+    const lines = buffer.toString('utf8', 0, bytesRead).trimEnd().split(/\r?\n/);
+    if (size > length) lines.shift();
+    return lines.slice(-25);
+  } finally {
+    await handle.close();
+  }
+}
+
 async function runDiagnose({
   vodkaDir,
   gameDir,
@@ -871,15 +888,19 @@ async function runDiagnose({
     const isRunner = Boolean(layout.runner);
     const title = effectiveRuntime === 'victory' ? 'VIctory / Suspect' : 'LARPCity';
     const lines = [`=== ${title} Diagnostics ===`];
-    const mark = (ok, label, detail) => lines.push(`[${ok ? 'OK' : 'MISSING'}] ${label}: ${detail}`);
+    let failed = false;
+    const mark = (ok, label, detail, required=true) => {
+      if (!ok && required) failed=true;
+      lines.push(`[${ok ? 'OK' : required ? 'MISSING' : 'OPTIONAL'}] ${label}: ${detail}`);
+    };
 
-    mark(Boolean(binDir && fs.existsSync(binDir)), `${title} folder`, binDir || '(not set)');
+    mark(isDir(binDir), `${title} folder`, binDir || '(not set)');
     if (binDir && layout.shvi) {
       if (effectiveRuntime === 'larpcity') {
         const larpExe = path.join(binDir, 'larp.exe');
-        mark(fs.existsSync(larpExe), 'larp.exe', larpExe);
+        mark(isFile(larpExe), 'larp.exe', larpExe);
       } else {
-        const vExe = ['victory.exe', 'suspect.exe'].map((n) => path.join(binDir, n)).find((p) => fs.existsSync(p));
+        const vExe = ['victory.exe', 'suspect.exe'].map((n) => path.join(binDir, n)).find(isFile);
         mark(Boolean(vExe || layout.victoryMods), 'victory.exe / suspect.exe', vExe || (layout.victoryMods ? `${binDir} (mods layout)` : path.join(binDir, 'victory.exe')));
       }
       const natives = path.join(layout.shvi, 'natives', '1794606036.json');
@@ -893,12 +914,17 @@ async function runDiagnose({
       if (layout.gtm) lines.push('[INFO] GrandTheftMenu (GTM) detected — SHVI DXGI/input hooks disabled via shvi\\overlay.off + shvi\\input.off');
       if (layout.mfg) lines.push('[INFO] RTX40MFG / MFGUnlocker detected — SHVI DXGI/input hooks disabled via shvi\\overlay.off + shvi\\input.off');
       mark(!layout.bridgeConflict && isFile(layout.core), 'ScriptHookVI.dll', layout.core);
-      mark(fs.existsSync(natives), 'Natives 1794606036.json', natives);
-      mark(fs.existsSync(plugin), 'auto_tracker.asi', plugin);
-      mark(Boolean(effectiveSaveDir && fs.existsSync(effectiveSaveDir)), 'Save folder (7952987A)', effectiveSaveDir || '(not set)');
+      mark(isFile(natives), 'Natives 1794606036.json', natives);
+      if (layout.customPlugins) mark(false,'VISE plugins_dir','Unsupported custom directory');
+      if (!layout.paused) mark(isFile(plugin), 'auto_tracker.asi', plugin);
+      mark(isDir(effectiveSaveDir), 'Save folder (7952987A)', effectiveSaveDir || '(not set)',false);
       if (fs.existsSync(logFile)) {
-        const logLines = fs.readFileSync(logFile, 'utf8').trim().split(/\r?\n/);
-        lines.push('', `--- Last ${Math.min(25, logLines.length)} lines of shvi.log ---`, ...logLines.slice(-25));
+        try {
+          const logLines = await readDiagnosticTail(logFile);
+          lines.push('', `--- Last ${logLines.length} lines of shvi.log ---`, ...logLines);
+        } catch {
+          lines.push('[WARN] Unable to read shvi.log.');
+        }
       } else {
         lines.push('', `shvi.log not found yet (${logFile}). Launch the game once via ${title}.`);
       }
@@ -906,7 +932,7 @@ async function runDiagnose({
     if (gameDir) {
       lines.push(`Game folder: ${gameDir} (${fs.existsSync(gameDir) ? 'exists' : 'missing'})`);
     }
-    return { ok: true, exitCode: 0, output: lines.join('\n') };
+    return { ok: !failed, exitCode: failed ? 1 : 0, output: lines.join('\n') };
   }
 
   const scriptPath = path.join(REPO_ROOT, 'scripts', 'diagnose.ps1');

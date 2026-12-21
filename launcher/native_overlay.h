@@ -1913,10 +1913,10 @@ private:
 
                 if (((kGps && !prevKeyGps) || padSetGps) && hovered && hovered->pin) {
                     const std::string lbl = JsonEscape(WideToUtf8(hovered->pin->nameW));
-                    char wpJson[512];
-                    std::snprintf(wpJson, sizeof(wpJson),
-                        "{\"x\":%.2f,\"y\":%.2f,\"z\":20,\"name\":\"%s\"}",
-                        hovered->pin->wx, hovered->pin->wy, lbl.c_str());
+                    const auto& pin = *hovered->pin;
+                    const std::string wpJson = "{\"x\":" + std::to_string(pin.wx)
+                        + ",\"y\":" + std::to_string(pin.wy) + ",\"z\":" + std::to_string(pin.gpsZ)
+                        + ",\"name\":\"" + lbl + "\"}";
                     PostHttpJsonAsync(L"/api/game/waypoint", wpJson);
                 }
                 if (((kMark && !prevKeyMark) || padToggleFound) && hovered && hovered->pin) {

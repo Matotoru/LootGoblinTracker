@@ -33,6 +33,7 @@ struct OverlayPin {
     double wx = 0.0;
     double wy = 0.0;
     double wz = 12.0;
+    double gpsZ = 20.0;
     bool found = false;
 };
 

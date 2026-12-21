@@ -80,7 +80,10 @@ async function run() {
         const file = url === '/app.js' ? 'app.js' : 'overlay.html';
         const body = fs.readFileSync(path.resolve(__dirname, '../dashboard', file), 'utf8');
         res.writeHead(200, { 'Content-Type': file === 'app.js' ? 'application/javascript' : 'text/html; charset=utf-8' });
-        res.end(body.replace(':8765', ':' + info.wsPort));
+        const isolated = body.replace(':8765', ':' + info.wsPort);
+        res.end(file==='app.js' ? isolated.replace('gallery = window.CollectionUI.mount({',
+          'gallery = window.CollectionUI.mount(window.qaAlbum = {')
+          .replace('let waypointRevision = 0;', 'let waypointRevision = 0; window.qaGps = {markerDestination, catalogDestination, uvToLatLng, setGameWaypoint, state};') : isolated);
         return;
       }
       serve(req, res);

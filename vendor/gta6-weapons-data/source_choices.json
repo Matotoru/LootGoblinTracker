@@ -1,13 +1,13 @@
 {
   "easter-eggs": {
     "source": "fbritoferreira",
-    "locations": 278,
+    "locations": 279,
     "places": 63,
     "official": null
   },
   "encounters": {
     "source": "fbritoferreira",
-    "locations": 1034,
+    "locations": 1119,
     "places": 497,
     "official": null
   },
@@ -79,7 +79,7 @@
   },
   "gyms": {
     "source": "save-garage",
-    "locations": 12,
+    "locations": 14,
     "places": 10,
     "official": 10
   },
@@ -201,7 +201,7 @@
   },
   "scoops": {
     "source": "save-garage",
-    "locations": 392,
+    "locations": 412,
     "places": 309,
     "official": 189
   },
@@ -321,14 +321,14 @@
   },
   "bars": {
     "source": "save-garage+supplements",
-    "locations": 141,
+    "locations": 143,
     "places": 144,
     "added": 19,
     "official": 158
   },
   "street-food": {
     "source": "fbritoferreira",
-    "locations": 166,
+    "locations": 192,
     "places": 122,
     "official": 162
   }

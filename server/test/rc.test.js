@@ -8,6 +8,32 @@ const { once } = require('node:events');
 const { WebSocket } = require('ws');
 const { createServer } = require('../index');
 
+test('GPS ignores delayed acknowledgements for another location or floor', {timeout:5000}, async t => {
+  const f = await fixture(t);
+  const ws = f.socket('observer');
+  t.after(() => ws.terminate());
+  await once(ws,'open');
+  const target = { x:-2547.111, y:-2337.101, z:400.667 };
+  const old = { x:10, y:20, z:30 };
+  for (const point of [old,target]) assert.equal((await f.request('/api/game/waypoint',point)).status,200);
+  const received = [];
+  const done = new Promise(resolve => ws.on('message', raw => {
+    const msg = JSON.parse(raw);
+    if (msg.type !== 'waypoint_ack') return;
+    received.push(msg.ok);
+    if (msg.ok) resolve();
+  }));
+  function ack(coords, ok) {
+    const msg = {type:'waypoint_ack', action:'set', ok, ...coords};
+    f.server.udpSocket.emit('message', Buffer.from(JSON.stringify(msg)), {address:'127.0.0.1'});
+  }
+  ack(old,false);
+  ack({...target,z:0},false);
+  ack({x:-2547.11,y:-2337.10,z:400.67},true);
+  await done;
+  assert.deepEqual(received,[true]);
+});
+
 async function fixture(t, extra = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lgt-rc-'));
   t.after(() => fs.rmSync(dir, {recursive:true,force:true}));
@@ -31,9 +57,98 @@ async function fixture(t, extra = {}) {
     assert.equal(res.status,200);
     return res.json();
   };
-  return {dir,request,post,pins,restart,get udpPort(){return info.udpPort;},get watcher(){return srv.saveWatcher;},
+  return {dir,request,post,pins,restart,get server(){return srv;},get udpPort(){return info.udpPort;},get watcher(){return srv.saveWatcher;},
     socket:role=>new WebSocket('ws://127.0.0.1:'+info.wsPort+'/?role='+role,{origin:base})};
 }
+
+test('A stalled companion cannot queue hours of telemetry and can reconnect to the latest position', {timeout:15000}, async t=>{
+  const f=await fixture(t);
+  const mobile=f.socket('observer');
+  await once(mobile,'open');
+  t.after(()=>mobile.terminate());
+  mobile.pause();
+  const [peer]=f.server.wss.clients;
+  const message=Buffer.from(JSON.stringify({type:'telemetry',x:42,y:100,z:3,zone_hash:'0x12345678'}));
+  let peak=0;
+  for(let i=0;i<72000;i++) {
+    f.server.udpSocket.emit('message',message,{address:'127.0.0.1'});
+    peak=Math.max(peak,peer.bufferedAmount);
+    if(i%500===499) await new Promise(resolve=>setImmediate(resolve));
+  }
+  t.diagnostic('Peak WebSocket queue in bytes: '+peak);
+  assert.ok(peak<65536);
+  assert.equal(peer.readyState,WebSocket.OPEN);
+  f.server.udpSocket.emit('message',Buffer.from('{"type":"telemetry","x":87,"y":12}'),{address:'127.0.0.1'});
+  const latest=new Promise(resolve=>mobile.on('message',raw=>{
+    if (JSON.parse(raw).x===87) resolve();
+  }));
+  mobile.resume();
+  await latest;
+  mobile.close();
+  const next=f.socket('observer');
+  await once(next,'open');
+  t.after(()=>next.terminate());
+  next.send('{"type":"get_state"}');
+  const [snapshot]=await once(next,'message');
+  assert.equal(JSON.parse(snapshot).telemetry.x,87);
+});
+
+test('Weapon locations preserve multi-spawn IDs, unmatched catalog pins and local fallbacks',()=>{
+  const locations=require('../../dashboard/weapon_locations');
+  const originals=[{id:'one',kitHash:'a',wx:1,wy:0,isUnique:true},
+    {id:'two',kitHash:'a',wx:2,wy:0,isUnique:true},
+    {id:'three',kitHash:'b',wx:3,wy:1,isUnique:true}];
+  const rows=locations(originals,[{id:'a'},{id:'b'},{id:'c'}],
+    {a:{pins:[['p',1.2,0],['q',2.2,0]]},c:{pins:[['r',200,100]]}},h=>h);
+  assert.deepEqual(rows.flatMap(r=>r.locations.map(p=>[p.id,p.wx])),
+    [['one',1.2],['two',2.2],['three',3],['unique-io-r',200]]);
+  assert.equal(originals[0].wx,1);
+});
+
+test('All live pickup coordinates agree with Native by ID',()=>{
+  const {loadLiveActionPins,loadOverlayPinsCatalog}=require('../live_action_matcher');
+  const native=new Map(loadOverlayPinsCatalog().map(p=>[p.id,p]));
+  for (const pin of loadLiveActionPins()) {
+    const target=native.get(pin.id);
+    assert.ok(target,pin.id);
+    assert.deepEqual([pin.wx,pin.wy],[target.wx,target.wy],pin.id);
+  }
+});
+
+test('Diagnostic failures survive HTTP 200 without exposing log text in the summary',async t=>{
+  const f=await fixture(t,{saveDirs:[]});
+  const bin=path.join(f.dir,'bin');
+  fs.mkdirSync(path.join(bin,'shvi'),{recursive:true});
+  fs.writeFileSync(path.join(bin,'larp.exe'),'stub');
+  fs.writeFileSync(path.join(bin,'shvi','shvi.log'),'x'.repeat(100000)+'\nprivate-log-line');
+  const res=await f.request('/api/vodka/diagnose',{runtimeMode:'larpcity',vodkaDir:f.dir});
+  assert.equal(res.status,200);
+  const data=await res.json();
+  assert.equal(data.ok,false);
+  assert.equal(data.exitCode,1);
+  assert.match(data.output,/private-log-line/);
+  assert.doesNotMatch(data.output,/x{100}/);
+  assert.deepEqual(data.summary,{installation:'failed',connection:'waiting',slot:'unconfigured',updater:'idle'});
+});
+
+test('Diagnostic codes distinguish stale data, missing saves and failed upgrades',()=>{
+  const {diagnosticSummary}=require('../diagnostics');
+  const base={checksOk:true,detected:{asiInstalled:true},now:12000,lastPacket:2001,
+    save:{watchedDirs:[{exists:true,path:'private'}],importStatus:'ready'},update:{state:'idle'}};
+  const get=patch=>diagnosticSummary({...base,...patch});
+  assert.deepEqual(get(),{installation:'installed',connection:'live',slot:'ready',updater:'idle'});
+  assert.equal(get({lastPacket:2000}).connection,'stale');
+  assert.equal(get({pluginSync:'locked'}).installation,'locked');
+  assert.equal(get({detected:{proxyConflict:true}}).installation,'conflict');
+  assert.equal(get({detected:{pluginPaused:true}}).installation,'paused');
+  assert.equal(get({detected:{pluginOutdated:true}}).installation,'outdated');
+  assert.equal(get({save:{watchedDirs:[{exists:false}],importStatus:'ready'}}).slot,'missing');
+  for(const s of ['decode_error','partial','needs_keys','header_only','waiting'])
+    assert.equal(get({save:{...base.save,importStatus:s}}).slot,s);
+  assert.equal(get({update:{state:'error',error:'private'}}).updater,'error');
+  assert.equal(get({update:{state:'private'}}).updater,'unknown');
+  assert.equal(get({save:{...base.save,importStatus:'private'}}).slot,'error');
+});
 
 test('Native keys allow swaps and disabling, reject collisions and survive restart', async t=>{
   const f=await fixture(t);
@@ -128,6 +243,22 @@ test('Object evidence distinguishes floors, rejects near ties and limits pre-loo
   assert.equal(match({...event,z:undefined}),null);
 });
 
+test('Nearby containers straddling a radius cannot resolve a tie or expand the radius',()=>{
+  const {createLiveActionMatcher}=require('../live_action_matcher');
+  const pin={id:'a',subcat:'scoops',wx:3.9,wy:0};
+  const other={...pin,id:'b',wx:4.1};
+  const event={action:'object_already_looted',subcats:['scoops'],x:0,y:0};
+  const hit=(pins,patch={})=>createLiveActionMatcher({pins}).matchLiveActionPickup({...event,...patch});
+  assert.equal(hit([pin,other]),null);
+  assert.equal(hit([other,pin]),null);
+  assert.equal(hit([other]),null);
+  assert.equal(hit([pin,{...other,wx:4.6}])?.id,'a');
+  assert.equal(hit([pin],{x:null}),null);
+  assert.equal(hit([pin],{y:''}),null);
+  assert.equal(hit([pin,other],{action:'object_looted',radius:8,x:-4}),null);
+  assert.equal(hit([pin,other],{action:'saved_container',x:3})?.id,'a');
+});
+
 test('Invalid manual data cannot be silently replaced', async t=>{
   const f=await fixture(t);
   const file=path.join(f.dir,'manual-progress.json');
@@ -207,6 +338,21 @@ test('Native preset categories match server filtering on the complete catalog',a
     const result=await (await f.request('/api/overlay/pins')).json();
     const expected=all.filter(p=>p.c.startsWith('cardset:') || categories.has(p.c));
     assert.deepEqual(result.pins.map(p=>p.c),expected.map(p=>p.c));
+  }
+});
+
+test('Exact catalog coordinates resolve each container to its own ID across pickup modes',()=>{
+  const {createLiveActionMatcher}=require('../live_action_matcher');
+  const matcher=createLiveActionMatcher();
+  for (const subcat of ['yellow-loot-boxes','scoops']) {
+    const boxes=matcher.getPins().filter(pin=>pin.subcat===subcat);
+    assert.ok(boxes.length,subcat);
+    for (const pin of boxes) {
+      for (const action of ['object_looted','object_already_looted','saved_container']) {
+        const hit=matcher.matchLiveActionPickup({action,subcats:[subcat],x:pin.wx,y:pin.wy,z:pin.wz});
+        assert.equal(hit?.id,pin.id,`${action} at ${pin.id}`);
+      }
+    }
   }
 });
 
@@ -316,4 +462,31 @@ test('Sync filters can select an individual Standout class even after hiding all
   await f.post('config',{activeCategories:[selected],syncFilters:true,hideFound:false});
   const result=await (await f.request('/api/overlay/pins')).json();
   assert.deepEqual(result.pins.map(p=>[p.x,p.y]),expected.map(p=>[Math.round(p.wx),Math.round(p.wy)]));
+});
+
+test('GPS forwards exact XY and source elevation for events, Easter eggs and bottles', {timeout:10000}, async t=>{
+  const receiver=require('node:dgram').createSocket('udp4');
+  receiver.bind(0,'127.0.0.1');
+  await once(receiver,'listening');
+  t.after(()=>receiver.close());
+  const f=await fixture(t,{commandUdpPort:receiver.address().port});
+  const pins=await f.pins();
+  const extra=await (await f.request('/api/map/extra_pois.json')).json();
+  const byId=new Map(pins.map(p=>[p.id,p]));
+  for(const category of ['encounters','easter-eggs','bottles']){
+    const rows=extra.filter(p=>p.subcat===category);
+    assert.ok(rows.length);
+    for(const p of rows){
+      const pin=byId.get(p.id);
+      assert.deepEqual([pin.wx,pin.wy,pin.gpsZ],[p.wx,p.wy,p.wz??20],p.id);
+    }
+    const p=rows.find(p=>Number.isFinite(p.wz) && p.wz!==20);
+    assert.ok(p,category);
+    const packet=once(receiver,'message');
+    const res=await f.request('/api/game/waypoint',{x:p.wx,y:p.wy,z:p.wz,name:p.name});
+    assert.equal(res.status,200);
+    const [data]=await packet;
+    assert.deepEqual(JSON.parse(data),{cmd:'set_waypoint',x:p.wx,y:p.wy,z:p.wz});
+  }
+  assert.equal((await f.request('/api/game/waypoint',{x:null,y:2})).status,400);
 });

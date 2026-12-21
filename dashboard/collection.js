@@ -134,7 +134,10 @@
         row.entry = entry;
         row.image = entry.image || row.image;
         if (entry.grade) row.sub = entry.grade === 'Rare animal' ? 'Rare Animals' : 'Unique Animals';
-        if (entry.worldGroup && item.locations?.length===entry.pins.length &&
+        if (!entry.worldGroup && !entry.markerId && item.albumLocations?.length &&
+            !item.approximate && item.albumLocations.every(p=>p.gameHash===item.hash)) {
+          row.locations = item.albumLocations;
+        } else if (entry.worldGroup && item.locations?.length===entry.pins.length &&
             item.locations.every((m,i)=>m.gameHash===item.hash && m.id===entry.pins[i][4])) {
           row.locations = item.locations;
         } else if (entry.markerId && item.markerRef?.id===entry.markerId && item.markerRef.gameHash===item.hash) {
@@ -223,12 +226,34 @@
     const count = list => list.filter(done).length + ' / ' + list.length;
     let active = '', position = 0, filter = '', query = '', focusHash = '';
     let refreshContent, lastProgress, showPlaces = false;
+    let returnView;
+    function rememberView() {
+      const grid=root.querySelector('.album-grid');
+      if (!grid) return {left:root.querySelector('.album-deck')?.scrollLeft || 0};
+      const bounds=grid.getBoundingClientRect();
+      const visible=tile=>{
+        const rect=tile.getBoundingClientRect();
+        return rect.bottom>bounds.top && rect.top<bounds.bottom;
+      };
+      const selected=grid.querySelector('.selected');
+      const anchor=selected && visible(selected) ? selected : Array.prototype.find.call(grid.children,visible);
+      return {
+        id:anchor?.dataset.id,
+        offset:anchor ? anchor.getBoundingClientRect().top-bounds.top : 0,
+        height:grid.clientHeight, top:grid.scrollTop, tabs:root.querySelector('.album-tabs').scrollLeft,
+        info:root.querySelector('.album-info').scrollTop,
+      };
+    }
     function switchPage(open) {
+      if (!open && !root.hidden) returnView=rememberView();
       app.classList.toggle('gallery-open',open);
       root.hidden = !open;
       gallery.setAttribute('aria-pressed',String(open));
       map.setAttribute('aria-pressed',String(!open));
-      if (open) render();
+      if (open) {
+        render();
+        returnView=undefined;
+      }
       else {
         root.onwheel = null;
         refreshContent = lastProgress = null;
@@ -344,6 +369,7 @@
       foot.append(page, prev, next, button('album-back',t('Карта','Map')+'  ↩',map.onclick));
       root.append(list,foot);
       select(position,false);
+      if (returnView?.left !== undefined) list.scrollLeft=returnView.left;
       refreshContent = () => groups.forEach((g,i)=>{
         list.children[i].querySelector('small').textContent = count(g.items);
       });
@@ -679,8 +705,21 @@
         update();
       }
       draw();
-      selected?.scrollIntoView({block:'nearest'});
-      tabs.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+      if (returnView?.top !== undefined) {
+        const index=current.findIndex(row=>String(row.hash)===returnView.id);
+        const anchor=grid.children[index];
+        if (anchor) {
+          const y=anchor.getBoundingClientRect().top-grid.getBoundingClientRect().top;
+          const offset=grid.clientHeight===returnView.height ? returnView.offset :
+            Math.max(0,Math.min(returnView.offset,grid.clientHeight-anchor.offsetHeight));
+          grid.scrollTop += y-offset;
+        } else grid.scrollTop=returnView.top;
+        tabs.scrollLeft=returnView.tabs;
+        info.scrollTop=returnView.info;
+      } else {
+        selected?.scrollIntoView({block:'nearest'});
+        tabs.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+      }
       refreshContent = update;
     }
     document.addEventListener('keydown', e=>{

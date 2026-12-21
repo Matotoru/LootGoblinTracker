@@ -1,6 +1,6 @@
 # LootGoblin Tracker
 
-**English** · [Русский](README.ru.md) · [Download v1.6.2 for Windows](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.2/LootGoblinTracker-Portable.zip) · [Releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new)
+**English** · [Русский](README.ru.md) · [Download v1.6.3 for Windows](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.3/LootGoblinTracker-Portable.zip) · [Releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new)
 
 LootGoblin Tracker is a live map and collection album for **Leonida story mode**. Pick a missing car from the album, compare its known spawn points and send one to the in-game GPS. When you get there, the tracker can recognize supported discoveries and update your checklist while you play.
 
@@ -31,7 +31,7 @@ Use the map in its own window, on a phone or over the in-game pause map. If you 
 - **My presets.** Select categories, press **+** and name the preset. Star it for quick access, reorder it or export and import JSON. Each profile has its own presets. Switch presets in the Native drawer.
 - **Map accuracy.** Companion and Native share corrected positions. Some indoor stashes and boxes are still approximate. The tracker hides minimap icons when it detects a switch away from the gameplay camera. Detection depends on the game build.
 - **Pins.** Gold diamonds identify Standouts, white circles identify regular vehicles and a question mark indicates an unverified location. R, M and W identify Randy, Moses and Wyman requests. A pink starred shield marks unique weapons.
-- **Navigation.** Select **Waypoint** on a pin. Clear it manually or approach within 20 metres. In **Route** mode, click pins or the map to add stops, review distance and choose **Start GPS**. Arrival sends the next stop. A replacement destination, manual cancellation or lost connection pauses navigation. Clear Route removes the itinerary.
+- **Navigation.** Select **Waypoint** on a pin. Clear it manually or approach within 20 metres. The tracker includes vertical distance when both heights are known. Indoor pins and event locations can still be approximate. In **Route** mode, click pins or the map to add stops, review distance and choose **Start GPS**. Arrival sends the next stop. A replacement destination, manual cancellation or lost connection pauses navigation. Clear Route removes the itinerary.
 - **Service visits.** Enable recording per profile to estimate visits after a short stop. Correct visits in the popup. They are separate from purchases, robberies and completion. Nearby floors or buildings can affect detection.
 
 ![A Standout location with the in-game GPS destination selected](media/gps.jpg)

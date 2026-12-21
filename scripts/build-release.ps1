@@ -232,7 +232,7 @@ if (!$catalog.ok -or $catalog.story.Count -ne 94 -or !$catalog.animals.Count -or
 foreach ($required in @(
     'dashboard\lib\leaflet-1.9.4\leaflet.js', 'dashboard\lib\leaflet-1.9.4\leaflet.css',
     'dashboard\lib\leaflet-1.9.4\LICENSE', 'dashboard\lib\qrcode-generator-1.4.4\qrcode.js',
-    'dashboard\lib\qrcode-generator-1.4.4\LICENSE', 'dashboard\overlay-atlas.png', 'dashboard\pin_aliases.js',
+    'dashboard\lib\qrcode-generator-1.4.4\LICENSE', 'dashboard\overlay-atlas.png', 'dashboard\pin_aliases.js', 'dashboard\weapon_positions.js', 'dashboard\weapon_locations.js', 'server\diagnostics.js',
     'server\node_modules\ws\index.js', 'server\manual_progress.js', 'server\verified_containers.json', 'server\map_coordinates.json',
     'server\place_positions.js', 'server\place_precision.json',
     'runtime\python\vcruntime140.dll', 'runtime\python\vcruntime140_1.dll'

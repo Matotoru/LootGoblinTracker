@@ -10,6 +10,7 @@ const verifiedContainers = new Map(Object.entries(require('./verified_containers
 // Box pairs are mutual nearest neighbours within 20 m with a separation
 // margin of max(3 m, 50%); egg pairs were reviewed by name and location.
 const {coordinates} = require('./coordinate_feed');
+const weaponLocations = require('../dashboard/weapon_locations');
 const {precisePlaces, preciseExtra, includeSurveyedCards} = require('./place_positions');
 function withScoopCoordinates(places, includePhotos = false) {
   places = precisePlaces(places);
@@ -222,6 +223,17 @@ function loadLiveActionPins(options = {}) {
     }
   }
 
+  // Companion and Native replace legacy clothing coordinates by exact game ID.
+  const exactClothing = new Map();
+  for (const entry of Object.values(detailsData?.style?.items || {})) {
+    if (entry.worldGroup !== 'clothing-pickups') continue;
+    for (const [,wx,wy,,id,wz] of entry.pins || []) {
+      if (id && Number.isFinite(wx) && Number.isFinite(wy)) {
+        exactClothing.set(String(id), {wx,wy,wz});
+      }
+    }
+  }
+
   const pins = [];
   const seenIds = new Set();
   const addPin = (pin) => {
@@ -229,6 +241,9 @@ function loadLiveActionPins(options = {}) {
     const key = pin.id.toLowerCase();
     if (seenIds.has(key)) return;
     seenIds.add(key);
+    if (pin.subcat === 'clothing-pickups' && exactClothing.has(pin.id)) {
+      Object.assign(pin, exactClothing.get(pin.id));
+    }
     // A numeric catalog elevation alone is not proof of the object's floor.
     const verified = verifiedContainers.get(key);
     pin.wzVerified = Boolean(verified && verified.wx === pin.wx &&
@@ -300,8 +315,7 @@ function createLiveActionMatcher(options = {}) {
 
   function matchLiveActionPickup(input, alreadyCollectedSet = null) {
     if (!input || typeof input !== 'object') return null;
-    const x = Number(input.x);
-    const y = Number(input.y);
+    const {x,y} = input;
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
 
     const rawSubcats = Array.isArray(input.subcats) ? input.subcats : [];
@@ -318,27 +332,32 @@ function createLiveActionMatcher(options = {}) {
     const radius = input.action === 'saved_container' ? 1 : Number.isFinite(rawRadius) ? Math.min(25, Math.max(4, rawRadius)) : 12;
 
     const collected = alreadyCollectedSet instanceof Set ? alreadyCollectedSet : new Set();
-    const candidates = [];
+    // A close competitor just outside the acceptance radius can veto a tie,
+    // but must never become a pickup. Save matching retains its strict 1 m rule.
+    const tieMargin = objectScan ? 0.5 : 0;
+    const searchRadius = radius + tieMargin;
+    let best, second;
     for (const pin of pins) {
       if (!allowedSubcats.has(pin.subcat)) continue;
+      const dx=pin.wx-x, dy=pin.wy-y;
+      if (Math.abs(dx)>searchRadius || Math.abs(dy)>searchRadius) continue;
       // Only object scans report the object's elevation. Never use inferred map heights.
       const dz = objectScan && pin.wzVerified && Number.isFinite(input.z) && Number.isFinite(pin.wz) ? pin.wz - input.z : 0;
       if (Math.abs(dz) > 4) continue;
-      const d = Math.hypot(pin.wx - x, pin.wy - y, dz);
-      if (d <= radius) {
-        candidates.push({ pin, d });
-      }
+      const d = Math.hypot(dx,dy,dz);
+      if (!(d<=searchRadius)) continue;
+      if (!best || d<best.d) {
+        second=best;
+        best={pin,d};
+      } else if (!second || d<second.d) second={pin,d};
     }
 
-    if (candidates.length === 0) return null;
-    candidates.sort((a, b) => a.d - b.d);
-
-    const best = candidates[0];
+    if (!best || best.d>radius) return null;
     // A repeat observation of the nearest box must not unlock an unrelated nearby stash.
     if (collected.has(best.pin.id.toLowerCase())) return null;
-    if (candidates.length > 1) {
-      const second = candidates[1];
-      if (input.action === 'saved_container' || (objectScan && second.d - best.d < 0.5) || (best.d > 4 && best.d * 1.5 > second.d)) {
+    if (second) {
+      if (input.action === 'saved_container' || second.d - best.d < tieMargin ||
+          (second.d<=radius && best.d > 4 && best.d * 1.5 > second.d)) {
         return null;
       }
     }
@@ -371,9 +390,9 @@ function normHexSimple(v) {
  * Build complete overlay pin list matching dashboard/app.js categories:
  * places.json + extra_pois.json + unique_weapons.json + collection_details.json + extended standouts.
  */
-function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
+function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = [], extrasPath = DEFAULT_EXTRAS_PATH) {
   const placesData = withScoopCoordinates(readJsonSafe(DEFAULT_PLACES_PATH));
-  const extraPoisRaw = readJsonSafe(DEFAULT_EXTRAS_PATH);
+  const extraPoisRaw = readJsonSafe(extrasPath);
   const extraPoisData = mapExtras(extraPoisRaw);
   const weaponsData = readJsonSafe(DEFAULT_WEAPONS_PATH);
   const detailsData = extendedCatalog?.collectionDetails || readJsonSafe(DEFAULT_DETAILS_PATH) || {};
@@ -476,6 +495,7 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
           name: String(entry.title || pid),
           wx: Number(wx),
           wy: Number(wy),
+          gpsZ: explicitZ,
           wz: resolvePinWz(pid, Number(wx), Number(wy), explicitZ),
           c: subcat,
           gh: normHexSimple(hash),
@@ -510,6 +530,8 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
     const key = String(pin.id).toLowerCase();
     if (seenIds.has(key)) return;
     seenIds.add(key);
+    // Terrain estimates are for drawing only. Never route to a neighboring floor.
+    if (!Number.isFinite(pin.gpsZ)) pin.gpsZ = 20;
     result.push(pin);
   };
 
@@ -546,24 +568,25 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
         const explicitZ = rawZ !== null && rawZ !== undefined ? Number(rawZ) : NaN;
         const wz = resolvePinWz(id, wx, wy, explicitZ);
         const name = getAt(bucket.t, i) || getAt(bucket.s, i) || `${meta.name || catId} #${i + 1}`;
-        pushPin({ id, name, wx, wy, wz, c: subcat, gh });
+        pushPin({ id, name, wx, wy, wz, gpsZ:explicitZ, c: subcat, gh });
       }
     }
   }
 
-  for (const w of Array.isArray(weaponsData) ? weaponsData : []) {
-    if (!w || !w.isUnique || !Number.isFinite(w.wx) || !Number.isFinite(w.wy)) continue;
-    const wid = String(w.id || `weap_${result.length}`);
-    const wExplicitZ = w.wz !== null && w.wz !== undefined ? Number(w.wz) : NaN;
-    pushPin({
-      id: wid,
-      name: String(w.name || 'Unique weapon'),
-      wx: Number(w.wx),
-      wy: Number(w.wy),
-      wz: resolvePinWz(wid, Number(w.wx), Number(w.wy), wExplicitZ),
-      c: 'unique-weapons',
-      gh: normHexSimple(w.kitHash || ''),
-    });
+  const variants = extendedCatalog?.weapons?.unique || [];
+  const verifiedWeapons = detailsData.weapons?.items || {};
+  for (const {hash,variant,locations} of weaponLocations(weaponsData,variants,verifiedWeapons,normHexSimple)) {
+    for (const w of locations) {
+      pushPin({
+        id: w.id,
+        name: variant.label || variant.name || 'Unique weapon',
+        wx: w.wx, wy: w.wy,
+        gpsZ: w.wz,
+        wz: resolvePinWz(w.id,w.wx,w.wy,w.wz),
+        c: 'unique-weapons',
+        gh: hash,
+      });
+    }
   }
 
   for (let i = 0; i < extraPoisData.length; i += 1) {
@@ -580,6 +603,7 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
       name: String(ep.name || ep.catName || subcat),
       wx: Number(ep.wx),
       wy: Number(ep.wy),
+      gpsZ: eExplicitZ,
       wz: resolvePinWz(id, Number(ep.wx), Number(ep.wy), eExplicitZ),
       c: subcat,
       ...(subcat==='standouts' ? {filterKey:gh ? 'standout:'+String(ep.vehicleClass || 'Other Standouts').toLowerCase() : 'unassigned-vehicle-pins'} : {}),
@@ -599,6 +623,7 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = []) {
         name: String(m.name || m.id || ''),
         wx,
         wy,
+        gpsZ: mExplicitZ,
         wz: resolvePinWz(mid, wx, wy, mExplicitZ),
         c: String(m.catId || m.subcat || m.category || '').toLowerCase(),
         gh: normHexSimple(m.gameHash || ''),

@@ -58,12 +58,26 @@ test('createLiveActionMatcher loads real pin datasets for all 9 categories', () 
     for (const n of [140, 146]) assert.ok(!ids.has('yellow-loot-box-' + n));
     for (const n of [442, 443]) assert.ok(ids.has('hidden-package-' + n));
   }
-  assert.equal(rawBoxes.length,refreshed ? 998 : 982);
+  assert.equal(rawBoxes.length,1078);
+  assert.equal(counts['yellow-loot-boxes'],1601);
+  assert.equal(new Set(rawBoxes.map(p=>p.id)).size,1078);
   const {canonical} = require('../../dashboard/pin_aliases');
-  assert.ok(rawBoxes.every(p=>ids.has(canonical(p.id))));
+  const resolved = require('../live_action_matcher').mapExtras(require('../../vendor/gta6-weapons-data/extra_pois.json'));
+  const automatic = new Map();
+  for (const p of rawBoxes) {
+    if (ids.has(canonical(p.id))) continue;
+    const matches = resolved.filter(q=>q.subcat===p.subcat && q.name===p.name && q.desc===p.desc &&
+      q.screenshotUrl===p.screenshotUrl && Math.hypot(q.wx-p.wx,q.wy-p.wy)<4);
+    assert.equal(matches.length,1,p.id);
+    assert.ok(ids.has(matches[0].id),p.id);
+    automatic.set(p.id,matches[0].id);
+  }
+  assert.equal(automatic.size,42);
+  assert.equal(new Set(automatic.values()).size,42);
+  assert.equal(automatic.get('yellow-loot-box-1082'),'yellow_box_cde4016d');
   assert.ok(rawBoxes.filter(p=>p.id!==canonical(p.id)).every(p=>!ids.has(p.id)));
   const seed = require('../map_coordinates.json');
-  const allBoxes = new Set([...Object.keys(seed.boxes),...Object.keys(seed.additional),...rawBoxes.map(p=>canonical(p.id))]);
+  const allBoxes = new Set([...Object.keys(seed.boxes),...Object.keys(seed.additional),...rawBoxes.map(p=>automatic.get(p.id) || canonical(p.id))]);
   assert.equal(counts['yellow-loot-boxes'],allBoxes.size);
   assert.ok(ids.has('yellow_box_48d7f431'));
   const oldScoops = require('../../vendor/save-garage/ui/map/places.json').pts.scoops.id;
@@ -72,7 +86,7 @@ test('createLiveActionMatcher loads real pin datasets for all 9 categories', () 
   assert.equal(new Set(pins.filter(p=>p.subcat==='scoops').map(p=>p.id)).size,413);
   assert.equal(counts['scoops'], 413);
   assert.ok(ids.has('hidden-package-451'));
-  assert.equal(counts['hidden-packages'], refreshed ? 347 : 345);
+  assert.equal(counts['hidden-packages'], 374);
   assert.equal(counts['clothing-pickups'], 87);
   assert.equal(counts['bottles'], 6);
   assert.equal(counts['playlists'], 7);

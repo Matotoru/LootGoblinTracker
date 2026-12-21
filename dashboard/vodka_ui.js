@@ -37,6 +37,33 @@
     return { ok: res.ok, data };
   }
 
+  function diagnosis({installation,connection,slot,updater}) {
+    const lang=window.LootI18n.getLang();
+    const tr=(en,ru,it)=>lang==='ru'?ru:lang==='it'?it:en;
+    const plugin={
+      conflict:tr('Check loader compatibility','Проверьте совместимость загрузчиков','Verifica compatibilità dei loader'),
+      paused:tr('Plugin paused','Плагин на паузе','Plugin in pausa'),
+      locked:tr('Close the game and retry the plugin update','Закройте игру и повторите обновление плагина','Chiudi il gioco e riprova ad aggiornare il plugin'),
+      failed:tr('Setup check failed','Проверка установки не пройдена','Verifica installazione non riuscita'),
+      outdated:tr('Update the plugin in Setup','Обновите плагин в настройке','Aggiorna il plugin nella configurazione'),
+      installed:tr('Plugin installed','Плагин установлен','Plugin installato'),
+      missing:tr('Install the plugin in Setup','Установите плагин в настройке','Installa il plugin nella configurazione'),
+    };
+    const game={
+      waiting:tr('Waiting for game data','Ожидание данных игры','In attesa dei dati di gioco'),
+      live:tr('Receiving game data','Данные игры поступают','Dati di gioco ricevuti'),
+      stale:tr('No game data for 10+ seconds','Нет данных игры более 10 секунд','Nessun dato di gioco da oltre 10 secondi'),
+    };
+    const save=slot==='unconfigured' ? tr('No save folder selected','Папка сохранений не выбрана','Cartella salvataggi non selezionata')
+      : slot==='missing' ? tr('Save folder not found','Папка сохранений не найдена','Cartella salvataggi non trovata')
+      : window.LootI18n.t('save_'+slot);
+    const update=updater==='error' ? tr('Tracker update failed','Ошибка обновления трекера','Aggiornamento non riuscito')
+      : updater==='idle' ? tr('Updater idle','Обновление не запущено','Aggiornamento inattivo')
+      : updater==='unknown' ? tr('Update status unknown','Статус обновления неизвестен','Stato aggiornamento sconosciuto')
+      : tr('Update in progress','Идёт обновление','Aggiornamento in corso');
+    return [plugin[installation],game[connection],save,update].join(' · ');
+  }
+
   function setOutput(text, isError = false) {
     const el = document.getElementById('vodka-output');
     if (!el) return;
@@ -768,7 +795,12 @@
           body: JSON.stringify({ vodkaDir, gameDir, saveDir, runtimeMode: currentRuntimeMode }),
         });
         diagBtn.disabled = false;
-        setOutput(data.output || data.error || text('Diagnostics complete.', 'Диагностика завершена.'), !ok);
+        const report=data.summary ? diagnosis(data.summary) : '';
+        const failed=!ok || data.ok!==true || ['locked','conflict','failed','missing'].includes(data.summary?.installation)
+          || ['decode_error','error','missing'].includes(data.summary?.slot) || data.summary?.updater==='error';
+        const detail=data.output || data.error || (failed ? text('Diagnostics failed.', 'Ошибка диагностики.') :
+          text('Diagnostics complete.', 'Диагностика завершена.'));
+        setOutput([report,detail].filter(Boolean).join('\n\n'), failed);
       });
     }
 

@@ -1,6 +1,7 @@
 'use strict';
 
 const dgram = require('dgram');
+const {diagnosticSummary} = require('./diagnostics');
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
@@ -57,7 +58,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.6.2';
+const APP_VERSION = '1.6.3';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -232,6 +233,7 @@ function createServer(options = {}) {
   const startedAt = Date.now();
   let lastTelemetry = null;
   let lastTelemetryAt = 0;
+  let lastGamePacket = 0;
   let telemetryCount = 0;
   let mockRunner = null;
   let mockRunning = false;
@@ -671,6 +673,21 @@ function createServer(options = {}) {
   // WebSocket server (binds on options.bindHost || host so LAN companion devices can connect)
   const bindHost = options.bindHost || host;
   let wss = null;
+  // A suspended phone may stop reading for minutes. Keep only the latest
+  // position while the outstanding write drains. Progress is sent separately.
+  const stalledTelemetry = new WeakSet();
+  const maxClientQueue = 2 * 1024 * 1024;
+  function sendPosition(client, packet, encoded) {
+    if (stalledTelemetry.has(client)) return;
+    if (!client.bufferedAmount) return client.send(encoded);
+    stalledTelemetry.add(client);
+    client.send(encoded, error => {
+      stalledTelemetry.delete(client);
+      if (error || client.readyState !== WebSocket.OPEN || packet === lastTelemetry) return;
+      sendPosition(client, lastTelemetry, JSON.stringify(lastTelemetry));
+    });
+  }
+
   function attachWssHandlers(wsServer) {
     wsServer.on('connection', (ws, req) => {
       const remoteIp = String(req?.socket?.remoteAddress || '').replace(/^::ffff:/, '');
@@ -696,6 +713,7 @@ function createServer(options = {}) {
         }
         if (!msg || typeof msg !== 'object') return;
 
+        if (ws.bufferedAmount >= maxClientQueue) return ws.terminate();
         if (msg.type === 'ping') {
           ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
         } else if (msg.type === 'get_state') {
@@ -730,6 +748,11 @@ function createServer(options = {}) {
     const chunk = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
     for (const client of sseClients) {
       try {
+        if (client.writableLength >= maxClientQueue) {
+          client.destroy();
+          sseClients.delete(client);
+          continue;
+        }
         if (eventName==='overlay_config' && !isLoopback(client.socket?.remoteAddress)) {
           client.write('event: overlay_config\ndata: '+JSON.stringify({...payload,config:overlayConfig})+'\n\n');
         } else client.write(chunk);
@@ -746,6 +769,14 @@ function createServer(options = {}) {
         if (payload.type === 'overlay_manual_toggle' && !localSockets.has(client)) continue;
         if (client.readyState === WebSocket.OPEN) {
           try {
+            if (client.bufferedAmount >= maxClientQueue) {
+              client.terminate();
+              continue;
+            }
+            if (payload.type === 'telemetry') {
+              sendPosition(client, payload, encoded);
+              continue;
+            }
             client.send(payload.type==='overlay_config' && !localSockets.has(client)
               ? JSON.stringify({...payload,config:overlayConfig}) : encoded);
           } catch {
@@ -1023,6 +1054,7 @@ function createServer(options = {}) {
           wx: m.wx,
           wy: m.wy,
           wz: Number.isFinite(m.wz) ? m.wz : 12,
+          gpsZ: m.gpsZ,
           c: cat,
           ...(m.filterKey ? {filterKey:m.filterKey} : {}),
           ic: classifyOverlayIconKey(cat),
@@ -1211,7 +1243,9 @@ function createServer(options = {}) {
     if (msg.type === 'telemetry') {
       const x = typeof msg.x === 'number' ? msg.x : msg.pos && typeof msg.pos.x === 'number' ? msg.pos.x : null;
       const y = typeof msg.y === 'number' ? msg.y : msg.pos && typeof msg.pos.y === 'number' ? msg.pos.y : null;
-      const z = typeof msg.z === 'number' ? msg.z : msg.pos && typeof msg.pos.z === 'number' ? msg.pos.z : 0;
+      const measuredZ = Number.isFinite(msg.z) ? msg.z : msg.pos?.z;
+      const hasElevation = Number.isFinite(measuredZ);
+      const z = hasElevation ? measuredZ : 0;
 
       const headingRad =
         typeof msg.heading_rad === 'number'
@@ -1230,6 +1264,7 @@ function createServer(options = {}) {
         x,
         y,
         z,
+        hasElevation,
         pos: { x: x !== null ? x : 0, y: y !== null ? y : 0, z },
         heading_rad: headingRad,
         in_vehicle: Boolean(msg.in_vehicle),
@@ -1247,6 +1282,7 @@ function createServer(options = {}) {
 
       lastTelemetry = enriched;
       lastTelemetryAt = Date.now();
+      if (msg.source !== 'mock_player' && Number.isFinite(x) && Number.isFinite(y)) lastGamePacket = lastTelemetryAt;
       telemetryCount += 1;
       broadcast(enriched);
       if (mapOpenChanged) {
@@ -1261,7 +1297,8 @@ function createServer(options = {}) {
         }
       }
       if (activeWaypoint && msg.source !== 'mock_player' && Number.isFinite(x) && Number.isFinite(y) &&
-          Math.hypot(activeWaypoint.x - x, activeWaypoint.y - y) <= arrivalRadiusMeters) {
+          Math.hypot(activeWaypoint.x - x, activeWaypoint.y - y,
+            activeWaypoint.hasElevation && hasElevation ? activeWaypoint.z - z : 0) <= arrivalRadiusMeters) {
         const target = activeWaypoint;
         forgetWaypoint('arrival');
         void sendCommandToPlugin({ cmd: 'clear_waypoint', x: target.x, y: target.y });
@@ -1316,6 +1353,12 @@ function createServer(options = {}) {
         broadcast({ type: 'regions_update', exploredRegions: getMergedExploredRegions(), ts: Date.now() });
       }
     } else if (msg.type === 'waypoint_ack') {
+      if (msg.action === 'set') {
+        // ASI echoes requested coordinates rounded to two decimals. Legacy replies omit them.
+        if (!activeWaypoint) return;
+        if (['x','y','z'].some(axis => axis in msg &&
+            (!Number.isFinite(msg[axis]) || Math.abs(msg[axis] - activeWaypoint[axis]) > 0.02))) return;
+      }
       broadcast({ type: 'waypoint_ack', ...msg, ts: Date.now() });
     } else if (msg.type === 'overlay_blips_ack') {
       nativeBlipsActive = Math.max(0, Number(msg.active) || 0);
@@ -1901,14 +1944,21 @@ function createServer(options = {}) {
     if (req.method === 'POST' && pathname === '/api/vodka/diagnose') {
       try {
         const body = await readJsonBody(req);
-        const env = detectVodkaEnvironment();
-        const result = await runDiagnose({
-          vodkaDir: body.vodkaDir || env.detected.vodkaDir || '',
-          gameDir: body.gameDir || env.detected.gameDir || '',
-          runtimeMode: body.runtimeMode || env.detected.runtimeMode || 'vodka',
-          saveDir: body.saveDir || env.detected.saveDir || '',
+        const saved = loadConfig(options.configPath);
+        const selection = {
+          vodkaDir: body.vodkaDir || saved.vodkaDir || '',
+          gameDir: body.gameDir || saved.gameDir || '',
+          runtimeMode: body.runtimeMode || saved.runtimeMode || 'vodka',
+          saveDir: body.saveDir || saved.saveDir || '',
+        };
+        const {detected} = detectVodkaEnvironment(options.configPath, options.rootDir || ROOT_DIR, selection);
+        const result = await runDiagnose({...selection,configPath:options.configPath});
+        const sameInstallation = selection.vodkaDir===saved.vodkaDir && selection.runtimeMode===saved.runtimeMode;
+        const summary = diagnosticSummary({
+          checksOk: result.ok, detected, pluginSync: sameInstallation ? pluginSyncState.status : 'idle',
+          lastPacket: lastGamePacket, save: saveWatcher.getStatus(), update: selfUpdater.getStatus(),
         });
-        sendJson(res, 200, result);
+        sendJson(res, 200, {...result,summary});
       } catch (err) {
         sendJson(res, 500, { ok: false, error: err.message });
       }
@@ -1939,25 +1989,28 @@ function createServer(options = {}) {
     if (req.method === 'POST' && pathname === '/api/game/waypoint') {
       try {
         const body = await readJsonBody(req);
-        const wx = Number(body.x);
-        const wy = Number(body.y);
-        const wz = Number.isFinite(Number(body.z)) ? Number(body.z) : 20;
+        const wx = body.x;
+        const wy = body.y;
+        const wz = Number.isFinite(body.z) ? body.z : 20;
         if (!Number.isFinite(wx) || !Number.isFinite(wy)) {
           sendJson(res, 400, { ok: false, error: 'Numeric x and y coordinates are required' });
           return;
         }
-        activeWaypoint = {
+        const waypoint = {
           x: wx,
           y: wy,
           z: wz,
+          // Older clients and Native use 20 for an unknown height.
+          hasElevation: Number.isFinite(body.z) && (body.hasElevation === true || wz !== 20),
           name: body.name ? String(body.name).slice(0, 120) : 'Custom Waypoint',
           ts: Date.now(),
         };
+        activeWaypoint = waypoint;
+        broadcast({ type: 'waypoint_updated', waypoint, ts: Date.now() });
         await sendCommandToPlugin({ cmd: 'set_waypoint', x: wx, y: wy, z: wz });
-        broadcast({ type: 'waypoint_updated', waypoint: activeWaypoint, ts: Date.now() });
         const gameLive = Boolean(lastTelemetryAt && Date.now() - lastTelemetryAt < 10000);
         const pluginOutdated = Boolean(detectVodkaEnvironment().detected.pluginOutdated);
-        sendJson(res, 200, { ok: true, waypoint: activeWaypoint, gameLive, pluginOutdated });
+        sendJson(res, 200, { ok: true, waypoint, gameLive, pluginOutdated });
       } catch (err) {
         sendJson(res, 400, { ok: false, error: err.message });
       }
@@ -2396,7 +2449,7 @@ function createServer(options = {}) {
       sseClients.add(res);
       const pingTimer = setInterval(() => {
         try {
-          res.write(': ping\n\n');
+          if (!res.writableNeedDrain) res.write(': ping\n\n');
         } catch {
           clearInterval(pingTimer);
           sseClients.delete(res);

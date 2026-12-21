@@ -31,8 +31,8 @@ test('all reviewed cards retain original metadata across two catalog refreshes',
   const {canonical}=require('../../dashboard/pin_aliases');
   const sources=raw.filter(p=>canonical(p.id)!==p.id);
   const keys=new Set(sources.map(p=>canonical(p.id)));
-  assert.equal(sources.length,12);
-  assert.equal(keys.size,11);
+  assert.equal(sources.length,44);
+  assert.equal(keys.size,43);
   const once=mapExtras(raw);
   const twice=mapExtras(once);
   for(const key of keys){
@@ -50,7 +50,11 @@ test('all reviewed cards retain original metadata across two catalog refreshes',
 
 test('native catalog keeps distinct floors and crab encounter, merges only reviewed aliases',()=>{
   const pins = loadOverlayPinsCatalog();
-  for(const key of ['yellow-loot-box-927','yellow-loot-box-928','hidden-package-128','hidden-package-018','easter-egg-054',id])
+  const garage=pins.find(p=>p.id==='yellow_box_b81bed3c');
+  const roof=pins.find(p=>p.id==='yellow-loot-box-927');
+  assert.ok(garage.wz<roof.wz-5);
+  assert.ok(!pins.some(p=>p.id==='yellow-loot-box-928'));
+  for(const key of ['yellow-loot-box-927','yellow_box_b81bed3c','hidden-package-128','hidden-package-018','easter-egg-054',id])
     assert.equal(pins.filter(p=>p.id===key).length,1,key);
   for(const key of ['easter-egg-081','easter-egg-036','hidden-package-091',old,other])
     assert.ok(!pins.some(p=>p.id===key),key);
@@ -103,5 +107,33 @@ test('reactor and beached whale retain the original card at the precise location
     assert.equal(pin.screenshotUrl,source.screenshotUrl);
     assert.equal(pin.desc,source.desc);
     assert.deepEqual([pin.wx,pin.wy,pin.wz],require('../map_coordinates.json').extraEggs[to]);
+  }
+});
+
+test('Reviewed Open additions keep the GTAVIMap position, photo and original progress',()=>{
+  const {canonical,mergeMarks}=require('../../dashboard/pin_aliases');
+  const {additional}=require('../map_coordinates.json');
+  const rows=[];
+  for(let n=1003;n<=1078;n++) {
+    const id='yellow-loot-box-'+n;
+    const target=canonical(id);
+    if(target===id) continue;
+    const [wx,wy]=additional[target];
+    rows.push({id,wx:wx+8,wy,subcat:'yellow-loot-boxes',name:'Roof',desc:id,screenshotUrl:'photo-'+id});
+  }
+  assert.equal(rows.length,27);
+  const once=mapExtras(rows);
+  const twice=mapExtras(once);
+  for(const p of rows) {
+    const target=canonical(p.id);
+    assert.deepEqual(mergeMarks({[p.id]:true,[target]:false}),{[target]:true});
+    for(const list of [once,twice]){
+      const matches=list.filter(q=>q.id===target || q.id===p.id);
+      assert.equal(matches.length,1);
+      const [pin]=matches;
+      assert.deepEqual([pin.wx,pin.wy,pin.wz],additional[target]);
+      assert.equal(pin.screenshotUrl,p.screenshotUrl);
+      assert.equal(pin.desc,p.desc);
+    }
   }
 });

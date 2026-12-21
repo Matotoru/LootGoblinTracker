@@ -238,6 +238,16 @@
     return worldToLatLng(wx, wy);
   }
 
+  function markerDestination(m, latlng) {
+    // Match the exact pair used to draw the pin, including normalized edges at zero.
+    const world = Number.isFinite(m.wx) && Number.isFinite(m.wy);
+    return {
+      wx: world ? m.wx : latlng[1] * WORLD_PER_CRS,
+      wy: world ? m.wy : latlng[0] * WORLD_PER_CRS,
+      wz: !m.isCustomPin && Number.isFinite(m.wz) ? m.wz : null
+    };
+  }
+
   function latLngToUv(latlng) {
     const wx = latlng.lng * WORLD_PER_CRS;
     const wy = latlng.lat * WORLD_PER_CRS;
@@ -352,9 +362,7 @@
           }
           if (hit.type === 'pin') {
             if (state.routeMode) {
-              const wx = Number.isFinite(hit.m.wx) ? hit.m.wx : hit.latlng[1] * WORLD_PER_CRS;
-              const wy = Number.isFinite(hit.m.wy) ? hit.m.wy : hit.latlng[0] * WORLD_PER_CRS;
-              appendRoutePoint({ wx, wy, wz: Number.isFinite(hit.m.wz) ? hit.m.wz : 20, latlng: L.latLng(hit.latlng[0], hit.latlng[1]), label: hit.m.name || 'Stop' });
+              appendRoutePoint({ ...markerDestination(hit.m, hit.latlng), latlng: L.latLng(hit.latlng[0], hit.latlng[1]), label: hit.m.name || 'Stop' });
               return;
             }
             const svgHtml = window.GTA6Icons
@@ -1028,15 +1036,10 @@
     if (wpBtn && !localDashboard) wpBtn.remove();
     if (wpBtn && localDashboard) {
       wpBtn.addEventListener('click', () => {
-        const wx = Number.isFinite(m.wx)
-          ? m.wx
-          : LAND_WORLD.xMin + (Number(m.x) || 0.5) * (LAND_WORLD.xMax - LAND_WORLD.xMin);
-        const wy = Number.isFinite(m.wy)
-          ? m.wy
-          : LAND_WORLD.yMax - (Number(m.y) || 0.5) * (LAND_WORLD.yMax - LAND_WORLD.yMin);
+        const { wx, wy, wz } = markerDestination(m, latlng);
         if (navigation.mode === 'sending') return;
         if (['active', 'waiting'].includes(navigation.mode)) pauseRoute();
-        setGameWaypoint(wx, wy, Number.isFinite(m.wz) ? m.wz : 20, m.name || 'Waypoint');
+        setGameWaypoint(wx, wy, wz, m.name || 'Waypoint');
       });
     }
     const delNoteBtn = popupEl.querySelector('.gta6-del-note-btn');
@@ -2164,7 +2167,7 @@
         cardSet: r.cardSet || '',
         placeId: r.placeId || '',
         markerSubcat: hasCardSet ? `cardset:${r.cardSet}` : '',
-        ...(Number.isFinite(r.wx) && Number.isFinite(r.wy) ? { wx: r.wx, wy: r.wy } : {}),
+        ...(Number.isFinite(r.wx) && Number.isFinite(r.wy) ? { wx: r.wx, wy: r.wy, wz: r.wz } : {}),
         countsFor100: true
       };
     };
@@ -2783,6 +2786,10 @@
     const details = state.extendedData?.collectionDetails;
     const group = details?.[groupKey];
 
+    // Never let proximity replace a scenario ID, a card ID or a story shape.
+    const known = details?.[groupKey]?.items?.[item.hash];
+    if (known?.worldGroup || known?.markerId || item.placeId || (groupKey==='coins' && known)) return;
+
     // Live position correction (e.g. Ahol Street Art where game ID order differs from map order)
     if (event?.source === 'collectible_pickup' && Number.isFinite(event.pos?.x) && Number.isFinite(event.pos?.y) &&
         (groupKey === 'street' || !pickupPlaces[item.hash])) {
@@ -2919,6 +2926,25 @@
     sel.value = state.subcatFilter;
   }
 
+  function catalogDestination(item, markers) {
+    if (item.markerRef) return item.markerRef;
+    if (item.placeId) {
+      const exact = markers.find(m => m.id === item.placeId);
+      if (exact) return exact;
+    }
+    // A shared unlock hash does not identify a spawn. Keep the row's coordinates
+    // when several pins occupy the same spot or the requested floor is missing.
+    const hash = item.hash && normalizeHash(item.hash);
+    const candidates = markers.filter(m =>
+      Number.isFinite(m.wx) && Number.isFinite(m.wy) &&
+      Math.abs(m.wx - item.wx) < 0.05 && Math.abs(m.wy - item.wy) < 0.05 &&
+      (!Number.isFinite(item.wz) || (Number.isFinite(m.wz) && Math.abs(m.wz - item.wz) < 0.05)) &&
+      (!item.markerSubcat || (m.subcatKey || m.catId) === item.markerSubcat));
+    if (candidates.length === 1) return candidates[0];
+    const matching = hash && candidates.filter(m => m.gameHash && normalizeHash(m.gameHash) === hash);
+    return matching?.length === 1 ? matching[0] : null;
+  }
+
   function renderCatalogTable(resetLimit = false) {
     const tbody = document.getElementById('catalog-tbody');
     if (!tbody) return;
@@ -3047,12 +3073,7 @@
         jumpBtn.title = window.LootI18n.ui("Show on map");
         jumpBtn.textContent = '⌖';
         jumpBtn.addEventListener('click', () => {
-          const itemHash = item.hash ? normalizeHash(item.hash) : '';
-          let targetMarker = item.markerRef || state.markers.find((m) =>
-            (item.placeId && m.id === item.placeId) ||
-            (itemHash && m.gameHash && normalizeHash(m.gameHash) === itemHash) ||
-            (Number.isFinite(m.wx) && Math.abs(m.wx - item.wx) < 0.05 && Math.abs(m.wy - item.wy) < 0.05 && (!item.markerSubcat || (m.subcatKey || m.catId) === item.markerSubcat))
-          );
+          let targetMarker = catalogDestination(item, state.markers);
           if (!targetMarker) {
             targetMarker = {
               id: item.placeId || item.hash || `${state.activeTab}_${item.name}`,
@@ -3553,6 +3574,7 @@
           renderCatalogTable(false);
         }
       } else if (msg.type === 'waypoint_updated') {
+        waypointRevision++;
         applyActiveWaypoint(msg.waypoint || null);
         onRouteWaypoint(msg.waypoint, msg.reason);
       } else if (msg.type === 'overlay_mode' && typeof state.syncOverlayModeUI === 'function') {
@@ -4068,7 +4090,8 @@
     let distStr = '';
     const pos = state.lastTelemetry && state.lastTelemetry.pos;
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
-      const d = Math.hypot(wp.x - pos.x, wp.y - pos.y);
+      const dz = wp.hasElevation && state.lastTelemetry.hasElevation ? wp.z - pos.z : 0;
+      const d = Math.hypot(wp.x - pos.x, wp.y - pos.y, dz);
       distStr = d >= 1000 ? ` (${(d / 1000).toFixed(1)}km)` : ` (${Math.round(d)}m)`;
     }
     textEl.textContent = `📍 ${wp.name || 'Waypoint'}${distStr}`;
@@ -4122,19 +4145,21 @@
   }
 
   let waypointRequest = 0;
+  let waypointRevision = 0;
 
   async function setGameWaypoint(wx, wy, wz, name) {
     const request = ++waypointRequest;
+    const revision = waypointRevision;
     try {
       const res = await fetch('/api/game/waypoint', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ x: wx, y: wy, z: wz, name })
+        body: JSON.stringify({ x: wx, y: wy, z: wz, hasElevation: Number.isFinite(wz), name })
       });
       const json = await res.json();
       if (request !== waypointRequest) return false;
       if (json && json.ok && json.waypoint) {
-        applyActiveWaypoint(json.waypoint);
+        if (revision === waypointRevision) applyActiveWaypoint(json.waypoint);
         if (!json.gameLive) showToast('Waypoint saved on the dashboard. No live game telemetry.');
         if (json.pluginOutdated) {
           showToast('⚠ Installed auto_tracker.asi is outdated! Open ⚙ Setup → Install Plugin & restart game.');
@@ -4150,10 +4175,11 @@
 
   async function clearGameWaypoint() {
     const request = ++waypointRequest;
+    const revision = waypointRevision;
     try {
       const res = await fetch('/api/game/waypoint', { method: 'DELETE' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      if (request === waypointRequest) applyActiveWaypoint(null);
+      if (request === waypointRequest && revision === waypointRevision) applyActiveWaypoint(null);
     } catch (err) {
       showToast(`Waypoint error: ${err.message}`);
     }
@@ -4187,7 +4213,7 @@
 
   function routeOwnsWaypoint(wp) {
     const point = state.routePoints[navigation.index];
-    return !!point && !!wp && point.wx === wp.x && point.wy === wp.y;
+    return !!point && !!wp && point.wx === wp.x && point.wy === wp.y && (point.wz ?? 20) === wp.z;
   }
 
   function pauseRoute() {
@@ -4207,7 +4233,7 @@
     navigation.mode = 'sending';
     updateRouteControl();
     const label = (window.LootI18n.getLang() === 'ru' ? 'Точка' : window.LootI18n.ui('Stop')) + ' ' + (navigation.index + 1);
-    const ok = await setGameWaypoint(point.wx, point.wy, point.wz ?? 20, label);
+    const ok = await setGameWaypoint(point.wx, point.wy, point.wz, label);
     if (navigation.mode !== 'sending' || point !== state.routePoints[navigation.index]) return;
     navigation.mode = ok ? 'active' : 'paused';
     updateRouteControl();
@@ -4813,7 +4839,7 @@
       if (modal) modal.classList.add('hidden');
       if (guideAfterNews) {
         guideAfterNews = false;
-        void checkOnboardingFirstRun(false, 1);
+        void checkOnboardingFirstRun(false, 4);
       }
       const curVer = state.whatsNewData?.currentVersion;
       if (curVer) {
@@ -4888,7 +4914,7 @@
     return false;
   }
 
-  const GUIDE_VERSION = '1.6.2';
+  const GUIDE_VERSION = '1.6.3';
   const ONBOARDING_SLIDES = [
     {
       img: 'guide/guide-setup.svg',
@@ -4975,12 +5001,12 @@
       descEn: 'In Route mode, add map pins in the order you want to visit them. Choose Start GPS on your gaming PC.',
       descRu: 'В режиме маршрута добавьте точки в нужном порядке. Запустите GPS на игровом ПК.',
       bulletsEn: [
-        'Arrive at a stop to send the next one to the game.',
+        'Within 20 m the next stop is sent. Height counts when both elevations are known.',
         'Clearing or replacing the destination pauses navigation.',
         'Optional service visits are separate from completion.',
       ],
       bulletsRu: [
-        'При прибытии игра получит следующую точку.',
+        'В радиусе 20 м включится следующая точка. Если известны обе высоты, учитывается перепад.',
         'Удаление или замена цели приостанавливает навигацию.',
         'Посещения заведений учитываются отдельно от прохождения.',
       ],
@@ -5791,42 +5817,16 @@
       const extUniqueWeaps = (state.extendedData && state.extendedData.weapons && Array.isArray(state.extendedData.weapons.unique))
         ? state.extendedData.weapons.unique
         : [];
-      const extUniqueByHash = new Map();
-      for (const uw of extUniqueWeaps) {
-        const h = normalizeHash(uw.id);
-        if (h) extUniqueByHash.set(h, uw);
-      }
-
-      // Build the map and collection from the same variant IDs. Locations never
-      // count as separate inventory items, even for kits with several spawns.
-      const localKits = new Map();
-      for (const w of Array.isArray(weaponsData) ? weaponsData : []) {
-        if (!w.isUnique || !Number.isFinite(w.wx) || !Number.isFinite(w.wy)) continue;
-        const hash = normalizeHash(w.kitHash);
-        if (!hash) continue;
-        if (!extUniqueWeaps.length) extUniqueByHash.set(hash,{name:w.name});
-        if (!extUniqueByHash.has(hash)) continue;
-        if (!localKits.has(hash)) localKits.set(hash,[]);
-        localKits.get(hash).push(w);
-      }
       const verified = state.extendedData?.collectionDetails?.weapons?.items || {};
       const subKey = 'unique-weapons';
       state.catalog.weapons = [];
-      for (const [hash,variant] of extUniqueByHash) {
+      for (const {hash,variant,locations} of window.weaponLocations(weaponsData,extUniqueWeaps,verified,normalizeHash)) {
         const name = variant.label || variant.name;
-        const kit = localKits.get(hash) || [];
-        const pins = verified[hash]?.pins;
-        const reused = new Set();
-        const locations = pins ? pins.map(([id,wx,wy,region])=>{
-          const match = kit.find(w=>!reused.has(w.id) && Math.hypot(w.wx-wx,w.wy-wy)<60);
-          if (match) reused.add(match.id);
-          return {id:match?.id || 'unique-io-'+id,wx,wy,region:region || match?.region};
-        }) : kit;
         const markers = locations.map(w=>({
           id:w.id, name, subtitle:w.region || '', region:w.region || '',
           desc:verified[hash]?.hint?.[window.LootI18n.getLang()==='ru' ? 0 : 1] || '',
           screenshotUrl:'', gameHash:hash, category:'weapons', sectionTitle:'WEAPONS',
-          catId:subKey, subcatKey:subKey, catName:'Unique weapons', wx:w.wx, wy:w.wy, wz:null,
+          catId:subKey, subcatKey:subKey, catName:'Unique weapons', wx:w.wx, wy:w.wy, wz:w.wz ?? null,
           x:(w.wx-LAND_WORLD.xMin)/(LAND_WORLD.xMax-LAND_WORLD.xMin),
           y:(LAND_WORLD.yMax-w.wy)/(LAND_WORLD.yMax-LAND_WORLD.yMin)
         }));
@@ -6573,7 +6573,9 @@
     bindCollectible = item => {
       const key = window.CollectionUI.collectibleGroup(item);
       const group = state.extendedData?.collectionDetails?.[key];
-      const learnedPin = pickupPlaces[item.hash] ? markersById.get(pickupPlaces[item.hash]) : null;
+      const known = group?.items?.[item.hash];
+      const fixed = known?.worldGroup || known?.markerId || item.placeId || (key==='coins' && known);
+      const learnedPin = !fixed && pickupPlaces[item.hash] ? markersById.get(pickupPlaces[item.hash]) : null;
       if (learnedPin && (learnedPin.category === 'collectibles' || learnedPin.subcatKey === 'effigies')) {
         for (const m of state.markers) {
           if (m !== learnedPin && m.subcatKey === learnedPin.subcatKey && m.gameHash === item.hash) {
@@ -6581,6 +6583,7 @@
           }
         }
         learnedPin.gameHash = item.hash;
+        if (group?.items?.[item.hash]?.pins?.length===1) item.albumLocations=[learnedPin];
         Object.assign(item, { markerRef: learnedPin, markerSubcat: learnedPin.subcatKey, wx: learnedPin.wx, wy: learnedPin.wy, approximate: false });
         return;
       }
@@ -6607,6 +6610,15 @@
           return;
         }
       }
+      // Keep GPS and the album on the same map marker as the checklist.
+      // Prefer explicit card IDs and the game's doubloon key over rounded guide coordinates.
+      const linked = item.markerRef;
+      if (linked?.gameHash===item.hash && !item.approximate &&
+          ((key==='cards' && linked.id===item.placeId) ||
+           (key==='coins' && linked.subcatKey==='doubloons'))) {
+        item.albumLocations=[linked];
+        return;
+      }
       const subcat = locationGroups[key];
       const pool = markersBySubcat.get(subcat) || [];
       if (entry?.pins?.length) {
@@ -6615,13 +6627,24 @@
             const sites = [...Object.values(group.items || {}),...Object.values(group.places || {})];
             sitesByGroup.set(key,new Map(sites.flatMap(site=>site.pins.map(pin=>[pin[0],pin]))));
           }
+          const linkedLocations = [];
           for (const [,x,y] of entry.pins) {
             const candidates = pool.filter(m=>Math.hypot(m.wx-x,m.wy-y)<=20);
             const marker = candidates[0];
             if (candidates.length!==1 || marker.gameHash || marker.category!=='collectibles') continue;
             const nearby = [...sitesByGroup.get(key).values()].filter(([,px,py])=>
               Math.hypot(marker.wx-px,marker.wy-py)<=20);
-            if (nearby.length===1) marker.gameHash = item.hash;
+            if (nearby.length===1) {
+              marker.gameHash = item.hash;
+              linkedLocations.push(marker);
+            }
+          }
+          if (linkedLocations.length===entry.pins.length && !entry.inferred &&
+              ['street','books','watches','magazines'].includes(key)) {
+            const first = linkedLocations[0];
+            Object.assign(item,{albumLocations:linkedLocations,markerRef:first,markerSubcat:first.subcatKey,
+              wx:first.wx,wy:first.wy,approximate:false});
+            return;
           }
         }
         const [id,wx,wy,region] = entry.pins[0];
@@ -6833,7 +6856,7 @@
       navigate: (marker, name) => {
         if (standaloneCollection) {
           if (localDashboard) {
-            setGameWaypoint(marker.wx, marker.wy, marker.wz ?? 20, name);
+            setGameWaypoint(marker.wx, marker.wy, marker.wz, name);
             showToast(`GPS → ${name || 'Waypoint'}`);
           } else {
             showToast(name || 'Waypoint');
@@ -6844,7 +6867,7 @@
         jumpToMapMarker({...marker, screenshotUrl:''});
         if (localDashboard && navigation.mode !== 'sending') {
           if (['active', 'waiting'].includes(navigation.mode)) pauseRoute();
-          setGameWaypoint(marker.wx, marker.wy, marker.wz ?? 20, name);
+          setGameWaypoint(marker.wx, marker.wy, marker.wz, name);
         }
       }
     });

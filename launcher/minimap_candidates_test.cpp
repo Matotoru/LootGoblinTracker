@@ -11,6 +11,9 @@ using namespace lootgoblin_overlay;
 using Pins = std::vector<OverlayPin>;
 
 int main(int argc, char** argv) {
+    Pins parsed;
+    ParsePinsJson(R"({"pins":[{"id":"dive","wz":-21.25,"gpsZ":-21.25},{"id":"estimated","wz":140},{"id":"sea","gpsZ":0}]})", parsed);
+    assert(parsed.size()==3 && parsed[0].gpsZ==-21.25 && parsed[1].gpsZ==20 && parsed[2].gpsZ==0);
     MinimapCandidates cache;
     auto input = std::make_shared<Pins>(4);
     (*input)[0].wx = 450;

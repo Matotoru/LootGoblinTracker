@@ -67,3 +67,58 @@ test('each cross-source link is unique, scoped to its category and original posi
     }
   }
 });
+
+test('Weapon corrections require both the kit ID and original location',()=>{
+  const locations=require('../../dashboard/weapon_locations');
+  const positions=require('../../dashboard/weapon_positions');
+  const used=new Set();
+  for (const [id,[key,hash,x,y,wx,wy,wz]] of Object.entries(positions)) {
+    assert.ok(!used.has(key),key);
+    used.add(key);
+    assert.ok(Math.hypot(wx-x,wy-y)<=30 && Number.isFinite(wz),key);
+    const resolve=(kitHash,px)=>locations([{id,kitHash,isUnique:true,wx:px,wy:y}],
+      [{id:kitHash}],{},s=>s)[0].locations[0];
+    const hit=resolve(hash,x);
+    assert.deepEqual([hit.wx,hit.wy,hit.wz],[wx,wy,wz]);
+    assert.equal(resolve('different',x).wx,x);
+    assert.equal(resolve(hash,x+1).wx,x+1);
+  }
+  assert.equal(used.size,102);
+});
+
+test('Secondary weapon spawns share a single collection row without duplicating markers',()=>{
+  const locations=require('../../dashboard/weapon_locations');
+  const raw=require('../../vendor/gta6-weapons-data/unique_weapons.json');
+  const details=require('../collection_details.json').weapons.items;
+  const rows=locations(raw,[{id:'50b817d4'},{id:'a9d4522f'}],details,h=>h);
+  assert.deepEqual(rows.map(row=>row.locations.length),[3,2]);
+  const all=rows.flatMap(row=>row.locations);
+  assert.equal(new Set(all.map(p=>p.id)).size,5);
+  assert.equal(all.find(p=>p.id==='unique-io-qaercnm7').wx,-4682.212);
+  assert.equal(all.find(p=>p.id==='unique-weapon-097').wy,797.032);
+});
+
+test('Bottles, Millport watch and Reynolds part use reviewed sources, never index order',()=>{
+  const pins=new Map(loadOverlayPinsCatalog().map(p=>[p.id,p]));
+  const live=new Map(createLiveActionMatcher().getPins().map(p=>[p.id,p]));
+  for(const [id,x,y,z] of [
+    ['message-bottle-001',-3739.716,-5873.161,1.201],
+    ['message-bottle-002',-3141.052,-5948.25,0.418],
+    ['message-bottle-003',-2869.355,-5641.655,2.234],
+    ['message-bottle-004',-2839.948,-5462.921,0.263],
+    ['message-bottle-005',-2547.746,-5092.007,0.623],
+    ['message-bottle-006',-1976.985,-4652.972,1.929],
+    ['har1no',-946.433,7149.676,16.504],
+    ['wyman-car-013',-7754.923,3185.635,1.188]
+  ]) {
+    const p=pins.get(id);
+    assert.deepEqual([p.wx,p.wy,p.gpsZ],[x,y,z]);
+    if(id.startsWith('message-bottle-')) {
+      assert.deepEqual([live.get(id).wx,live.get(id).wy],[x,y]);
+      const changed={id,subcat:'bottles',wx:5,wy:10};
+      assert.equal(preciseExtra(changed),changed);
+    }
+  }
+  const drift={pts:{watches:{p:[-918,7116,10],id:['har1no']}}};
+  assert.deepEqual(precisePlaces(drift),drift);
+});

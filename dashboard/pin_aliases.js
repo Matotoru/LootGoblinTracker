@@ -16,7 +16,43 @@
     ['yellow-loot-box-308','yellow_phone_b93a7550'],
     ['yellow-loot-box-476','yellow_phone_8a981537'],
     ['yellow-loot-box-301','yellow_box_fa623263'],
-    ['yellow-loot-box-939','yellow_box_fa623263']
+    ['yellow-loot-box-939','yellow_box_fa623263'],
+    // Port Gellhorn: #172 is the wall phone. The second box is on the floor.
+    ['yellow-loot-box-182','yellow_box_f0e74aa0'],
+    // Match levels and storage bays, never just the nearest XY.
+    ['yellow-loot-box-690','yellow_box_0f5c6a30'], // tower top, above the phone
+    ['yellow-loot-box-739','yellow_box_6bf3d95a'], // quarry, between #741 and #740
+    ['yellow-loot-box-822','yellow_box_338b45d9'], // third bay from right, beside #760
+    ['yellow-loot-box-928','yellow_box_b81bed3c'], // garage below #927
+    // Reviewed Open map additions, matched to isolated GTAVIMap placements.
+    // Keep the existing GTAVIMap IDs so earlier progress and images survive.
+    ['yellow-loot-box-1004','yellow_box_d3ac4c8a'],
+    ['yellow-loot-box-1005','yellow_box_20a1a9c7'],
+    ['yellow-loot-box-1006','yellow_box_ac0ff444'],
+    ['yellow-loot-box-1009','yellow_phone_40b0fc82'],
+    ['yellow-loot-box-1011','yellow_box_1095d570'],
+    ['yellow-loot-box-1014','yellow_box_9a351ff5'],
+    ['yellow-loot-box-1015','yellow_box_f4c88767'],
+    ['yellow-loot-box-1017','yellow_box_a946509b'],
+    ['yellow-loot-box-1019','yellow_box_b8b6ca25'],
+    ['yellow-loot-box-1021','yellow_box_b98777ae'],
+    ['yellow-loot-box-1027','yellow_box_971b266c'],
+    ['yellow-loot-box-1028','yellow_box_d5f146fb'],
+    ['yellow-loot-box-1035','yellow_box_29859f9e'],
+    ['yellow-loot-box-1036','yellow_box_c7156fff'],
+    ['yellow-loot-box-1039','yellow_box_438db3fb'],
+    ['yellow-loot-box-1046','yellow_box_638f03fc'],
+    ['yellow-loot-box-1049','yellow_box_f81e368f'],
+    ['yellow-loot-box-1051','yellow_box_a87017e0'],
+    ['yellow-loot-box-1053','yellow_box_a19812f5'],
+    ['yellow-loot-box-1057','yellow_box_4c7ccb96'],
+    ['yellow-loot-box-1062','yellow_box_82d5d1c3'],
+    ['yellow-loot-box-1065','yellow_box_e9cbab58'],
+    ['yellow-loot-box-1067','yellow_box_f1b681b8'],
+    ['yellow-loot-box-1068','yellow_box_edb777f4'],
+    ['yellow-loot-box-1069','yellow_box_9f044901'],
+    ['yellow-loot-box-1071','yellow_box_f583f598'],
+    ['yellow-loot-box-1077','yellow_box_69867983'],
   ]);
   const targets = new Set(aliases.values());
   const canonical = id => aliases.get(id) || id;

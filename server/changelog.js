@@ -2,6 +2,27 @@
 
 const RELEASES = [
   {
+    version: '1.6.3',
+    date: '2026-12-21',
+    channel: 'stable',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: true,
+    reinstallNoteEn: 'Close the game and update the plugin in Setup → Plugin.',
+    reinstallNoteRu: 'Закройте игру и обновите плагин в разделе «Настройка → Плагин».',
+    titleEn: 'GPS and map accuracy',
+    titleRu: 'Точность GPS и карты',
+    highlightsEn: [
+      'GPS uses known heights for arrival and ignores late replies for other destinations. See Guide, step 5.',
+      'Improved destination selection in the checklist and album. Updated collectible and weapon positions in Companion and Native. Some pins remain approximate.',
+      'Reduced minimap processing and limited network queues for slow clients.',
+    ],
+    highlightsRu: [
+      'При прибытии GPS учитывает известные высоты. Запоздалые ответы для других целей больше не прерывают маршрут. Подробнее в шаге 5 гайда.',
+      'Уточнён выбор цели из чек-листа и альбома. Обновлены позиции коллекционных предметов и оружия в Companion и Native. Часть меток остаётся приблизительной.',
+      'Снижена нагрузка миникарты и ограничена очередь данных для медленных подключений.',
+    ],
+  },
+  {
     version: '1.6.2',
     date: '2026-12-21',
     channel: 'stable',

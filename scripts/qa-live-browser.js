@@ -232,28 +232,28 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-ob-finish').click();`);
     await cdp.waitFor(
       `const m = document.getElementById('onboarding-modal');
-       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1.6.2' ? true : null;`,
+       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1.6.3' ? true : null;`,
       'Onboarding modal closes and persists seen flag'
     );
 
     if (process.env.QA_ISOLATED) {
       await cdp.eval(`
-        localStorage.setItem('lootgoblin_last_seen_version','1.6.1');
+        localStorage.setItem('lootgoblin_last_seen_version','1.6.2');
         localStorage.setItem('lootgoblin_onboarding_seen','1');
         await fetch('/api/vodka/config', {method:'POST', headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({onboardingSeen:true,guideVersion:'',lastSeenVersion:'1.6.1'})});
+          body:JSON.stringify({onboardingSeen:true,guideVersion:'',lastSeenVersion:'1.6.2'})});
       `);
       await cdp.call('Page.reload', {ignoreCache:true});
       await sleep(600);
       await cdp.waitFor(`return document.querySelector('#whats-new-modal:not(.hidden)') &&
-        document.querySelector('#onboarding-modal.hidden') && document.querySelector('#wn-latest-section').textContent.includes('1.6.2') ? true : null;`, 'Upgrade shows news first');
+        document.querySelector('#onboarding-modal.hidden') && document.querySelector('#wn-latest-section').textContent.includes('1.6.3') ? true : null;`, 'Upgrade shows news first');
       await cdp.eval(`document.querySelector('#btn-wn-ack').click();`);
       await cdp.waitFor(`return document.querySelector('#whats-new-modal.hidden') &&
         document.querySelector('#onboarding-modal:not(.hidden)') &&
-        document.querySelector('#ob-slide-img').src.endsWith('guide-map.svg') ? true : null;`, 'Upgrade opens the preset slide after news');
+        document.querySelector('#ob-slide-img').src.endsWith('guide-route.svg') ? true : null;`, 'Upgrade opens the GPS slide after news');
       await cdp.eval(`document.querySelector('#btn-ob-skip').click();`);
       await cdp.waitFor(`const {config}=await (await fetch('/api/vodka/config')).json();
-        return config.guideVersion==='1.6.2' && config.lastSeenVersion==='1.6.2' ? true : null;`, 'Updated guide and news persisted');
+        return config.guideVersion==='1.6.3' && config.lastSeenVersion==='1.6.3' ? true : null;`, 'Updated guide and news persisted');
       await cdp.call('Page.reload', {ignoreCache:true});
       await sleep(1500);
       assert.ok(await cdp.eval(`return !!document.querySelector('#onboarding-modal.hidden') &&
@@ -289,6 +289,23 @@ async function run() {
         return [duplicate,changed,await read()];
       `),[true,117,118]);
       record('Native keyboard','Duplicate blocked, GPS remapped and defaults restored');
+      const diagnostic=await cdp.eval(`
+        const previous=window.fetch, btn=document.querySelector('#btn-vodka-diagnose');
+        const panel=document.querySelector('#vodka-output');
+        try {
+          window.fetch=(url,options)=>url==='/api/vodka/diagnose' ? Promise.resolve(Response.json({
+            ok:false,exitCode:1,output:'Fixture failure',
+            summary:{installation:'failed',connection:'stale',slot:'needs_keys',updater:'error'}
+          })) : previous(url,options);
+          btn.click();
+          await new Promise(resolve=>setTimeout(resolve,30));
+          return [!btn.disabled,panel.classList.contains('is-error'),
+            panel.textContent.includes('Fixture failure'),panel.textContent.includes('10+ seconds'),
+            panel.textContent.includes('Tracker update failed'),!panel.classList.contains('hidden')];
+        } finally {window.fetch=previous;}
+      `);
+      assert.deepEqual(diagnostic,[true,true,true,true,true,true]);
+      record('Diagnostics','HTTP success with failed preflight displays a warning');
     }
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
     await cdp.waitFor(
@@ -464,11 +481,59 @@ async function run() {
       return [sites,items,cards,links];`);
     assert.deepEqual(albumData,[125,125,480,0]);
     await cdp.waitFor(`const wp = (await (await fetch('/api/progress',{cache:'no-store'})).json()).activeWaypoint;
-      return wp && wp.x === -3904 && wp.y === -3040;`,'Card GPS');
+      const pin = (await (await fetch('/api/overlay/pins?full=1')).json()).pins.find(p=>p.id==='rat0p2');
+      return wp && wp.x===-3906.44 && wp.y===-3038.364 && wp.z===2.669 &&
+        pin.gameHash==='00f01fa2' && wp.x===pin.wx && wp.y===pin.wy && wp.z===pin.gpsZ;`,'Card GPS');
     await cdp.eval(`document.getElementById('btn-waypoint-clear').click();
       document.querySelector('.leaflet-popup-close-button')?.click();`);
     await cdp.waitFor(`return !(await (await fetch('/api/progress',{cache:'no-store'})).json()).activeWaypoint;`,'Card GPS cleared');
     record('Collection','Standout specs, separate places and progress, cards and GPS');
+    if (process.env.QA_ISOLATED) {
+      for (const [query,x,y,z] of [['Bird Nest on the Mast',-2547.111,-2337.101,400.667],
+          ['Missing Wife',-2340.368,-5803.813,3.923]]) {
+        await cdp.eval(`
+          const input=document.querySelector('#map-global-search');
+          input.value=${JSON.stringify(query)};
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+          document.querySelector('#map-search-results .map-search-item').click();
+          const card=Array.from(document.querySelectorAll('.gta6-popup-card')).find(el=>
+            el.querySelector('.gta6-popup-title').textContent.includes(${JSON.stringify(query)}));
+          card.querySelector('.gta6-wp-btn').click();`);
+        await cdp.waitFor(`const wp=(await (await fetch('/api/progress',{cache:'no-store'})).json()).activeWaypoint;
+          window.__qaDiag={wp};
+          return wp?.x===${x} && wp.y===${y} && wp.z===${z};`,query+' GPS coordinates');
+        await cdp.eval(`document.querySelector('#btn-waypoint-clear').click();
+          LeonidaHDMap.layer._map.closePopup();`);
+        await cdp.waitFor(`return !(await (await fetch('/api/progress',{cache:'no-store'})).json()).activeWaypoint &&
+          !document.querySelector('.gta6-popup-card');`,query+' GPS cleared');
+      }
+      assert.deepEqual(await cdp.eval(`
+        const pick = window.qaGps.catalogDestination;
+        const row = {hash:'0x12345678',wx:5,wy:6,wz:70};
+        const pins = [{id:'other',wx:12,wy:9},{id:'street',wx:5,wy:6,wz:0},{id:'roof',wx:5,wy:6,wz:70}]
+          .map(pin=>({...pin,gameHash:row.hash}));
+        return [pick({...row,placeId:'roof'},pins)?.id,pick(row,pins)?.id,
+          pick({...row,wz:40},pins),pick({...row,wz:null},pins)];`),['roof','roof',null,null]);
+      const edge = await cdp.eval(`const gps = window.qaGps;
+        return gps.markerDestination({x:0,y:0,wx:123}, gps.uvToLatLng(0,0));`);
+      assert.deepEqual(edge, {wx:-11344,wy:11216,wz:null});
+      await cdp.eval(`
+        const original = window.fetch;
+        window.fetch = async (...args) => {
+          const response = await original(...args);
+          if(args[0]==='/api/game/waypoint' && args[1]?.method==='POST') {
+            window.fetch = original;
+            await new Promise(resolve => {window.releaseGps = resolve;});
+          }
+          return response;
+        };
+        window.pendingGps = window.qaGps.setGameWaypoint(-17,42,20,'Race');`);
+      await cdp.waitFor(`return window.releaseGps && window.qaGps.state.activeWaypoint?.name==='Race';`, 'Waypoint visible before POST response');
+      await cdp.eval(`await fetch('/api/game/waypoint',{method:'DELETE'});`);
+      await cdp.waitFor(`return !window.qaGps.state.activeWaypoint;`, 'External GPS clear received');
+      assert.equal(await cdp.eval(`window.releaseGps(); await window.pendingGps; return window.qaGps.state.activeWaypoint;`),null);
+      record('GPS coordinates','Popup targets, map edges and delayed responses');
+    }
     // 3. Global Map Search -> Dropdown visibility -> Click -> Open Marker Popup
     const mergedCard = await cdp.eval(`
       const input = document.getElementById('map-global-search');
@@ -642,7 +707,8 @@ async function run() {
     const eventIds = new Set(encounters.map(p=>p.id));
     assert.equal(eventIds.size, catalogEvents);
     if (eventIds.has('random-event-1038')) {
-      assert.equal(catalogEvents, 1034);
+      assert.equal(catalogEvents, 1119);
+      assert.ok(eventIds.has('random-event-1123'));
       for (let n=1032; n<=1038; ++n) assert.ok(eventIds.has('random-event-'+n));
     } else assert.ok([883,1028].includes(catalogEvents), 'Unrecognized encounter catalog');
     const all6Counters = await cdp.waitFor(
@@ -733,7 +799,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.6.2') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.6.3') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -833,6 +899,32 @@ async function run() {
     await cdp.eval("document.querySelector('#screen-map').click();");
     await cdp.waitFor("return Math.abs(qaPlayer.getLatLng().lng*64-450)<1;",'Map catches up without waiting for another packet');
     await cdp.eval('delete window.qaPlayer; delete window.qaStart;');
+    for (const [width,height] of [[1366,768],[960,540],[390,844]]) {
+      await cdp.call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<600});
+      const result=await cdp.eval(`
+        const gallery=document.querySelector('#screen-gallery'), map=document.querySelector('#screen-map');
+        gallery.click();
+        if (document.querySelector('.album-grid')) gallery.click();
+        document.querySelector('[data-group="vehicles"]').click();
+        const grid=document.querySelector('.album-grid');
+        grid.scrollTop=grid.scrollHeight*0.57;
+        const top=grid.scrollTop;
+        map.click();
+        gallery.click();
+        const restored=document.querySelector('.album-grid');
+        const delta=Math.abs(restored.scrollTop-top);
+        const fits=['.album-info','.album-grid'].every(sel=>{
+          const rect=document.querySelector(sel).getBoundingClientRect();
+          return rect.width>0 && rect.height>0 && rect.left>=-1 && rect.right<=innerWidth+1;
+        });
+        gallery.click();
+        map.click();
+        return {top,delta,fits};
+      `);
+      assert.ok(result.top>0 && result.delta<=1 && result.fits,JSON.stringify({width,height,result}));
+    }
+    await cdp.call('Emulation.clearDeviceMetricsOverride');
+    record('Album scroll','Map round trip at 1366x768, 960x540 and 390x844');
     if (process.env.QA_ISOLATED && process.env.QA_MEMORY) {
       const samples=[];
       const rounds=Number(process.env.QA_MEMORY_ROUNDS || 4);
@@ -1040,20 +1132,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & What's New Modal
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.6.2', 'Update API must report 1.6.2');
+    assert.equal(updateApi.currentVersion, '1.6.3', 'Update API must report 1.6.3');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.6.2';
+       pill.textContent = '⬆ Update v1.6.3';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.6.2',
-           latestVersion: '1.6.2',
+           currentVersion: '1.6.3',
+           latestVersion: '1.6.3',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.2/LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.6.2',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.3/LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.6.3',
            canSelfUpdate: true,
            requiresPluginReinstall: true,
            highlightsEn: ["Automatic What's New modal", 'Plugin reinstall warning'],
@@ -1079,7 +1171,7 @@ async function run() {
        const wnModal = document.getElementById('whats-new-modal');
        const wnLatest = document.getElementById('wn-latest-section');
        const wnCards = document.querySelectorAll('#wn-history-list .wn-release-card').length;
-       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.6.2') && wnCards >= 5);
+       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.6.3') && wnCards >= 5);
        document.getElementById('btn-wn-ack')?.click();
        await new Promise((res) => setTimeout(res, 100));
        const okWhatsNewClosed = Boolean(wnModal && wnModal.classList.contains('hidden'));
@@ -1163,7 +1255,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.6.2') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.6.3') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -1180,6 +1272,39 @@ async function run() {
        return mc > 1000 ? mc : null;`,
       'All filter preset restores full map markers'
     );
+
+    if (process.env.QA_ISOLATED) {
+      const alignment=await cdp.eval(`
+        const native=(await (await fetch('/api/overlay/pins?full=1')).json()).pins;
+        const byId=new Map(native.map(pin=>[pin.id,pin]));
+        const layer=Object.values(LeonidaHDMap.layer._map._layers).find(l=>l._spatialGrid && Array.isArray(l._markers));
+        const matched=layer._markers.filter(p=>byId.has(p.id));
+        const missingWeapons=layer._markers.filter(p=>p.subcatKey==='unique-weapons' && !byId.has(p.id));
+        const errors=matched.filter(p=>{
+          const other=byId.get(p.id);
+          return !Number.isFinite(p.wx) || !Number.isFinite(p.wy) ||
+            !Number.isFinite(other.wx) || !Number.isFinite(other.wy) ||
+            Math.hypot(p.wx-other.wx,p.wy-other.wy)>0.01 ||
+            (['easter-eggs','encounters','bottles'].includes(p.subcatKey) && other.gpsZ!==(p.wz ?? 20));
+        });
+        const album=window.CollectionUI.groupsFor(window.qaAlbum.catalog());
+        const linked=Object.fromEntries(album.map(g=>[g.key,g.items.filter(row=>
+          row.locations?.length && row.locations.every(p=>byId.has(p.id) &&
+            p.wx===byId.get(p.id).wx && p.wy===byId.get(p.id).wy)).length]));
+        return {linked,count:matched.length,errors:errors.length,examples:errors.slice(0,8).map(p=>p.id),
+          missingWeapons:missingWeapons.map(p=>p.id),weapons:matched.filter(p=>p.subcatKey==='unique-weapons').length};
+      `);
+      console.log('Album markers',JSON.stringify(alignment.linked));
+      assert.equal(alignment.linked.cards,480);
+      assert.equal(alignment.linked.coins,103);
+      assert.equal(alignment.linked.street,112);
+      assert.equal(alignment.linked.books,7);
+      assert.ok(alignment.count>1000);
+      assert.deepEqual(alignment.missingWeapons,[]);
+      assert.ok(alignment.weapons>100);
+      assert.equal(alignment.errors,0,JSON.stringify(alignment));
+      record('Companion and Native positions',alignment.count+' shared markers including '+alignment.weapons+' weapons');
+    }
 
     assert.equal(await cdp.eval(`return Boolean(document.getElementById('btn-fog-overlay'));`), false);
     await cdp.eval(`document.getElementById('btn-trail').click();`);
@@ -1684,13 +1809,24 @@ async function run() {
       c?.scrollIntoView();
       return c && c.complete && c.naturalWidth>0;`,
       'Identified flamingo pickup loads its verified picture');
-    await cdp.eval("document.querySelector('.album-tile[data-id=\"7e29435c\"]').click();");
+    const albumTop=await cdp.eval(`
+      const top=document.querySelector('.album-grid').scrollTop;
+      document.querySelector('.album-tile[data-id="7e29435c"]').click();
+      return top;`);
     assert.deepEqual(cdp.exceptions,[]);
     await cdp.waitFor(`const resp=await fetch('/api/progress',{cache:'no-store'});
       const json=await resp.json();
       const wp=json.activeWaypoint;
       window.__qaDiag={wp,code:resp.status,err:json.error,hidden:document.querySelector('#gallery').hidden, label:document.querySelector('.album-destination')?.textContent};
       return wp?.x===-5260.28 && wp?.y===8109.51;`,'Player coordinates cannot override game GPS');
+    const restored=await cdp.eval(`
+      document.querySelector('#screen-gallery').click();
+      const grid=document.querySelector('.album-grid');
+      const result={top:grid.scrollTop,selected:grid.querySelector('.selected')?.dataset.id};
+      document.querySelector('#screen-map').click();
+      return result;`);
+    assert.equal(restored.selected,'7e29435c');
+    assert.ok(Math.abs(restored.top-albumTop)<=1);
     assert.equal(cdp.exceptions.length, 0, `Uncaught JS exceptions during QA: ${cdp.exceptions.join('; ')}`);
     assert.equal(cdp.consoleErrors.length, 0, `Browser console errors during QA: ${cdp.consoleErrors.join('; ')}`);
 

@@ -235,6 +235,7 @@ inline void ParsePinsJson(const std::string& json, std::vector<OverlayPin>& out)
         pin.wx = JsonExtractNumber(json, "wx", 0.0, objStart, objEnd);
         pin.wy = JsonExtractNumber(json, "wy", 0.0, objStart, objEnd);
         pin.wz = JsonExtractNumber(json, "wz", 12.0, objStart, objEnd);
+        pin.gpsZ = JsonExtractNumber(json, "gpsZ", 20.0, objStart, objEnd);
         pin.found = (JsonExtractNumber(json, "f", 0.0, objStart, objEnd) >= 0.5);
         pin.nameW = Utf8ToWide(nm.empty() ? pin.id : nm);
         pin.catW = Utf8ToWide(pin.cat);
