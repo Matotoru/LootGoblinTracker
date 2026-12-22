@@ -83,8 +83,8 @@ test('createLiveActionMatcher loads real pin datasets for all 9 categories', () 
   const oldScoops = require('../../vendor/save-garage/ui/map/places.json').pts.scoops.id;
   assert.equal(oldScoops.length, 309);
   assert.ok(oldScoops.every(id=>ids.has(id)));
-  assert.equal(new Set(pins.filter(p=>p.subcat==='scoops').map(p=>p.id)).size,413);
-  assert.equal(counts['scoops'], 413);
+  assert.equal(new Set(pins.filter(p=>p.subcat==='scoops').map(p=>p.id)).size,443);
+  assert.equal(counts['scoops'], 443);
   assert.ok(ids.has('hidden-package-451'));
   assert.equal(counts['hidden-packages'], 374);
   assert.equal(counts['clothing-pickups'], 87);
@@ -652,9 +652,9 @@ test('saved containers require a recognized model and precise position, and resp
 import json,sys
 sys.path.insert(0,sys.argv[1])
 from save_parser_bridge import saved_containers
-def row(model,x,y):
-    return {"$0x00e97e62":{"$data":model},"$0x0c928991":{"$x":x,"$y":y,"$z":52.6},"$0x4b621302":0}
-sample = [row('0x1beed6bac0323ac3',-1837.24,7636.26),row('0x30c4edff75b22870',-4164.17,6889.65),
+def row(model,x,y,z=52.6):
+    return {"$0x00e97e62":{"$data":model},"$0x0c928991":{"$x":x,"$y":y,"$z":z},"$0x4b621302":0}
+sample = [row('0x1beed6bac0323ac3',-1837.24,7636.26),row('0x30c4edff75b22870',-4164.17,6889.65,92.333),
           row('0xffeeddccc0323ac3',100,200),row('0x30c4edff75b22870',None,30),None,{}]
 from unittest.mock import patch
 import featurelib, save_parser_bridge
@@ -667,6 +667,7 @@ with patch.object(featurelib,"Save") as save:
   const containers = JSON.parse(require('node:child_process').execFileSync('python',
     ['-c',script,path.resolve(__dirname,'..')],{encoding:'utf8'}));
   assert.equal(containers.length,2);
+  assert.deepEqual(containers.map(row=>row.z),[52.6,92.333]);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'lgt-saved-containers-'));
   const srv = createServer({host:'127.0.0.1',httpPort:0,wsPort:0,udpPort:0,commandUdpPort:0,
     configPath:path.join(dir,'config.json'),
@@ -688,18 +689,23 @@ with patch.object(featurelib,"Save") as save:
   const blob=path.join(dir,'sample.jsav');
   watcher.persistentParser=true;
   const parse = watcher._parserDaemon.parse;
+  const onSave = watcher.onSaveParsed;
+  let received;
+  watcher.onSaveParsed=summary=>{ received=summary.encounterFamilies; return onSave.call(watcher,summary); };
   try {
     let rows = [containers[0]];
-    watcher._parserDaemon.parse = async()=>({ok:true,items:[],extendedProgress:{savedContainers:rows}});
+    watcher._parserDaemon.parse = async()=>({ok:true,items:[],extendedProgress:{savedContainers:rows,encounterFamilies:[{family:'3a4319f1',engaged:1}]}});
     fs.writeFileSync(blob,'first');
     await watcher._processTarget({kind:'file',filePath:blob});
     assert.deepEqual(await get(),['yellow_box_48d7f431']);
     assert.ok(!('savedContainers' in watcher.lastExtendedProgress));
+    assert.ok(!('encounterFamilies' in watcher.lastExtendedProgress));
+    assert.deepEqual(received,[{family:'3a4319f1',engaged:1}]);
     rows = containers;
     fs.writeFileSync(blob,'second');
     await watcher._processTarget({kind:'file',filePath:blob});
     assert.deepEqual(await get(),['1u9fca9','yellow_box_48d7f431']);
-  } finally { watcher._parserDaemon.parse = parse; }
+  } finally { watcher._parserDaemon.parse = parse; watcher.onSaveParsed=onSave; }
   watcher.resetSlot('test-161-other');
   apply([]);
   assert.deepEqual(await get(),[]);
@@ -721,4 +727,117 @@ test('saved objects require a single matching pin within one metre', () => {
   assert.equal(match(6)?.id,'box');
   assert.equal(match(6.01),null);
   assert.equal(match(5,[box,{...box,id:'upper',wx:5.9}]),null);
+});
+
+test('Native uses collection identities for GameShape, scenes, books and indexed coins', () => {
+  const {loadOverlayPinsCatalog}=require('../live_action_matcher');
+  const pins=loadOverlayPinsCatalog();
+  for (const [cat,count] of Object.entries({
+    landmarks:31, sculptures:23, curiosities:35, billboards:4, 'no-flusher':15,
+    underwater:33, 'street-art':112, 'book-swaps':7, doubloons:103, 'style-magazines':28, wyman:15
+  })) {
+    const rows=pins.filter(p=>p.c===cat);
+    assert.equal(rows.length,count,cat);
+    assert.equal(new Set(rows.map(p=>p.gh).filter(Boolean)).size,count,cat);
+  }
+  for(const [hash,item] of Object.entries(require('../collection_details.json').scans.items)) {
+    if(item.markerId) assert.equal(pins.find(p=>p.id===item.markerId)?.gh,hash,item.markerId);
+  }
+});
+
+test('reject conflicting collection claims and confirm inferred titles only on independent pickup evidence', () => {
+  const {bindCollectionPins}=require('../live_action_matcher');
+  const book={title:'Book',pins:[['a',100,200]],inferred:true};
+  const scan={markerId:'m',gameCenter:[100,200]};
+  const data={magazines:{items:{'11111111':book},places:{a:book}},
+    scans:{items:{'22222222':scan,'33333333':scan}}};
+  const pins=[{id:'m',c:'landmarks',wx:100,wy:200},{id:'r',c:'reading',name:'Book',wx:101,wy:200}];
+  bindCollectionPins(pins,data);
+  assert.ok(pins.every(p=>!p.gh));
+  bindCollectionPins(pins,data,new Map([['11111111',[100,201]]]));
+  assert.equal(pins[1].gh,'11111111');
+  assert.ok(!pins[0].gh);
+});
+
+test('world placements match saved crates and reject another floor', () => {
+  const matcher=createLiveActionMatcher();
+  for (const id of ['yellow-loot-box-504','yellow-loot-box-619','yellow-loot-box-974']) {
+    const {wx:x,wy:y,wz:z}=require('../verified_containers.json')[id];
+    const input={action:'saved_container',subcats:['yellow-loot-boxes'],x,y,z};
+    assert.equal(matcher.matchLiveActionPickup(input)?.id,id);
+    assert.equal(matcher.matchLiveActionPickup({...input,z:z-10}),null);
+  }
+});
+
+test('alternate card sites share identity without merging their destinations', () => {
+  const {loadOverlayPinsCatalog}=require('../live_action_matcher');
+  const cards=loadOverlayPinsCatalog().filter(p=>p.c.startsWith('cardset:'));
+  assert.equal(cards.length,483);
+  assert.ok(cards.every(p=>p.gh));
+  assert.equal(new Set(cards.map(p=>p.gh)).size,480);
+  for(const [a,b] of [['1vqccfl','6ey59a'],['18k5xkq','8m7yrn'],['collectible-card-023','1y5jiqk']]) {
+    assert.equal(cards.find(p=>p.id===a).gh,cards.find(p=>p.id===b).gh);
+  }
+  assert.equal(require('../../dashboard/collection').alternateCard('1vqccfl','cardset:Delights','Other'),'');
+});
+
+test('reviewed game objects keep the same ID and position in Companion, Native and live tracking', () => {
+  const {loadOverlayPinsCatalog,loadLiveActionPins,mapExtras}=require('../live_action_matcher');
+  const {preciseExtra}=require('../place_positions');
+  const companion=mapExtras(require('../../vendor/gta6-weapons-data/extra_pois.json'));
+  const overlay=loadOverlayPinsCatalog();
+  const live=loadLiveActionPins();
+  const matcher=createLiveActionMatcher({pins:live});
+  for(const [id,[subcat,oldX,oldY,x,y,z]] of Object.entries(require('../world_placements.json'))) {
+    const landmark=['easter-eggs','cafes'].includes(subcat);
+    for(const catalog of landmark?[companion,overlay]:[companion,overlay,live]) {
+      const pin=catalog.find(p=>p.id===id);
+      assert.deepEqual([pin.wx,pin.wy,pin.wz],[x,y,z],id);
+    }
+    const input={action:'object_already_looted',subcats:[subcat],x,y,z};
+    if (landmark) {
+      assert.equal(live.some(p=>p.id===id),false,id);
+      assert.equal(matcher.matchLiveActionPickup(input),null,id);
+      assert.deepEqual(preciseExtra({id,subcat,wx:oldX+1,wy:oldY}),{id,subcat,wx:oldX+1,wy:oldY});
+      continue;
+    }
+    assert.equal(matcher.matchLiveActionPickup(input)?.id,id);
+    assert.notEqual(matcher.matchLiveActionPickup({...input,z:z+10})?.id,id);
+    const model=parseInt(require('../world_placements.json')[id][6].slice(-8),16);
+    assert.equal(matcher.matchLiveActionPickup({...input,model})?.id,id);
+    assert.equal(matcher.matchLiveActionPickup({...input,model:model+1}),null,id);
+    assert.equal(matcher.matchLiveActionPickup({...input,model:0})?.id,id);
+    const changed={id,subcat,wx:oldX+1,wy:oldY};
+    assert.deepEqual(preciseExtra(changed),changed);
+  }
+});
+
+test('alternate saved models require exact object identity and floor at a reviewed site', () => {
+  const script = `
+import json,sys
+sys.path.insert(0,sys.argv[1])
+from save_parser_bridge import saved_containers
+def row(model,x,y,z):
+    return {"$0x00e97e62":{"$data":model},"$0x0c928991":{"$x":x,"$y":y,"$z":z}}
+box='0xdd67b85d5b973470'
+rows=[row(box,-1255.487427,14.226587,2.301996),row(box,-2901.71,-6384.98,3.93),
+      row(box,-2901.71,-6384.98,10),row(box,-2901.71,-6384.98,None),
+      row('0x123456785b973470',-2901.71,-6384.98,3.93),row(box,1,2,3),
+      row('0x6617d8869e9fb710',-1453.548218,-1293.058105,3.558221),
+      row('0x984f3de9f93ee2cd',-1451.966309,-1293.462036,3.581292),
+      row('0x6617d8869e9fb710',-1453.548218,-1293.058105,7.558221),
+      row('0xfd9524db2f9e8205',-2945.21,-2653.62,9.42),
+      row('0x984f3de9f93ee2cd',-2948.11,-2653.61,9.38)]
+print(json.dumps(saved_containers({"$0x7a47cb05":{"$0x5399d3f4":{"$0x1abb83d2":rows*2}}})))`;
+  const rows=JSON.parse(require('node:child_process').execFileSync('python',
+    ['-c',script,path.resolve(__dirname,'..')],{encoding:'utf8'}));
+  assert.deepEqual(rows.map(p=>p.siteId),['yellow-loot-box-859','hidden-package-426','hidden-package-463','hidden-package-463',
+    'hidden-package-372','hidden-package-372']);
+  const matcher=createLiveActionMatcher();
+  for(const row of rows) {
+    const input={...row,action:'saved_container',fromSaveParser:true,subcats:[row.subcat]};
+    assert.equal(matcher.matchLiveActionPickup(input)?.id,row.siteId);
+    assert.equal(matcher.matchLiveActionPickup({...input,siteId:undefined}),null);
+    assert.equal(matcher.matchLiveActionPickup({...input,siteId:'unrelated'}),null);
+  }
 });

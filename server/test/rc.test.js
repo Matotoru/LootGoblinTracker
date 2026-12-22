@@ -490,3 +490,225 @@ test('GPS forwards exact XY and source elevation for events, Easter eggs and bot
   }
   assert.equal((await f.request('/api/game/waypoint',{x:null,y:2})).status,400);
 });
+
+test('saved containers follow map fixes without waiting for a new save and survive an unavailable section only in this slot',async t=>{
+  let available=false;
+  const matcher=require('../live_action_matcher').createLiveActionMatcher();
+  const f=await fixture(t,{liveActionMatcher:{matchLiveActionPickup:input=>
+    available ? matcher.matchLiveActionPickup(input) : null}});
+  f.watcher.resetSlot('story-a');
+  const apply=rows=>f.watcher.onSaveParsed({extendedProgress:{},savedContainers:rows});
+  const get=async()=> (await (await f.request('/api/progress')).json()).items
+    .filter(p=>p.itemType==='saved_container').map(p=>p.pinId).sort();
+  const rows=[{subcat:'yellow-loot-boxes',x:-4097.077,y:7168.524,z:73.891},
+    {subcat:'scoops',x:-4164.173,y:6889.649,z:92.333}];
+  const expected=['1u9fca9','yellow-loot-box-790'];
+  apply(rows);
+  assert.deepEqual(await get(),[]);
+  available=true;
+  f.server.refreshMapCatalogs();
+  assert.deepEqual(await get(),expected);
+  apply(undefined);
+  assert.deepEqual(await get(),expected);
+  apply([]);
+  f.server.refreshMapCatalogs();
+  assert.deepEqual(await get(),[]);
+  apply(rows);
+  f.watcher.resetSlot('story-b');
+  f.server.refreshMapCatalogs();
+  assert.deepEqual(await get(),[]);
+});
+
+test('saved positions reject another floor only for measured containers',()=>{
+  const matcher=require('../live_action_matcher').createLiveActionMatcher();
+  for(const id of ['yellow-loot-box-790','1u9fca9','scoop-port-west','yellow_box_48d7f431']){
+    const pin=matcher.getPins().find(p=>p.id===id);
+    const match=z=>matcher.matchLiveActionPickup({action:'saved_container',subcats:[pin.subcat],x:pin.wx,y:pin.wy,z});
+    assert.equal(match(pin.wz)?.id,id);
+    assert.equal(match(null)?.id,id);
+    assert.equal(match(pin.wz+10),null,id);
+  }
+});
+
+test('an unrelated looted prop cannot claim a reviewed interior stash', async t => {
+  const f=await fixture(t);
+  const id='hidden-package-077';
+  const [category,,,x,y,z,model]=require('../world_placements.json')[id];
+  const send=value=>f.server.udpSocket.emit('message',Buffer.from(JSON.stringify({
+    type:'live_action_pickup',action:'object_already_looted',subcats:[category],x,y,z,model:value
+  })),{address:'127.0.0.1'});
+  const flag=async()=> (await f.pins()).find(pin=>pin.id===id).f;
+  assert.equal(await flag(),0);
+  send(0x5b973470);
+  assert.equal(await flag(),0);
+  send(parseInt(model.slice(-8),16));
+  assert.equal(await flag(),1);
+});
+
+test('Two saved objects in one room restore one stash even on repeat import',async t=>{
+  const f=await fixture(t);
+  f.watcher.resetSlot('room');
+  const savedContainers=[
+    {x:-1453.548218,y:-1293.058105,z:3.558221},
+    {x:-1451.966309,y:-1293.462036,z:3.581292}
+  ].map(p=>({...p,siteId:'hidden-package-463',subcat:'hidden-packages'}));
+  for (let i=0;i<2;i++) {
+    f.watcher.onSaveParsed({extendedProgress:{},savedContainers});
+    const {items}=await (await f.request('/api/progress')).json();
+    assert.deepEqual(items.filter(p=>p.itemType==='saved_container').map(p=>p.pinId),['hidden-package-463']);
+  }
+});
+
+test('Port Scoop records restore independently and the upper model cannot claim the lower site',async t=>{
+  const rows=[
+    {subcat:'scoops',x:562.391174,y:-795.026062,z:6.929913},
+    {subcat:'scoops',x:547.686401,y:-796.642029,z:6.928005},
+    {subcat:'scoops',x:574.827087,y:-801.808289,z:15.378937},
+    {subcat:'scoops',x:-3901.247803,y:-2060.172852,z:24.599131}
+  ];
+  const upper={subcat:'scoops',x:562.396545,y:-795.051147,z:9.749577};
+  const matcher=require('../live_action_matcher').createLiveActionMatcher();
+  for(const action of ['object_looted','object_already_looted','saved_container']){
+    const hit=row=>matcher.matchLiveActionPickup({...row,action,subcats:['scoops']});
+    assert.equal(hit(rows[0])?.id,'scoop-port-center');
+    assert.equal(hit(upper),null);
+    assert.equal(hit({...rows[0],z:null}),null);
+    assert.equal(hit({...rows[0],model:0xc0323ac3}),null);
+  }
+  const f=await fixture(t);
+  f.watcher.resetSlot('port');
+  const get=async()=> (await (await f.request('/api/progress')).json()).items
+    .filter(p=>p.itemType==='saved_container').map(p=>p.pinId).sort();
+  f.watcher.onSaveParsed({extendedProgress:{},savedContainers:[...rows,rows[0]]});
+  assert.deepEqual(await get(),['1gk91ky','scoop-port-center','scoop-port-east','scoop-port-west']);
+  f.watcher.resetSlot('other');
+  f.watcher.onSaveParsed({extendedProgress:{},savedContainers:[upper]});
+  assert.deepEqual(await get(),[]);
+});
+
+test('Local box calibration needs matching live and save observations and rolls back conflicting evidence',async t=>{
+  const f=await fixture(t);
+  const marker='yellow-loot-box-007';
+  const get=async()=> (await (await f.request('/api/map/extra_pois.json')).json()).find(p=>p.id===marker);
+  const original=await get();
+  const row={x:original.wx+6,y:original.wy+1,z:7,subcat:'yellow-loot-boxes'};
+  const message={...row,action:'object_already_looted',type:'live_action_pickup',
+    model:0xc0323ac3,subcats:[row.subcat]};
+  function emit(msg,address='127.0.0.1'){
+    f.server.udpSocket.emit('message',Buffer.from(JSON.stringify(msg)),{address});
+  }
+  f.watcher.resetSlot('box');
+  const save=rows=>f.watcher.onSaveParsed({extendedProgress:{},savedContainers:rows});
+  emit(message,'192.168.1.2');
+  emit({...message,model:0});
+  emit({...message,action:'visit'});
+  save([row]);
+  assert.equal((await get()).wx,original.wx);
+  save([]);
+  emit(message);
+  emit(message);
+  assert.equal((await get()).wx,original.wx);
+  save([row]);
+  assert.equal((await get()).wx,row.x);
+  const target=(await f.pins()).find(p=>p.id===marker);
+  assert.deepEqual([target.wx,target.wy,target.gpsZ,target.f],[row.x,row.y,row.z,1]);
+  await f.restart();
+  assert.equal((await get()).wx,row.x);
+  assert.equal((await f.pins()).find(p=>p.id===marker).f,0);
+  emit({...message,z:row.z+5});
+  assert.equal((await get()).wx,original.wx);
+  await f.restart();
+  assert.equal((await get()).wx,original.wx);
+});
+
+test('Unattended map review matches pending sites and never includes player details',async t=>{
+  const f=await fixture(t);
+  const file=path.join(f.dir,'map-review.json');
+  f.server.udpSocket.emit('message',Buffer.from(JSON.stringify({type:'telemetry',x:200,y:300,z:4})),{address:'127.0.0.1'});
+  for(let n=0;n<60 && !fs.existsSync(file);n++) await new Promise(resolve=>setTimeout(resolve,100));
+  const result=JSON.parse(fs.readFileSync(file,'utf8'));
+  const {pendingLocations}=require('../location_report');
+  const pins=require('../live_action_matcher').loadOverlayPinsCatalog();
+  const expected=pendingLocations(pins);
+  assert.equal(result.count,result.pending.length);
+  assert.deepEqual(result.pending,expected);
+  assert.ok(expected.some(p=>p.id==='yellow-loot-box-007'));
+  assert.ok(!expected.some(p=>p.id==='hidden-package-369'));
+  assert.ok(result.pending.every(row=>Object.keys(row).sort().join() === 'category,id,reason,x,y'));
+  const pin=pins.find(p=>p.id==='yellow-loot-box-007');
+  assert.equal(pendingLocations([pin],new Map([[pin.id,'awaiting_save']]))[0].reason,'awaiting_save');
+  assert.deepEqual(pendingLocations([{...pin,calibrationBase:[pin.wx,pin.wy,null]}]),[]);
+});
+
+test('Calibration refuses ambiguous boxes, wrong model, moving sources and excessive distances',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lgt-observation-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'sample.json');
+  const {calibration}=require('../location_calibration');
+  const box={id:'a',subcat:'yellow-loot-boxes',wx:32,wy:80};
+  const scan={action:'object_looted',subcats:[box.subcat],model:0xc0323ac3,x:31,y:79,z:4};
+  assert.equal(calibration(file,[box,{...box,id:'b',wx:45}]).observe(scan),false);
+  assert.equal(calibration(file,[{...box,wzVerified:true}]).observe(scan),false);
+  const current=calibration(file,[box]);
+  for(const sample of [{model:1},{x:60},{z:null},{action:'visit'},{x:Infinity}])
+    assert.equal(current.observe({...scan,...sample}),false);
+  assert.ok(current.observe(scan));
+  assert.ok(current.confirm([{...scan,subcat:box.subcat}]));
+  assert.equal(current.updates().length,1);
+  assert.equal(calibration(file,[{...box,wx:33}]).updates().length,0);
+  assert.equal(calibration(file,[box,{...box,id:'b',wx:45}]).updates().length,0);
+});
+
+test('Unbound save evidence needs exact live corroboration and conflicting XYZ revokes restoration',async t=>{
+  const f=await fixture(t);
+  const id='hidden-package-056';
+  const row={x:-3609,y:2075,z:4,model:0x9e9fb710,subcat:'hidden-packages',observationOnly:true};
+  const get=async()=> (await (await f.request('/api/progress')).json()).items.filter(p=>p.pinId===id).map(p=>p.itemType);
+  const save=rows=>f.watcher.onSaveParsed({extendedProgress:{},savedContainers:rows});
+  f.watcher.resetSlot('stash');
+  save([row]);
+  assert.deepEqual(await get(),[]);
+  const emit=(z,model=row.model)=>f.server.udpSocket.emit('message',Buffer.from(JSON.stringify({
+    type:'live_action_pickup',action:'object_already_looted',model,
+    x:row.x,y:row.y,z,subcats:['yellow-loot-boxes','scoops','hidden-packages','treasures']
+  })),{address:'127.0.0.1'});
+  emit(row.z,0xf93ee2cd);
+  assert.deepEqual(await get(),[]);
+  emit(row.z);
+  assert.deepEqual(await get(),['saved_container']);
+  assert.equal((await f.pins()).find(p=>p.id===id).wx,row.x);
+  f.watcher.resetSlot('unrelated');
+  save([]);
+  emit(row.z);
+  assert.deepEqual(await get(),[]);
+  save([row]);
+  assert.deepEqual(await get(),['saved_container']);
+  emit(10);
+  emit(10);
+  assert.deepEqual(await get(),[]);
+  await f.restart();
+  f.watcher.resetSlot('stash');
+  save([row]);
+  assert.deepEqual(await get(),[]);
+});
+
+test('Encounter engagement is a local report, never a completed pin, and resets per slot',async t=>{
+  const f=await fixture(t);
+  const file=path.join(f.dir,'map-review.json');
+  f.watcher.resetSlot('one');
+  f.watcher.onSaveParsed({extendedProgress:{},encounterFamilies:[{family:'3a4319f1',attracted:4,engaged:2,exhausted:1}]});
+  const read=async expected=>{
+    for(let n=0;n<50;n++){
+      if(fs.existsSync(file)){
+        const report=JSON.parse(fs.readFileSync(file,'utf8'));
+        if(report.encounterFamilies?.length===expected)return report.encounterFamilies;
+      }
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    assert.fail('Encounter report not refreshed');
+  };
+  assert.deepEqual(await read(1),[{family:'3a4319f1',attracted:4,engaged:2,exhausted:1}]);
+  assert.ok(!(await (await f.request('/api/progress')).json()).items.some(p=>p.category==='encounters'));
+  f.watcher.resetSlot('two');
+  assert.deepEqual(await read(0),[]);
+});

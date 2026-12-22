@@ -17,6 +17,8 @@ server/*.before-update.tmp
 server/calibration.json
 server/update_state.json
 server/pickup-locations.json*
+server/map-observations.json*
+server/map-review.json*
 server/live-action-progress.json*
 server/manual-progress.json*
 server/startup.log

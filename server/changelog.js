@@ -2,6 +2,27 @@
 
 const RELEASES = [
   {
+    version: '1.7.0',
+    date: '2026-12-22',
+    channel: 'stable',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: true,
+    reinstallNoteEn: 'Close the game and update the plugin in Setup → Plugin. Run only one edition at a time.',
+    reinstallNoteRu: 'Закройте игру и обновите плагин в разделе «Настройка → Плагин». Запускайте только одну версию за раз.',
+    titleEn: 'Full and Lite',
+    titleRu: 'Полная и облегчённая версии',
+    highlightsEn: [
+      'Lite is a separate native download with search, presets, GPS and local save import. See Guide, step 7.',
+      'Full checks more map locations against game objects and refines supported hidden stash positions locally.',
+      'Some pins remain approximate. In Lite the cursor may stay visible after closing the map.',
+    ],
+    highlightsRu: [
+      'Lite скачивается отдельно. На игровой карте доступны поиск, пресеты и GPS. Импорт сохранений работает локально. Подробнее в шаге 7 гайда.',
+      'В Full больше точек сверено с игровыми объектами. Координаты поддерживаемых тайников уточняются локально.',
+      'Часть координат остаётся приблизительной. В Lite после закрытия карты иногда остаётся курсор.',
+    ],
+  },
+  {
     version: '1.6.3',
     date: '2026-12-21',
     channel: 'stable',

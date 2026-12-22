@@ -88,8 +88,11 @@ $versionMatch = [regex]::Match((Get-Content (Join-Path $root 'server\index.js') 
 if (!$versionMatch.Success) { throw 'Cannot determine server version' }
 $releaseVersion = $versionMatch.Groups[1].Value
 foreach ($guide in @('README.md','README.ru.md')) {
-    if (!(Get-Content (Join-Path $root $guide) -Raw).Contains("/download/v$releaseVersion/LootGoblinTracker-Portable.zip")) {
-        throw "Missing $releaseVersion download link in $guide"
+    $content = Get-Content (Join-Path $root $guide) -Raw
+    foreach ($asset in @('Full-LootGoblinTracker-Portable.zip','Lite-LootGoblinTracker.zip')) {
+        if (!$content.Contains("/download/v$releaseVersion/$asset")) {
+            throw "Missing $releaseVersion download link for $asset in $guide"
+        }
     }
 }
 
@@ -152,7 +155,7 @@ Copy-ItemExact "scripts\diagnose.ps1"
 Copy-ItemExact "scripts\deploy.ps1"
 
 # 3. Server (excluding personal configs, runtime logs, and test directory)
-Copy-DirRecursive "server" -ExcludeNames @('__pycache__', 'secrets', '.env', '.env.local', 'keys.json', 'credentials.json', 'test', 'config.json', 'calibration.json', 'update_state.json', 'map_coordinates_cache.json', 'pickup-locations.json', 'pickup-locations.json.tmp', 'live-action-progress.json', 'live-action-progress.json.tmp', 'manual-progress.json', 'manual-progress.json.tmp', 'startup.log', 'state.json', '.git')
+Copy-DirRecursive "server" -ExcludeNames @('__pycache__', 'secrets', '.env', '.env.local', 'keys.json', 'credentials.json', 'test', 'config.json', 'calibration.json', 'update_state.json', 'map_coordinates_cache.json', 'pickup-locations.json', 'pickup-locations.json.tmp', 'map-observations.json', 'map-observations.json.tmp', 'map-review.json', 'map-review.json.tmp', 'live-action-progress.json', 'live-action-progress.json.tmp', 'manual-progress.json', 'manual-progress.json.tmp', 'startup.log', 'state.json', '.git')
 foreach ($personal in @('server\config.json', 'server\calibration.json', 'server\update_state.json', 'server\live-action-progress.json', 'server\manual-progress.json', 'server\startup.log', 'server\state.json')) {
     $p = Join-Path $stageDir $personal
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
@@ -233,8 +236,8 @@ foreach ($required in @(
     'dashboard\lib\leaflet-1.9.4\leaflet.js', 'dashboard\lib\leaflet-1.9.4\leaflet.css',
     'dashboard\lib\leaflet-1.9.4\LICENSE', 'dashboard\lib\qrcode-generator-1.4.4\qrcode.js',
     'dashboard\lib\qrcode-generator-1.4.4\LICENSE', 'dashboard\overlay-atlas.png', 'dashboard\pin_aliases.js', 'dashboard\weapon_positions.js', 'dashboard\weapon_locations.js', 'server\diagnostics.js',
-    'server\node_modules\ws\index.js', 'server\manual_progress.js', 'server\verified_containers.json', 'server\map_coordinates.json',
-    'server\place_positions.js', 'server\place_precision.json',
+    'server\node_modules\ws\index.js', 'server\manual_progress.js', 'server\location_calibration.js', 'server\location_report.js', 'server\verified_containers.json', 'server\map_coordinates.json',
+    'server\place_positions.js', 'server\place_precision.json', 'server\world_placements.json',
     'runtime\python\vcruntime140.dll', 'runtime\python\vcruntime140_1.dll'
 )) {
     if (!(Test-Path -LiteralPath (Join-Path $stageDir $required) -PathType Leaf)) {

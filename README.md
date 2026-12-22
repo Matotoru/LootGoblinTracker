@@ -1,16 +1,35 @@
-# LootGoblin Tracker
+# LootGoblin Tracker · 1.7.0
 
-**English** · [Русский](README.ru.md) · [Download v1.6.3 for Windows](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.3/LootGoblinTracker-Portable.zip) · [Releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new)
+**English** · [Русский](README.ru.md) · [Releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new)
 
-LootGoblin Tracker is a live map and collection album for **Leonida story mode**. Pick a missing car from the album, compare its known spawn points and send one to the in-game GPS. When you get there, the tracker can recognize supported discoveries and update your checklist while you play.
+LootGoblin Tracker maps collectibles and tracks story mode progress in Leonida. Filter the map, read a location hint and send a pin to the in-game GPS. Supported finds are marked from gameplay and saves. You can check off other locations manually.
 
-Use the map in its own window, on a phone or over the in-game pause map. If you already have a playthrough, connect your story save to import supported progress. Windows builds support **VODKA, LARPCity and VIctory / Suspect**.
+## Choose a Windows x64 download
+
+| | [Download Full](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.0/Full-LootGoblinTracker-Portable.zip) | [Download Lite](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.0/Lite-LootGoblinTracker.zip) |
+| --- | --- | --- |
+| Best for | Reviewing your collection, tracking completion or using a second screen | Finding things during gameplay without a separate map window |
+| Map | Pause map, minimap, desktop window, browser and phone | Pause map and minimap |
+| Both editions | Shared base catalog, search, filters, presets, GPS, manual and automatic marks | The same tools on the in-game map |
+| Progress | Separate profiles, album, checklist, story and 100% goals | One local profile with location counts |
+| Saves | Guided import setup | Built-in JSAV and JSON import. Encrypted ASAV requires a local Save Garage reader profile |
+| Installer | VODKA, LARPCity, VIctory / Suspect | VODKA and LARPCity |
+
+**Run one edition at a time.** They share a port and a compatible plugin. Full and Lite keep separate progress profiles. Both can import supported progress from the same save. Some locations are approximate.
+
+## First launch with Lite
+
+1. Extract Lite to a separate writable folder. Close the game and Full. If you have the Full 1.7.0 plugin, skip installation. Otherwise run `Install.cmd` and select `larp.exe` or `vodka.exe`.
+2. Start `LootGoblinLite.exe` and the game. Press **N** or hold **Y** on the pause map. Use **F6 / RT + Y** for GPS and **F8 / Y** to toggle a mark. The cursor may remain visible after closing the map.
+3. Choose a save folder from the tray, review the slot and confirm import. Enable sync if desired. Lite detects compatible local reader profiles. If none is found, select your own JSON from the Save Garage menu. No keys are included. [Lite instructions](https://github.com/Matotoru/LootGoblinTracker/blob/v1.7.0/lite/README.en.md).
+
+The sections below cover **Full**.
 
 ![Night map with filters and the completion checklist](media/map.jpg)
 
-## First launch
+## First launch with Full
 
-1. Close the game. Download **LootGoblinTracker-Portable.zip** and extract the entire folder to a writable location. The portable package includes Node.js, Python, the save reader, ScriptHookVI, the ASI and installation scripts. The source archives omit runtime files.
+1. Close the game. Download **Full-LootGoblinTracker-Portable.zip** and extract the entire folder to a writable location. The portable package includes Node.js, Python, the save reader, ScriptHookVI, the ASI and installation scripts. The source archives omit runtime files.
 2. Run **LootGoblinTracker.exe**. The map opens in an app window on supported browsers. Use the purple goblin in the Windows tray to reopen it or open a browser tab. **Guide** replays the introduction. **What's New** shows release notes and installation guidance.
 3. In **Setup**, select the runtime and browse to the game and story save folders. Click **Save & next**. Selecting a folder alone does not save it.
 
@@ -112,7 +131,7 @@ LootGoblin Tracker includes an unofficial, independently modified version of Sav
 
 - **Map and game data** — [Open Leonida Map](https://github.com/fbritoferreira/gta6), [Leonida Hash Database](https://github.com/NotHGM/gta6-hash-database), [duanhesen](https://github.com/duanhesen).
 - **3D Native Map Overlay architecture (MIT License)** — **LeonidaInteractiveMap Contributors** (MIT), **Dimouch-Mod — [Leonida-Map-Tracker](https://github.com/dimouch-design/Leonida-Map-Tracker)** (MIT — `MapManager` / `grcViewport` 3D Pause Map camera projection & latency-synced `CameraSyncBuffer`), and **Logard0 — Leonida-Map-Tracker-3D** (MIT — frame-time `AutoSyncDelay` formula).
-- **Runtime and plugin tools** — [VODKA](https://github.com/skuza-oss/vodka), [ScriptHook VI](https://github.com/modpapi/scripthook-vi), [VISE](https://github.com/letilav0/VISE), [ViceHook](https://github.com/0x000NULL/vicehook), [openrage](https://github.com/NotHGM/gta6-hash-database), [OnlyMoisties](https://github.com/OnlyMoisties), [liam-mcelhaney122](https://github.com/liam-mcelhaney122).
+- **Runtime and plugin tools** — [VODKA](https://github.com/skuza-oss/vodka), [ScriptHook VI](https://github.com/modpapi/scripthook-vi), [VISE](https://github.com/letilav0/VISE), [ViceHook](https://github.com/0x000NULL/vicehook), [OpenRage](https://github.com/ragetools/openrage), [OnlyMoisties](https://github.com/OnlyMoisties), [liam-mcelhaney122](https://github.com/liam-mcelhaney122).
 - **Browser interface and local server** — [Leaflet](https://leafletjs.com/), [Node.js](https://nodejs.org/), [ws](https://github.com/websockets/ws). The browser launch workflow was inspired by [phatnguyen-v1](https://github.com/phatnguyen-v1/totk-progress).
 
 - portwatch-verify-rmkzjvgzdlyi

@@ -13,6 +13,7 @@ import json
 import math
 import os
 import sys
+import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -370,6 +371,20 @@ def add_mural_progress(extended_progress, jsav_bytes):
 def saved_containers(document):
     """Read persisted object records, never infer a pickup from the player's position."""
     models = {"0x1beed6bac0323ac3": "yellow-loot-boxes", "0x30c4edff75b22870": "scoops"}
+    # These models can occur in multiple categories. Require a reviewed site
+    # and its world height before passing an object to the spatial matcher.
+    stash_models = set()
+    sites = {}
+    placements = json.loads(Path(__file__).with_name("world_placements.json").read_text(encoding="utf-8"))
+    for pin_id, record in placements.items():
+        category = record[0]
+        for px, py, pz, key, name in [record[3:8], *record[8:]]:
+            if name.startswith(("prop_am_rob_lockbox_", "prop_am_com_drugs_", "prop_am_com_cash_envelope_", "prop_am_wallet_")):
+                if category == "hidden-packages" and name.startswith("prop_am_com_drugs_"):
+                    stash_models.add(int(key, 16))
+                sites.setdefault(int(key, 16), []).append((pin_id, category, px, py, pz))
+    sites.setdefault(0xdd67b85d5b973470, []).append(
+        ("yellow-loot-box-859", "yellow-loot-boxes", -1255.487427, 14.226587, 2.301996))
     rows = document
     for key in ("$0x7a47cb05", "$0x5399d3f4", "$0x1abb83d2"):
         if not isinstance(rows, dict):
@@ -385,10 +400,39 @@ def saved_containers(document):
             continue
         kind = models.get(str(model.get("$data")).lower())
         x, y = pos.get("$x"), pos.get("$y")
+        site_id = None
+        if not kind:
+            value = str(model.get("$data"))
+            if not re.fullmatch(r"0[xX][0-9a-fA-F]{1,16}", value):
+                continue
+            candidates = sites.get(int(value, 16))
+            z = pos.get("$z")
+            if not candidates or not all(type(v) in (float, int) and -32768 < v < 32768 for v in (x, y, z)):
+                continue
+            matches = {(pid, cat) for pid, cat, px, py, pz in candidates
+                       if math.dist((px, py, pz), (x, y, z)) <= 1}
+            if not matches and int(value, 16) in stash_models:
+                # A known location on the wrong floor is not a new guide site.
+                if any(math.hypot(px - x, py - y) <= 1 for _, _, px, py, _ in candidates):
+                    continue
+                identity = (int(value, 16), x, y, z)
+                if identity not in seen:
+                    seen.add(identity)
+                    result.append({"subcat": "hidden-packages", "x": x, "y": y, "z": z,
+                                   "observationOnly": True, "model": identity[0] & 0xFFFFFFFF})
+                continue
+            if len(matches) != 1:
+                continue
+            site_id, kind = matches.pop()
         if kind and all(type(n) in (int, float) and -32768 < n < 32768 and math.isfinite(n) for n in (x, y)):
-            if (kind, x, y) not in seen:
-                seen.add((kind, x, y))
-                result.append({"subcat": kind, "x": x, "y": y})
+            z = pos.get("$z")
+            if type(z) not in (int, float) or not -32768 < z < 32768 or not math.isfinite(z):
+                z = None
+            if (kind, x, y, z) not in seen:
+                seen.add((kind, x, y, z))
+                result.append({"subcat": kind, "x": x, "y": y, "z": z})
+                if site_id:
+                    result[-1]["siteId"] = site_id
     return result
 
 
@@ -816,6 +860,17 @@ def extract_from_jsav_bytes(jsav_bytes):
         present = {norm_hash(h) for h in extended_progress[group]}
         extended_progress[group].extend(key for key in keys if key not in present)
     if jsav_bytes.startswith(b"JSAV"):
+        # Engagement is per family, not a completion signal for a map location.
+        try:
+            import encounters
+            counters = encounters._table(fl.Save(jsav_bytes).text(encounters.SEC))[-1]
+            extended_progress["encounterFamilies"] = [
+                {"family": f"{key:08x}", "attracted": a, "engaged": e, "exhausted": x}
+                for key, (a, e, x) in sorted(counters.items()) if min(a, e, x) >= 0
+            ]
+        except (ImportError, AttributeError, fl.FeatureError, fl.money.SaveError,
+                KeyError, ValueError, IndexError, TypeError):
+            print("Encounter records unavailable", file=sys.stderr)
         try:
             section = fl.Save(jsav_bytes).text(0x5399D3F4)
             extended_progress["savedContainers"] = saved_containers(json.loads(section))

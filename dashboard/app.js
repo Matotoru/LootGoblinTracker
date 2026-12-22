@@ -557,6 +557,7 @@
 
   function getPinCatalogCategory(m) {
     if (m.catId === 'cards') return 'collectibles';
+    if (m.catId === 'hunting' && m.gameHash) return 'animals';
     if (m.subcatKey === 'operations') return 'gang_operations';
     if (['stunt-jumps', 'under-bridges', 'knife-flights', 'base-jumps'].includes(m.subcatKey)) return 'stunts';
     if (m.subcatKey === 'meditations') return 'meditations';
@@ -1067,6 +1068,8 @@
       .setLatLng(latlng)
       .setContent(popupEl);
     popup.openOn(state.map);
+    state.pinPopup = {pin:m,popup};
+    popup.once('remove',()=>{ if (state.pinPopup?.popup===popup) state.pinPopup=null; });
 
     // Auto-center map smoothly on the marker + popup card so edge pins never clip or reopen/close
     const zoom = state.map.getZoom();
@@ -2384,7 +2387,8 @@
               ? 'Rare Animals'
               : 'Named Wildlife';
         const nmLower = String(a.label || a.name || '').toLowerCase();
-        const pin = nmLower && huntingPins.find(p => String(p.name || '').trim().toLowerCase() === nmLower);
+        const pin = huntingPins.find(p => p.gameHash === h) ||
+          (nmLower && huntingPins.find(p => String(p.name || '').trim().toLowerCase() === nmLower));
         return {
           category: 'animals',
           hash: h,
@@ -2791,7 +2795,7 @@
     if (known?.worldGroup || known?.markerId || item.placeId || (groupKey==='coins' && known)) return;
 
     // Live position correction (e.g. Ahol Street Art where game ID order differs from map order)
-    if (event?.source === 'collectible_pickup' && Number.isFinite(event.pos?.x) && Number.isFinite(event.pos?.y) &&
+    if (point && !known?.inferred &&
         (groupKey === 'street' || !pickupPlaces[item.hash])) {
       const subcatMap = {
         flamingos:'flamingos', street:'street-art', rocks:'meteorites', coins:'doubloons',
@@ -2851,7 +2855,7 @@
       }
     }
 
-    if (pickupPlaces[item.hash] || !point) return;
+    if ((!known?.inferred && pickupPlaces[item.hash]) || !point) return;
     const id = window.CollectionUI.pickupPlace(item,event,details);
     const linked = id && !Object.values(pickupPlaces).includes(id);
     if (linked) {
@@ -3151,6 +3155,7 @@
     manualPins.clear();
     for (const pin of state.markers) {
       if (!pin.id || pin.custom) continue;
+      if (pin.previousCategory === 'collectibles') manualPins.set(makeItemKey('collectibles', pin.id), pin);
       for (const hash of [pin.id, pin.gameHash]) {
         if (!hash) continue;
         for (const cat of [pin.category || 'landmarks', getPinCatalogCategory(pin)]) {
@@ -4839,7 +4844,7 @@
       if (modal) modal.classList.add('hidden');
       if (guideAfterNews) {
         guideAfterNews = false;
-        void checkOnboardingFirstRun(false, 4);
+        void checkOnboardingFirstRun(false, 6);
       }
       const curVer = state.whatsNewData?.currentVersion;
       if (curVer) {
@@ -4914,7 +4919,7 @@
     return false;
   }
 
-  const GUIDE_VERSION = '1.6.3';
+  const GUIDE_VERSION = '1.7.0';
   const ONBOARDING_SLIDES = [
     {
       img: 'guide/guide-setup.svg',
@@ -5031,9 +5036,28 @@
       ],
     },
     {
+      img: 'guide/guide-lite.svg',
+      kickerEn: 'Step 7 · Editions',
+      kickerRu: 'Шаг 7 · Версии',
+      titleEn: 'Full or Lite?',
+      titleRu: 'Full или Lite?',
+      descEn: 'You are using Full. Keep it for the album, second screen and separate profiles. Lite is a separate download for the in-game map only.',
+      descRu: 'Сейчас открыта Full. В ней есть альбом, второй экран и отдельные профили. Если нужна только игровая карта, можно скачать Lite.',
+      bulletsEn: [
+        'Lite includes search, presets, GPS and automatic marks for supported finds.',
+        'Open its pause map panel with N or hold Y.',
+        'Run one edition at a time. Progress profiles are separate.',
+      ],
+      bulletsRu: [
+        'В Lite есть поиск, пресеты, GPS и автоотметки поддерживаемых находок.',
+        'На карте паузы нажмите N или удерживайте Y.',
+        'Запускайте одну версию за раз. Профили хранятся отдельно.',
+      ],
+    },
+    {
       img: 'guide/guide-settings.svg',
-      kickerEn: 'Step 7 · Settings & Auto-Update',
-      kickerRu: 'Шаг 7 · Настройки и автообновление',
+      kickerEn: 'Step 8 · Settings & Auto-Update',
+      kickerRu: 'Шаг 8 · Настройки и автообновление',
       titleEn: 'Updates, Beta Channel & Diagnostics in One Click',
       titleRu: 'Обновления, бета-канал и диагностика в один клик',
       descEn: 'The dedicated “🎛 Settings” button in the top bar opens local auto-update checks, beta notifications, map data refresh, notification controls, and OBS URLs.',
@@ -5073,16 +5097,16 @@
 
     if (imgEl) {
       imgEl.src = slide.img;
-      imgEl.alt = isRu ? slide.titleRu : slide.titleEn;
+      imgEl.alt = isRu ? slide.titleRu : window.LootI18n.ui(slide.titleEn);
     }
-    if (kickerEl) kickerEl.textContent = isRu ? slide.kickerRu : slide.kickerEn;
-    if (titleEl) titleEl.textContent = isRu ? slide.titleRu : slide.titleEn;
-    if (descEl) descEl.textContent = isRu ? slide.descRu : slide.descEn;
+    if (kickerEl) kickerEl.textContent = isRu ? slide.kickerRu : window.LootI18n.ui(slide.kickerEn);
+    if (titleEl) titleEl.textContent = isRu ? slide.titleRu : window.LootI18n.ui(slide.titleEn);
+    if (descEl) descEl.textContent = isRu ? slide.descRu : window.LootI18n.ui(slide.descEn);
     if (counterEl) counterEl.textContent = `${safeIdx + 1} / ${ONBOARDING_SLIDES.length}`;
 
     if (bulletsEl) {
       bulletsEl.replaceChildren();
-      const items = isRu ? slide.bulletsRu : slide.bulletsEn;
+      const items = isRu ? slide.bulletsRu : slide.bulletsEn.map(window.LootI18n.ui);
       for (const line of items) {
         const li = document.createElement('li');
         li.textContent = line;
@@ -5781,7 +5805,7 @@
           const title = rawTitle || rawSub || `${catLabel} #${i + 1}`;
           const subtitle = rawTitle && rawSub ? rawSub : '';
 
-          let gameHash = '';
+          let gameHash = catId === 'cards' ? window.CollectionUI.alternateCard(rawId,subcatKey,title) : '';
           if ((catId === 'stunt-jumps' || catId === 'under-bridges' || catId === 'knife-flights') && rawKey !== '') {
             gameHash = normalizeHash(rawKey);
           } else if (catId === 'doubloons' && rawKey !== '') {
@@ -5796,7 +5820,7 @@
             id: rawId || `${catId}_${i}`,
             name: title,
             subtitle,
-            desc: rawHash || meta.desc || '',
+            desc: (catId === 'scoops' && getAt(bucket.descriptions, i)) || rawHash || meta.desc || '',
             screenshotUrl: catId === 'scoops' ? getAt(bucket.pictures, i) : '',
             gameHash,
             category: meta.group || 'collectibles',
@@ -5871,8 +5895,10 @@
             screenshotUrl: ep.screenshotUrl || '',
             screenshotUrls: ep.screenshotUrls,
             searchNames: ep.searchNames,
-            gameHash: preset || '',
+            gameHash: preset || window.CollectionUI.alternateCard(ep.id,ep.subcat,ep.name),
             category: ep.subcat && ep.subcat.startsWith('cardset:') ? 'collectibles' : ep.section.toLowerCase(),
+            calibrationBase: ep.calibrationBase,
+            previousCategory: ep.previousCategory,
             sectionTitle: ep.section,
             catId: ep.subcat || subKey,
             subcatKey: subKey,
@@ -5954,6 +5980,10 @@
         standoutSection.items = Array.from(standoutClassesSeen.values()).sort((a, b) => a.label.localeCompare(b.label));
       }
 
+      const animalHash = window.CollectionUI.animalIndex(state.extendedData?.animals);
+      for (const pin of parsedMarkers) {
+        if (pin.catId === 'hunting' && !pin.gameHash) pin.gameHash = animalHash(pin.name);
+      }
       state.markers = parsedMarkers;
       state.defaultSubcats = new Set(activeSubcats);
       state.activeSubcats = activeSubcats;
@@ -6298,10 +6328,32 @@
     };
     state.syncExtendedCompendiumProgress = syncExtendedCompendiumProgress;
 
+    const boxPins = new Map(state.markers.filter(m=>['yellow-loot-boxes','hidden-packages'].includes(m.subcatKey)).map(m=>[m.id,m]));
+    const movedBoxes = new Set([...boxPins.values()].filter(m=>m.calibrationBase).map(m=>m.id));
+    function syncBoxPositions(changes) {
+      if (!Array.isArray(changes) || (!changes.length && !movedBoxes.size)) return;
+      const active = new Map(changes.map(row=>[row.id,row]));
+      for (const id of new Set([...movedBoxes,...active.keys()])) {
+        const pin = boxPins.get(id);
+        if (!pin) continue;
+        const row = active.get(id);
+        const base = pin.calibrationBase || [pin.wx,pin.wy,pin.wz];
+        const apply = row && row.x===base[0] && row.y===base[1];
+        const [wx,wy,wz] = apply ? [row.wx,row.wy,row.wz] : base;
+        if (apply) movedBoxes.add(id);
+        else movedBoxes.delete(id);
+        if (pin.wx===wx && pin.wy===wy && pin.wz===wz) continue;
+        Object.assign(pin,{calibrationBase:base,wx,wy,wz,
+          x:(wx-LAND_WORLD.xMin)/(LAND_WORLD.xMax-LAND_WORLD.xMin),
+          y:(LAND_WORLD.yMax-wy)/(LAND_WORLD.yMax-LAND_WORLD.yMin)});
+        if (state.pinPopup?.pin === pin) state.map.closePopup(state.pinPopup.popup);
+      }
+    }
     const applyServerProgress = (sp, opts = { persist: true }) => {
       if (!sp) return;
       if (sp.appVersion) document.getElementById('project-version').textContent = 'v' + sp.appVersion;
       state.lastServerProgress = sp;
+      syncBoxPositions(sp.mapChanges);
 
       if (state.slotId !== (sp.slotId || null)) {
         visitCandidate = null;
@@ -6568,6 +6620,7 @@
       magazines:'reading', wyman:'wyman'
     };
     const sitesByGroup = new Map();
+    const readingHash = window.CollectionUI.readingIndex(state.extendedData?.collectionDetails?.magazines);
     // Only attach a new game ID to an existing marker when both datasets
     // identify a single site in this category. Never infer identity from order.
     bindCollectible = item => {
@@ -6575,7 +6628,7 @@
       const group = state.extendedData?.collectionDetails?.[key];
       const known = group?.items?.[item.hash];
       const fixed = known?.worldGroup || known?.markerId || item.placeId || (key==='coins' && known);
-      const learnedPin = !fixed && pickupPlaces[item.hash] ? markersById.get(pickupPlaces[item.hash]) : null;
+      const learnedPin = !fixed && !known?.inferred && pickupPlaces[item.hash] ? markersById.get(pickupPlaces[item.hash]) : null;
       if (learnedPin && (learnedPin.category === 'collectibles' || learnedPin.subcatKey === 'effigies')) {
         for (const m of state.markers) {
           if (m !== learnedPin && m.subcatKey === learnedPin.subcatKey && m.gameHash === item.hash) {
@@ -6590,7 +6643,18 @@
       const learned = group?.places?.[pickupPlaces[item.hash]];
       const entry = window.CollectionUI.verifiedEntry(group,item.hash,pickupPoints[item.hash]) || (learned && !window.CollectionUI.claimedPlace(group,pickupPlaces[item.hash]) ? learned : undefined);
       // Tentative publication titles can be browsed without marking map pins as collected.
-      if (entry?.inferred && !pickupPlaces[item.hash]) return;
+      if (entry?.inferred) return;
+      if (key==='magazines' && entry && !entry.inferred) {
+        const sites = (markersBySubcat.get('reading') || []).filter(m =>
+          readingHash(m.name)===item.hash && (!m.gameHash || m.gameHash===item.hash));
+        if (sites.length) {
+          for (const site of sites) site.gameHash = item.hash;
+          const first = sites[0];
+          Object.assign(item,{albumLocations:sites,markerRef:first,markerSubcat:first.subcatKey,
+            wx:first.wx,wy:first.wy,approximate:false});
+          return;
+        }
+      }
       if (entry?.worldGroup) {
         const locations = entry.pins.map(pin=>markersById.get(pin[4])).filter(m=>m?.gameHash===item.hash);
         const first = locations[0];

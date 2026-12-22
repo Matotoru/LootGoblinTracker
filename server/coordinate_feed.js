@@ -47,6 +47,11 @@ function buildCoordinates(raw) {
       throw Error('Unrecognized or incomplete '+name);
     }
     for (const key of keys) {
+      // A new feed ID must not duplicate a measured object or replace its progress ID.
+      if (scoop && !ids.has(key)) {
+        const [x,y,z] = data[key];
+        if (Object.values(result.observedScoops).some(([a,b,c])=>Math.hypot(x-a,y-b,z-c)<0.1)) continue;
+      }
       const id = ids.get(key) || (scoop ? scoopId(key) : null);
       const old = id ? table[id]?.slice(1) : extras[key];
       if (old && Math.hypot(data[key][0]-old[0],data[key][1]-old[1])>30) continue;

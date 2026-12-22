@@ -153,6 +153,15 @@ private:
     size_t emitted_count_ = 0;
 };
 
+// GET_ENTITY_MODEL returns the low 32 bits of the saved object model.
+inline constexpr const char* loot_scan_categories(uint32_t model) noexcept {
+    switch (model) {
+        case 0xC0323AC3u: return R"("yellow-loot-boxes")";
+        case 0x75B22870u: return R"("scoops")";
+        default: return R"("yellow-loot-boxes","scoops","hidden-packages","treasures","clothing-pickups","bottles","playlists","effigies")";
+    }
+}
+
 enum class LootObserveKind {
     None = 0,
     TransitionLooted = 1,

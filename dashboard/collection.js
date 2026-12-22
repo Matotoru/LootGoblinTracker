@@ -1,6 +1,50 @@
 (() => {
   'use strict';
 
+  // Source: PowerPyx, Leonida Man / Street Racer / Weapon Variants guides.
+  // A quest hint is never evidence of ownership.
+  const photoShoot = ['Награда за «Photo/Shoot» в главе 4.', 'Reward for “Photo/Shoot” in Chapter 4.', 'Ricompensa per “Photo/Shoot” nel capitolo 4.'];
+  const unlocks = {
+    vehicles: {
+      '002eb6cd':['В задании Энди «Peach!» после посвящения в Cellerica вы сядете за руль гольфкара.', 'Drive the cart after the Cellerica initiation in Andy’s “Peach!” quest.', 'Guida il golf cart dopo il rito di iniziazione di Cellerica nella missione “Peach!” di Andy.'],
+      '0f7cea84':['После цепочки заданий Яго заберите машину там, где закончилось последнее задание.', 'Finish Yago’s questline and pick up the car where the final mission ends.', 'Completa le missioni di Yago e ritira l’auto dove finisce l’ultima missione.'],
+      '99a7c190':['Четвёртое задание Папы Аудасити «AudaCity Stunts».', 'Papa Audacity’s fourth quest, “AudaCity Stunts”.', 'Quarta missione di Papa Audacity, “AudaCity Stunts”.'],
+      'e4071965':['Третье задание Папы Аудасити «Quit Your Job, Sell Your House».', 'Papa Audacity’s third quest, “Quit Your Job, Sell Your House”.', 'Terza missione di Papa Audacity, “Quit Your Job, Sell Your House”.']
+    },
+    weapons: {
+      '65761b58':['Награда за «Cooties» в главе 3.', 'Reward for “Cooties” in Chapter 3.', 'Ricompensa per “Cooties” nel capitolo 3.'],
+      '599a84fe':['Бонус Ultimate Edition для Джейсона с начала игры.', 'Ultimate Edition bonus for Jason from the start of the game.', 'Bonus Ultimate Edition per Jason disponibile da inizio gioco.'],
+      '818f19bc':['Бонус Ultimate Edition для Люсии с главы 2.', 'Ultimate Edition bonus for Lucia from Chapter 2.', 'Bonus Ultimate Edition per Lucia dal capitolo 2.'],
+      '71500633':photoShoot, '9b775a81':photoShoot
+    }
+  };
+  function unlockHint(group, hash, language) {
+    const hint = unlocks[group]?.[hash];
+    return hint?.[language === 'ru' ? 0 : language === 'it' ? 2 : 1] || '';
+  }
+
+  // The card checklist counts variants, including those with alternate sites.
+  const cardSites = new Map([
+    ['1vqccfl', ["cardset:America's Next Top Hooker", 'Chastity - Standard', 'e1e95d20']],
+    ['18k5xkq', ["cardset:Right Wing: America's Hero", 'Right Wing - Red', '9da2089c']],
+    ['collectible-card-023', ['cardset:Delights', 'Delights: Jason (Standard)', '1ef84be7']]
+  ]);
+  function alternateCard(id, category, name) {
+    const site = cardSites.get(id);
+    return site && category === site[0] && name === site[1] ? site[2] : '';
+  }
+
+  // Only link named species. A deck or a hunting area is not an animal.
+  function animalIndex(animals) {
+    const ids = new Map();
+    for (const animal of Array.isArray(animals) ? animals : []) {
+      const key = String(animal.label || '').trim().toLowerCase();
+      const id = String(animal.id || '').toLowerCase().replace(/^0x/,'');
+      if (key && /^[a-f0-9]{8}$/.test(id)) ids.set(key, ids.has(key) ? '' : id);
+    }
+    return name => ids.get(String(name || '').trim().toLowerCase().replace(/ \(bret's request\)$/, '')) || '';
+  }
+
   function standoutRows(presets, markers) {
     const pins = new Map(markers.filter(m => m.catId === 'standouts').map(m => [m.id, m]));
     const rows = new Map();
@@ -84,10 +128,37 @@
   function verifiedEntry(group,hash,point) {
     const entry = group?.items?.[hash];
     if (!entry?.inferred || !Array.isArray(point) || !validPoint(...point)) return entry;
-    const matches = Object.values(group.places || {}).filter(place=>place.pins.some(([,x,y])=>
-      Math.hypot(point[0]-x,point[1]-y)<=12));
-    if (matches.length!==1 || matches[0].title!==entry.title) return entry;
+    const matches = Object.values(group.places || {}).map(place => ({
+      title: place.title,
+      distance: Math.min(...place.pins.map(([,x,y])=>Math.hypot(point[0]-x,point[1]-y)))
+    })).sort((a,b)=>a.distance-b.distance);
+    const [first, second] = matches;
+    if (!first || first.title!==entry.title || first.distance>12) return entry;
+    // In a cluster require a close pickup with a clear lead over the next site.
+    if (second && second.distance<=12 &&
+        (first.distance>2 || second.distance-first.distance<4)) return entry;
     return {...entry,inferred:false};
+  }
+
+  // A publication can appear at several sites. Ignore location suffixes,
+  // but never merge two issues whose normalized titles collide.
+  function readingIndex(group) {
+    const key = name => String(name || '').toLowerCase().replace(/\s*\([^)]*\)$/, '')
+      .replace(/ - issue \d+$/, '').replace(/[^a-z0-9ê]/g, '');
+    const titles = new Map();
+    for (const [hash, entry] of Object.entries(group?.items || {})) {
+      const title = key(entry.title);
+      if (title) titles.set(title, titles.has(title) ? null : hash);
+    }
+    const aliases = new Map([
+      ['remotestrike','remotestrikeamodernmilitarymemoir'],
+      ['helpmehelpyouhelpme','helpmehelpyouhelpmethepyramidofsuccess'],
+      ['thecowboysprayeristodieyoung','cowboysprayer']
+    ]);
+    return name => {
+      const title = key(name);
+      return titles.get(aliases.get(title) || title);
+    };
   }
 
   function pickupPlace(row, event, details) {
@@ -486,14 +557,10 @@
       let selected, current=[];
       const status = row => row.guideOnly ? t('Место на карте','Map location') : done(row) ? t('✓ Найдено','✓ Found') : t('Не найдено','Not found');
       const leads = {
-        'cellerica-caddy': t('Беллвилл, территория Cellerica.','Bellville, Cellerica campus.'),
         'lacewing-maverick': t('Ищи на крышах в Кросстауне.','Check rooftops in Crosstown.'),
         'dogfight-fcr': t('Лётная школа возле аэропорта VCIA.','Flight school near VCIA.'),
         'donk-verus': t('Грузовой контейнер в Рокридже.','Shipping container in Rockridge.'),
-        'yagos-elegy': t('Связана с уличными гонками Джейсона и Яго.','Linked to Jason and Yago’s street races.'),
         'highwayman-sanchez': t('Мотоцикл Билли для ограбления.','Billy’s robbery bike.'),
-        'audacity-sanchez': t('Трюк Папы Аудасити с рекламой DacityCoin.','Papa Audacity’s DacityCoin stunt.'),
-        'audacity-sandking': t('Ищи после трюка Папы Аудасити.','Look for it after Papa Audacity’s stunt.'),
         'brets-rebel': t('Подарок Брета за помощь Killtelligence Provisions.','Bret’s reward for helping Killtelligence Provisions.')
       };
       function addBars(panel,values,labels) {
@@ -580,6 +647,8 @@
         return panel;
       }
       function acquisition(row,pins) {
+        const unlock = unlockHint(group.key, row.hash, window.LootI18n.getLang());
+        if (unlock) return unlock;
         const entry = row.entry || row.details?.tip || {};
         if (entry.hint) return t(...entry.hint);
         const cues = {
@@ -755,7 +824,7 @@
       } else refreshContent?.();
     }};
   }
-  const api={standoutRows, groupsFor, collectibleGroup, claimedPlace, pickupPlace, pickupPoint, verifiedEntry, mount};
+  const api={animalIndex, readingIndex, alternateCard, unlockHint, standoutRows, groupsFor, collectibleGroup, claimedPlace, pickupPlace, pickupPoint, verifiedEntry, mount};
   if (typeof module !== 'undefined') module.exports=api;
   else window.CollectionUI=api;
 })();

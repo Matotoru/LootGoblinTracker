@@ -2,8 +2,22 @@
 
 const fs = require('fs');
 const path = require('path');
+const {verifiedEntry, alternateCard, readingIndex, animalIndex} = require('../dashboard/collection');
 const {canonical} = require('../dashboard/pin_aliases');
+const worldPlacements = require('./world_placements.json');
 const verifiedContainers = new Map(Object.entries(require('./verified_containers.json')));
+
+// Independent object positions from story records. Only trust the elevation
+// while all three catalog coordinates still agree with the measurement.
+const measuredPositions = new Map([
+  ...Object.entries(require('./map_coordinates.json').observedScoops),
+  ['1u9fca9',[-4164.173,6889.649,92.333]],
+  ['6d086w',[-3484.202,7552.329,73.144]],
+  ['yellow-loot-box-625',[-6485.773,3096.867,4.054]],
+  ['yellow-loot-box-895',[-2485.178,693.685,17.065]],
+  ['yellow-loot-box-561',[-3476.479,7424.349,45.713]],
+  ['yellow_box_48d7f431',[-1837.241,7636.257,52.598]],
+]);
 
 // Map data: GTAVIMap by jeanropke (https://jeanropke.github.io/GTAVIMap/).
 // Keep existing IDs for progress. Scoop IDs use the Save Garage FNV-1a key.
@@ -18,22 +32,31 @@ function withScoopCoordinates(places, includePhotos = false) {
   if (!Array.isArray(bucket?.id) || !Array.isArray(bucket.p)) return places;
   const id = [...bucket.id], p = [...bucket.p];
   const indices = new Map(id.map((key,i)=>[key,i]));
-  // Three extra Scoop placements recorded by the story object table.
+  // Keep the story IDs even if a later feed adds the same placement.
   const positions = Object.entries(coordinates.scoops).map(([id,[,x,y,z]])=>[id,[x,y,z]]);
   for (const [key, [x,y,z]] of [...positions,...Object.entries(coordinates.observedScoops)]) {
     const index = indices.get(key) ?? id.length;
+    indices.set(key,index);
     id[index] = key;
     p[index*3] = x;
     p[index*3+1] = y;
     p[index*3+2] = z;
   }
-  const pictures = {};
+  const pictures = {}, descriptions = {}, titles = {...bucket.t};
   if (includePhotos) {
     const source = readJsonSafe(path.join(REPO_ROOT,'vendor','gta6-weapons-data','locations.json'));
     const matches = new Map();
     for (const point of Array.isArray(source) ? source : []) {
-      if (point?.kind !== 'scoop' || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
-          !/^screenshots\/[a-zA-Z0-9_-]+\.(webp|jpg|png)$/.test(point.screenshot)) continue;
+      if (point?.kind !== 'scoop' || !Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+      const verified = indices.get(point.id);
+      if (verified !== undefined && Object.hasOwn(coordinates.observedScoops,point.id) &&
+          Math.hypot((point.x-512)*32-p[3*verified],(512-point.y)*32-p[3*verified+1])<=12) {
+        if (point.name) titles[verified] = point.name;
+        if (point.description) descriptions[verified] = point.description;
+        if (point.screenshot === 'screenshots/gta6-'+point.id+'.webp') matches.set(verified, point.screenshot);
+        continue;
+      }
+      if (!/^screenshots\/[a-zA-Z0-9_-]+\.(webp|jpg|png)$/.test(point.screenshot)) continue;
       const x = (point.x-512)*32, y = (512-point.y)*32;
       const near = [];
       for (let i=0;i<id.length;i++) {
@@ -46,7 +69,7 @@ function withScoopCoordinates(places, includePhotos = false) {
     }
   }
   const cats = places.cats?.map(c => c.id==='scoops' ? {...c,n:id.length} : c);
-  return {...places,cats,pts:{...places.pts,scoops:{...bucket,id,p,pictures}}};
+  return {...places,cats,pts:{...places.pts,scoops:{...bucket,id,p,pictures,t:titles,descriptions}}};
 }
 
 function mapExtras(points) {
@@ -191,6 +214,9 @@ function loadLiveActionPins(options = {}) {
         wy: Number(p.wy),
         wz: p.wz,
         wzVerified: p.wzVerified === true,
+        model: p.model,
+        secondary: p.secondary,
+        requiresSiteId: p.requiresSiteId === true,
       }));
   }
 
@@ -246,8 +272,25 @@ function loadLiveActionPins(options = {}) {
     }
     // A numeric catalog elevation alone is not proof of the object's floor.
     const verified = verifiedContainers.get(key);
-    pin.wzVerified = Boolean(verified && verified.wx === pin.wx &&
-      verified.wy === pin.wy && verified.wz === pin.wz);
+    const placement = worldPlacements[key];
+    const measured = placement?.[0] === pin.subcat ? placement.slice(3,6) : measuredPositions.get(key);
+    if (placement?.[0] === pin.subcat && pin.wx === placement[3] && pin.wy === placement[4]) {
+      pin.model = parseInt(placement[6].slice(-8),16);
+      if (placement[8]) {
+        pin.secondary = placement.slice(8).map(([wx,wy,wz,hash]) =>
+          ({wx,wy,wz,model:parseInt(hash.slice(-8),16)}));
+      }
+      pin.requiresSiteId = pin.model !== 0xc0323ac3;
+    }
+    if (key === 'yellow-loot-box-859') {
+      pin.requiresSiteId = true;
+      pin.model = 0x5b973470;
+    }
+    pin.wzVerified = Boolean((verified && verified.wx === pin.wx &&
+      verified.wy === pin.wy && verified.wz === pin.wz) ||
+      (measured && Number.isFinite(pin.wz) &&
+        Math.hypot(pin.wx-measured[0],pin.wy-measured[1],pin.wz-measured[2]) < 0.01));
+    if (pin.subcat === 'scoops' && pin.wzVerified) pin.model = 0x75b22870;
     pins.push(pin);
   };
 
@@ -337,14 +380,19 @@ function createLiveActionMatcher(options = {}) {
     const tieMargin = objectScan ? 0.5 : 0;
     const searchRadius = radius + tieMargin;
     let best, second;
-    for (const pin of pins) {
-      if (!allowedSubcats.has(pin.subcat)) continue;
+    for (const primary of pins) {
+      if (!allowedSubcats.has(primary.subcat)) continue;
+      const alt = primary.wzVerified && Number.isFinite(input.z) && primary.secondary?.find(site =>
+        ((objectScan && input.model===site.model) ||
+          (input.action==='saved_container' && input.siteId===primary.id)) &&
+        Math.hypot(site.wx-x,site.wy-y,site.wz-input.z)<=1);
+      const pin = alt ? {...primary,...alt} : primary;
       const dx=pin.wx-x, dy=pin.wy-y;
       if (Math.abs(dx)>searchRadius || Math.abs(dy)>searchRadius) continue;
-      // Only object scans report the object's elevation. Never use inferred map heights.
-      const dz = objectScan && pin.wzVerified && Number.isFinite(input.z) && Number.isFinite(pin.wz) ? pin.wz - input.z : 0;
+      // Object scans and persisted object records both carry object coordinates.
+      const dz = (objectScan || input.action === 'saved_container') && pin.wzVerified && Number.isFinite(input.z) && Number.isFinite(pin.wz) ? pin.wz - input.z : 0;
       if (Math.abs(dz) > 4) continue;
-      const d = Math.hypot(dx,dy,dz);
+      const d = Math.hypot(dx,dy,objectScan ? dz : 0);
       if (!(d<=searchRadius)) continue;
       if (!best || d<best.d) {
         second=best;
@@ -353,6 +401,17 @@ function createLiveActionMatcher(options = {}) {
     }
 
     if (!best || best.d>radius) return null;
+    // A second Scoop model sits 2.82 m above the lower port container.
+    // Object records without a floor cannot disambiguate this stack.
+    if (best.pin.id === 'scoop-port-center' && best.pin.wzVerified &&
+        (objectScan || input.action === 'saved_container') &&
+        (!Number.isFinite(input.z) || Math.abs(input.z-best.pin.wz)>1)) return null;
+    // Reject a mismatched object rather than awarding the next closest pin.
+    // Older senders and hosts without GET_ENTITY_MODEL send no model or zero.
+    if ((objectScan || input.action === 'saved_container') && best.pin.model &&
+        input.model && input.model !== best.pin.model) return null;
+    if (input.action === 'saved_container' && ((input.fromSaveParser && best.pin.requiresSiteId) || input.siteId) &&
+        best.pin.id !== input.siteId) return null;
     // A repeat observation of the nearest box must not unlock an unrelated nearby stash.
     if (collected.has(best.pin.id.toLowerCase())) return null;
     if (second) {
@@ -378,6 +437,21 @@ function createLiveActionMatcher(options = {}) {
   };
 }
 
+function joaat32Hex(str) {
+  let h = 0;
+  const s = String(str || '').toLowerCase();
+  for (let i = 0; i < s.length; i += 1) {
+    const b = s.charCodeAt(i) & 0xff;
+    h = (h + b) >>> 0;
+    h = (h + (h << 10)) >>> 0;
+    h = (h ^ (h >>> 6)) >>> 0;
+  }
+  h = (h + (h << 3)) >>> 0;
+  h = (h ^ (h >>> 11)) >>> 0;
+  h = (h + (h << 15)) >>> 0;
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
 function normHexSimple(v) {
   if (!v) return '';
   let s = String(v).trim().toLowerCase().replace(/^0x/, '');
@@ -390,7 +464,7 @@ function normHexSimple(v) {
  * Build complete overlay pin list matching dashboard/app.js categories:
  * places.json + extra_pois.json + unique_weapons.json + collection_details.json + extended standouts.
  */
-function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = [], extrasPath = DEFAULT_EXTRAS_PATH) {
+function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = [], extrasPath = DEFAULT_EXTRAS_PATH, observations = null) {
   const placesData = withScoopCoordinates(readJsonSafe(DEFAULT_PLACES_PATH));
   const extraPoisRaw = readJsonSafe(extrasPath);
   const extraPoisData = mapExtras(extraPoisRaw);
@@ -504,17 +578,6 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = [], ex
     }
   }
 
-  // Exact street-art / book-swaps / reading / style-magazines / wyman gameHash bindings from collectionDetails
-  const pinHashLookup = new Map();
-  for (const grp of ['street', 'books', 'magazines', 'style', 'wyman']) {
-    for (const [hash, entry] of Object.entries(detailsData?.[grp]?.items || {})) {
-      const pins = entry?.pins || [];
-      if (pins.length === 1 && pins[0][0]) {
-        pinHashLookup.set(String(pins[0][0]), normHexSimple(hash));
-      }
-    }
-  }
-
   const replacedByExtras = new Set(['standouts', 'jewelry']);
   for (const ep of extraPoisData) {
     if (ep && ep.replacesPlaces && ep.subcat) replacedByExtras.add(String(ep.subcat));
@@ -530,6 +593,7 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = [], ex
     const key = String(pin.id).toLowerCase();
     if (seenIds.has(key)) return;
     seenIds.add(key);
+    if (!pin.gh && pin.c.startsWith('cardset:')) pin.gh = alternateCard(pin.id,pin.c,pin.name);
     // Terrain estimates are for drawing only. Never route to a neighboring floor.
     if (!Number.isFinite(pin.gpsZ)) pin.gpsZ = 20;
     result.push(pin);
@@ -560,7 +624,11 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = [], ex
           subcat = 'treasures';
         }
         const rawKey = getAt(bucket.k, i);
-        let gh = pinHashLookup.get(id) || cardHashByPinId.get(id) || '';
+        let gh = cardHashByPinId.get(id) || '';
+        if (catId === 'doubloons' && /^\d+$/.test(rawKey)) {
+          const hash = joaat32Hex('golddoubloonlocation' + rawKey.padStart(3, '0'));
+          if (detailsData.coins?.items?.[hash]) gh = hash;
+        }
         if (!gh && (catId === 'stunt-jumps' || catId === 'under-bridges' || catId === 'knife-flights') && rawKey) {
           gh = normHexSimple(rawKey);
         }
@@ -596,7 +664,7 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = [], ex
     if (replacedIds.has(id)) continue;
     let subcat = String(ep.subcat || '');
     if (hasAllKenton && subcat === 'kenton') subcat = 'treasures';
-    const gh = subcat === 'standouts' ? (presetByLocation.get(id) || '') : (pinHashLookup.get(id) || '');
+    const gh = subcat === 'standouts' ? (presetByLocation.get(id) || '') : '';
     const eExplicitZ = ep.wz !== null && ep.wz !== undefined ? Number(ep.wz) : NaN;
     pushPin({
       id,
@@ -606,6 +674,7 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = [], ex
       gpsZ: eExplicitZ,
       wz: resolvePinWz(id, Number(ep.wx), Number(ep.wy), eExplicitZ),
       c: subcat,
+      ...(ep.previousCategory==='collectibles' ? {reviewDiscovery:true} : {}),
       ...(subcat==='standouts' ? {filterKey:gh ? 'standout:'+String(ep.vehicleClass || 'Other Standouts').toLowerCase() : 'unassigned-vehicle-pins'} : {}),
       gh,
     });
@@ -631,10 +700,69 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = [], ex
     }
   }
 
+  const animalHash = animalIndex(extendedCatalog?.animals);
+  for (const pin of result) {
+    if (pin.c === 'hunting' && !pin.gh) pin.gh = animalHash(pin.name);
+  }
+  bindCollectionPins(result, detailsData, observations);
   return result;
 }
 
+// Album IDs and map IDs are separate namespaces. Resolve explicit GameShape
+// references first, then only reciprocal, unambiguous guide locations.
+function bindCollectionPins(pins, details, observations) {
+  const byId = new Map(pins.map(pin => [pin.id, pin]));
+  const claims = new Map();
+  function claim(pin, hash) {
+    if (!pin || pin.gh || !/^[0-9a-f]{8}$/.test(hash)) return;
+    if (!claims.has(pin)) claims.set(pin, new Set());
+    claims.get(pin).add(hash);
+  }
+  for (const [group, categories] of Object.entries({
+    scans:['landmarks','sculptures','curiosities','billboards','no-flusher','underwater'],
+    style:['style-magazines','tattoo-magazines'], wyman:['wyman']
+  })) {
+    for (const [hash, entry] of Object.entries(details[group]?.items || {})) {
+      const pin = byId.get(entry.markerId);
+      const center = entry.gameCenter;
+      if (pin && categories.includes(pin.c) && Array.isArray(center) &&
+          Math.hypot(pin.wx-center[0], pin.wy-center[1]) < 110) claim(pin, hash);
+    }
+  }
+  for (const [group, category] of Object.entries({
+    street:'street-art', books:'book-swaps', magazines:'reading', watches:'watches'
+  })) {
+    const data = details[group];
+    if (!data) continue;
+    const pool = pins.filter(pin => pin.c === category);
+    if (group === 'magazines') {
+      const resolve = readingIndex(data);
+      for (const pin of pool) {
+        const hash = resolve(pin.name);
+        if (hash && !verifiedEntry(data,hash,observations?.get(hash)).inferred) claim(pin,hash);
+      }
+      continue;
+    }
+    const sites = new Map();
+    for (const entry of [...Object.values(data.items || {}), ...Object.values(data.places || {})]) {
+      for (const site of entry.pins || []) sites.set(site[0], site);
+    }
+    const near = (pin, [,x,y]) => Number.isFinite(x) && Number.isFinite(y) && Math.hypot(pin.wx-x,pin.wy-y) <= 20;
+    for (const [hash, entry] of Object.entries(data.items || {})) {
+      if (entry.worldGroup || entry.markerId) continue;
+      if (entry.inferred) continue;
+      for (const site of entry.pins || []) {
+        const candidates = pool.filter(pin => near(pin,site));
+        if (candidates.length === 1 && [...sites.values()].filter(s => near(candidates[0],s)).length === 1)
+          claim(candidates[0], hash);
+      }
+    }
+  }
+  for (const [pin, hashes] of claims) if (hashes.size === 1) pin.gh = [...hashes][0];
+}
+
 module.exports = {
+  bindCollectionPins,
   mapExtras,
   withScoopCoordinates,
   withVerifiedContainers,

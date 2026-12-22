@@ -85,3 +85,25 @@ for (const path of ['/api/map/land.webp', '/api/map/minimap.bin.gz', '/api/map3d
     assert.equal(response.headers.get('cache-control'), 'public, max-age=86400');
   });
 }
+
+test('places reuse photo matching but refresh updated Scoop coordinates without a restart', async () => {
+  const {coordinates}=require('../coordinate_feed');
+  const id='scoop-port-west';
+  const original=coordinates.observedScoops[id];
+  const get=async()=>{
+    const r=await fetch(baseUrl+'/api/map/places.json');
+    assert.equal(r.headers.get('cache-control'),'no-store');
+    const {id:ids,p}= (await r.json()).pts.scoops;
+    return p[3*ids.indexOf(id)];
+  };
+  try {
+    assert.equal(await get(),original[0]);
+    coordinates.observedScoops[id]=[original[0]+1,...original.slice(1)];
+    assert.equal(await get(),original[0]);
+    server.refreshMapCatalogs();
+    assert.equal(await get(),original[0]+1);
+  } finally {
+    coordinates.observedScoops[id]=original;
+    server.refreshMapCatalogs();
+  }
+});

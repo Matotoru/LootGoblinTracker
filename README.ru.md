@@ -1,16 +1,35 @@
-# LootGoblin Tracker
+# LootGoblin Tracker · 1.7.0
 
-[English](README.md) · **Русский** · [Скачать v1.6.3 для Windows](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.3/LootGoblinTracker-Portable.zip) · [Все версии](https://github.com/Matotoru/LootGoblinTracker/releases) · [Сообщить о проблеме](https://github.com/Matotoru/LootGoblinTracker/issues/new)
+[English](README.md) · **Русский** · [Все версии](https://github.com/Matotoru/LootGoblinTracker/releases) · [Сообщить о проблеме](https://github.com/Matotoru/LootGoblinTracker/issues/new)
 
-LootGoblin Tracker — интерактивная карта Леониды и альбом коллекций для **сюжетного режима**. Откройте карточку недостающей машины, сравните места её появления и отправьте подходящую точку в игровой GPS. Во время игры трекер распознаёт поддерживаемые находки и обновляет чеклист.
+LootGoblin Tracker помогает искать предметы и отслеживать прохождение сюжетного режима в Леониде. Выберите категории, откройте подсказку и отправьте точку в игровой GPS. Трекер отмечает поддерживаемые находки по игровым действиям и сохранениям. Остальные можно отметить вручную.
 
-Карту можно держать в отдельном окне, открыть на телефоне или вывести метки поверх игровой карты. Если вы уже проходите сюжет, подключите сохранение для импорта прогресса. Приложение работает на Windows с **VODKA, LARPCity и VIctory / Suspect**.
+## Какую версию скачать для Windows x64
+
+| | [Скачать Full](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.0/Full-LootGoblinTracker-Portable.zip) | [Скачать Lite](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.0/Lite-LootGoblinTracker.zip) |
+| --- | --- | --- |
+| Когда выбрать | Хочется видеть весь прогресс, изучать альбом или пользоваться вторым экраном | Нужны точки во время игры без отдельного окна карты |
+| Карта | Карта паузы, миникарта, отдельное окно, браузер и телефон | Карта паузы и миникарта |
+| В обеих версиях | Общий исходный каталог, поиск, фильтры, пресеты, GPS, ручные и автоматические отметки | Те же возможности прямо в игре |
+| Прогресс | Отдельные профили, альбом, чеклист, сюжет, цели на 100% | Один локальный профиль и счётчики мест |
+| Сохранения | Настройка импорта в приложении | Встроенное чтение JSAV и JSON. Для зашифрованных ASAV нужен локальный профиль Save Garage |
+| Установка | VODKA, LARPCity, VIctory / Suspect | VODKA и LARPCity |
+
+**Запускайте только одну версию за раз.** У них общий порт и совместимый плагин. Отметки между профилями Full и Lite не переносятся автоматически. Обе версии могут прочитать поддерживаемый прогресс из одного сохранения. Некоторые координаты приблизительны.
+
+## Первый запуск Lite
+
+1. Распакуйте Lite в отдельную папку с правом записи. Закройте игру и Full. Если стоит плагин Full 1.7.0, повторная установка не нужна. Иначе запустите `Install.cmd` и укажите `larp.exe` или `vodka.exe`.
+2. Запустите `LootGoblinLite.exe` и игру. На карте паузы нажмите **N** или удерживайте **Y**. Для GPS используйте **F6 / RT + Y**, для отметки — **F8 / Y**. После закрытия карты иногда остаётся виден курсор.
+3. В трее выберите папку сохранений, проверьте слот и подтвердите импорт. При желании включите синхронизацию. Lite ищет совместимый профиль чтения локально. Если он не найден, укажите свой JSON в меню Save Garage. Ключей в комплекте нет. [Инструкция Lite](https://github.com/Matotoru/LootGoblinTracker/blob/v1.7.0/lite/README.md).
+
+Дальше описаны установка и функции **Full**.
 
 ![Ночная карта, фильтры и чеклист](media/map.jpg)
 
-## Первый запуск
+## Первый запуск Full
 
-1. Закройте игру. Скачайте **LootGoblinTracker-Portable.zip** и полностью распакуйте в папку с правом записи. В комплекте есть Node.js, Python, модуль чтения сохранений, ScriptHookVI, ASI и скрипты установки. В архиве исходников части этих файлов нет.
+1. Закройте игру. Скачайте **Full-LootGoblinTracker-Portable.zip** и полностью распакуйте в папку с правом записи. В комплекте есть Node.js, Python, модуль чтения сохранений, ScriptHookVI, ASI и скрипты установки. В архиве исходников части этих файлов нет.
 2. Запустите **LootGoblinTracker.exe**. Если браузер поддерживает режим приложения, карта откроется в отдельном окне. Через значок фиолетового гоблина в трее можно снова открыть карту или выбрать обычную вкладку. По кнопке **Гайд** доступно знакомство с программой, по кнопке **Что нового** — история изменений и рекомендации по установке.
 3. В **Настройке** выберите лаунчер, укажите папки игры и сюжетных сохранений. Обязательно нажмите **Сохранить и далее**, чтобы применить выбранные пути.
 
@@ -112,5 +131,5 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 
 - **Карта и игровые данные** — [Open Leonida Map](https://github.com/fbritoferreira/gta6), [Leonida Hash Database](https://github.com/NotHGM/gta6-hash-database), [duanhesen](https://github.com/duanhesen).
 - **Архитектура 3D-оверлея карты (лицензия MIT)** — **LeonidaInteractiveMap Contributors** (MIT), **Dimouch-Mod — [Leonida-Map-Tracker](https://github.com/dimouch-design/Leonida-Map-Tracker)** (MIT — чтение 3D-проекции камеры карты `MapManager` / `grcViewport` и буфер синхронизации кадров `CameraSyncBuffer`) и **Logard0 — Leonida-Map-Tracker-3D** (MIT — формула авто-задержки `AutoSyncDelay`).
-- **Среда запуска и инструменты для плагинов** — [VODKA](https://github.com/skuza-oss/vodka), [ScriptHook VI](https://github.com/modpapi/scripthook-vi), [VISE](https://github.com/letilav0/VISE), [ViceHook](https://github.com/0x000NULL/vicehook), [openrage](https://github.com/NotHGM/gta6-hash-database), [OnlyMoisties](https://github.com/OnlyMoisties), [liam-mcelhaney122](https://github.com/liam-mcelhaney122).
+- **Среда запуска и инструменты для плагинов** — [VODKA](https://github.com/skuza-oss/vodka), [ScriptHook VI](https://github.com/modpapi/scripthook-vi), [VISE](https://github.com/letilav0/VISE), [ViceHook](https://github.com/0x000NULL/vicehook), [OpenRage](https://github.com/ragetools/openrage), [OnlyMoisties](https://github.com/OnlyMoisties), [liam-mcelhaney122](https://github.com/liam-mcelhaney122).
 - **Интерфейс и локальный сервер** — [Leaflet](https://leafletjs.com/), [Node.js](https://nodejs.org/), [ws](https://github.com/websockets/ws). Идею автоматического открытия трекера в браузере подсказал проект [phatnguyen-v1](https://github.com/phatnguyen-v1/totk-progress).

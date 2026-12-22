@@ -20,7 +20,7 @@ const {
 } = require('./calibration');
 const { loadDataCatalog } = require('./catalog');
 const {canonical} = require('../dashboard/pin_aliases');
-const { pickupPoint } = require('../dashboard/collection');
+const { pickupPoint, verifiedEntry } = require('../dashboard/collection');
 const { VodkaSaveWatcher, defaultPython } = require('./save_watcher');
 const { startMockPlayer } = require('./mock_player');
 const {
@@ -58,7 +58,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.6.3';
+const APP_VERSION = '1.7.0';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -543,13 +543,79 @@ function createServer(options = {}) {
   });
 
   let liveActionMatcher = options.liveActionMatcher || createLiveActionMatcher();
-  let overlayCatalogCache = null;
-  let extraPoiCache = null;
-  function refreshMapCatalogs() {
-    if (!options.liveActionMatcher) liveActionMatcher = createLiveActionMatcher();
+  const calibrationFile = path.join(options.configPath ? path.dirname(options.configPath) : __dirname,'map-observations.json');
+  let originalPins, boxCalibration, mapChanges;
+  let reportTimer;
+  let encounterFamilies=[];
+  function scheduleLocationReport() {
+    if (reportTimer || options.liveActionMatcher) return;
+    reportTimer = setTimeout(()=>{
+      reportTimer = null;
+      try {
+        require('./location_report').writeReport(path.join(path.dirname(calibrationFile),'map-review.json'),
+          getOverlayPinsCatalog(),boxCalibration.status(),encounterFamilies);
+      } catch (error) {
+        console.warn('[map] Location report unavailable:',error.message);
+      }
+    },1500);
+    reportTimer.unref();
+  }
+  function resetCalibration() {
+    originalPins = liveActionMatcher.getPins?.() || [];
+    boxCalibration = require('./location_calibration').calibration(calibrationFile,originalPins);
+    mapChanges = [];
+    applyCalibration();
+  }
+  function applyCalibration() {
+    const next = boxCalibration.updates();
+    if (JSON.stringify(next)===JSON.stringify(mapChanges)) return false;
+    mapChanges = next;
+    if (!options.liveActionMatcher) liveActionMatcher = createLiveActionMatcher({pins:boxCalibration.apply(originalPins)});
     overlayCatalogCache = null;
     extraPoiCache = null;
+    lastNativeBlipSyncKey = '';
     invalidateOverlayPinsCache();
+    return true;
+  }
+  let overlayCatalogCache = null;
+  let extraPoiCache = null;
+  let placesCache = null;
+  // The watcher skips unchanged files. Keep only the active slot's object
+  // evidence so a catalog update can resolve previous misses immediately.
+  let savedContainers = [];
+  resetCalibration();
+  function restoreSavedContainers() {
+    for (const [hash, entry] of progressByHash) {
+      if (entry.source === 'save_parser' && entry.itemType === 'saved_container') progressByHash.delete(hash);
+    }
+    const restored = new Map();
+    for (const raw of savedContainers) {
+      const row = raw?.observationOnly ? {...raw,siteId:boxCalibration.savedSite(raw)} : raw;
+      if (!['scoops','yellow-loot-boxes'].includes(row?.subcat) &&
+          !(row?.subcat === 'hidden-packages' && row.siteId)) continue;
+      const hit = liveActionMatcher.matchLiveActionPickup({
+        action:'saved_container',fromSaveParser:true,siteId:row.siteId,model:row.model,subcats:[row.subcat],x:row.x,y:row.y,z:row.z,
+      });
+      if (!hit || (row.siteId && row.siteId !== hit.id) || progressByHash.has(normHex8(hit.id))) continue;
+      restored.set(hit.id,{id:hit.id,pinId:hit.id,category:'collectibles',subcat:hit.subcat,
+        itemType:'saved_container',name:hit.name,source:'save_parser'});
+    }
+    if (restored.size) recordProgressItems([...restored.values()], 'save_parser');
+  }
+  function refreshMapCatalogs() {
+    if (!options.liveActionMatcher) liveActionMatcher = createLiveActionMatcher();
+    resetCalibration();
+    scheduleLocationReport();
+    overlayCatalogCache = null;
+    extraPoiCache = null;
+    placesCache = null;
+    invalidateOverlayPinsCache();
+    if (savedContainers.length) {
+      restoreSavedContainers();
+      broadcast({type:'state_snapshot', progress:clientProgress()});
+      broadcastSse('overlay_pins_refresh', {ts:Date.now()});
+      if (overlayMode === 'native') void syncNativeInGameBlips(true);
+    }
   }
   let overlayCatalogWithExt = false;
   function getOverlayPinsCatalog() {
@@ -566,7 +632,7 @@ function createServer(options = {}) {
       const rawMarkers = Array.isArray(dataCatalog.markers)
         ? dataCatalog.markers
         : (dataCatalog.markers && Array.isArray(dataCatalog.markers.markers) ? dataCatalog.markers.markers : []);
-      overlayCatalogCache = loadOverlayPinsCatalog(extData, rawMarkers);
+      overlayCatalogCache = boxCalibration.apply(loadOverlayPinsCatalog(extData, rawMarkers, undefined, observations));
       overlayCatalogWithExt = Boolean(extData);
     }
     return overlayCatalogCache;
@@ -652,9 +718,16 @@ function createServer(options = {}) {
   const observations = new Map();
   function observePickup(entry) {
     if (entry.category !== 'collectibles' || !/^[0-9a-f]{8}$/.test(entry.hash) ||
-        dataCatalog.ignoredHoops?.has(entry.hash) || observations.has(entry.hash) || observations.size >= 1508) return;
+        dataCatalog.ignoredHoops?.has(entry.hash)) return;
     const point = pickupPoint(entry,entry);
-    if (!point) return;
+    if (!point || (!observations.has(entry.hash) && observations.size >= 1508)) return;
+    const reading = require('./collection_details.json').magazines;
+    if (reading.items[entry.hash]?.inferred) {
+      // An ambiguous first location must not block a later confirmed pickup.
+      if (verifiedEntry(reading,entry.hash,point).inferred ||
+          !verifiedEntry(reading,entry.hash,observations.get(entry.hash)).inferred) return;
+      overlayCatalogCache = null;
+    } else if (observations.has(entry.hash)) return;
     observations.set(entry.hash,point);
     return true;
   }
@@ -1039,7 +1112,7 @@ function createServer(options = {}) {
       const gh = normHex8(m.gh || '');
       const mh = normHex8(m.id || '');
       const rawIdLower = m.id ? String(m.id).trim().toLowerCase() : '';
-      const found = corrections[pinKey(m)] ?? (manual.gameSync && Boolean(
+      const found = corrections[pinKey(m)] ?? corrections[mh] ?? (manual.gameSync && Boolean(
         (gh && (progressByHash.get(gh)?.collected || extCollectedHashes.has(gh))) ||
         (mh && (progressByHash.get(mh)?.collected || extCollectedHashes.has(mh))) ||
         (rawIdLower && (progressByHash.get(rawIdLower)?.collected || extCollectedIds.has(rawIdLower))) ||
@@ -1176,6 +1249,7 @@ function createServer(options = {}) {
     return {
       appVersion: APP_VERSION,
       slotId: saveWatcher.slotId,
+      mapChanges,
       totalTracked: items.length,
       byCategory,
       bySource,
@@ -1370,6 +1444,17 @@ function createServer(options = {}) {
       });
     } else if (msg.type === 'live_action_pickup') {
       if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y) || !Array.isArray(msg.subcats)) return;
+      if (['object_looted','object_already_looted'].includes(msg.action) && sender.address !== '127.0.0.1') return;
+      if (manual.gameSync && boxCalibration.observe(msg)) {
+        scheduleLocationReport();
+        boxCalibration.confirm(savedContainers);
+        if (applyCalibration()) {
+          restoreSavedContainers();
+          broadcast({type:'state_snapshot',progress:clientProgress()});
+          broadcastSse('overlay_pins_refresh',{ts:Date.now()});
+          if (overlayMode === 'native') void syncNativeInGameBlips(true);
+        }
+      }
       const alreadyCollected = new Set();
       for (const [k, rec] of progressByHash.entries()) {
         if (!rec || rec.collected === false) continue;
@@ -1377,10 +1462,10 @@ function createServer(options = {}) {
         if (rec.pinId) alreadyCollected.add(String(rec.pinId).toLowerCase());
       }
       const hit = liveActionMatcher.matchLiveActionPickup(
-        { x: msg.x, y: msg.y, z: msg.z, action: msg.action, subcats: msg.subcats, radius: msg.radius },
+        { x: msg.x, y: msg.y, z: msg.z, action: msg.action, subcats: msg.subcats, radius: msg.radius, model: msg.model },
         alreadyCollected
       );
-      if (hit) {
+      if (hit && !boxCalibration.blocksScan(hit,msg)) {
         const entry = {
           id: hit.id,
           pinId: hit.id,
@@ -1419,6 +1504,9 @@ function createServer(options = {}) {
     keysPath: options.keysPath,
     catalog: dataCatalog,
     onSlotChanged: () => {
+      savedContainers = [];
+      encounterFamilies=[];
+      scheduleLocationReport();
       progressByHash.clear();
       liveExploredRegionsMap.clear();
       for (const obj of [liveGangDetails, liveChecklistCounts]) {
@@ -1448,20 +1536,19 @@ function createServer(options = {}) {
       for (const [hash, entry] of progressByHash) {
         if (entry.source === 'save_parser' && !saveWatcher.knownHashes.has(hash)) progressByHash.delete(hash);
       }
+      // An unavailable section is not proof of an empty save.
+      if (Array.isArray(summary?.encounterFamilies)) {
+        encounterFamilies=summary.encounterFamilies;
+        scheduleLocationReport();
+      }
+      if (Array.isArray(summary?.savedContainers)) savedContainers = summary.savedContainers;
+      if (boxCalibration.confirm(savedContainers)) {
+        scheduleLocationReport();
+        if (applyCalibration()) broadcastSse('overlay_pins_refresh',{ts:Date.now()});
+      }
+      restoreSavedContainers();
       const extProg = summary && summary.extendedProgress;
       if (extProg) {
-        // Save-only marks follow the current slot and never create live notifications.
-        const restored = new Map();
-        for (const row of summary.savedContainers || []) {
-          if (!['scoops','yellow-loot-boxes'].includes(row?.subcat)) continue;
-          const hit = liveActionMatcher.matchLiveActionPickup({
-            action:'saved_container',subcats:[row.subcat],x:row.x,y:row.y,
-          });
-          if (!hit || progressByHash.has(normHex8(hit.id))) continue;
-          restored.set(hit.id,{id:hit.id,pinId:hit.id,category:'collectibles',subcat:hit.subcat,
-            itemType:'saved_container',name:hit.name,source:'save_parser'});
-        }
-        if (restored.size) recordProgressItems([...restored.values()], 'save_parser');
         const extEntries = [
           ...(extProg.weapons || []).map((id) => ({ id, category: 'weapons' })),
           ...(extProg.animals || []).map((id) => ({ id, category: 'animals' })),
@@ -1706,7 +1793,7 @@ function createServer(options = {}) {
       try {
         const {mtimeMs, size} = fs.statSync(extraFile);
         if (!extraPoiCache || extraPoiCache.mtimeMs !== mtimeMs || extraPoiCache.size !== size) {
-          const points = mapExtras(JSON.parse(fs.readFileSync(extraFile, 'utf8')));
+          const points = boxCalibration.apply(mapExtras(JSON.parse(fs.readFileSync(extraFile, 'utf8'))));
           extraPoiCache = {mtimeMs, size, body: Buffer.from(JSON.stringify(points))};
         }
         res.writeHead(200, {
@@ -1767,7 +1854,22 @@ function createServer(options = {}) {
         }
         if (diskName === 'places.json') {
           try {
-            sendJson(res, 200, withScoopCoordinates(JSON.parse(fs.readFileSync(mapFile,'utf8')),true));
+            // Photo matching depends on the Open map as well as places.json.
+            const photos = path.resolve(__dirname,'..','vendor','gta6-weapons-data','locations.json');
+            const stamp = [mapFile,photos].map(file => {
+              const st = fs.statSync(file,{throwIfNoEntry:false});
+              return st ? [st.size,st.mtimeMs,st.ctimeMs,st.ino].join(':') : 'missing';
+            }).join('|');
+            if (placesCache?.stamp !== stamp) {
+              const data = withScoopCoordinates(JSON.parse(fs.readFileSync(mapFile,'utf8')),true);
+              placesCache = {stamp,body:Buffer.from(JSON.stringify(data))};
+            }
+            res.writeHead(200, {
+              'Content-Type': allowedMapFiles[fileName],
+              'Content-Length': placesCache.body.length,
+              'Cache-Control':'no-store',
+            });
+            res.end(placesCache.body);
           } catch {
             sendJson(res, 500, {error:'Cannot read map places'});
           }
@@ -2046,7 +2148,7 @@ function createServer(options = {}) {
           const tag = String(rel.tag_name || '').replace(/^v/i, '');
           const assets = Array.isArray(rel.assets) ? rel.assets : [];
           const zipAsset = assets.find((a) => /LootGoblinTracker-Portable\.zip$/i.test(String(a?.name || '')))
-            || assets.find((a) => /\.zip$/i.test(String(a?.name || '')));
+            || assets.find((a) => /\.zip$/i.test(String(a?.name || '')) && !/lite/i.test(a.name));
           const sumAsset = assets.find((a) => /^SHA256SUMS\.txt$/i.test(String(a?.name || '')));
           return {
             tag,
@@ -2513,6 +2615,7 @@ function createServer(options = {}) {
             try { saveConfig({dashboardPort:actualPort},options.configPath); }
             catch (err) { console.warn('[server] Could not remember dashboard port:',err.message); }
           }
+          scheduleLocationReport();
           if (enableSaveWatcher) {
             saveWatcher.start();
           }
@@ -2627,6 +2730,8 @@ function createServer(options = {}) {
   }
 
   async function stop() {
+    clearTimeout(reportTimer);
+    reportTimer = null;
     cancelExitOnWindowClose();
     if (lastNativeBlipSyncKey || nativeBlipsActive > 0) {
       lastNativeBlipSyncKey = '';

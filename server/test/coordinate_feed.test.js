@@ -62,3 +62,44 @@ test('new GTAVIMap IDs generate a marker, stale drops cannot overwrite the bundl
     assert.equal(pin.subcat,'yellow-loot-boxes');
   } finally { Object.assign(coordinates,old); }
 });
+
+test('A later feed can identify an observed Scoop without duplicating its map entry',()=>{
+  const {buildCoordinates}=require('../coordinate_feed');
+  const groups={};
+  for(const [name,table,extra] of [['yellow-loot-boxes',seed.boxes,seed.additional],
+    ['scoop-containers',seed.scoops,{}],['easter-eggs',seed.eggs,seed.extraEggs]]) {
+    groups[name]=[{markers:[...Object.values(table),...Object.entries(extra).map(([id,pos])=>[id,...pos])]
+      .map(([key,x,y,z])=>({key,x,y,z}))}];
+  }
+  const [x,y,z]=seed.observedScoops['scoop-port-center'];
+  groups['scoop-containers'][0].markers.push({key:'scoop_abcdef01',x,y,z},{key:'scoop_abcdef02',x,y,z:z+3});
+  const result=buildCoordinates(groups);
+  assert.equal(result.scoops[scoopId('scoop_abcdef01')],undefined);
+  assert.ok(result.scoops[scoopId('scoop_abcdef02')]);
+  assert.deepEqual(result.observedScoops,seed.observedScoops);
+});
+
+test('World Scoop placements agree in Companion, Native and the live matcher',()=>{
+  const {withScoopCoordinates,loadOverlayPinsCatalog}=require('../live_action_matcher');
+  const places=require('../../vendor/save-garage/ui/map/places.json');
+  const once=withScoopCoordinates(places,true);
+  const scope=once.pts.scoops;
+  assert.deepEqual(withScoopCoordinates(once,true).pts.scoops,scope);
+  const native=loadOverlayPinsCatalog().filter(p=>p.c==='scoops');
+  const live=createLiveActionMatcher().getPins().filter(p=>p.subcat==='scoops');
+  for(const [id,xyz] of Object.entries(seed.observedScoops)){
+    const index=scope.id.indexOf(id);
+    assert.ok(index>=0);
+    assert.deepEqual(scope.p.slice(index*3,index*3+3),xyz);
+    for(const pins of [native,live]){
+      const matches=pins.filter(p=>p.id===id);
+      assert.equal(matches.length,1,id);
+      const [{wx,wy,wz}]=matches;
+      assert.deepEqual([wx,wy,wz],xyz,id);
+    }
+    assert.ok(live.find(p=>p.id===id).wzVerified);
+  }
+  const index=scope.id.indexOf('scoop-container-347');
+  assert.match(scope.descriptions[index],/6th floor/);
+  assert.match(scope.pictures[index],/scoop-container-347\.webp$/);
+});

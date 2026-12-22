@@ -1080,7 +1080,7 @@ bool safe_query_entity_fully_looted_pod(
     }
 }
 
-uint32_t diagnostic_object_model(const shvi_api* api, const shvi_entity_ref& object) noexcept {
+uint32_t loot_object_model(const shvi_api* api, const shvi_entity_ref& object) noexcept {
     __try {
         const auto hash = shvi_engine_hash("GET_ENTITY_MODEL");
         if (!host_has_native(hash)) return 0;
@@ -1255,7 +1255,7 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
             ++g_logged_loot_candidates;
             char msg[160];
             std::snprintf(msg, sizeof(msg), "auto_tracker: loot probe model=%08X pos=(%.2f,%.2f,%.2f) fully_looted=%d alive_coords=%d",
-                          diagnostic_object_model(g_api, objs[i]), opos.x, opos.y, opos.z, is_looted, aliveCoords);
+                          loot_object_model(g_api, objs[i]), opos.x, opos.y, opos.z, is_looted, aliveCoords);
             log_info(msg);
         }
 
@@ -1264,6 +1264,7 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
         if (kind != LootObserveKind::None) {
             const bool isPreLooted = (kind == LootObserveKind::PreLooted);
             const char* actionName = isPreLooted ? "object_already_looted" : "object_looted";
+            const uint32_t model = loot_object_model(g_api, objs[i]);
             const double matchRadius = isPreLooted ? 4.0 : 12.0;
             char buf[512];
             const float px = sanitize_float(ev.pos.x);
@@ -1273,10 +1274,12 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
                 buf,
                 sizeof(buf),
                 "{\"type\":\"live_action_pickup\",\"ts\":%llu,\"action\":\"%s\","
-                "\"subcats\":[\"yellow-loot-boxes\",\"scoops\",\"hidden-packages\",\"treasures\",\"clothing-pickups\",\"bottles\",\"playlists\",\"effigies\"],"
+                "\"subcats\":[%s],\"model\":%u,"
                 "\"x\":%.4f,\"y\":%.4f,\"z\":%.4f,\"radius\":%.1f,\"count\":0,\"retry\":%s}",
                 static_cast<unsigned long long>(now_ms),
                 actionName,
+                loot_scan_categories(model),
+                static_cast<unsigned>(model),
                 static_cast<double>(px),
                 static_cast<double>(py),
                 static_cast<double>(pz),

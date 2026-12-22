@@ -7,6 +7,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const {buildCoordinates,coordinates}=require('../server/coordinate_feed');
 const {mapExtras}=require('../server/live_action_matcher');
+const placements=require('../server/world_placements.json');
 const verified=require('../server/verified_containers.json');
 
 function review(points,table) {
@@ -23,6 +24,8 @@ function review(points,table) {
   ];
   const pending=[];
   for(const p of boxes) {
+    const placement=placements[p.id];
+    if (placement?.[0]===p.subcat && p.wx===placement[3] && p.wy===placement[4] && p.wz===placement[5]) continue;
     const pos=verified[p.id];
     const target=table.boxes[p.id]?.slice(1) || table.additional[p.id];
     if (pos && p.wx===pos.wx && p.wy===pos.wy && p.wz===pos.wz) continue;

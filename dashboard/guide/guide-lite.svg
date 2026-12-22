@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 220" width="480" height="220">
+<rect width="480" height="220" rx="18" fill="#241b33"/>
+<path fill="#433459" d="M202 0H436L321 220H108Z"/>
+<g fill="none" stroke="#86739d" stroke-width="6"><path d="M40 190L282 144 380 0M197 45L445 182M264 220L295 163Q306 145 327 152L480 218"/><circle cx="309" cy="106" r="26"/></g>
+<rect x="22" y="21" width="175" height="177" rx="10" fill="#120f20"/>
+<g font-family="Segoe UI,sans-serif" font-weight="bold" fill="#fff"><text x="40" y="53" font-size="18">LOOTGOBLIN <tspan fill="#ff83bf">LITE</tspan></text>
+<rect x="34" y="69" width="150" height="30" rx="5" fill="#483458"/><circle cx="50" cy="82" r="6" stroke="#fff" stroke-width="2" fill="none"/><path d="M54 86l6 6M69 84h67" stroke="#fff" stroke-width="2"/>
+<path d="M62 120H165M62 144H144M62 168H155" stroke="#b29ec6" stroke-width="5"/><path d="M41 120l5 5 9-12M41 144l5 5 9-12" fill="none" stroke="#58ffd8" stroke-width="3"/><circle cx="48" cy="168" r="6" fill="#594268"/>
+<path d="M309 116Q270 73 309 68Q348 73 309 116" fill="#ff75ae"/><circle cx="309" cy="86" r="7" fill="#241b33"/>
+<path d="M405 55L309 106 240 186" stroke="#5bf7d9" stroke-width="3" stroke-dasharray="5 6" fill="none"/><path d="M242 168l9 23-11-6-12 3Z" fill="#fff"/>
+<text x="390" y="196" font-size="16">N / Y</text></g></svg>

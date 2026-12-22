@@ -1,5 +1,7 @@
 'use strict';
 
+// Reviewed CMapData placements: category, original XY, world XYZ, model64, archetype.
+const placements = require('./world_placements.json');
 const precision = require('./place_precision.json');
 
 // Reviewed exceptions beyond the rounding tolerance. The watch and Wyman
@@ -48,12 +50,44 @@ const bottles = {
   'message-bottle-006': [-1974.4,-4659.2,-1976.985,-4652.972,1.929],
 };
 
+// Upstream removed these files. Only use the original photo for its original point.
+const archivedPhotos = new Map([
+  ['treasure-062', [869,5475,'75f3d97186e68e5213e32cbb45eff78b117a110c']],
+  ['meteorite-311', [845,5512,'7e40c396017e826d903c42545771f74de8294ebf']],
+]);
+// Normalize cached and newly downloaded rows with identical rules.
+function discoveryCategory(pin) {
+  if (pin?.subcat !== 'new-discoveries') return pin;
+  if (pin.catName === 'Cafe Takeout') return {...pin,previousCategory:'collectibles',subcat:'cafes',section:'FOOD & DRINK',catName:'Cafes & takeout'};
+  if (pin.catName === 'Animal Spawn' || pin.catName === 'Target deck')
+    return {...pin,previousCategory:'collectibles',subcat:'hunting',section:'ACTIVITIES'};
+  return pin;
+}
+
+function linkedPosition(link) {
+  if (!Array.isArray(link)) return;
+  const [category,id]=link;
+  return precision.places[category]?.[id] ||
+    (category==='encounters' ? precision.nativeEncounters?.[id] : undefined);
+}
+
 function preciseExtra(pin) {
+  pin = discoveryCategory(pin);
   if (!pin) return pin;
   const {id,subcat,wx,wy} = pin;
+  const photo = archivedPhotos.get(id);
+  if (photo && wx===photo[0] && wy===photo[1] &&
+      pin.screenshotUrl==='https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-'+id+'.webp') {
+    pin = {...pin,screenshotUrl:pin.screenshotUrl.replace('/main/', '/'+photo[2]+'/')};
+  }
   if (id==='wyman-car-013' && subcat==='wyman' && wx===-7752.9 && wy===3167.4) {
     const [wx,wy,wz] = reynoldsPart;
     return {...pin,wx,wy,wz};
+  }
+  const placement = placements[id];
+  if (Array.isArray(placement) && placement[0] === subcat &&
+      Math.hypot(wx-placement[1],wy-placement[2]) < 0.01) {
+    return {...pin,wx:placement[3],wy:placement[4],wz:placement[5]};
   }
   const bottle = bottles[id];
   if (subcat==='bottles' && Array.isArray(bottle) && wx===bottle[0] && wy===bottle[1]) {
@@ -65,10 +99,13 @@ function preciseExtra(pin) {
   }
   const link = precision.links[id];
   if (!Array.isArray(link) || subcat!==link[0] || !pin.replacesPlaces) return pin;
-  const [,place,x,y] = link;
+  const [,,x,y,title] = link;
+  if (title && title !== pin.name) return pin;
   // A changed upstream position needs fresh review. Never snap by distance at runtime.
   if (!(Math.hypot(wx-x,wy-y)<0.01)) return pin;
-  const [px,py,pz] = precision.places[subcat][place];
+  const xyz=linkedPosition(link);
+  if (!xyz) return pin;
+  const [px,py,pz] = xyz;
   return {...pin,wx:px,wy:py,wz:pz};
 }
 
@@ -78,4 +115,4 @@ function includeSurveyedCards(points) {
   return [...points,{...bathroom}];
 }
 
-module.exports={precisePlaces,preciseExtra,includeSurveyedCards,millportWatch,reynoldsPart,bottles};
+module.exports={linkedPosition,discoveryCategory,precisePlaces,preciseExtra,includeSurveyedCards,millportWatch,reynoldsPart,bottles};

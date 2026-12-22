@@ -345,3 +345,68 @@ test('all 112 Ahol Street Art entries uniquely match places.json within 20m', ()
   }
   assert.equal(matched, 112);
 });
+
+test('mission and edition hints are scoped to the right collection and localized', () => {
+  const {unlockHint} = require('../../dashboard/collection');
+  for (const [group, items] of Object.entries({
+    vehicles:{'002eb6cd':'Peach!', '0f7cea84':'Yago', '99a7c190':'AudaCity Stunts', e4071965:'Quit Your Job'},
+    weapons:{'65761b58':'Cooties','599a84fe':'Ultimate Edition','818f19bc':'Ultimate Edition',
+      '71500633':'Photo/Shoot','9b775a81':'Photo/Shoot'}
+  })) for (const [hash, name] of Object.entries(items)) {
+    assert.ok(unlockHint(group,hash,'en').includes(name));
+    assert.equal(new Set(['ru','it','en'].map(lang=>unlockHint(group,hash,lang))).size,3);
+    assert.equal(unlockHint('animals',hash,'en'),'');
+  }
+});
+
+test('Discovery filters preserve site IDs and only animal sightings match species', () => {
+  const {animalIndex} = require('../../dashboard/collection');
+  const {preciseExtra} = require('../place_positions');
+  const catalog = JSON.parse(execFileSync('python',[path.resolve(__dirname,'../save_parser_bridge.py'),'--catalog-meta'],{maxBuffer:8e6}));
+  const pins = require('../live_action_matcher').loadOverlayPinsCatalog(catalog);
+  const old = require('../../vendor/gta6-weapons-data/extra_pois.json')
+    .filter(p=>p.subcat==='new-discoveries' && ['Animal Spawn','Target deck','Cafe Takeout'].includes(p.catName));
+  const species = {'hunting-062':'c038cabb','hunting-063':'fdc10b19','hunting-091':'71d3bbd3','animal-spawn-001':'4ad63e19'};
+  assert.equal(old.length,24);
+  for (const p of old) {
+    const updated = preciseExtra(p);
+    assert.equal(updated.previousCategory,'collectibles');
+    assert.deepEqual(preciseExtra(updated),updated);
+    const matches = pins.filter(pin=>pin.id===p.id);
+    assert.equal(matches.length,1);
+    const [pin] = matches;
+    assert.equal(pin.c,p.catName==='Cafe Takeout'?'cafes':'hunting');
+    assert.equal(pin.gh || '',species[p.id] || '');
+    assert.deepEqual([pin.wx,pin.wy],[updated.wx,updated.wy]);
+  }
+  assert.equal(animalIndex([{id:'12345678',label:'Fox'},{id:'abcdef12',label:'FOX'}])('Fox'),'');
+});
+
+test('Nearby books need a matching title and a clear separation, even for an exact pickup', () => {
+  const {verifiedEntry} = require('../../dashboard/collection');
+  const a = {title:'A',pins:[['a',100,200]]};
+  const b = {title:'B',pins:[['b',107,200]]};
+  const group = {items:{abc:{...a,inferred:true}},places:{a,b}};
+  const provisional = x=>verifiedEntry(group,'abc',[x,200]).inferred;
+  assert.equal(provisional(101),false);
+  assert.equal(provisional(102),true);
+  assert.equal(provisional(107),true);
+  b.pins[0][1]=100;
+  assert.equal(provisional(100),true);
+});
+
+test('Reading sites become linked only after distinct pickup evidence for each provisional issue', () => {
+  const {loadOverlayPinsCatalog} = require('../live_action_matcher');
+  const group = require('../collection_details.json').magazines;
+  const readings = observations => loadOverlayPinsCatalog(null,[],undefined,observations).filter(p=>p.c==='reading');
+  assert.equal(readings().filter(p=>!p.gh).length,48);
+  const observations = new Map(Object.entries(group.items).filter(([,e])=>e.inferred)
+    .map(([hash,e])=>[hash,e.pins[0].slice(1,3)]));
+  assert.deepEqual(readings(observations).filter(p=>!p.gh).map(p=>p.id),['j0ymej']);
+  // The La Perle shelf is shared. Only the second location identifies this issue.
+  observations.set('4354f2a1',[-2207,-3184]);
+  const pins = readings(observations);
+  assert.equal(pins.filter(p=>p.gh).length,92);
+  assert.equal(pins.find(p=>p.id==='j0ymej').gh,'4354f2a1');
+  assert.equal(readings().filter(p=>!p.gh).length,48);
+});

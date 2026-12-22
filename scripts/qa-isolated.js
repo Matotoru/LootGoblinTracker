@@ -51,6 +51,15 @@ async function run() {
         res.end('ok');
         return;
       }
+      if (url === '/qa-containers' && req.method === 'POST') {
+        server.saveWatcher.onSaveParsed({extendedProgress:{},savedContainers:[
+          {subcat:'hidden-packages',model:0x9e9fb710,x:-3609,y:2075,z:4,observationOnly:true},
+          {subcat:'yellow-loot-boxes',x:-4097.077,y:7168.524,z:73.891},
+          {subcat:'scoops',x:-4164.173,y:6889.649,z:92.333},
+        ]});
+        res.end('ok');
+        return;
+      }
       if (url === '/qa-disconnect' && req.method === 'POST') {
         for (const ws of server.wss.clients) ws.terminate();
         res.end('ok');
@@ -83,7 +92,7 @@ async function run() {
         const isolated = body.replace(':8765', ':' + info.wsPort);
         res.end(file==='app.js' ? isolated.replace('gallery = window.CollectionUI.mount({',
           'gallery = window.CollectionUI.mount(window.qaAlbum = {')
-          .replace('let waypointRevision = 0;', 'let waypointRevision = 0; window.qaGps = {markerDestination, catalogDestination, uvToLatLng, setGameWaypoint, state};') : isolated);
+          .replace('let waypointRevision = 0;', 'let waypointRevision = 0; window.qaGps = {isMarkerFound, markerDestination, catalogDestination, uvToLatLng, setGameWaypoint, state};') : isolated);
         return;
       }
       serve(req, res);

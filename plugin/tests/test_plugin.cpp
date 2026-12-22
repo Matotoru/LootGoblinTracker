@@ -1110,6 +1110,9 @@ void test_minimap_snapshot_and_shm_v2() {
 }
 
 void test_nearby_loot_object_tracker() {
+    CHECK(std::string_view(loot_scan_categories(0xC0323AC3u)) == R"("yellow-loot-boxes")");
+    CHECK(std::string_view(loot_scan_categories(0x75B22870u)) == R"("scoops")");
+    CHECK(std::string_view(loot_scan_categories(0)).find("hidden-packages") != std::string_view::npos);
     NearbyLootObjectTracker tracker;
     LootCompletionEvent ev{};
 

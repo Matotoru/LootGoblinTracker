@@ -52,11 +52,19 @@ test('place IDs retain attribution and precision without modifying source arrays
 
 test('each cross-source link is unique, scoped to its category and original position',()=>{
   const seen=new Set();
-  for(const [id,[subcat,target,wx,wy]] of Object.entries(precision.links)){
+  for(const [id,[subcat,target,wx,wy,name]] of Object.entries(precision.links)){
     assert.ok(!seen.has(target));
     seen.add(target);
-    const pin={id,subcat,wx,wy,replacesPlaces:true,desc:'details',screenshotUrl:'picture'};
-    const [x,y,z]=precision.places[subcat][target];
+    const pin={id,subcat,wx,wy,name,replacesPlaces:true,desc:'details',screenshotUrl:'picture'};
+    const nativeSite=precision.nativeEncounters?.[target];
+    if (nativeSite) {
+      assert.equal(subcat,'encounters');
+      assert.match(target,/^encounter_[0-9a-f]{8}$/);
+      assert.equal(precision.places.encounters[target],undefined);
+      assert.equal(nativeSite.length,3);
+      assert.ok(nativeSite.every(Number.isFinite));
+    }
+    const [x,y,z]=nativeSite || precision.places[subcat][target];
     assert.ok(Math.hypot(x-wx,y-wy)<16.01);
     const fixed=preciseExtra(pin);
     assert.deepEqual(fixed,{...pin,wx:x,wy:y,wz:z});
@@ -121,4 +129,16 @@ test('Bottles, Millport watch and Reynolds part use reviewed sources, never inde
   }
   const drift={pts:{watches:{p:[-918,7116,10],id:['har1no']}}};
   assert.deepEqual(precisePlaces(drift),drift);
+});
+
+test('removed image URLs use archived screenshots only for the original location',()=>{
+  for (const [id,wx,wy] of [['treasure-062',869,5475],['meteorite-311',845,5512]]) {
+    const url='https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-'+id+'.webp';
+    const pin={id,wx,wy,screenshotUrl:url};
+    const updated=preciseExtra(pin);
+    assert.match(updated.screenshotUrl,/gta6\/[a-f0-9]{40}\/public/);
+    assert.deepEqual(preciseExtra(updated),updated);
+    assert.equal(preciseExtra({...pin,wx:wx+5}).screenshotUrl,url);
+    assert.equal(preciseExtra({...pin,screenshotUrl:'new'}).screenshotUrl,'new');
+  }
 });

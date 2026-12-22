@@ -209,7 +209,7 @@ async function run() {
       10000
     );
     const guideImgCheck = [];
-    for (let slideIdx = 0; slideIdx < 7; slideIdx++) {
+    for (let slideIdx = 0; slideIdx < 8; slideIdx++) {
       const slideInfo = await cdp.waitFor(
         `const img = document.getElementById('ob-slide-img');
          const cnt = document.getElementById('ob-step-counter')?.textContent?.trim();
@@ -220,40 +220,41 @@ async function run() {
         `Onboarding slide ${slideIdx + 1} illustration loaded`
       );
       guideImgCheck.push(slideInfo);
-      if (slideIdx < 6) {
+      if (slideIdx < 7) {
         await cdp.eval(`document.getElementById('btn-ob-next').click();`);
       }
     }
     assert.equal(guideImgCheck[4].src, 'guide/guide-route.svg');
     assert.equal(guideImgCheck[5].src, 'guide/guide-containers.svg');
-    assert.equal(guideImgCheck[6].cnt, '7 / 7');
-    assert.equal(guideImgCheck[6].finishVis, true, 'Finish button visible on final onboarding slide');
-    assert.equal(guideImgCheck[6].setupVis, true, 'Setup button visible on final onboarding slide');
+    assert.equal(guideImgCheck[6].src, 'guide/guide-lite.svg');
+    assert.equal(guideImgCheck[7].cnt, '8 / 8');
+    assert.equal(guideImgCheck[7].finishVis, true, 'Finish button visible on final onboarding slide');
+    assert.equal(guideImgCheck[7].setupVis, true, 'Setup button visible on final onboarding slide');
     await cdp.eval(`document.getElementById('btn-ob-finish').click();`);
     await cdp.waitFor(
       `const m = document.getElementById('onboarding-modal');
-       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1.6.3' ? true : null;`,
+       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1.7.0' ? true : null;`,
       'Onboarding modal closes and persists seen flag'
     );
 
     if (process.env.QA_ISOLATED) {
       await cdp.eval(`
-        localStorage.setItem('lootgoblin_last_seen_version','1.6.2');
+        localStorage.setItem('lootgoblin_last_seen_version','1.6.3');
         localStorage.setItem('lootgoblin_onboarding_seen','1');
         await fetch('/api/vodka/config', {method:'POST', headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({onboardingSeen:true,guideVersion:'',lastSeenVersion:'1.6.2'})});
+          body:JSON.stringify({onboardingSeen:true,guideVersion:'',lastSeenVersion:'1.6.3'})});
       `);
       await cdp.call('Page.reload', {ignoreCache:true});
       await sleep(600);
       await cdp.waitFor(`return document.querySelector('#whats-new-modal:not(.hidden)') &&
-        document.querySelector('#onboarding-modal.hidden') && document.querySelector('#wn-latest-section').textContent.includes('1.6.3') ? true : null;`, 'Upgrade shows news first');
+        document.querySelector('#onboarding-modal.hidden') && document.querySelector('#wn-latest-section').textContent.includes('1.7.0') ? true : null;`, 'Upgrade shows news first');
       await cdp.eval(`document.querySelector('#btn-wn-ack').click();`);
       await cdp.waitFor(`return document.querySelector('#whats-new-modal.hidden') &&
         document.querySelector('#onboarding-modal:not(.hidden)') &&
-        document.querySelector('#ob-slide-img').src.endsWith('guide-route.svg') ? true : null;`, 'Upgrade opens the GPS slide after news');
+        document.querySelector('#ob-slide-img').src.endsWith('guide-lite.svg') ? true : null;`, 'Upgrade opens the Lite slide after news');
       await cdp.eval(`document.querySelector('#btn-ob-skip').click();`);
       await cdp.waitFor(`const {config}=await (await fetch('/api/vodka/config')).json();
-        return config.guideVersion==='1.6.3' && config.lastSeenVersion==='1.6.3' ? true : null;`, 'Updated guide and news persisted');
+        return config.guideVersion==='1.7.0' && config.lastSeenVersion==='1.7.0' ? true : null;`, 'Updated guide and news persisted');
       await cdp.call('Page.reload', {ignoreCache:true});
       await sleep(1500);
       assert.ok(await cdp.eval(`return !!document.querySelector('#onboarding-modal.hidden') &&
@@ -325,12 +326,12 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-open-guide').click();`);
     await cdp.waitFor(
       `const m = document.getElementById('onboarding-modal');
-       return m && !m.classList.contains('hidden') && document.getElementById('ob-step-counter')?.textContent?.trim() === '1 / 7' ? true : null;`,
+       return m && !m.classList.contains('hidden') && document.getElementById('ob-step-counter')?.textContent?.trim() === '1 / 8' ? true : null;`,
       'Topbar Guide button reopens onboarding modal on slide 1'
     );
     await cdp.eval(`document.getElementById('btn-ob-close').click();`);
     await cdp.waitFor(`return document.getElementById('onboarding-modal')?.classList.contains('hidden') ? true : null;`, 'Guide closes cleanly');
-    record('1b. First-Run Quick Guide & Settings Button', `slides=7 (all SVG loaded), settingsTitle="${settingsState.title}"`);
+    record('1b. First-Run Quick Guide & Settings Button', `slides=8 (all SVG loaded), settingsTitle="${settingsState.title}"`);
 
     const layout = await cdp.eval(`
       const current = () => [document.querySelector('#workspace').dataset.view,
@@ -799,7 +800,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.6.3') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.7.0') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -899,6 +900,24 @@ async function run() {
     await cdp.eval("document.querySelector('#screen-map').click();");
     await cdp.waitFor("return Math.abs(qaPlayer.getLatLng().lng*64-450)<1;",'Map catches up without waiting for another packet');
     await cdp.eval('delete window.qaPlayer; delete window.qaStart;');
+    const checkResize = async selectors => {
+      for (const [width,height,deviceScaleFactor] of [[1366,768,1],[1093,614,1.25],[910,512,1.5],[683,384,2],[390,844,2],[1366,768,1]]) {
+        await cdp.call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor,mobile:width<600});
+        await sleep(300);
+        const clipped=await cdp.eval(`
+          const errors=[];
+          for (const selector of ${JSON.stringify(selectors)}) {
+            const el=document.querySelector(selector);
+            const r=el?.getBoundingClientRect();
+            if(!r || r.width<1 || r.height<1 || r.left < -1 || r.top < -1 ||
+              r.right>innerWidth+1 || r.bottom>innerHeight+1 || getComputedStyle(el).visibility!=='visible')
+              errors.push([selector,r?.toJSON()]);
+          }
+          return errors;`);
+        assert.deepEqual(clipped,[],JSON.stringify({width,height,deviceScaleFactor,clipped}));
+      }
+      await cdp.call('Emulation.clearDeviceMetricsOverride');
+    };
     for (const [width,height] of [[1366,768],[960,540],[390,844]]) {
       await cdp.call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<600});
       const result=await cdp.eval(`
@@ -925,6 +944,11 @@ async function run() {
     }
     await cdp.call('Emulation.clearDeviceMetricsOverride');
     record('Album scroll','Map round trip at 1366x768, 960x540 and 390x844');
+    await cdp.eval(`document.querySelector('#screen-gallery').click();
+      if(document.querySelector('.album-grid'))document.querySelector('#screen-gallery').click();
+      document.querySelector('[data-group="vehicles"]').click();`);
+    await checkResize(['.album-grid','.album-info','.album-footer']);
+    await cdp.eval("document.querySelector('#screen-gallery').click();document.querySelector('#screen-map').click();");
     if (process.env.QA_ISOLATED && process.env.QA_MEMORY) {
       const samples=[];
       const rounds=Number(process.env.QA_MEMORY_ROUNDS || 4);
@@ -1021,6 +1045,8 @@ async function run() {
     await cdp.waitFor(`return !document.getElementById('vodka-modal')?.classList.contains('hidden') && (document.getElementById('vodka-status-pills')?.children?.length || 0) > 0;`, 'Setup modal opened & loaded');
     await cdp.waitFor("return !document.querySelector('#btn-vodka-save').disabled;",'Setup is interactive');
     await cdp.eval("document.querySelector('[data-runtime-mode=larpcity]').click()");
+    await checkResize(['#vodka-modal .modal-card','#vodka-modal .modal-body','#vodka-modal .modal-header']);
+    record('Resize','Album and Setup stay within the viewport from 1x to 2x');
     const larpSwitchOk = await cdp.waitFor("return document.querySelector('#btn-vodka-deploy').textContent.includes('LARPCity');",'LARPCity selected');
     await cdp.eval("document.querySelector('[data-runtime-mode=vodka]').click(); document.querySelector('#btn-vodka-save').click()");
     await cdp.eval(`document.querySelector('[data-browse-target="input-vodka-dir"]')?.click();`);
@@ -1132,20 +1158,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & What's New Modal
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.6.3', 'Update API must report 1.6.3');
+    assert.equal(updateApi.currentVersion, '1.7.0', 'Update API must report 1.7.0');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.6.3';
+       pill.textContent = '⬆ Update v1.7.0';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.6.3',
-           latestVersion: '1.6.3',
+           currentVersion: '1.7.0',
+           latestVersion: '1.7.0',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.6.3/LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.6.3',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.0/Full-LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.7.0',
            canSelfUpdate: true,
            requiresPluginReinstall: true,
            highlightsEn: ["Automatic What's New modal", 'Plugin reinstall warning'],
@@ -1171,7 +1197,7 @@ async function run() {
        const wnModal = document.getElementById('whats-new-modal');
        const wnLatest = document.getElementById('wn-latest-section');
        const wnCards = document.querySelectorAll('#wn-history-list .wn-release-card').length;
-       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.6.3') && wnCards >= 5);
+       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.7.0') && wnCards >= 5);
        document.getElementById('btn-wn-ack')?.click();
        await new Promise((res) => setTimeout(res, 100));
        const okWhatsNewClosed = Boolean(wnModal && wnModal.classList.contains('hidden'));
@@ -1255,7 +1281,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.6.3') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.7.0') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -1993,6 +2019,17 @@ async function run() {
       await cdp.waitFor(`return document.documentElement.lang === 'it' &&
         document.querySelector('#language-select')?.value === 'it' &&
         document.querySelector('#btn-vodka-setup')?.textContent.includes('Impostazioni');`, 'Italian restored after reload');
+      await cdp.eval("document.querySelector('#btn-open-guide').click();");
+      await cdp.waitFor("return document.querySelector('#onboarding-modal:not(.hidden) .ob-dot');",'Italian guide opens');
+      assert.equal(await cdp.eval(`
+        const dots=[...document.querySelectorAll('.ob-dot')];
+        return dots.every((dot,i)=>{
+          dot.click();
+          return document.querySelector('#ob-slide-kicker').textContent.startsWith('Passo '+(i+1)) &&
+            document.querySelectorAll('#ob-slide-bullets li').length===3 &&
+            document.querySelector('#ob-slide-img').alt===document.querySelector('#ob-slide-title').textContent;
+        }) && dots.length===8 && document.querySelector('#btn-ob-finish').textContent.trim()==='Inizia';`),true);
+      await cdp.eval("document.querySelector('#btn-ob-finish').click();");
       await chooseLanguage('en');
       record('22. Language dropdown','Italian restored after reload');
 
@@ -2019,6 +2056,23 @@ async function run() {
       const finalSlot=await cdp.eval('return VodkaDB.currentSlot();');
       assert.equal(finalSlot,'qa-slot-a','Late response must not restore the previous slot');
       assert.equal(await cdp.eval(marked),false);
+      const savedPins = `const ids=['yellow-loot-box-790','1u9fca9'];
+        const markers=qaGps.state.markers.filter(p=>ids.includes(p.id));
+        return markers.length===2 ? markers.filter(p=>qaGps.isMarkerFound(p)).length : -1;`;
+      assert.equal(await cdp.eval(savedPins),0);
+      assert.equal((await fetch(new URL('/qa-containers',DASHBOARD_URL),{method:'POST'})).status,200);
+      await cdp.waitFor("return (()=>{" + savedPins + "})()===2;",'Restore the bank roof box and Scoop in Companion');
+      assert.equal(await cdp.eval(savedPins),2);
+      const stashState=(x,found)=>`const p=qaGps.state.markers.find(m=>m.id==='hidden-package-056');
+        return p?.wx===${x} && Boolean(qaGps.isMarkerFound(p))===${found};`;
+      const sendStash=z=>udp({type:'live_action_pickup',action:'object_already_looted',
+        model:0x9e9fb710,subcats:['yellow-loot-boxes','scoops','hidden-packages','treasures'],x:-3609,y:2075,z});
+      assert.equal(await cdp.eval(stashState(-3612,false)),true);
+      await sendStash(4);
+      await cdp.waitFor(stashState(-3609,true),'Calibrated stash in Companion');
+      await sendStash(10);
+      await cdp.waitFor(stashState(-3612,false),'Conflicting height restores Companion marker and progress');
+      record('Stash calibration','Saved model, live position and floor rollback without reload');
       const disconnect=await fetch(new URL('/qa-disconnect',DASHBOARD_URL),{method:'POST'});
       assert.equal(disconnect.status,200);
       await cdp.waitFor("return document.getElementById('ws-status').textContent.trim()!=='Connected';",'Disconnected before Native change');
@@ -2029,8 +2083,10 @@ async function run() {
       await cdp.waitFor("return document.getElementById('ws-status').textContent.trim()==='Connected';",'Reconnect after Native change');
       await cdp.waitFor(marked,'Recover missed Native correction even in the same slot');
       await cdp.waitFor("return document.querySelector('#tel-x').textContent==='723.5';",'Recover position without a new telemetry packet');
+      assert.equal(await cdp.eval(savedPins),2,'Recovered containers survive reconnect');
       await slot('b');
       await cdp.waitFor("return VodkaDB.currentSlot()==='qa-slot-b';",'Switch to clean slot');
+      assert.equal(await cdp.eval(savedPins),0,'Recovered containers stay in their story slot');
       assert.equal(await cdp.eval(marked),false);
       await slot('a');
       await cdp.waitFor(marked,'Original slot restores the Native correction');

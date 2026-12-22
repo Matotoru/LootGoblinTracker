@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { updateCoordinates } = require('./coordinate_feed');
+const {discoveryCategory} = require('./place_positions');
 const {withVerifiedContainers} = require('./live_action_matcher');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -611,7 +612,7 @@ function rebuildDerivedFromLocations(locationsPath = LOCS_PATH) {
   }
 
   atomicWrite(WEAPONS_OUT, JSON.stringify(weapons, null, 2));
-  atomicWrite(EXTRAS_OUT, JSON.stringify(withVerifiedContainers(extras)));
+  atomicWrite(EXTRAS_OUT, JSON.stringify(withVerifiedContainers(extras).map(discoveryCategory)));
   atomicWrite(path.join(WEAPONS_DIR, 'source_choices.json'), JSON.stringify(choices, null, 2));
   return {
     choices,

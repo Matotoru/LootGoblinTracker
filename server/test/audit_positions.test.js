@@ -48,3 +48,11 @@ test('Audit covers every Collectibles filter, card sets and the two reported GPS
   assert.ok(byCategory.get('encounters').linked>=80);
   assert.ok(byCategory.get('easter-eggs').linked>=70);
 });
+
+test('every collectible ID attached to a map pin is polled by the plugin', () => {
+  const rows=require('../../scripts/audit-collectibles').audit(require('node:path').resolve(__dirname,'../..'));
+  for(const row of rows.filter(r=>!['easter-eggs','encounters'].includes(r.category))) {
+    assert.deepEqual(row.notScanned,[],row.category);
+    assert.equal(row.byHash+row.actionOnly+row.unboundIds.length,row.total,row.category);
+  }
+});

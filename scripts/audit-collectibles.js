@@ -8,8 +8,9 @@ const assert=require('node:assert/strict');
 const {loadOverlayPinsCatalog,loadLiveActionPins}=require('../server/live_action_matcher');
 const {review}=require('./audit-map-positions');
 const {coordinates,buildCoordinates}=require('../server/coordinate_feed');
-const {millportWatch,reynoldsPart,bottles}=require('../server/place_positions');
+const {linkedPosition,millportWatch,reynoldsPart,bottles}=require('../server/place_positions');
 const precision=require('../server/place_precision.json');
+const placements=require('../server/world_placements.json');
 const details=require('../server/collection_details.json');
 
 function audit(root) {
@@ -17,6 +18,9 @@ function audit(root) {
   const cache=path.resolve(root,'server/map_coordinates_cache.json');
   assert.ok(fs.existsSync(extrasPath),'Missing extra_pois.json');
   if(fs.existsSync(cache)) Object.assign(coordinates,buildCoordinates(JSON.parse(fs.readFileSync(cache,'utf8'))));
+  const header=fs.readFileSync(path.resolve(__dirname,'../plugin/cpp/collectible_hashes.h'),'utf8');
+  const scanned=new Set([...header.matchAll(/\{0x([0-9a-f]{8})u,/ig)].map(m=>m[1].toLowerCase()));
+  assert.ok(scanned.size > 0,'Cannot read collectible scan table');
   const pins=loadOverlayPinsCatalog(null,[],extrasPath);
   const live=new Map(loadLiveActionPins({extrasPath}).map(p=>[p.id,p]));
   const scenario=new Set(Object.values(details).flatMap(group=>Object.values(group.items||{})
@@ -32,10 +36,15 @@ function audit(root) {
     const rows=pins.filter(p=>cats.includes(p.c) || (cats[0]==='cards' && p.c.startsWith('cardset:')));
     assert.ok(rows.length,cats[0]);
     const missing=[];
-    let tracked=0;
+    let tracked=0, byHash=0, both=0;
+    const unboundIds=[], notScanned=[];
     for(const p of rows) {
       assert.ok(Number.isFinite(p.wx)&&Number.isFinite(p.wy),p.id);
       const action=live.get(p.id);
+      if(p.gh) byHash++;
+      if(p.gh && !scanned.has(p.gh)) notScanned.push(p.id);
+      if(!p.gh && !action) unboundIds.push(p.id);
+      if(action && p.gh) both++;
       if(action) {
         assert.deepEqual([action.wx,action.wy],[p.wx,p.wy],p.id);
         tracked++;
@@ -45,7 +54,8 @@ function audit(root) {
       const direct=precision.places[cat]?.[p.id] || (cat==='treasures' && precision.places.kenton[p.id]);
       const reviewed=p.id==='har1no' ? millportWatch : p.id==='wyman-car-013' ? reynoldsPart :
         cat==='bottles' ? bottles[p.id]?.slice(2) : null;
-      const xyz=reviewed || direct || (link && precision.places[link[0]][link[1]]);
+      const world=placements[p.id];
+      const xyz=(world?.[0]===cat && world.slice(3,6)) || reviewed || direct || linkedPosition(link);
       const matched=xyz && p.wx===xyz[0] && p.wy===xyz[1];
       if (scenario.has(p.id) || matched || (cat==='yellow-loot-boxes' && !unresolved.has(p.id)) ||
           (cat==='scoops' && (coordinates.scoops[p.id]||coordinates.observedScoops[p.id])) ||
@@ -53,7 +63,8 @@ function audit(root) {
           (p.id==='hidden-package-451' && p.wx===-1262.2042 && p.wy===16.8273)) continue;
       missing.push(p.id);
     }
-    return {category:cats[0],total:rows.length,linked:rows.length-missing.length,pending:missing.length,liveXY:tracked,missing};
+    return {category:cats[0],total:rows.length,linked:rows.length-missing.length,pending:missing.length,liveXY:tracked,byHash,actionOnly:tracked-both,notScanned,
+      withoutBinding:unboundIds.length,unboundIds,missing};
   });
 }
 if(require.main===module){
