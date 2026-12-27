@@ -4375,7 +4375,7 @@
           fetch('/api/overlay/config', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ lang: curLang === 'ru' ? 'ru' : 'en' }),
+            body: JSON.stringify({ lang: curLang === 'ru' ? 'ru' : (curLang === 'zh' ? 'zh' : 'en') }),
           }).catch(() => {});
         }
       }
@@ -6986,7 +6986,7 @@
               storedLang = '';
             }
             const curLang = window.LootI18n ? window.LootI18n.getLang() : '';
-            if ((storedLang === 'ru' || storedLang === 'en') && curLang === storedLang && d.config.lang !== storedLang &&
+            if ((storedLang === 'ru' || storedLang === 'en' || storedLang === 'zh') && curLang === storedLang && d.config.lang !== storedLang &&
                 ['localhost', '127.0.0.1'].includes(window.location.hostname)) {
               fetch('/api/overlay/config', {
                 method: 'POST',

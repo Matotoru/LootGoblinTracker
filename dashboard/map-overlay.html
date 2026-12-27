@@ -171,8 +171,9 @@
 
       function applyOverlayLang(nextLang) {
         if (!window.LootI18n) return;
-        const l = nextLang === 'ru' ? 'ru' : (nextLang === 'en' ? 'en' : window.LootI18n.getLang());
-        if (nextLang === 'ru' || nextLang === 'en') {
+        const supported = nextLang === 'ru' || nextLang === 'en' || nextLang === 'zh';
+        const l = supported ? nextLang : window.LootI18n.getLang();
+        if (supported) {
           window.LootI18n.setLang(l);
         } else {
           window.LootI18n.apply(l);
@@ -563,6 +564,17 @@
       }
 
       boot();
+    })();
+  </script>
+
+  <!-- lgt-zh-i18n-apply -->
+  <script>
+    (function () {
+      function applyLootI18n() {
+        if (window.LootI18n && typeof window.LootI18n.apply === 'function') window.LootI18n.apply();
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyLootI18n);
+      else applyLootI18n();
     })();
   </script>
 </body>

@@ -163,6 +163,7 @@
     <div id="notif-stack" class="notif-stack" aria-live="polite"></div>
   </div>
 
+  <script src="i18n.js"></script>
   <script>
     (() => {
       'use strict';
@@ -174,10 +175,21 @@
         document.documentElement.style.setProperty('background', '#010203', 'important');
         document.body.style.setProperty('background', '#010203', 'important');
       }
-      let lang = (params.get('lang') || localStorage.getItem('lootgoblin_lang') || 'en') === 'ru' ? 'ru' : 'en';
+      const supportedLang = (value) => value === 'ru' || value === 'en' || value === 'zh';
+      const storedLang = localStorage.getItem('lootgoblin_lang')
+        || (window.LootI18n ? window.LootI18n.getLang() : 'en');
+      let lang = supportedLang(params.get('lang')) ? params.get('lang')
+        : (storedLang === 'ru' ? 'ru' : (storedLang === 'zh' ? 'zh' : 'en'));
+      function setLang(next) {
+        if (!supportedLang(next)) return;
+        lang = next;
+        if (window.LootI18n && window.LootI18n.getLang() !== next) window.LootI18n.setLang(next);
+      }
+      if (params.get('lang') && supportedLang(params.get('lang'))) setLang(params.get('lang'));
       window.addEventListener('storage', (ev) => {
-        if (ev.key === 'lootgoblin_lang' && (ev.newValue === 'ru' || ev.newValue === 'en') && !params.get('lang')) {
+        if (ev.key === 'lootgoblin_lang' && (ev.newValue === 'ru' || ev.newValue === 'en' || ev.newValue === 'zh') && !params.get('lang')) {
           lang = ev.newValue;
+          if (window.LootI18n) window.LootI18n.apply(lang);
         }
       });
 
@@ -259,10 +271,15 @@
 
         const kicker = document.createElement('div');
         kicker.className = 'notif-kicker';
-        const colLabel = (lang === 'ru' ? ev.collectionRu : ev.collectionEn) || ev.collectionEn || ev.category || '';
+        const collectionEn = ev.collectionEn || ev.category || '';
+        const colLabel = lang === 'ru'
+          ? (ev.collectionRu || collectionEn)
+          : (lang === 'zh' && window.LootI18n
+            ? (window.LootI18n.translateDynamic(collectionEn) || window.LootI18n.ui(collectionEn) || collectionEn)
+            : collectionEn);
         const kickerText = document.createElement('span');
         kickerText.textContent = isComplete
-          ? (lang === 'ru' ? `🏆 Коллекция завершена · ${colLabel}` : `🏆 Collection Complete · ${colLabel}`)
+          ? (lang === 'ru' ? `🏆 Коллекция завершена · ${colLabel}` : (lang === 'zh' ? `🏆 图鉴完成 · ${colLabel}` : `🏆 Collection Complete · ${colLabel}`))
           : colLabel;
 
         const countText = document.createElement('span');
@@ -274,9 +291,13 @@
 
         const title = document.createElement('div');
         title.className = 'notif-title';
+        const itemTitle = ev.title || ev.hash || '';
+        const localizedTitle = lang === 'zh' && window.LootI18n
+          ? (window.LootI18n.translateDynamic(itemTitle) || window.LootI18n.ui(itemTitle) || itemTitle)
+          : itemTitle;
         title.textContent = isComplete
-          ? (lang === 'ru' ? `${colLabel} — 100%!` : `${colLabel} — 100%!`)
-          : (ev.title || ev.hash || '');
+          ? `${colLabel} — 100%!`
+          : localizedTitle;
 
         body.append(kicker, title);
 
@@ -330,8 +351,8 @@
           }
           if (ovRes && ovRes.ok) {
             const ov = await ovRes.json();
-            if (!params.get('lang') && (ov?.config?.lang === 'ru' || ov?.config?.lang === 'en')) {
-              lang = ov.config.lang;
+            if (!params.get('lang') && (ov?.config?.lang === 'ru' || ov?.config?.lang === 'en' || ov?.config?.lang === 'zh')) {
+              setLang(ov.config.lang);
             }
           }
         } catch {
@@ -361,11 +382,11 @@
               const msg = JSON.parse(e.data);
               if (msg.type === 'state_snapshot') {
                 if (msg.notificationConfig) applyConfig(msg.notificationConfig);
-                if (!params.get('lang') && (msg.overlayConfig?.lang === 'ru' || msg.overlayConfig?.lang === 'en')) {
-                  lang = msg.overlayConfig.lang;
+                if (!params.get('lang') && (msg.overlayConfig?.lang === 'ru' || msg.overlayConfig?.lang === 'en' || msg.overlayConfig?.lang === 'zh')) {
+                  setLang(msg.overlayConfig.lang);
                 }
-              } else if (msg.type === 'overlay_config' && !params.get('lang') && (msg.config?.lang === 'ru' || msg.config?.lang === 'en')) {
-                lang = msg.config.lang;
+              } else if (msg.type === 'overlay_config' && !params.get('lang') && (msg.config?.lang === 'ru' || msg.config?.lang === 'en' || msg.config?.lang === 'zh')) {
+                setLang(msg.config.lang);
               } else if (msg.type === 'notification_config' && msg.config) {
                 applyConfig(msg.config);
               } else if (msg.type === 'live_notification') {
