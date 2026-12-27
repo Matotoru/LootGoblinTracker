@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const {createHash, randomUUID} = require('crypto');
 const path = require('path');
 const { updateCoordinates } = require('./coordinate_feed');
 const {discoveryCategory} = require('./place_positions');
@@ -16,6 +17,7 @@ const STATE_PATH = path.join(__dirname, 'update_state.json');
 
 const SHOT_BASE = 'https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/';
 const CHECK_COOLDOWN_MS = 12 * 60 * 60 * 1000; // 12 hours
+const FAILED_CHECK_COOLDOWN_MS = 15 * 60 * 1000;
 
 const SOURCES = [
   {
@@ -53,14 +55,25 @@ const SOURCES = [
 ];
 
 function loadUpdateState() {
+  const state = { lastCheckedAt: 0, lastUpdatedAt: 0, lastCheckFailed: false, shas: {}, digests: {}, counts: {} };
   try {
-    if (fs.existsSync(STATE_PATH)) {
-      return JSON.parse(fs.readFileSync(STATE_PATH, 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(STATE_PATH, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return state;
+    for (const key of ['lastCheckedAt', 'lastUpdatedAt']) {
+      if (Number.isFinite(parsed[key]) && parsed[key] >= 0) state[key] = parsed[key];
+    }
+    state.lastCheckFailed = parsed.lastCheckFailed === true;
+    if (parsed.counts && typeof parsed.counts === 'object' && !Array.isArray(parsed.counts)) state.counts = parsed.counts;
+    for (const {id} of SOURCES) {
+      if (typeof parsed.shas?.[id] === 'string') state.shas[id] = parsed.shas[id];
+      if (typeof parsed.digests?.[id] === 'string' && /^[a-f0-9]{64}$/.test(parsed.digests[id])) {
+        state.digests[id] = parsed.digests[id];
+      }
     }
   } catch {
-    // ignore
+    // Missing/truncated state is a cache miss, not a fatal update error.
   }
-  return { lastCheckedAt: 0, lastUpdatedAt: 0, shas: {}, counts: {} };
+  return state;
 }
 
 let inFlightUpdate = null;
@@ -71,18 +84,118 @@ function saveUpdateState(state) {
 
 function atomicWrite(destPath, content) {
   fs.mkdirSync(path.dirname(destPath), { recursive: true });
-  const tmp = `${destPath}.${process.pid}.${Date.now()}.tmp`;
+  const tmp = `${destPath}.${randomUUID()}.tmp`;
+  let owned = false;
   try {
-    fs.writeFileSync(tmp, content, 'utf8');
+    const fd = fs.openSync(tmp,'wx');
+    owned = true;
+    try { fs.writeFileSync(fd,content,'utf8'); }
+    finally { fs.closeSync(fd); }
     fs.renameSync(tmp, destPath);
   } catch (err) {
-    try {
-      fs.unlinkSync(tmp);
-    } catch {
-      // ignore cleanup error
+    if (owned) {
+      try { fs.unlinkSync(tmp); }
+      catch { /* ignore cleanup error */ }
     }
     throw err;
   }
+}
+
+// A syntactically valid error document, empty snapshot or truncated feed must
+// not replace the last known-good source. Validate both update and local reads.
+function parseJsonSource(destPath, text) {
+  const value = JSON.parse(text);
+  if (destPath === LOCS_PATH) {
+    if (!Array.isArray(value) || !value.length || !value.every(l => l &&
+      typeof l.id === 'string' && l.id.trim() && typeof l.kind === 'string' && l.kind.trim() &&
+      typeof l.type === 'string' && l.type.trim() &&
+      Number.isFinite(l.x) && Number.isFinite(l.y)) ||
+      new Set(value.map(l=>l.id.trim().toLowerCase())).size !== value.length) throw Error('Invalid or empty locations feed (including duplicate IDs)');
+    return { value, count: value.length };
+  }
+  if (destPath === PLACES_PATH) {
+    const buckets = Object.values(value?.pts || {});
+    if (value?.format !== 'sg-places/1' || !Array.isArray(value.cats) || !value.cats.length ||
+      !Array.isArray(value.groups) || !value.groups.length || !buckets.length ||
+      !buckets.every(b => Array.isArray(b?.p) && b.p.length && b.p.length % 3 === 0 && b.p.every(Number.isFinite))) {
+      throw Error('Invalid or empty places feed');
+    }
+    return { value, count: buckets.reduce((n, b) => n + b.p.length / 3, 0) };
+  }
+  return { value, count: 0 };
+}
+
+function readSource(destPath, text) {
+  if (destPath.endsWith('.json')) return parseJsonSource(destPath, text);
+  const isCollectibles = path.basename(destPath) === 'collectibles.tsv';
+  const lines = text.split(/\r?\n/);
+  const headers = lines.shift().replace(/^\uFEFF/, '').split('\t').map(s=>s.trim());
+  const required = isCollectibles ? ['key_hash','name','category'] : ['hash','name','confidence'];
+  const hashCol = headers.indexOf(required[0]);
+  const categoryCol = isCollectibles ? headers.indexOf('category') : -1;
+  const rows = lines.filter(line=>line.trim()).map(line=>line.split('\t'));
+  if (!required.every(h=>headers.includes(h)) || new Set(headers).size !== headers.length || !rows.length ||
+      rows.some(row=>row.length !== headers.length || !/^(?:0x)?(?:[0-9a-f]{8}|[0-9a-f]{16})$/i.test(row[hashCol]?.trim()) ||
+        (categoryCol >= 0 && !row[categoryCol].trim()))) throw Error('Invalid or empty hash feed');
+  // Empty names/confidence can be legitimate unresolved entries.
+  return {count:rows.length};
+}
+
+function validateSourceUpdate(destPath, text) {
+  const next = readSource(destPath, text);
+  let previous;
+  try { previous = readSource(destPath, fs.readFileSync(destPath, 'utf8')); } catch {}
+  // Large unexplained reductions are treated as an incomplete upstream snapshot.
+  if (previous && next.count < previous.count * 0.5) throw Error('Incomplete map feed (less than half of previous entries)');
+}
+
+function digest(text) {
+  return createHash('sha256').update(text).digest('hex');
+}
+
+function readExisting(file) {
+  try { return fs.readFileSync(file); }
+  catch (err) { if (err.code === 'ENOENT') return null; throw err; }
+}
+
+function sameBytes(a,b) { return a === null || b === null ? a === b : a.equals(b); }
+
+// A coupled location/places refresh and its derivatives have one in-process
+// commit boundary. This protects ordinary caught write failures, not power loss.
+function commitFileGroup(entries) {
+  const planned = entries.map(([file, text])=>({file, previous:readExisting(file), next:Buffer.from(text)}))
+    .filter(x=>!sameBytes(x.previous,x.next));
+  const applied = [];
+  try {
+    for (const x of planned) {
+      if (!sameBytes(readExisting(x.file),x.previous)) throw Error('Map cache changed concurrently: '+path.basename(x.file));
+      atomicWrite(x.file,x.next);
+      applied.push(x);
+    }
+  } catch (err) {
+    const failures = [];
+    for (const x of applied.reverse()) {
+      try {
+        if (!sameBytes(readExisting(x.file),x.next)) throw Error('File changed after update');
+        if (x.previous === null) fs.unlinkSync(x.file);
+        else atomicWrite(x.file,x.previous);
+      } catch (rollbackErr) {
+        let recovery = '';
+        if (x.previous !== null) {
+          const backup = x.file+'.recovery-'+randomUUID()+'.bak';
+          try { fs.writeFileSync(backup,x.previous,{flag:'wx'}); recovery='; original saved as '+backup; } catch {}
+        }
+        failures.push(path.basename(x.file)+': '+rollbackErr.message+recovery);
+      }
+    }
+    if (failures.length) {
+      const failure=Error('Map refresh rollback incomplete: '+err.message+'; '+failures.join('; '));
+      failure.rollbackIncomplete=true;
+      throw failure;
+    }
+    throw err;
+  }
+  return planned.length > 0;
 }
 
 function toWorld(x, y) {
@@ -229,11 +342,8 @@ const PLACES_ONLY_KINDS = new Set([
 ]);
 
 function loadPlacesDataSafe() {
-  try {
-    return JSON.parse(fs.readFileSync(PLACES_PATH, 'utf8'));
-  } catch {
-    return {};
-  }
+  // A missing source also cannot authorize erasing places-derived categories.
+  return parseJsonSource(PLACES_PATH, fs.readFileSync(PLACES_PATH, 'utf8')).value;
 }
 
 function loadPlacesPoints(p) {
@@ -348,16 +458,7 @@ function placesHasCard(p, setName, cardNameLower) {
   return false;
 }
 
-function placesCounts() {
-  try {
-    const p = loadPlacesDataSafe();
-    const out = {};
-    for (const [cid, b] of Object.entries(p.pts || {})) out[cid] = Math.floor(((b && b.p) || []).length / 3);
-    return out;
-  } catch {
-    return {};
-  }
-}
+
 
 // true -> use locations.json for this category (and hide the places.json bucket)
 function pickLocations(spec, nLocs, nPlaces) {
@@ -370,10 +471,7 @@ function pickLocations(spec, nLocs, nPlaces) {
   return nLocs > nPlaces;
 }
 
-function rebuildDerivedFromLocations(locationsPath = LOCS_PATH) {
-  if (!fs.existsSync(locationsPath)) return null;
-  const locs = JSON.parse(fs.readFileSync(locationsPath, 'utf8'));
-  const placesData = loadPlacesDataSafe();
+function buildDerived(locs, placesData) {
   const placesPts = loadPlacesPoints(placesData);
   const bankPts = [...(placesPts.banks || []), ...(placesPts['big-banks'] || [])];
   const golfPts = [...(placesPts.golf || []), ...(placesPts.minigolf || [])];
@@ -559,7 +657,7 @@ function rebuildDerivedFromLocations(locationsPath = LOCS_PATH) {
     bars: 60,
     kenton: 40,
   };
-  const pc = placesCounts();
+  const pc = Object.fromEntries(Object.entries(placesPts).map(([cid,pts])=>[cid,pts.length]));
   for (const [subcat, spec] of Object.entries(SHARED_CATEGORIES)) {
     const bucket = sharedBuckets[subcat] || [];
     const nPlaces = pc[subcat] || 0;
@@ -611,17 +709,30 @@ function rebuildDerivedFromLocations(locationsPath = LOCS_PATH) {
     // optional
   }
 
-  atomicWrite(WEAPONS_OUT, JSON.stringify(weapons, null, 2));
-  atomicWrite(EXTRAS_OUT, JSON.stringify(withVerifiedContainers(extras).map(discoveryCategory)));
-  atomicWrite(path.join(WEAPONS_DIR, 'source_choices.json'), JSON.stringify(choices, null, 2));
   return {
-    choices,
-    totalLocations: locs.length,
-    uniqueWeapons: weapons.filter((w) => w.isUnique).length,
-    weaponPickups: weapons.filter((w) => !w.isUnique).length,
-    standoutVehicles: extras.filter((e) => e.subcat === 'standouts').length,
-    extraPois: extras.length,
+    files:[
+      [WEAPONS_OUT, JSON.stringify(weapons, null, 2)],
+      [EXTRAS_OUT, JSON.stringify(withVerifiedContainers(extras).map(discoveryCategory))],
+      [path.join(WEAPONS_DIR, 'source_choices.json'), JSON.stringify(choices, null, 2)],
+    ],
+    counts:{
+      choices,
+      totalLocations: locs.length,
+      uniqueWeapons: weapons.filter((w) => w.isUnique).length,
+      weaponPickups: weapons.filter((w) => !w.isUnique).length,
+      standoutVehicles: extras.filter((e) => e.subcat === 'standouts').length,
+      extraPois: extras.length,
+    },
   };
+}
+
+function rebuildDerivedFromLocations(locationsPath = LOCS_PATH) {
+  if (!fs.existsSync(locationsPath)) return null;
+  const locs=parseJsonSource(LOCS_PATH,fs.readFileSync(locationsPath,'utf8')).value;
+  const placesData=loadPlacesDataSafe();
+  const result=buildDerived(locs,placesData);
+  commitFileGroup(result.files);
+  return result.counts;
 }
 
 async function fetchLatestCommitSha(repo, repoPath) {
@@ -632,56 +743,66 @@ async function fetchLatestCommitSha(repo, repoPath) {
   });
   if (!res.ok) return null;
   const arr = await res.json();
-  return Array.isArray(arr) && arr[0] && arr[0].sha ? arr[0].sha : null;
+  return Array.isArray(arr) && typeof arr[0]?.sha === 'string' && arr[0].sha ? arr[0].sha : null;
 }
 
 async function _runCheckAndUpdateMapData({ force = false } = {}) {
   const state = loadUpdateState();
   const now = Date.now();
-  if (!force && state.lastCheckedAt && now - state.lastCheckedAt < CHECK_COOLDOWN_MS) {
-    return { ok: true, skipped: true, updated: false, state, output: 'Checked recently (12h cooldown).' };
+  const age = now - state.lastCheckedAt;
+  const cooldown = state.lastCheckFailed ? FAILED_CHECK_COOLDOWN_MS : CHECK_COOLDOWN_MS;
+  if (!force && state.lastCheckedAt && age >= 0 && age < cooldown) {
+    return { ok:true, skipped:true, updated:false, state, output:state.lastCheckFailed ?
+      'Checked recently (15min retry cooldown).' : 'Checked recently (12h cooldown).' };
   }
 
   const logs = [];
   let updatedAny = false;
-  let needRebuild = false;
+  let failed = false;
+  const mapUpdates = new Map();
+  function noteSource(src,latestSha,text,changed) {
+    if (latestSha) state.shas[src.id]=latestSha;
+    else delete state.shas[src.id];
+    state.digests[src.id]=digest(text);
+    logs.push((changed?'[UPDATED] ':'[OK] ')+src.repo+'/'+src.repoPath+(changed?' (updated cache)':' (unchanged cache)'));
+  }
 
   for (const src of SOURCES) {
     try {
       const latestSha = await fetchLatestCommitSha(src.repo, src.repoPath);
-      const prevSha = state.shas[src.id] || '';
-      const exists = fs.existsSync(src.destPath);
-
-      if (!force && exists && latestSha && latestSha === prevSha) {
-        logs.push(`[OK] ${src.repo}/${src.repoPath} is up to date (${latestSha.slice(0, 7)})`);
-        continue;
-      }
-
-      if (latestSha && latestSha === prevSha && exists) {
-        logs.push(`[OK] ${src.repo}/${src.repoPath} already latest (${latestSha.slice(0, 7)})`);
+      let current = null, currentValid = false;
+      try {
+        current = fs.readFileSync(src.destPath,'utf8');
+        readSource(src.destPath,current);
+        currentValid = true;
+      } catch {}
+      // Revision metadata alone cannot prove the bytes on disk still match.
+      // Legacy state without a digest refetches once. Explicit refresh can repair
+      // even a structurally valid but locally changed cache.
+      if (!force && latestSha && latestSha === state.shas[src.id] &&
+          currentValid && digest(current) === state.digests[src.id]) {
+        logs.push('[OK] '+src.repo+'/'+src.repoPath+' is up to date ('+latestSha.slice(0,7)+')');
         continue;
       }
 
       const resp = await fetch(src.rawUrl, {
-        headers: { 'User-Agent': 'LootGoblinMod-Updater' },
-        signal: AbortSignal.timeout(25000),
+        headers:{'User-Agent':'LootGoblinMod-Updater'},
+        signal:AbortSignal.timeout(25000),
       });
-      if (!resp.ok) {
-        logs.push(`[WARN] Failed to fetch ${src.repoPath}: HTTP ${resp.status}`);
-        continue;
+      if (!resp.ok) throw Error('HTTP '+resp.status);
+      const text=await resp.text();
+      validateSourceUpdate(src.destPath,text);
+      const changed = text !== current;
+      if (src.rebuildDerived) {
+        mapUpdates.set(src.destPath,{src,latestSha,text,changed});
+      } else {
+        if (changed) atomicWrite(src.destPath,text);
+        updatedAny ||= changed;
+        noteSource(src,latestSha,text,changed);
       }
-      const text = await resp.text();
-      if (src.destPath.endsWith('.json')) {
-        // Validate JSON before touching disk
-        JSON.parse(text);
-      }
-      atomicWrite(src.destPath, text);
-      if (latestSha) state.shas[src.id] = latestSha;
-      updatedAny = true;
-      if (src.rebuildDerived) needRebuild = true;
-      logs.push(`[UPDATED] ${src.repo}/${src.repoPath} (${(text.length / 1024).toFixed(0)} KB${latestSha ? ', ' + latestSha.slice(0, 7) : ''})`);
     } catch (err) {
-      logs.push(`[WARN] ${src.repo}/${src.repoPath}: ${err.message}`);
+      failed=true;
+      logs.push('[WARN] '+src.repo+'/'+src.repoPath+': '+err.message);
     }
   }
 
@@ -690,33 +811,49 @@ async function _runCheckAndUpdateMapData({ force = false } = {}) {
     updatedAny ||= changed;
     logs.push(changed ? '[UPDATED] GTAVIMap coordinates' : '[OK] GTAVIMap coordinates unchanged');
   } catch (err) {
+    failed=true;
     logs.push('[WARN] Keeping previous GTAVIMap coordinates: '+err.message);
   }
 
-  if (needRebuild || (force && fs.existsSync(LOCS_PATH))) {
-    const counts = rebuildDerivedFromLocations(LOCS_PATH);
-    if (counts) {
-      state.counts = counts;
-      logs.push(
-        `[REBUILT] uniqueWeapons=${counts.uniqueWeapons}, weaponPickups=${counts.weaponPickups}, standoutVehicles=${counts.standoutVehicles}, extraPois=${counts.extraPois}`
-      );
-      const fromLocs = Object.entries(counts.choices || {}).filter(([, c]) => c.source === 'fbritoferreira');
-      logs.push(`[SOURCES] ${fromLocs.length} categories taken from fbritoferreira/gta6: ` +
-        fromLocs.map(([k, c]) => `${k} ${c.locations} (save-garage ${c.places})`).join(', '));
+  if ([...mapUpdates.values()].some(x=>x.changed) || (force && fs.existsSync(LOCS_PATH))) {
+    try {
+      const sourceText = file=>mapUpdates.get(file)?.text ?? fs.readFileSync(file,'utf8');
+      const locs=parseJsonSource(LOCS_PATH,sourceText(LOCS_PATH)).value;
+      const placesData=parseJsonSource(PLACES_PATH,sourceText(PLACES_PATH)).value;
+      const result=buildDerived(locs,placesData);
+      const group = [...mapUpdates.values()].map(x=>[x.src.destPath,x.text]).concat(result.files);
+      // Always commit even when an independent source has already changed.
+      const changed=commitFileGroup(group);
+      updatedAny ||= changed;
+      state.counts=result.counts;
+      for (const {src,latestSha,text,changed} of mapUpdates.values()) noteSource(src,latestSha,text,changed);
+      logs.push('[REBUILT] uniqueWeapons='+result.counts.uniqueWeapons+', weaponPickups='+result.counts.weaponPickups+
+        ', standoutVehicles='+result.counts.standoutVehicles+', extraPois='+result.counts.extraPois);
+      const fromLocs = Object.entries(result.counts.choices || {}).filter(([,c])=>c.source==='fbritoferreira');
+      logs.push('[SOURCES] '+fromLocs.length+' categories taken from fbritoferreira/gta6: '+
+        fromLocs.map(([k,c])=>k+' '+c.locations+' (save-garage '+c.places+')').join(', '));
+    } catch (err) {
+      failed=true;
+      if (err.rollbackIncomplete) throw err; // no successful result for a mixed cache
+      logs.push('[WARN] Keeping previous location/places snapshot: '+err.message);
     }
+  } else {
+    // All fetched map sources were unchanged; persist their verified digest.
+    for (const {src,latestSha,text} of mapUpdates.values()) noteSource(src,latestSha,text,false);
   }
 
-  state.lastCheckedAt = now;
-  if (updatedAny) state.lastUpdatedAt = now;
-  saveUpdateState(state);
+  state.lastCheckedAt=now;
+  state.lastCheckFailed=failed;
+  if (updatedAny) state.lastUpdatedAt=now;
+  try { saveUpdateState(state); }
+  catch (err) {
+    // Committed map/TSV bytes are still valid. Notify the caller to refresh its
+    // in-memory catalog; stale metadata will cause a safe retry on next startup.
+    state.lastCheckFailed=true;
+    logs.push('[WARN] Could not store map update metadata: '+err.message);
+  }
 
-  return {
-    ok: true,
-    skipped: false,
-    updated: updatedAny,
-    state,
-    output: logs.join('\n'),
-  };
+  return {ok:true, skipped:false, updated:updatedAny, state, output:logs.join('\n')};
 }
 
 function checkAndUpdateMapData(opts = {}) {

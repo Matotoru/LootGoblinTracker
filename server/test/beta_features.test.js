@@ -81,13 +81,13 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
-    assert.equal(health.version, '1.7.0');
+    assert.equal(health.version, '1.7.1-beta.1');
     assert.ok(health.pluginSync && typeof health.pluginSync.status === 'string');
 
     const updRes = await fetch(`${baseUrl}/api/app/update-check?force=1`);
     assert.equal(updRes.status, 200);
     const upd = await updRes.json();
-    assert.equal(upd.currentVersion, '1.7.0');
+    assert.equal(upd.currentVersion, '1.7.1-beta.1');
     assert.equal(typeof upd.updateAvailable, 'boolean');
     assert.equal(upd.betaChannel, false);
     assert.equal(typeof upd.canSelfUpdate, 'boolean');
@@ -104,7 +104,7 @@ test('Beta features: update-check API and UDP gang_slot / checklist / region upd
     assert.equal(selfUpdStatusRes.status, 200);
     const selfUpdStatus = await selfUpdStatusRes.json();
     assert.equal(selfUpdStatus.state, 'idle');
-    assert.equal(selfUpdStatus.currentVersion, '1.7.0');
+    assert.equal(selfUpdStatus.currentVersion, '1.7.1-beta.1');
 
     // 1c. GET /api/vodka/list-dirs returns pure-Node drives & directories without hanging
     const repoRoot = path.resolve(__dirname, '..', '..');
@@ -271,14 +271,14 @@ test('Beta features: Python save_parser_bridge returns exploredRegions, gangDeta
     'from pathlib import Path',
     'sys.path.insert(0, str(Path(sys.argv[1]).parent))',
     'import save_parser_bridge as spb',
-    'sample = json.dumps({"CodeSaveBlocks": [{"Name": "e4fcc5fa", "Data": {"bc515b02": {"keys": ["0x00f01fa2"], "stateFlags": [1], "foundCounts": [1]}}}]}).encode("utf-8")',
-    'items, cl, gd, reg, ext = spb.extract_from_jsav_bytes(sample)',
-    'print(json.dumps({"items": len(items), "hasChecklist": cl is None or isinstance(cl, dict), "hasGangDetails": isinstance(gd, dict), "exploredRegions": reg, "hasExtended": isinstance(ext, dict)}))',
+    'sample = json.dumps({"CodeSaveBlocks": [{"Name": "e4fcc5fa", "Data": {"a474d047": {"keys": ["0x00f01fa2"], "stateFlags": [5], "foundCounts": [1], "turnedInCounts": [0]}}}]}).encode("utf-8")',
+    'items, cl, gd, reg, ext = spb.extract_validated_save(sample)',
+    'print(json.dumps({"items": [item["hash"] for item in items], "hasChecklist": cl is None or isinstance(cl, dict), "hasGangDetails": isinstance(gd, dict), "exploredRegions": reg, "hasExtended": isinstance(ext, dict)}))',
   ].join('\n');
 
   const out = execFileSync('python', ['-c', pyCode, bridgePath], { encoding: 'utf8' });
   const parsed = JSON.parse(out.trim());
-  assert.ok(parsed.items >= 1);
+  assert.deepEqual(parsed.items,['00f01fa2']);
   assert.equal(parsed.hasChecklist, true);
   assert.equal(parsed.hasGangDetails, true);
   assert.equal(typeof parsed.exploredRegions.visitedCount, 'number');
@@ -328,16 +328,19 @@ test('Beta features: self_updater helpers validate URLs, SHA256SUMS, sha256File 
   assert.ok(ps.includes('LootGoblinTracker.exe'));
   assert.ok(ps.includes('server\\manual-progress.json'));
   assert.ok(ps.indexOf('$source.before-update') >= 0 && ps.indexOf('$source.before-update') < ps.indexOf('foreach ($f in $files)'));
-  assert.match(ps,/Copy-Item -LiteralPath \$f\.FullName .* -ErrorAction Stop/);
-  assert.match(ps,/ERROR copying [^\n]+\n\s*throw/);
+  assert.match(ps,/\[IO\.File\]::Copy\(\$dest,\$backup,\$false\)/);
+  assert.match(ps,/\[IO\.File\]::Replace\(\$tmp,\$dest,\[NullString\]::Value\)/);
+  assert.match(ps,/ERROR applying update:/);
+  assert.match(ps,/Update rolled back successfully/);
 });
 
 test('save connection rejects foreign origins before starting the reader', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'save-origin-test-'));
   const server = createServer({
     host: '127.0.0.1', httpPort: 0, wsPort: 0, udpPort: 0, commandUdpPort: 0,
-    enableAutoPluginSync: false, pythonExe: path.join(__dirname, 'missing-reader.exe'),
+    configPath: path.join(root, 'config.json'), calibrationPath: path.join(root, 'calibration.json'),
+    saveDirs: [], enableAutoPluginSync: false, pythonExe: path.join(__dirname, 'missing-reader.exe'),
   });
-  server.saveWatcher.saveDirs = [];
   try {
     const info = await server.start();
     const baseUrl = 'http://127.0.0.1:' + info.httpPort;
@@ -350,15 +353,14 @@ test('save connection rejects foreign origins before starting the reader', async
     });
     assert.equal(local.status, 502, 'only a local request can reach the missing reader');
   } finally {
-    await server.stop();
+    await server.stop(); fs.rmSync(root, {recursive:true, force:true});
   }
 });
 
 test('save directory replacement, clearing and explicit update channel', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tracking-paths-'));
   const server = createServer({ host: '127.0.0.1', httpPort: 0, wsPort: 0, udpPort: 0,
-    commandUdpPort: 0, enableAutoPluginSync: false, configPath: path.join(root, 'config.json') });
-  server.saveWatcher.saveDirs = [];
+    commandUdpPort: 0, saveDirs: [], enableAutoPluginSync: false, configPath: path.join(root, 'config.json') });
   t.after(async () => { await server.stop(); fs.rmSync(root, {recursive:true, force:true}); });
   const origin = 'http://127.0.0.1:' + (await server.start()).httpPort;
   const configure = async patch => {
@@ -449,7 +451,7 @@ test('Changelog & reinstall warnings: parseReleaseMetadataFromNotes + /api/app/w
   assert.equal(freshRes.status, 200);
   const freshJson = await freshRes.json();
   assert.equal(freshJson.ok, true);
-  assert.equal(freshJson.currentVersion, '1.7.0');
+  assert.equal(freshJson.currentVersion, '1.7.1-beta.1');
   assert.equal(freshJson.shouldAutoOpen, false);
   assert.ok(Array.isArray(freshJson.releases) && freshJson.releases.length >= 6);
 
@@ -478,32 +480,32 @@ test('Changelog & reinstall warnings: parseReleaseMetadataFromNotes + /api/app/w
   assert.equal(upgJson.shouldAutoOpen, true);
   assert.equal(upgJson.updatedFrom, '1.5.1');
   assert.equal(upgJson.reinstall.requiresPluginReinstall, true);
-  assert.ok(upgJson.currentRelease && upgJson.currentRelease.version === '1.7.0');
+  assert.ok(upgJson.currentRelease && upgJson.currentRelease.version === '1.7.1-beta.1');
 
   const ackRes = await fetch(`${upgOrigin}/api/app/whats-new/ack`, {
     method: 'POST',
     headers: { origin: upgOrigin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ version: '1.7.0' }),
+    body: JSON.stringify({ version: '1.7.1-beta.1' }),
   });
   assert.equal(ackRes.status, 200);
   const ackJson = await ackRes.json();
   assert.equal(ackJson.ok, true);
-  assert.equal(ackJson.lastSeenVersion, '1.7.0');
+  assert.equal(ackJson.lastSeenVersion, '1.7.1-beta.1');
 
   const afterAckJson = await (await fetch(`${upgOrigin}/api/app/whats-new`)).json();
   assert.equal(afterAckJson.shouldAutoOpen, false);
   const savedCfg = JSON.parse(fs.readFileSync(upgConfigPath, 'utf8'));
-  assert.equal(savedCfg.lastSeenVersion, '1.7.0');
+  assert.equal(savedCfg.lastSeenVersion, '1.7.1-beta.1');
 
   const obRes = await fetch(`${upgOrigin}/api/vodka/config`, {
     method: 'POST',
     headers: { origin: upgOrigin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ onboardingSeen: true, guideVersion: '1.7.0' }),
+    body: JSON.stringify({ onboardingSeen: true, guideVersion: '1.7.1-beta.1' }),
   });
   assert.equal(obRes.status, 200);
   const obCfg = await (await fetch(`${upgOrigin}/api/vodka/config`)).json();
   assert.equal(obCfg.config.onboardingSeen, true);
-  assert.equal(obCfg.config.guideVersion, '1.7.0');
+  assert.equal(obCfg.config.guideVersion, '1.7.1-beta.1');
 });
 
 test('Perf & UX optimizations: VodkaSaveWatcher skip + PersistentParserBridge shutdown + 100only/lowGpuMode + /pins cache', async (t) => {
@@ -597,25 +599,36 @@ test('exitOnWindowClose cancels on reload and triggers exit when no local client
   });
   const origin = `http://127.0.0.1:${(await srv.start()).httpPort}`;
 
-  // Simulate reload: window-closed beacon followed immediately by GET /
-  const beacon1 = await fetch(`${origin}/api/app/window-closed`, {
-    method: 'POST',
-    headers: { origin, 'Content-Type': 'application/json' },
-    body: '{}',
-  });
-  assert.equal(beacon1.status, 204);
-  await new Promise((r) => setTimeout(r, 30));
-  await fetch(`${origin}/`, { headers: { origin } });
-  await new Promise((r) => setTimeout(r, 180));
-  assert.equal(exitCalled, false, 'GET / reload must cancel pending exit');
+  // Preserve the actual HTTP ordering, but freeze the grace timer between
+  // requests. A heavily loaded aggregate run can deschedule this process for
+  // more than 120ms before it has even submitted the reload GET.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const beacon1 = await fetch(`${origin}/api/app/window-closed`, {
+      method: 'POST',
+      headers: { origin, 'Content-Type': 'application/json', Connection: 'close' },
+      body: '{}',
+    });
+    assert.equal(beacon1.status, 204);
+    t.mock.timers.tick(30);
+    assert.equal(exitCalled, false, 'Grace is not over at reload');
+    const page = await fetch(`${origin}/`, { headers: { origin, Connection: 'close' } });
+    assert.equal(page.status, 200);
+    await page.arrayBuffer();
+    t.mock.timers.tick(180);
+    assert.equal(exitCalled, false, 'GET / reload must cancel pending exit');
 
-  // Simulate closing window with no reconnect
-  const beacon2 = await fetch(`${origin}/api/app/window-closed`, {
-    method: 'POST',
-    headers: { origin, 'Content-Type': 'application/json' },
-    body: '{}',
-  });
-  assert.equal(beacon2.status, 204);
-  await new Promise((r) => setTimeout(r, 220));
-  assert.equal(exitCalled, true, 'No reconnect after window-closed must trigger app exit');
+    const beacon2 = await fetch(`${origin}/api/app/window-closed`, {
+      method: 'POST',
+      headers: { origin, 'Content-Type': 'application/json', Connection: 'close' },
+      body: '{}',
+    });
+    assert.equal(beacon2.status, 204);
+    t.mock.timers.tick(119);
+    assert.equal(exitCalled, false, 'No premature exit inside grace');
+    t.mock.timers.tick(1);
+    assert.equal(exitCalled, true, 'No reconnect at grace expiry must trigger app exit');
+  } finally {
+    t.mock.timers.reset();
+  }
 });

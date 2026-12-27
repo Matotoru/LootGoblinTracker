@@ -35,10 +35,29 @@ function loadConfig(configPath = DEFAULT_CONFIG_PATH) {
   return { ...DEFAULT_CONFIG };
 }
 
+// Install receipts are private to the manager, never supplied by a dashboard JSON request.
+const receiptPatch = Symbol('owned runtime files');
+const NATIVE_TABLE_NAME = '1794606036.json';
+const sharedFileNames = new Set(['scripthookvi.dll','lootgoblinscripthookvi.asi','xinput1_4.dll','shvi_crash.exe']);
+function receiptKey(file) {
+  const full = path.resolve(file);
+  return crypto.createHash('sha256').update(process.platform === 'win32' ? full.toLowerCase() : full).digest('hex');
+}
+function fileIdentity(file) {
+  const st = fs.lstatSync(file, {bigint:true,throwIfNoEntry:false});
+  if (!st?.isFile() || st.nlink !== 1n || !st.ino || !st.birthtimeNs) return '';
+  return [st.dev,st.ino,st.birthtimeNs].join(':');
+}
+function ownedRuntimeFiles(configPath) {
+  const receipts = loadConfig(configPath).ownedRuntimeFiles;
+  return receipts && typeof receipts === 'object' && !Array.isArray(receipts) ? {...receipts} : {};
+}
+
 function saveConfig(patch, configPath = DEFAULT_CONFIG_PATH) {
   const current = loadConfig(configPath);
   const next = {
     ...current,
+    ...(patch[receiptPatch] ? {ownedRuntimeFiles:patch[receiptPatch]} : {}),
     ...(VALID_RUNTIMES.has(patch.runtimeMode) ? { runtimeMode: patch.runtimeMode } : {}),
     ...(typeof patch.vodkaDir === 'string' ? { vodkaDir: patch.vodkaDir.trim() } : {}),
     ...(typeof patch.gameDir === 'string' ? { gameDir: patch.gameDir.trim() } : {}),
@@ -117,6 +136,46 @@ function isVictoryModsLayout(baseDir) {
   return !isFile(path.join(baseDir, 'xinput1_4.dll')) && !isFile(path.join(baseDir, 'vise_core.dll'));
 }
 
+// Native LMB and the older hosted LARPCity runner can both be named larp.exe.
+const LMB_NATIVE_NOTICE = 'LMB Native Setup detected. Live tracking with the bundled ScriptHook VI is unverified for the converted game. No files changed. The map and manual tracking remain available.';
+// LMB Native Setup's immutable identification also uses a .nvi* PE section.
+// Inspect only the bounded header, never load or invoke the executable.
+function hasNativeLmbPeSection(exe) {
+  let fd;
+  try {
+    if (!isFile(exe)) return false;
+    fd = fs.openSync(exe,'r');
+    const page = Buffer.alloc(64 * 1024);
+    const bytes = fs.readSync(fd,page,0,page.length,0);
+    if (bytes < 64 || page[0] !== 0x4d || page[1] !== 0x5a) return false;
+    const pe = page.readUInt32LE(0x3c);
+    if (pe < 64 || pe+24 > bytes || page.readUInt32LE(pe) !== 0x4550) return false;
+    const count = page.readUInt16LE(pe+6);
+    const sections = pe+24+page.readUInt16LE(pe+20);
+    if (!count || sections+count*40 > bytes) return false;
+    for (let i=0;i<count;i++) if (page.toString('ascii',sections+i*40,sections+i*40+4) === '.nvi') return true;
+    return false;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+function nativeLmbRoot(selected) {
+  if (!selected) return '';
+  const dirs = [selected];
+  if (path.basename(selected).toLowerCase() === 'bin') dirs.push(path.dirname(selected));
+  for (const dir of dirs) {
+    const exe = path.join(dir,'larp.exe');
+    if (isFile(path.join(dir,'larp-manifest.json')) || isFile(path.join(dir,'native-vi-manifest.json')) ||
+        isFile(path.join(dir,'Native-VI.exe')) || hasNativeLmbPeSection(exe) ||
+        (isFile(exe) && isFile(path.join(dir,'larp_hal.dll')) &&
+         ['larp_runtime.dll','larp_runtime_znver5.dll'].some(name=>isFile(path.join(dir,name))))) return dir;
+  }
+  return '';
+}
+
 function hasLarpRuntime(root) {
   if (!root) return false;
   const bin = resolveLarpBinDir(root);
@@ -186,6 +245,8 @@ function scanModule(file, marker) {
 
 function pluginLayout(runtime, dir, repoRoot) {
   if (!dir) return {};
+  const nativeRoot = nativeLmbRoot(dir);
+  if (nativeRoot) return {base:nativeRoot, nativeLmb:true};
   const victoryMods = runtime === 'victory' && isVictoryModsLayout(dir);
   const runner = runtime === 'larpcity' || (runtime === 'victory' && !victoryMods);
   const base = runtime === 'larpcity'
@@ -254,17 +315,18 @@ function isLootGoblinCompatFlag(filePath) {
   }
 }
 
-function hasThirdPartyShviPlugins(layout) {
+function hasThirdPartyShviPlugins(layout, {protectInactive=false} = {}) {
   if (!layout || !layout.shvi) return false;
   const pluginsDir = path.join(layout.shvi, 'plugins');
   try {
     if (!fs.existsSync(pluginsDir)) return false;
     return fs.readdirSync(pluginsDir).some((name) => {
       const lower = name.toLowerCase();
-      return lower.endsWith('.asi') && lower !== 'auto_tracker.asi';
+      if (lower === 'auto_tracker.asi' || lower === 'auto_tracker.asi.disabled') return false;
+      return lower.endsWith('.asi') || (protectInactive && lower.endsWith('.asi.disabled'));
     });
   } catch {
-    return false;
+    return protectInactive; // An unreadable plugin directory is not evidence that the loader is unused.
   }
 }
 
@@ -317,6 +379,7 @@ function ensureShviCompatFlags(layout, { dryRun = false, logs = [] } = {}) {
 
 function setPluginPaused(configPath, paused) {
   const {detected:d} = detectVodkaEnvironment(configPath);
+  if (d.nativeLmb) throw new Error(LMB_NATIVE_NOTICE);
   validateSetupPaths({runtimeMode:d.runtimeMode,vodkaDir:d.vodkaDir});
   const active = d.installedAsiPath;
   const off = active+'.disabled';
@@ -336,14 +399,88 @@ function preserveFile(file, dryRun = false, logs = []) {
     const backup = file+'.lootgoblin'+(i ? '.'+i : '')+'.bak';
     const existing = fs.lstatSync(backup,{throwIfNoEntry:false});
     if (existing) {
-      if (existing.isFile() && !filesDiffer(file,backup)) return;
+      if (existing.isFile() && existing.nlink === 1 && !filesDiffer(file,backup)) return backup;
       continue;
     }
     if (!dryRun) fs.copyFileSync(file,backup,fs.constants.COPYFILE_EXCL);
     logs.push('[BACKUP] '+backup);
-    return;
+    return backup;
   }
   throw new Error('Backup limit reached for '+file);
+}
+
+function nativeTableReceiptMatches(receipt, file) {
+  return receipt?.kind === 'native-table' && Boolean(receipt.identity && receipt.hash &&
+    receipt.identity === fileIdentity(file) && receipt.hash === fileSha256(file));
+}
+
+// Copy adjacent to the destination and atomically replace it only while our
+// observed original still matches. Never remove the original first.
+function replaceNativeTable(src, dst, expectedIdentity, expectedHash, sourceHash) {
+  const tmp = dst + '.lootgoblin.' + crypto.randomUUID() + '.tmp';
+  let staged = false;
+  try {
+    fs.copyFileSync(src,tmp,fs.constants.COPYFILE_EXCL);
+    staged = true;
+    if (fileSha256(tmp) !== sourceHash || fileIdentity(dst) !== expectedIdentity ||
+        fileSha256(dst) !== expectedHash) {
+      throw new Error('Native table changed while preparing replacement: '+dst);
+    }
+    fs.renameSync(tmp,dst);
+  } finally {
+    if (staged) {
+      try { fs.unlinkSync(tmp); } catch { /* renamed or no longer accessible */ }
+    }
+  }
+}
+
+function deployNativeTable(src, dst, {configPath, layout, dryRun = false, logs = []}) {
+  if (!src || !fileSha256(src)) throw new Error('Missing native table source: '+src);
+  if (!filesDiffer(src,dst)) return false;
+  const exists = Boolean(fs.lstatSync(dst,{throwIfNoEntry:false}));
+  if (exists && hasThirdPartyShviPlugins(layout,{protectInactive:true})) {
+    logs.push('[KEEP] Existing native table used by other ScriptHook plugins: '+dst);
+    return false;
+  }
+  const key = receiptKey(dst);
+  const receipts = ownedRuntimeFiles(configPath);
+  const previous = receipts[key];
+  let original = {backup:'',backupHash:''};
+  if (exists) {
+    const identity = fileIdentity(dst);
+    const hash = fileSha256(dst);
+    const backup = preserveFile(dst,dryRun,logs);
+    if (!identity || !hash || !backup) throw new Error('Cannot safely back up native table: '+dst);
+    if (dryRun) {
+      logs.push('[DRY-RUN] Replace native table: '+dst);
+      return false;
+    }
+    if (!fileIdentity(backup) || fileSha256(backup) !== hash) {
+      throw new Error('Could not verify native table backup: '+backup);
+    }
+    original = nativeTableReceiptMatches(previous,dst)
+      ? {backup:previous.backup,backupHash:previous.backupHash}
+      : {backup:path.basename(backup),backupHash:hash};
+    replaceNativeTable(src,dst,identity,hash,fileSha256(src));
+  } else {
+    if (dryRun) {
+      logs.push('[DRY-RUN] Install native table: '+dst);
+      return false;
+    }
+    fs.mkdirSync(path.dirname(dst),{recursive:true});
+    fs.copyFileSync(src,dst,fs.constants.COPYFILE_EXCL);
+  }
+  try {
+    const identity = fileIdentity(dst);
+    const hash = fileSha256(dst);
+    if (!identity || !hash) throw new Error('Missing native table identity');
+    receipts[key] = {kind:'native-table',identity,hash,...original};
+    saveConfig({[receiptPatch]:receipts},configPath);
+  } catch {
+    logs.push('[WARN] Could not record native table ownership; uninstall will preserve '+dst);
+  }
+  logs.push('[OK] Installed '+dst);
+  return true;
 }
 
 function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH, repoRoot = REPO_ROOT, selection = null) {
@@ -398,6 +535,7 @@ function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH, repoRoot = REP
       vodkaExeExists,
       larpExeExists,
       victoryExeExists,
+      nativeLmb: Boolean(layout.nativeLmb),
       runnerLayout: Boolean(layout.runner),
       proxyDllInstalled,
       viaVise: !!layout.viaVise,
@@ -509,7 +647,8 @@ async function runDeploy({
     if (!src || !fs.existsSync(src)) {
       throw new Error('Missing source: '+src);
     }
-    if (fs.lstatSync(dst,{throwIfNoEntry:false})) {
+    const existed = Boolean(fs.lstatSync(dst,{throwIfNoEntry:false}));
+    if (existed) {
       if (!filesDiffer(src,dst)) return true;
       preserveFile(dst,dryRun,logs);
       const isUpgradableBundledShvi =
@@ -534,7 +673,19 @@ async function runDeploy({
       return true;
     }
     fs.mkdirSync(path.dirname(dst), { recursive: true });
-    fs.copyFileSync(src, dst, /\.(dll|exe)$/i.test(dst) ? fs.constants.COPYFILE_EXCL : 0);
+    const sharedTarget = sharedFileNames.has(path.basename(dst).toLowerCase());
+    fs.copyFileSync(src, dst, (!existed && sharedTarget) || /\.(dll|exe)$/i.test(dst) ? fs.constants.COPYFILE_EXCL : 0);
+    // Identical pre-existing files take the early return above and are never claimed.
+    if (!existed && sharedTarget) {
+      const stamp = fileIdentity(dst);
+      if (stamp) {
+        try {
+          const receipts = ownedRuntimeFiles(configPath);
+          receipts[receiptKey(dst)] = stamp;
+          saveConfig({[receiptPatch]:receipts}, configPath);
+        } catch { logs.push('[WARN] Could not record ownership; uninstall will preserve ' + dst); }
+      }
+    }
     logs.push(`[OK] Installed ${dst}`);
     return true;
   };
@@ -553,6 +704,7 @@ async function runDeploy({
     ]);
 
     const layout = pluginLayout(effectiveRuntime,vodkaDir,repoRoot);
+    if (layout.nativeLmb) throw new Error(LMB_NATIVE_NOTICE);
     if (layout.paused) throw new Error('Resume the paused plugin before reinstalling.');
     if (layout.conflict) throw new Error('xinput1_4.dll conflict. Restore the original loader first.');
     if (layout.customPlugins) throw new Error('VISE requires the default plugins directory.');
@@ -579,7 +731,7 @@ async function runDeploy({
       }
       copyFileStep(shviDllSrc, layout.core);
       copyFileStep(crashExeSrc, path.join(shviRoot, 'shvi_crash.exe'));
-      copyFileStep(nativesSrc, path.join(nativesDir, '1794606036.json'));
+      deployNativeTable(nativesSrc,path.join(nativesDir,NATIVE_TABLE_NAME),{configPath,layout,dryRun,logs});
       copyFileStep(path.join(repoRoot, 'plugin', 'build', 'auto_tracker.asi'), path.join(pluginsDir, 'auto_tracker.asi'));
       copyFileStep(path.join(repoRoot, 'plugin', 'cpp', 'pickup_natives.ini'), path.join(pluginsDir, 'pickup_natives.ini'));
       copyFileStep(path.join(repoRoot, 'plugin', 'cpp', 'pickup_natives.json'), path.join(pluginsDir, 'pickup_natives.json'));
@@ -621,7 +773,7 @@ async function runDeploy({
     if (mode === 'all' || mode === 'asi') {
       copyFileStep(shviDllSrc, path.join(modsRoot, 'ScriptHookVI.dll'));
       copyFileStep(crashExeSrc, path.join(shviRoot, 'shvi_crash.exe'));
-      copyFileStep(nativesSrc, path.join(nativesDir, '1794606036.json'));
+      deployNativeTable(nativesSrc,path.join(nativesDir,NATIVE_TABLE_NAME),{configPath,layout,dryRun,logs});
 
       // 3. Install auto_tracker.asi + pickup native configs into mods\shvi\plugins\
       copyFileStep(path.join(repoRoot, 'plugin', 'build', 'auto_tracker.asi'), path.join(pluginsDir, 'auto_tracker.asi'));
@@ -692,6 +844,10 @@ async function runUninstall({
   }
 
   const layout = pluginLayout(effectiveRuntime, targetDir, repoRoot);
+  if (layout.nativeLmb) {
+    return {ok:false, removed:[], restored:[], locked:[], output:LMB_NATIVE_NOTICE,
+      env:detectVodkaEnvironment(configPath, repoRoot)};
+  }
   const rtRunner = path.join(repoRoot, 'runtime', 'scripthook-vi', 'runner');
   const rtMods = path.join(repoRoot, 'runtime', 'scripthook-vi', 'mods-folder');
   const shviDllSrc = bundledScriptHook(repoRoot);
@@ -790,7 +946,65 @@ async function runUninstall({
   const pluginsDir = shviRoot ? path.join(shviRoot, 'plugins') : '';
   const nativesDir = shviRoot ? path.join(shviRoot, 'natives') : '';
 
-  // 1. Plugin & config files always owned by LootGoblin Tracker
+  // The byte-identical shared hook is not proof of exclusive use.
+  const shared = hasThirdPartyShviPlugins(layout, {protectInactive:true});
+  const receipts = ownedRuntimeFiles(configPath);
+  const relatedReceipts = new Set();
+  function removeSharedFile(file, ref, options) {
+    if (!file) return;
+    const key = receiptKey(file);
+    relatedReceipts.add(key);
+    const receipt = receipts[key];
+    if (receipt?.kind === 'native-table') {
+      // Keep restoration evidence while other mods need this table or the
+      // current file/backup is uncertain; a later explicit uninstall may retry.
+      relatedReceipts.delete(key);
+      if (shared || !nativeTableReceiptMatches(receipt,file)) {
+        logs.push('[KEEP] Shared or modified tracked native table: '+file);
+        return;
+      }
+      if (!receipt.backup) {
+        // It was created by this tracker, so there is no prior file to restore.
+        // A backup made during a sync may contain an older tracker payload.
+        try {
+          fs.unlinkSync(file);
+          removed.push(file);
+          relatedReceipts.add(key);
+          logs.push('[REMOVED] '+file);
+        } catch (err) {
+          locked.push(file);
+          logs.push('[LOCKED] '+file+' ('+(err.code || err.message)+')');
+        }
+        return;
+      }
+      if (typeof receipt.backup !== 'string') return;
+      const suffix = receipt.backup.slice(path.basename(file).length);
+      const backup = path.join(path.dirname(file),receipt.backup);
+      if (!receipt.backup.startsWith(path.basename(file)) ||
+          !/^\.lootgoblin(?:\.[1-9][0-9]?)?\.bak$/.test(suffix) ||
+          !receipt.backupHash || !fileIdentity(backup) || fileSha256(backup)!==receipt.backupHash) {
+        logs.push('[KEEP] Native table backup missing or different: '+file);
+        return;
+      }
+      try {
+        replaceNativeTable(backup,file,receipt.identity,receipt.hash,receipt.backupHash);
+        restored.push(file);
+        relatedReceipts.add(key);
+        logs.push('[RESTORED] '+file+' from '+receipt.backup+' (backup retained)');
+      } catch (err) {
+        locked.push(file);
+        logs.push('[LOCKED] '+file+' ('+(err.code || err.message)+')');
+      }
+      return;
+    }
+    if (shared) return;
+    if (!receipt || receipt !== fileIdentity(file)) {
+      if (fs.existsSync(file)) logs.push('[KEEP] No matching tracker install receipt: ' + file);
+      return;
+    }
+    removeOwnedFile(file, ref, options);
+  }
+  // 1. Remove our tracker only; preserve edited pickup configs and recover their backups.
   const ownFiles = [
     layout.plugin,
     layout.plugin ? `${layout.plugin}.disabled` : '',
@@ -805,8 +1019,11 @@ async function runUninstall({
     );
   }
   for (const f of ownFiles) {
-    const isNatives = Boolean(f && f.endsWith('1794606036.json'));
-    removeOwnedFile(f, isNatives ? nativesSrc : null, { alwaysOwned: !isNatives });
+    if (!f) continue;
+    const name = path.basename(f);
+    if (name === '1794606036.json') {removeSharedFile(f,nativesSrc); continue;}
+    const ref = ['pickup_natives.ini','pickup_natives.json'].includes(name) ? path.join(repoRoot, 'plugin', 'cpp', name) : null;
+    removeOwnedFile(f, ref, {alwaysOwned:!ref});
   }
   if (shviRoot) {
     for (const flagName of SHVI_FLAGS) {
@@ -819,17 +1036,16 @@ async function runUninstall({
 
   // 2. Runtime binaries: remove if owned by LootGoblin (current or previously bundled hash),
   // and restore only genuine third-party backups.
-  if (layout.runner) {
-    removeOwnedFile(layout.proxy, xinputSrc);
-    removeOwnedFile(layout.core, shviDllSrc, { knownHashes: KNOWN_BUNDLED_SHVI_HASHES });
-    removeOwnedFile(shviRoot ? path.join(shviRoot, 'shvi_crash.exe') : '', crashExeSrc);
-  } else {
-    removeOwnedFile(layout.core, shviDllSrc, { knownHashes: KNOWN_BUNDLED_SHVI_HASHES });
-    removeOwnedFile(shviRoot ? path.join(shviRoot, 'shvi_crash.exe') : '', crashExeSrc);
+  if (shared) {
+    logs.push('[KEEP] Shared ScriptHook runtime, native table and loader: other active or disabled plugins were found, or the plugin directory could not be inspected.');
   }
+  if (layout.runner) removeSharedFile(layout.proxy, xinputSrc);
+  removeSharedFile(layout.core, shviDllSrc, { knownHashes: KNOWN_BUNDLED_SHVI_HASHES });
+  removeSharedFile(shviRoot ? path.join(shviRoot, 'shvi_crash.exe') : '', crashExeSrc);
 
   try {
-    saveConfig({ pluginPaused: false }, configPath);
+    if (locked.length === 0) for (const key of relatedReceipts) delete receipts[key];
+    saveConfig({ pluginPaused: false, [receiptPatch]:receipts }, configPath);
   } catch {
     // ignore config save failures in read-only tests
   }
@@ -880,6 +1096,8 @@ async function runDiagnose({
     ? runtimeMode
     : saved.runtimeMode || 'vodka';
 
+  const nativeRoot = nativeLmbRoot(vodkaDir || saved.vodkaDir || '');
+  if (nativeRoot) return {ok:false, exitCode:1, output:LMB_NATIVE_NOTICE + '\n' + nativeRoot};
   if (effectiveRuntime === 'larpcity' || effectiveRuntime === 'victory') {
     const baseDir = vodkaDir || saved.vodkaDir || '';
     const effectiveSaveDir = saveDir || saved.saveDir || '';
@@ -1181,6 +1399,8 @@ function filesDiffer(srcPath, dstPath) {
 
 function autoSyncInstalledPlugin({ configPath = DEFAULT_CONFIG_PATH, repoRoot = REPO_ROOT } = {}) {
   const { detected } = detectVodkaEnvironment(configPath, repoRoot);
+  if (detected.nativeLmb) return {ok:true, status:'unsupported_runtime', reason:LMB_NATIVE_NOTICE,
+    updatedFiles:[], lockedFiles:[], runtimeMode:detected.runtimeMode, ts:Date.now()};
   if (!detected.vodkaDir || !detected.asiInstalled) {
     return {
       ok: true,
@@ -1238,6 +1458,10 @@ function autoSyncInstalledPlugin({ configPath = DEFAULT_CONFIG_PATH, repoRoot = 
     if (!src || !fs.existsSync(src)) continue;
     if (!filesDiffer(src, dst)) continue;
     try {
+      if (path.basename(dst).toLowerCase() === NATIVE_TABLE_NAME) {
+        if (deployNativeTable(src,dst,{configPath,layout:compatLayout})) updatedFiles.push(NATIVE_TABLE_NAME);
+        continue;
+      }
       fs.mkdirSync(path.dirname(dst), { recursive: true });
       preserveFile(dst);
       fs.copyFileSync(src, dst);

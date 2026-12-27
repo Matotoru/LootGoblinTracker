@@ -186,15 +186,17 @@ test('E2E: HTTP APIs, calibration broadcast, ping/pong, and mock_player UDP -> W
 
     const progressMsg = await progressPromise;
     assert.equal(progressMsg.source, 'runtime_hook');
-    assert.equal(progressMsg.hash, 'fde58ff0');
-    assert.equal(progressMsg.name, 'streetartaholtrashloc001');
+    // The mock's first street-art packet has no real native evidence. It must not be credited.
+    assert.equal(progressMsg.hash, '03aa7058');
+    assert.equal(progressMsg.name, 'ShoreFront - Ocean Beach');
 
     // 8. Verify GET /api/progress reflects tracked item & telemetry
     const progRes = await fetch(`${baseUrl}/api/progress`);
     assert.equal(progRes.status, 200);
     const prog = await progRes.json();
     assert.ok(prog.totalTracked >= 1);
-    assert.ok(prog.items.some((i) => i.hash === 'fde58ff0'));
+    assert.ok(prog.items.some((i) => i.hash === '03aa7058'));
+    assert.ok(!prog.items.some((i) => i.hash === 'fde58ff0'));
     assert.ok(prog.lastTelemetry && prog.lastTelemetry.map_pos);
   } finally {
     if (mock) mock.stop();

@@ -163,6 +163,7 @@
     <div id="notif-stack" class="notif-stack" aria-live="polite"></div>
   </div>
 
+  <script src="i18n.js"></script>
   <script>
     (() => {
       'use strict';
@@ -174,10 +175,17 @@
         document.documentElement.style.setProperty('background', '#010203', 'important');
         document.body.style.setProperty('background', '#010203', 'important');
       }
-      let lang = (params.get('lang') || localStorage.getItem('lootgoblin_lang') || 'en') === 'ru' ? 'ru' : 'en';
+      const supportedLang = value => ['en','ru','zh'].includes(value);
+      const explicitLang = supportedLang(params.get('lang')) ? params.get('lang') : null;
+      let lang = explicitLang || (supportedLang(window.LootI18n.getLang()) ? window.LootI18n.getLang() : 'en');
+      function setLang(next) {
+        if (!supportedLang(next)) return;
+        lang=window.LootI18n.setDocumentLang(next);
+      }
+      setLang(lang);
       window.addEventListener('storage', (ev) => {
-        if (ev.key === 'lootgoblin_lang' && (ev.newValue === 'ru' || ev.newValue === 'en') && !params.get('lang')) {
-          lang = ev.newValue;
+        if (ev.key === 'lootgoblin_lang' && supportedLang(ev.newValue) && !explicitLang) {
+          setLang(ev.newValue);
         }
       });
 
@@ -259,10 +267,11 @@
 
         const kicker = document.createElement('div');
         kicker.className = 'notif-kicker';
-        const colLabel = (lang === 'ru' ? ev.collectionRu : ev.collectionEn) || ev.collectionEn || ev.category || '';
+        const baseLabel = ev.collectionEn || ev.category || '';
+        const colLabel = lang === 'ru' ? (ev.collectionRu || baseLabel) : window.LootI18n.ui(baseLabel);
         const kickerText = document.createElement('span');
         kickerText.textContent = isComplete
-          ? (lang === 'ru' ? `🏆 Коллекция завершена · ${colLabel}` : `🏆 Collection Complete · ${colLabel}`)
+          ? (lang === 'ru' ? `🏆 Коллекция завершена · ${colLabel}` : `🏆 ${window.LootI18n.ui('Collection Complete')} · ${colLabel}`)
           : colLabel;
 
         const countText = document.createElement('span');
@@ -276,7 +285,7 @@
         title.className = 'notif-title';
         title.textContent = isComplete
           ? (lang === 'ru' ? `${colLabel} — 100%!` : `${colLabel} — 100%!`)
-          : (ev.title || ev.hash || '');
+          : window.LootI18n.pinLabel(ev.title || ev.hash || '');
 
         body.append(kicker, title);
 
@@ -330,8 +339,8 @@
           }
           if (ovRes && ovRes.ok) {
             const ov = await ovRes.json();
-            if (!params.get('lang') && (ov?.config?.lang === 'ru' || ov?.config?.lang === 'en')) {
-              lang = ov.config.lang;
+            if (!explicitLang && supportedLang(ov?.config?.lang)) {
+              setLang(ov.config.lang);
             }
           }
         } catch {
@@ -361,11 +370,11 @@
               const msg = JSON.parse(e.data);
               if (msg.type === 'state_snapshot') {
                 if (msg.notificationConfig) applyConfig(msg.notificationConfig);
-                if (!params.get('lang') && (msg.overlayConfig?.lang === 'ru' || msg.overlayConfig?.lang === 'en')) {
-                  lang = msg.overlayConfig.lang;
+                if (!explicitLang && supportedLang(msg.overlayConfig?.lang)) {
+                  setLang(msg.overlayConfig.lang);
                 }
-              } else if (msg.type === 'overlay_config' && !params.get('lang') && (msg.config?.lang === 'ru' || msg.config?.lang === 'en')) {
-                lang = msg.config.lang;
+              } else if (msg.type === 'overlay_config' && !explicitLang && supportedLang(msg.config?.lang)) {
+                setLang(msg.config.lang);
               } else if (msg.type === 'notification_config' && msg.config) {
                 applyConfig(msg.config);
               } else if (msg.type === 'live_notification') {

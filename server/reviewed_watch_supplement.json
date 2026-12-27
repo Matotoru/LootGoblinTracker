@@ -1,0 +1,517 @@
+{
+  "version": 1,
+  "source": {
+    "url": "https://jeanropke.github.io/GTAVIMap/assets/gtavi-save-index-C02WuaVC.js",
+    "sha256Utf8": "5f32a3f7b4ce4cc50a427700b5a449f256c448b72820791ac5db880cac6beddb",
+    "nativeArchive": "dist/qa162/coords/native-luxury-watches.json",
+    "nativeArchiveSha256": "4e45466e19d31190475b37469a9db5d4ca766250e9555c897437ab6d8696f134",
+    "observed": "2026-12-27",
+    "independent": "vendor/save-garage/engine/collectibles2.py WATCH_BRANDS, WATCHES, game-written watches examples save time/state5; no direct per-location gameplay",
+    "sourceTuples": [
+      {
+        "nativeKey": "watch_crowex_octane_orca",
+        "hash": "e3ac8044"
+      },
+      {
+        "nativeKey": "watch_crowex_octane_midas",
+        "hash": "13495f7d"
+      },
+      {
+        "nativeKey": "watch_b_g_ark_royal_ashore_01",
+        "hash": "5866552d"
+      },
+      {
+        "nativeKey": "watch_crowex_ambassador",
+        "hash": "d5795e0e"
+      },
+      {
+        "nativeKey": "watch_b_g_ark_royal_quantum",
+        "hash": "751a8e9d"
+      },
+      {
+        "nativeKey": "watch_crowex_octane_elite",
+        "hash": "b24d97bb"
+      },
+      {
+        "nativeKey": "watch_novak_laurent_argonaut",
+        "hash": "1d3b4c56"
+      },
+      {
+        "nativeKey": "watch_b_g_ark_royal_ashore_02",
+        "hash": "02a4a9ab"
+      },
+      {
+        "nativeKey": "watch_crowex_ambassador_breakfast",
+        "hash": "e3e1fae3"
+      },
+      {
+        "nativeKey": "watch_b_g_ark_royal_ashore_03",
+        "hash": "552974c7"
+      },
+      {
+        "nativeKey": "watch_novak_01",
+        "hash": "2cfdebdb"
+      },
+      {
+        "nativeKey": "watch_novak_02",
+        "hash": "03f119c2"
+      },
+      {
+        "nativeKey": "watch_ark_royal_ashore_chrono_navy",
+        "hash": "7937bce7"
+      },
+      {
+        "nativeKey": "watch_ark_royal_ashore_commodore",
+        "hash": "42fbd06c"
+      },
+      {
+        "nativeKey": "watch_ark_royal_quantum_navy",
+        "hash": "3292af9a"
+      },
+      {
+        "nativeKey": "watch_ark_royal_ashore_titanic",
+        "hash": "20600b35"
+      },
+      {
+        "nativeKey": "watch_ark_royal_ashore_croc_o_dial",
+        "hash": "f7d839fa"
+      },
+      {
+        "nativeKey": "watch_ark_royal_ashore_chrono_rose",
+        "hash": "e82f9aa9"
+      },
+      {
+        "nativeKey": "watch_ark_royal_ashore_charlie",
+        "hash": "567a773d"
+      },
+      {
+        "nativeKey": "watch_ark_royal_quantum_red_ambrosia",
+        "hash": "44bcd3c2"
+      },
+      {
+        "nativeKey": "watch_crowex_submerge_domestobot",
+        "hash": "0cceccb8"
+      },
+      {
+        "nativeKey": "watch_crowex_ambassador_sprunk",
+        "hash": "f760a1dc"
+      },
+      {
+        "nativeKey": "watch_crowex_submerge_ratface",
+        "hash": "e8f60507"
+      },
+      {
+        "nativeKey": "watch_crowex_octane_kaleidoscope",
+        "hash": "e3cafab1"
+      },
+      {
+        "nativeKey": "watch_crowex_ambassador_rose_gold",
+        "hash": "d5b05e80"
+      },
+      {
+        "nativeKey": "watch_crowex_ambassador_diamonds_gold",
+        "hash": "c01a3354"
+      },
+      {
+        "nativeKey": "watch_crowex_octane_plutus",
+        "hash": "f4d8229b"
+      },
+      {
+        "nativeKey": "watch_crowex_ambassador_diamonds_platinum",
+        "hash": "59736bd0"
+      },
+      {
+        "nativeKey": "watch_ark_royal_quantum_red_key_lento",
+        "hash": "44bcd3c2"
+      },
+      {
+        "nativeKey": "watch_ark_royal_quantum_red_capri_west",
+        "hash": "44bcd3c2"
+      },
+      {
+        "nativeKey": "watch_ark_royal_quantum_red_capri",
+        "hash": "44bcd3c2"
+      },
+      {
+        "nativeKey": "watch_novak_laurent_haute_grandeur_blue",
+        "hash": "f4dc7b95"
+      },
+      {
+        "nativeKey": "watch_crowex_octane_bobby_ambrose",
+        "hash": "b24d97bb"
+      }
+    ]
+  },
+  "rows": [
+    {
+      "id": "1gyxzld",
+      "kind": "collection",
+      "category": "watches",
+      "status": "verified",
+      "scope": "title",
+      "hashes": [
+        "567a773d"
+      ],
+      "nativeKey": "watch_ark_royal_ashore_charlie",
+      "xyz": [
+        1910.98,
+        -1646.44,
+        2.3
+      ],
+      "title": "B&G Ark Royal Ashore",
+      "sourceXYZ": [
+        1911.0167236328125,
+        -1645.926025390625,
+        2.5124990940093994
+      ],
+      "coordinateDriftMeters": 0.55738,
+      "gameKey": "watchblancgiroux008",
+      "rule": "unique-collectible-exact-state-5",
+      "join": "exact-native-key-fnv-and-watch-save-index",
+      "identityEvidence": "independent-exact-watch-family",
+      "terminalEvidence": "UniqueCollectibles logical watch acquired (stateFlags 5, game-written examples from independent watch family); physical spawn used not proven. No non-indexed aliases credited."
+    },
+    {
+      "id": "c0lnhc",
+      "kind": "collection",
+      "category": "watches",
+      "status": "verified",
+      "scope": "title",
+      "hashes": [
+        "f4d8229b"
+      ],
+      "nativeKey": "watch_crowex_octane_plutus",
+      "xyz": [
+        -1639.86,
+        -580.49,
+        12.02
+      ],
+      "title": "Crowex Octane 'Plutus'",
+      "sourceXYZ": [
+        -1639.519670488754,
+        -580.7012129526837,
+        11.268974087026436
+      ],
+      "coordinateDriftMeters": 0.85116,
+      "gameKey": "watchcrowex010",
+      "rule": "unique-collectible-exact-state-5",
+      "join": "exact-native-key-fnv-and-watch-save-index",
+      "identityEvidence": "independent-exact-watch-family",
+      "terminalEvidence": "UniqueCollectibles logical watch acquired (stateFlags 5, game-written examples from independent watch family); physical spawn used not proven. No non-indexed aliases credited."
+    },
+    {
+      "id": "h0tzec",
+      "kind": "collection",
+      "category": "watches",
+      "status": "verified",
+      "scope": "title",
+      "hashes": [
+        "e3cafab1"
+      ],
+      "nativeKey": "watch_crowex_octane_kaleidoscope",
+      "xyz": [
+        801.84,
+        1411.29,
+        7.22
+      ],
+      "title": "Crowex Octane 'Kaleidoscope'",
+      "sourceXYZ": [
+        801.5494248800114,
+        1411.3366562930514,
+        6.775275027379394
+      ],
+      "coordinateDriftMeters": 0.53328,
+      "gameKey": "watchcrowex004",
+      "rule": "unique-collectible-exact-state-5",
+      "join": "exact-native-key-fnv-and-watch-save-index",
+      "identityEvidence": "independent-exact-watch-family",
+      "terminalEvidence": "UniqueCollectibles logical watch acquired (stateFlags 5, game-written examples from independent watch family); physical spawn used not proven. No non-indexed aliases credited."
+    }
+  ],
+  "excluded": [
+    {
+      "id": "2s8zz2",
+      "gh": "42fbd06c",
+      "nativeKey": "watch_ark_royal_ashore_commodore",
+      "indexHash": "42fbd06c",
+      "sourceXYZ": [
+        -2340.258545398712,
+        -803.5619506835938,
+        9.290014266967773
+      ],
+      "coordinateDriftMeters": 8.97382,
+      "reason": "coordinate-drift-over-1m"
+    },
+    {
+      "id": "story-567a773d-1",
+      "gh": "567a773d",
+      "nativeKey": null,
+      "indexHash": null,
+      "sourceXYZ": null,
+      "coordinateDriftMeters": null,
+      "reason": "no-native-key"
+    },
+    {
+      "id": "story-567a773d-2",
+      "gh": "567a773d",
+      "nativeKey": null,
+      "indexHash": null,
+      "sourceXYZ": null,
+      "coordinateDriftMeters": null,
+      "reason": "no-native-key"
+    },
+    {
+      "id": "story-567a773d-3",
+      "gh": "567a773d",
+      "nativeKey": null,
+      "indexHash": null,
+      "sourceXYZ": null,
+      "coordinateDriftMeters": null,
+      "reason": "no-native-key"
+    },
+    {
+      "id": "1r889xc",
+      "gh": "567a773d",
+      "nativeKey": "watch_ark_royal_ashore_silver_beach",
+      "indexHash": null,
+      "sourceXYZ": [
+        2110.685546875,
+        1397.4754638671875,
+        4.93723201751709
+      ],
+      "coordinateDriftMeters": 0.49567,
+      "reason": "source-index-missing"
+    },
+    {
+      "id": "story-567a773d-5",
+      "gh": "567a773d",
+      "nativeKey": null,
+      "indexHash": null,
+      "sourceXYZ": null,
+      "coordinateDriftMeters": null,
+      "reason": "no-native-key"
+    },
+    {
+      "id": "story-567a773d-6",
+      "gh": "567a773d",
+      "nativeKey": null,
+      "indexHash": null,
+      "sourceXYZ": null,
+      "coordinateDriftMeters": null,
+      "reason": "no-native-key"
+    },
+    {
+      "id": "story-567a773d-7",
+      "gh": "567a773d",
+      "nativeKey": null,
+      "indexHash": null,
+      "sourceXYZ": null,
+      "coordinateDriftMeters": null,
+      "reason": "no-native-key"
+    },
+    {
+      "id": "16kw1zz",
+      "gh": "5d61cca2",
+      "nativeKey": "watch_novak_laurent_alcazar",
+      "indexHash": null,
+      "sourceXYZ": [
+        -1862.3983772998802,
+        -5334.387242458049,
+        6.765999794006348
+      ],
+      "coordinateDriftMeters": 4.41631,
+      "reason": "source-index-missing"
+    },
+    {
+      "id": "17jqtjm",
+      "gh": "3292af9a",
+      "nativeKey": "watch_ark_royal_quantum_navy",
+      "indexHash": "3292af9a",
+      "sourceXYZ": [
+        879.2068171953474,
+        2394.373834149546,
+        3.628390982747078
+      ],
+      "coordinateDriftMeters": 4.28703,
+      "reason": "coordinate-drift-over-1m"
+    },
+    {
+      "id": "ab64t5",
+      "gh": "20600b35",
+      "nativeKey": "watch_ark_royal_ashore_titanic",
+      "indexHash": "20600b35",
+      "sourceXYZ": [
+        -12.029128043649454,
+        3512.912369573388,
+        2.682676911354065
+      ],
+      "coordinateDriftMeters": 6.6132,
+      "reason": "coordinate-drift-over-1m"
+    },
+    {
+      "id": "1u8rjoj",
+      "gh": "f760a1dc",
+      "nativeKey": "watch_crowex_ambassador_sprunk",
+      "indexHash": "f760a1dc",
+      "sourceXYZ": [
+        -1919.3289102291412,
+        6996.565446542797,
+        58.358368158340454
+      ],
+      "coordinateDriftMeters": 2.21823,
+      "reason": "coordinate-drift-over-1m"
+    },
+    {
+      "id": "1qd7x4g",
+      "gh": "d5b05e80",
+      "nativeKey": "watch_crowex_ambassador_rose_gold",
+      "indexHash": "d5b05e80",
+      "sourceXYZ": [
+        240.61232838457116,
+        -323.3236002867653,
+        4.012020111083984
+      ],
+      "coordinateDriftMeters": 7.31621,
+      "reason": "coordinate-drift-over-1m"
+    },
+    {
+      "id": "7guk3z",
+      "gh": "e8f60507",
+      "nativeKey": "watch_crowex_submerge_ratface",
+      "indexHash": "e8f60507",
+      "sourceXYZ": [
+        1445.5960693359375,
+        110.09931945800781,
+        135.5793914794922
+      ],
+      "coordinateDriftMeters": 2.36709,
+      "reason": "coordinate-drift-over-1m"
+    },
+    {
+      "id": "1p0m6h7",
+      "gh": "103f325e",
+      "nativeKey": "watch_novak_laurent_haute_grandeur_green",
+      "indexHash": null,
+      "sourceXYZ": [
+        1586.281982421875,
+        -182.67233276367188,
+        85.59431457519531
+      ],
+      "coordinateDriftMeters": 1.41144,
+      "reason": "source-index-missing"
+    },
+    {
+      "id": "1ay7gds",
+      "gh": "59736bd0",
+      "nativeKey": "watch_crowex_ambassador_diamonds_platinum",
+      "indexHash": "59736bd0",
+      "sourceXYZ": [
+        -7433.034795946962,
+        440.51302060898416,
+        6.735621844884008
+      ],
+      "coordinateDriftMeters": 4.12455,
+      "reason": "coordinate-drift-over-1m"
+    },
+    {
+      "id": "j02ucr",
+      "gh": "f7d839fa",
+      "nativeKey": "watch_ark_royal_ashore_croc_o_dial",
+      "indexHash": "f7d839fa",
+      "sourceXYZ": [
+        -7362.216841333929,
+        287.18347269473446,
+        7.0170722007751465
+      ],
+      "coordinateDriftMeters": 4.82668,
+      "reason": "coordinate-drift-over-1m"
+    },
+    {
+      "id": "1ji2o32",
+      "gh": "6b28682f",
+      "nativeKey": "watch_novak_laurent_argonaut_steel",
+      "indexHash": null,
+      "sourceXYZ": [
+        -7076.989363787324,
+        453.91134572912233,
+        5.905983924865723
+      ],
+      "coordinateDriftMeters": 0.53884,
+      "reason": "source-index-missing"
+    },
+    {
+      "id": "1pnir6m",
+      "gh": "c01a3354",
+      "nativeKey": "watch_crowex_ambassador_diamonds_gold",
+      "indexHash": "c01a3354",
+      "sourceXYZ": [
+        423.9264221538653,
+        1408.613287740378,
+        6.740518143866211
+      ],
+      "coordinateDriftMeters": 4.45353,
+      "reason": "coordinate-drift-over-1m"
+    },
+    {
+      "id": "1bnl0uw",
+      "gh": "e82f9aa9",
+      "nativeKey": "watch_ark_royal_ashore_chrono_rose",
+      "indexHash": "e82f9aa9",
+      "sourceXYZ": [
+        652.425092581799,
+        1151.010284439256,
+        6.780497148167342
+      ],
+      "coordinateDriftMeters": 1.4226,
+      "reason": "coordinate-drift-over-1m"
+    },
+    {
+      "id": "fm65ef",
+      "gh": "7937bce7",
+      "nativeKey": "watch_ark_royal_ashore_chrono_navy",
+      "indexHash": "7937bce7",
+      "sourceXYZ": [
+        -6656.556161393008,
+        -245.5946013154107,
+        8.630528760608286
+      ],
+      "coordinateDriftMeters": 1.49559,
+      "reason": "coordinate-drift-over-1m"
+    },
+    {
+      "id": "story-4798a110-0",
+      "gh": "4798a110",
+      "nativeKey": null,
+      "indexHash": null,
+      "sourceXYZ": null,
+      "coordinateDriftMeters": null,
+      "reason": "no-native-key"
+    },
+    {
+      "id": "1f91lrr",
+      "gh": "39df059d",
+      "nativeKey": "watch_novak_laurent_argonaut_haute_fantaisie",
+      "indexHash": null,
+      "sourceXYZ": [
+        -447.3498840332031,
+        -2788.44580078125,
+        7.750967025756836
+      ],
+      "coordinateDriftMeters": 0.00431,
+      "reason": "source-index-missing"
+    },
+    {
+      "id": "25zykl",
+      "gh": "",
+      "nativeKey": "watch_novak_laurent_haute_grandeur_gene",
+      "indexHash": null,
+      "sourceXYZ": [
+        -1096.7799072265625,
+        -835.5001220703125,
+        3.5077290534973145
+      ],
+      "coordinateDriftMeters": 0.00031,
+      "reason": "source-index-missing"
+    }
+  ]
+}

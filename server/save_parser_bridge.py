@@ -14,14 +14,64 @@ import math
 import os
 import sys
 import re
+import struct
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SAVE_GARAGE_ENGINE = REPO_ROOT / "vendor" / "save-garage" / "engine"
+# Embedded Python ships with a ._pth file and does not add the script directory.
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 if str(SAVE_GARAGE_ENGINE) not in sys.path:
     sys.path.insert(0, str(SAVE_GARAGE_ENGINE))
 
 import xboxsave  # noqa: E402
+
+# Reviewed Kenton and playlist-specific keys belong to UniqueCollectibles.
+# Generic Infinite/count-only evidence is not proof of these exact items.
+KENTON_SAVE_KEYS = frozenset(r["hashes"][0] for r in json.loads(
+    Path(__file__).with_name("reviewed_kenton_links.json").read_text(encoding="utf-8"))["rows"])
+PLAYLIST_GROUPS = {
+    "sniper": frozenset(("6b0a8203", "7d35264c", "6b7782d1", "e04d6c7b")),
+    "vault": frozenset(("03b2ce68", "0e91e426", "9d1f8143")),
+}
+PLAYLIST_SAVE_KEYS = frozenset().union(*PLAYLIST_GROUPS.values())
+FLAMINGO_METEORITE_SAVE_ROWS = json.loads(Path(__file__).with_name(
+    "reviewed_flamingo_meteorite_links.json").read_text(encoding="utf-8"))["rows"]
+FLAMINGO_SAVE_KEYS = frozenset(r["hashes"][0] for r in FLAMINGO_METEORITE_SAVE_ROWS if r["category"] == "flamingos")
+METEORITE_SAVE_KEYS = frozenset(r["hashes"][0] for r in FLAMINGO_METEORITE_SAVE_ROWS if r["category"] == "meteorites")
+
+
+WATCH_SUPPLEMENT_SAVE_KEYS = frozenset(r["hashes"][0] for r in json.loads(
+    Path(__file__).with_name("reviewed_watch_supplement.json").read_text(encoding="utf-8"))["rows"])
+
+
+CARD_SAVE_KEYS = frozenset(r["hashes"][0] for r in json.loads(
+    Path(__file__).with_name("reviewed_card_links.json").read_text(encoding="utf-8"))["rows"])
+
+
+def reviewed_collectible_state(key, table, state, found_count, turned_count=None):
+    """None: generic family; bool: strictly typed family-specific collectible proof."""
+    if key in CARD_SAVE_KEYS:
+        return (table == "I" and type(state) is int and
+                type(found_count) is int and type(turned_count) is int and
+                0 < found_count <= 0xffffffff and 0 <= turned_count <= found_count and
+                ((state == 5 and turned_count == 0) or (state == 7 and turned_count > 0)))
+    if key in KENTON_SAVE_KEYS:
+        return table == "U" and type(state) is int and state in (5, 7)
+    if key in PLAYLIST_SAVE_KEYS or key in FLAMINGO_SAVE_KEYS or key in WATCH_SUPPLEMENT_SAVE_KEYS:
+        return table == "U" and type(state) is int and state == 5
+    if key in METEORITE_SAVE_KEYS:
+        return (table == "I" and type(state) is int and state == 5 and
+                type(found_count) is int and found_count > 0)
+    return None
+
+def playlist_groups_from_unique(states):
+    # Issue #780: only the 4 Sniper poster flags together, or the 3 Vault
+    # records (one scan), are one playlist each. Require all exact rows from
+    # the SAME indexed save; zero represents an explicit incomplete group.
+    return {group: int(all(states[key] == 5 for key in keys)) for group,keys in PLAYLIST_GROUPS.items()
+            if all(key in states and type(states[key]) is int and states[key] in (0, 5) for key in keys)}
 
 
 # Verified unique wardrobe pickup hashes from itemcatalog / garmentnames.
@@ -185,6 +235,9 @@ def standout_catalog(photos=None):
         "bf '77 bandito (stars and stripes)": "beer buggy bandito",
         "declasse '86 rancher (stars and stripes)": "mud crasher rancher",
     }
+    # Reviewed mission-stage placements are distinct from permanent spawns.
+    details = json.loads(Path(__file__).with_name("standout_details.json").read_text(encoding="utf-8"))
+    mission_only = {key for key, spec in details.items() if spec.get("missionPin")}
     locations = {key: [] for key in presets}
     pois = REPO_ROOT / "vendor/gta6-weapons-data/extra_pois.json"
     for point in json.loads(pois.read_text(encoding="utf-8-sig")):
@@ -193,7 +246,7 @@ def standout_catalog(photos=None):
         name = title(point["name"]).replace('"', '')
         name = map_titles.get(name, name)
         matches = [k for label, keys in labels.items() if name == label or name.endswith(" " + label) for k in keys]
-        if len(matches) == 1:
+        if len(matches) == 1 and matches[0] not in mission_only:
             locations[matches[0]].append(point["id"])
     # Prefer the named variant over a generic map caption on the first pin.
     locations.get("6a3806d9", []).sort(key=lambda loc: loc == "standout-vehicle-089")
@@ -242,7 +295,6 @@ def standout_catalog(photos=None):
                                  "vehicleClass": extra_classes[place], "section": "VEHICLES", "subcat": "standouts"}
     # Public vehicle specs and additional map positions from gta6map.io/vehicle.
     # Join only to existing compendium IDs. A website entry is not an unlock.
-    details = json.loads(Path(__file__).with_name("standout_details.json").read_text(encoding="utf-8"))
     images = dict(photos or {})
     for key, spec in details.items():
         if key not in presets:
@@ -251,7 +303,19 @@ def standout_catalog(photos=None):
         if (REPO_ROOT / "runtime/gallery" / image).is_file():
             images[key] = image
         spawn = spec.pop("spawn", None)
-        if spawn:
+        mission = spec.get("missionPin")
+        if mission:
+            # The VehicleStore transform is a mission-stage coordinate, not
+            # a perpetual free-roam spawn or evidence of preset ownership.
+            assert not spawn and not locations[key]
+            assert mission["id"] == "standout-mission-" + key
+            assert all(math.isfinite(mission[k]) for k in ("wx", "wy", "wz"))
+            locations[key].append(mission["id"])
+            supplemental[key] = {"id": mission["id"], "wx": mission["wx"], "wy": mission["wy"], "wz": mission["wz"],
+                                 "name": "Mission only: " + spec["name"], "region": mission["region"],
+                                 "desc": mission["hint"][1], "missionOnly": True, "mission": mission["mission"],
+                                 "vehicleClass": classes[key], "section": "VEHICLES", "subcat": "standouts"}
+        elif spawn:
             locations[key].append(spawn["id"])
             supplemental[key] = {**spawn, "name": spec["name"], "vehicleClass": classes[key],
                                  "section": "VEHICLES", "subcat": "standouts"}
@@ -388,11 +452,13 @@ def saved_containers(document):
     rows = document
     for key in ("$0x7a47cb05", "$0x5399d3f4", "$0x1abb83d2"):
         if not isinstance(rows, dict):
-            return []
+            return None
         rows = rows.get(key)
+    if not isinstance(rows, list):
+        return None
     result = []
     seen = set()
-    for row in rows[:4096] if isinstance(rows, list) else []:
+    for row in rows[:4096]:
         if not isinstance(row, dict):
             continue
         model, pos = row.get("$0x00e97e62"), row.get("$0x0c928991")
@@ -436,11 +502,297 @@ def saved_containers(document):
     return result
 
 
-def extract_from_jsav_bytes(jsav_bytes):
+# Exact per-bottle typed stats from discoverables constructors and terminal events.
+BOTTLE_KEYS = frozenset((0x04845f87, 0xa506a081, 0xb6c94406, 0x61e99a44, 0x74533f17, 0x8370dd52))
+BOTTLE_HASHES = frozenset(f"{k:08x}" for k in BOTTLE_KEYS)
+
+
+def activity_flags(stats, base_hash, qualifiers, family, successes=(1, 3)):
+    """Read story-owned, per-instance records without last-row-wins ambiguity."""
+    import featurelib as fl
+    bases, owners, quals = (stats.tables[k] for k in ("base", "owner", "qual"))
+    story = fl.joaat("story000")
+    seen, decisions = set(), {}
+    for group in stats.groups.values():
+        for b, o, q, val in zip(*(group[k] for k in ("base", "owner", "qual", "value")), strict=True):
+            if not (0 <= b < len(bases) and bases[b] == base_hash and
+                    0 <= o < len(owners) and owners[o] == story and 0 <= q < len(quals)):
+                continue
+            h = quals[q]
+            if h not in qualifiers:
+                continue
+            if h in seen:
+                decisions.pop(h, None)
+                continue
+            seen.add(h)
+            if family in ("meditations", "bottles"):
+                if group["type"] == "bool" and type(val) is bool:
+                    decisions[h] = val
+            elif family == "raceTrials":
+                if group["type"] == "u8" and type(val) is int and 0 <= val <= 4:
+                    decisions[h] = val in (2, 3, 4)
+            elif group["type"] in ("int32", "u8") and type(val) is int and val in (0, *successes):
+                decisions[h] = val in successes
+    return decisions
+
+
+def verified_card_set_count(stats):
+    """Game-owned historical complete-set aggregate, not a count of physical pins."""
+    import featurelib as fl
+    base, owner, qual = (stats.tables[k] for k in ("base", "owner", "qual"))
+    target = (fl.joaat("numcollected"), fl.joaat("story000"), 0x3207163f)
+    matches = []
+    for group in stats.groups.values():
+        for b, o, q, val in zip(*(group[k] for k in ("base", "owner", "qual", "value")), strict=True):
+            if (0 <= b < len(base) and 0 <= o < len(owner) and 0 <= q < len(qual) and
+                    (base[b], owner[o], qual[q]) == target):
+                matches.append((group["type"], val))
+    if len(matches) == 1:
+        kind, val = matches[0]
+        if kind in ("int32", "u8", "int16", "u32", "int64") and type(val) is int and 0 <= val <= 18:
+            return val
+    return None
+
+
+def drone_flags(stats, links=None):
+    # The qualifier alone is shared by every route A/B/C. Pair owner + route,
+    # and keep the result keyed by a stable reviewed pin ID, never by qualifier.
+    import featurelib as fl
+    if links is None:
+        links = json.loads((REPO_ROOT / 'server' / 'reviewed_completion_links.json').read_text(encoding='utf-8'))['rows']
+    pairs, duplicates = {}, set()
+    for row in links:
+        if row.get('kind') != 'drone' or row.get('status') != 'verified' or row.get('category') != 'drone-races':
+            continue
+        try:
+            h, = row['hashes']
+            pair = int(row['ownerHash'], 16), int(h, 16)
+            if not re.fullmatch(r'drone-race-\d{3}', row['id']):
+                continue
+        except (ValueError, KeyError, TypeError):
+            continue
+        if pair in pairs:
+            duplicates.add(pair)
+        pairs[pair] = row['id']
+    for pair in duplicates:
+        pairs.pop(pair, None)
+    results, seen = {}, set()
+    bases, owners, quals = (stats.tables[k] for k in ('base', 'owner', 'qual'))
+    base_hash = fl.joaat('completionstate')
+    for group in stats.groups.values():
+        for b, o, q, val in zip(*(group[k] for k in ('base','owner','qual','value')), strict=True):
+            if not (type(b) is int and type(o) is int and type(q) is int and 0 <= b < len(bases) and bases[b] == base_hash and 0 <= o < len(owners) and 0 <= q < len(quals)):
+                continue
+            pin = pairs.get((owners[o], quals[q]))
+            if not pin:
+                continue
+            if pin in seen:
+                results.pop(pin, None)
+                continue
+            seen.add(pin)
+            if group['type'] in ('int32','u8') and type(val) is int and val in (0,1,3):
+                results[pin] = val in (1,3)
+    return results
+
+
+def scored_hoops_from_stats(stats):
+    # Only story000 BoolData hoopscored.basketballhoopN is a made basket.
+    # Require the full authoritative vector: absence/partial parse is not a reset.
+    import featurelib as fl
+    base_name, owner_name = fl.joaat("hoopscored"), fl.joaat("story000")
+    ids = {fl.joaat("basketballhoop" + str(n)): n for n in range(100)}
+    observed = {}
+    bases, owners, quals = (stats.tables[k] for k in ("base", "owner", "qual"))
+    # Stats.row keeps the last row for duplicate identities. Inspect the
+    # documented columns so conflicting/corrupt copies never win by file order.
+    def get(table, key):
+        return table[key] if type(key) is int and 0 <= key < len(table) else None
+    for group in stats.groups.values():
+        for base, owner, qual, value in zip(group["base"], group["owner"], group["qual"], group["value"]):
+            if get(bases, base) != base_name or get(owners, owner) != owner_name:
+                continue
+            n = ids.get(get(quals, qual))
+            if n is None:
+                continue  # County and global counters aren't per-hoop flags.
+            if n in observed or group["type"] != "bool" or type(value) is not bool:
+                return None
+            observed[n] = value
+    return sorted(n for n, value in observed.items() if value) if len(observed) == 100 else None
+
+
+
+DISCOVERY_GROUPS = {0: "people", 1: "animals", 3: "vehicles", 5: "weapons", 6: "equipment"}
+
+
+def read_plain_tables(blocks, add_item):
+    """Return membership per supplied table. An absent table is not a reset."""
+    sections, lists = {}, {}
+    seen_plain_collectibles = {}
+    seen_plain_discovery = False
+    seen_plain_collection = False
+
+    def begin(name):
+        if name in sections:
+            raise ValueError("Duplicate plaintext progress table")
+        sections[name] = []
+        return sections[name]
+
+    def vector(table, *names, optional=False):
+        for key in names:
+            if key in table:
+                value = table[key]
+                if isinstance(value, dict):
+                    value = value.get("$data")
+                if not isinstance(value, list):
+                    raise ValueError("Malformed plaintext column")
+                return value
+        if not optional:
+            raise ValueError("Missing plaintext column")
+
+    def checked_hash(value):
+        if type(value) is int and -(1 << 31) <= value < (1 << 32):
+            return norm_hash(value)
+        if isinstance(value, str) and re.fullmatch(r"(?:\$?0[xX])?[0-9a-fA-F]{1,8}", value.strip()):
+            return norm_hash(value.strip().lstrip("$"))
+        raise ValueError("Invalid plaintext progress hash")
+
+    for block in blocks:
+        if not isinstance(block, dict):
+            raise ValueError("Malformed plaintext block")
+        name = checked_hash(block.get("Name", block.get("name")))
+        data = block.get("Data", block.get("data"))
+        if not isinstance(data, dict):
+            if name in ("e4fcc5fa", "940e954d", "dee848ca", "dbf71c51"):
+                raise ValueError("Malformed plaintext progress block")
+            continue
+        if name == "e4fcc5fa":
+            if seen_plain_collection:
+                raise ValueError("Duplicate plaintext collectible section")
+            seen_plain_collection = True
+            from strict_save_stats import validate_collectible_block
+            validate_collectible_block(data, indexed=False)
+        for key, aliases in (("unique", ("$0xbc515b02", "bc515b02", "0xbc515b02", "UniqueCollectibles")),
+                             ("infinite", ("$0xa474d047", "a474d047", "0xa474d047", "InfiniteCollectibles"))):
+            for alias in aliases:
+                if name != "e4fcc5fa" or alias not in data:
+                    continue
+                table = data[alias]
+                if not isinstance(table, dict):
+                    raise ValueError("Malformed plaintext collectibles")
+                keys = vector(table, "$0x2c99b768", "2c99b768", "0x2c99b768", "keys")
+                flags = vector(table, "$0xcab27d5f", "cab27d5f", "0xcab27d5f", "stateFlags", optional=True)
+                counts = vector(table, "$0x69e24cfe", "69e24cfe", "0x69e24cfe", "foundCounts", optional=True)
+                turned = vector(table, "$0x9607f9af", "9607f9af", "0x9607f9af", "turnedInCounts", optional=True)
+                if flags is None and counts is None:
+                    raise ValueError("Missing collectible state")
+                if any(len(col) != len(keys) for col in (flags, counts, turned) if col is not None):
+                    raise ValueError("Incomplete collectible state")
+                members = begin(key)
+                for i, raw in enumerate(keys):
+                    h = checked_hash(raw)
+                    prior = seen_plain_collectibles.get(h)
+                    if prior is not None and not (h == "bb37d528" and key == "infinite" and prior == ("infinite", 1)):
+                        raise ValueError("Duplicate plaintext collectible identity")
+                    seen_plain_collectibles[h] = (key, (prior[1]+1) if prior else 1)
+                    st, cnt = flags[i] if flags is not None else 0, counts[i] if counts is not None else 0
+                    turn = turned[i] if turned is not None else None
+                    if h in CARD_SAVE_KEYS and any(sum(alias in table for alias in aliases) > 1 for aliases in (
+                        ("2c99b768", "0x2c99b768", "keys"), ("cab27d5f", "0xcab27d5f", "stateFlags"),
+                        ("69e24cfe", "0x69e24cfe", "foundCounts"), ("9607f9af", "0x9607f9af", "turnedInCounts"))):
+                        raise ValueError("Ambiguous plaintext card columns")
+                    if type(st) is not int or type(cnt) is not int or st < 0 or cnt < 0 or (turn is not None and (type(turn) is not int or turn < 0)):
+                        raise ValueError("Malformed collectible state")
+                    # Never award from the documented ambiguous duplicate row.
+                    if h == "bb37d528":
+                        continue
+                    # Legacy exports had a count alone or Boolean 1 + count;
+                    # exact reviewed Unique-only families reject those aliases.
+                    strict = reviewed_collectible_state(h, "U" if key == "unique" else "I", st, cnt if counts is not None else None, turn)
+                    if strict is True or (strict is None and (st in (5, 7) or (cnt > 0 and (flags is None or st == 1)))):
+                        members.append(h)
+                        add_item(h, "collectible", extra={"stateFlags": st, "foundCount": cnt})
+
+        if name == "940e954d" and "FlagState" in data:
+            members = begin("discovery")
+            for row in vector(data, "FlagState"):
+                if not isinstance(row, dict) or type(row.get("StateFlags")) is not int:
+                    raise ValueError("Malformed discovery record")
+                h = checked_hash(row.get("Name"))
+                if row["StateFlags"] & 0x80:
+                    members.append(h)
+                    add_item(h, "discovery", extra={"stateFlags": row["StateFlags"]})
+        if name == "dee848ca" and "Data" in data:
+            members = begin("gang_operation")
+            for row in vector(data, "Data"):
+                if not isinstance(row, dict) or type(row.get("Status")) is not int:
+                    raise ValueError("Malformed enterprise record")
+                h = checked_hash(row.get("Id"))
+                if row["Status"] & 0x800:
+                    members.append(h)
+                    add_item(h, "gang_operation", extra={"status": row["Status"]})
+        if name == "dbf71c51":
+            if seen_plain_discovery:
+                raise ValueError("Duplicate plaintext discoverable section")
+            seen_plain_discovery = True
+            from strict_save_stats import validate_plain_discovery_block
+            validate_plain_discovery_block(data)
+            for group in vector(data, "DiscoverableMemoryData", "Discoverables", "Data", optional=True) or []:
+                if not isinstance(group, dict) or type(group.get("DiscoverableType")) is not int:
+                    raise ValueError("Malformed discoverable group")
+                kind = group["DiscoverableType"]
+                if kind not in DISCOVERY_GROUPS:
+                    continue
+                hashes, flags = vector(group, "NameHashes"), vector(group, "Flags")
+                if len(flags) != len(hashes) or not all(type(flag) is int for flag in flags):
+                    raise ValueError("Incomplete discoverable state")
+                members = begin(DISCOVERY_GROUPS[kind])
+                lists[kind] = []
+                for raw, flag in zip(hashes, flags):
+                    h = checked_hash(raw)
+                    if flag & 1:
+                        lists[kind].append((int(h, 16), flag))
+                        if kind == 3:
+                            members.append(h)
+                            add_item(h, "vehicles", extra={"flags": flag})
+    return sections, lists
+
+
+# Save Garage's source documents the repeated InfiniteCollectibles key
+# bb37d528 (meteorite #269), including an empty second row in game-written
+# 100% saves. Accept that exact layout without inferring completion from its
+# ambiguous two entries. Other indexed duplicate identities are malformed.
+AMBIGUOUS_INFINITE_COLLECTIBLE = 0xbb37d528
+
+
+class InvalidIndexedCollectibles(Exception):
+    pass
+
+
+def validate_indexed_collectible_keys(tables):
+    seen = set()
+    for name, table in tables.items():
+        if name not in ("U", "I"):
+            raise InvalidIndexedCollectibles("Unexpected indexed collectible table")
+        for key, positions in table["pos"].items():
+            if key in seen or (len(positions) != 1 and not (
+                    name == "I" and key == AMBIGUOUS_INFINITE_COLLECTIBLE and len(positions) == 2)):
+                raise InvalidIndexedCollectibles("Duplicate indexed collectible identity")
+            seen.add(key)
+
+
+def extract_from_jsav_bytes(jsav_bytes, *, plain_blocks=None):
     items = []
     unnamed = []
     presets, preset_ids = standout_presets()
     found_presets = set()
+    indexed_tables = set()
+    indexed_groups = []
+    readers = []
+    visits = {}
+    sources = {}
+    activity_tables = {}
+    playlist_completion = {}
+    flamingo_count = None
     seen = set()
     gang_details = {}
     explored_regions = {"visited": [], "visitedCount": 0, "totalNamed": 52, "revealedCells": 0, "totalCells": 889}
@@ -451,6 +803,8 @@ def extract_from_jsav_bytes(jsav_bytes):
     def add_item(raw_hash, category, name=None, extra=None):
         h = norm_hash(raw_hash)
         if category == "collectible" and h in hoop_ids:
+            return
+        if h in BOTTLE_HASHES and category != "bottles":
             return
         if category == "vehicles" and h in preset_ids:
             found_presets.add(preset_ids[h])
@@ -468,30 +822,15 @@ def extract_from_jsav_bytes(jsav_bytes):
             entry.update(extra)
         items.append(entry)
 
-    # 1. Run save-garage checklist reader for overall completion summary
+    # Read exact authoritative checklist rows without vendor last-row-wins
+    # behaviour. Partial unavailable rows remain unknown to the slot watcher.
     checklist_summary = None
-    try:
-        import checklist
-
-        cl = checklist.read(jsav_bytes)
-        if isinstance(cl, dict):
-            checklist_summary = {
-                "overall": cl.get("overall"),
-                "lines": [
-                    {
-                        "key": ln.get("key"),
-                        "label": ln.get("label"),
-                        "count": ln.get("value") if ln.get("of") else None,
-                        "value": ln.get("value"),
-                        "of": ln.get("of"),
-                        "pct": ln.get("percent"),
-                    }
-                    for ln in cl.get("lines", [])
-                    if isinstance(ln, dict)
-                ],
-            }
-    except Exception:
-        checklist_summary = None
+    if jsav_bytes.startswith(b"JSAV"):
+        try:
+            from checklist_evidence import read_checklist
+            checklist_summary = read_checklist(jsav_bytes)
+        except Exception:
+            checklist_summary = None
 
     # Indexed JSAVs use hashed column names and typed arrays.
     if jsav_bytes.startswith(b"JSAV"):
@@ -499,12 +838,32 @@ def extract_from_jsav_bytes(jsav_bytes):
 
         try:
             tables = coll._tables(fl.Save(jsav_bytes).text(coll.SEC))
-            unnamed = sorted(norm_hash(k) for k in coll._unnamed_unique(tables))
+            validate_indexed_collectible_keys(tables)
+            unnamed = sorted(norm_hash(k) for k in coll._unnamed_unique(tables) if k != AMBIGUOUS_INFINITE_COLLECTIBLE)
+            unique_playlist_states = {}
+            unique_flamingo_states = {}
             for name, table in tables.items():
                 for key, positions in table["pos"].items():
-                    if any(coll._entry(tables, name, i)[1] in (coll.DONE, coll.RETURNED) for i in positions):
+                    if key == AMBIGUOUS_INFINITE_COLLECTIBLE:
+                        continue  # no guess which duplicate represents the pickup
+                    h = norm_hash(key)
+                    entries = [coll._entry(tables, name, i) for i in positions]
+                    states = [entry[1] for entry in entries]
+                    if name == "U" and h in PLAYLIST_SAVE_KEYS and len(states) == 1:
+                        unique_playlist_states[h] = states[0]
+                    if name == "U" and h in FLAMINGO_SAVE_KEYS and len(states) == 1:
+                        unique_flamingo_states[h] = states[0]
+                    count = entries[0][2] if name == "I" and len(entries) == 1 and len(entries[0]) > 2 else None
+                    turned = entries[0][3] if name == "I" and len(entries) == 1 and len(entries[0]) > 3 else None
+                    strict = reviewed_collectible_state(h, name, states[0] if len(states) == 1 else None, count, turned)
+                    if strict is True or (strict is None and any(st in (coll.DONE, coll.RETURNED) for st in states)):
                         add_item(key, "collectible")
-        except (fl.FeatureError, KeyError, ValueError, IndexError):
+            playlist_completion = playlist_groups_from_unique(unique_playlist_states)
+            if (len(FLAMINGO_SAVE_KEYS) == 125 and set(unique_flamingo_states) == FLAMINGO_SAVE_KEYS and
+                    all(type(st) is int and st in (0, 5) for st in unique_flamingo_states.values())):
+                flamingo_count = sum(st == 5 for st in unique_flamingo_states.values())
+            indexed_tables.add("collectible")
+        except (fl.FeatureError, fl.money.SaveError, KeyError, ValueError, IndexError):
             print("Collectible table unavailable", file=sys.stderr)
 
         try:
@@ -514,86 +873,20 @@ def extract_from_jsav_bytes(jsav_bytes):
                 preset = norm_hash(row["cols"][garage.V_PRESET])
                 if preset in preset_ids:
                     found_presets.add(preset_ids[preset])
-        except (fl.FeatureError, KeyError, ValueError, IndexError, TypeError):
+            sources["garage"] = sorted(found_presets)
+        except (fl.FeatureError, fl.money.SaveError, KeyError, ValueError, IndexError, TypeError):
             print("Garage inventory unavailable", file=sys.stderr)
 
-    # 2. Direct JSON extraction for collectibles, robberies, gangs, and vehicles
-    try:
-        doc = json.loads(jsav_bytes.decode("utf-8", errors="replace"))
-    except Exception:
-        doc = None
-
+    # 2. Plaintext tables can be published independently.
     plain_lists = {}
-    if isinstance(doc, dict):
-        blocks = doc.get("CodeSaveBlocks", [])
-        if isinstance(blocks, list):
-            for blk in blocks:
-                if not isinstance(blk, dict):
-                    continue
-                sec_name = norm_hash(blk.get("Name") or blk.get("name"))
-                data = blk.get("Data") or blk.get("data")
-                if not isinstance(data, dict):
-                    continue
-
-                # Section e4fcc5fa: UniqueCollectibles (bc515b02) & InfiniteCollectibles (a474d047)
-                if sec_name == "e4fcc5fa" or "bc515b02" in data or "a474d047" in data:
-                    for tbl_key in ("bc515b02", "0xbc515b02", "UniqueCollectibles", "a474d047", "0xa474d047", "InfiniteCollectibles"):
-                        tbl = data.get(tbl_key)
-                        if not isinstance(tbl, dict):
-                            continue
-                        keys = tbl.get("2c99b768") or tbl.get("0x2c99b768") or tbl.get("keys") or []
-                        flags = tbl.get("cab27d5f") or tbl.get("0xcab27d5f") or tbl.get("stateFlags") or []
-                        counts = tbl.get("69e24cfe") or tbl.get("0x69e24cfe") or tbl.get("foundCounts") or []
-                        for idx, key_val in enumerate(keys):
-                            st = flags[idx] if idx < len(flags) else 0
-                            cnt = counts[idx] if idx < len(counts) else 0
-                            if (isinstance(st, (int, float)) and st > 0) or (isinstance(cnt, (int, float)) and cnt > 0):
-                                add_item(key_val, "collectible", extra={"stateFlags": st, "foundCount": cnt})
-
-                # Section 940e954d: Discovery FlagState (robbery locations & gang operations)
-                if sec_name == "940e954d" or "FlagState" in data:
-                    flag_states = data.get("FlagState") or []
-                    if isinstance(flag_states, list):
-                        for rec in flag_states:
-                            if not isinstance(rec, dict):
-                                continue
-                            sf = rec.get("StateFlags", 0)
-                            if isinstance(sf, int) and (sf & 0x80):
-                                add_item(rec.get("Name"), "discovery", extra={"stateFlags": sf})
-
-                # Section dee848ca: Enterprises (gang operations cleared: Status & 0x800)
-                if sec_name == "dee848ca":
-                    ent_list = data.get("Data") or []
-                    if isinstance(ent_list, list):
-                        for rec in ent_list:
-                            if not isinstance(rec, dict):
-                                continue
-                            st = rec.get("Status", 0)
-                            if isinstance(st, int) and (st & 0x800):
-                                add_item(rec.get("Id"), "gang_operation", extra={"status": st})
-
-                # Section dbf71c51: DiscoverableMemoryData (DiscoverableType 3 = vehicles)
-                if sec_name == "dbf71c51":
-                    lists = data.get("DiscoverableMemoryData") or data.get("Discoverables") or data.get("Data") or []
-                    if isinstance(lists, list):
-                        for grp in lists:
-                            if not isinstance(grp, dict):
-                                continue
-                            kind = grp.get("DiscoverableType")
-                            if kind in (0, 1, 3, 5, 6):
-                                hashes = grp.get("NameHashes") or []
-                                flags = grp.get("Flags") or []
-                                if isinstance(hashes, dict):
-                                    hashes = hashes.get("$data") or []
-                                if isinstance(flags, dict):
-                                    flags = flags.get("$data") or []
-                                if isinstance(hashes, list) and isinstance(flags, list):
-                                    for vh, vf in zip(hashes, flags):
-                                        key = norm_hash(vh)
-                                        if key and isinstance(vf, int) and vf & 1:
-                                            plain_lists.setdefault(kind, []).append((int(key, 16), vf))
-                                            if kind == 3:
-                                                add_item(vh, "vehicles", extra={"flags": vf})
+    if not jsav_bytes.startswith(b"JSAV"):
+        blocks = plain_blocks
+        if blocks is None:
+            doc = json.loads(jsav_bytes.decode("utf-8"))
+            blocks = doc.get("CodeSaveBlocks", []) if isinstance(doc, dict) else []
+        sections, plain_lists = read_plain_tables(blocks, add_item)
+        if plain_blocks is not None and not sections:
+            raise ValueError("No supported plaintext progress tables")
 
     # 3. Also run save-garage's dedicated readers when available
     try:
@@ -631,6 +924,8 @@ def extract_from_jsav_bytes(jsav_bytes):
                     "itemsFound": int(op.get("itemsFound") or 0),
                     "items": clean_slots,
                 }
+            if isinstance(g_res.get("locations", g_res.get("operations")), list):
+                indexed_tables.add("gang_operation")
     except Exception:
         pass
 
@@ -642,6 +937,8 @@ def extract_from_jsav_bytes(jsav_bytes):
             for loc in r_res.get("locations", []):
                 if isinstance(loc, dict) and loc.get("fullyHit"):
                     add_item(loc.get("id"), "robbery_location", name=loc.get("label"))
+            if isinstance(r_res.get("locations"), list):
+                indexed_tables.add("robbery_location")
     except Exception:
         pass
 
@@ -649,7 +946,7 @@ def extract_from_jsav_bytes(jsav_bytes):
         import fog
 
         f_res = fog.read(jsav_bytes)
-        if isinstance(f_res, dict):
+        if isinstance(f_res, dict) and not f_res.get("problem"):
             visited_list = [
                 {"slug": nr.get("key"), "name": nr.get("name")}
                 for nr in (f_res.get("namedRegions") or [])
@@ -662,32 +959,71 @@ def extract_from_jsav_bytes(jsav_bytes):
                 "revealedCells": int(f_res.get("regions") or 0),
                 "totalCells": int(f_res.get("mapTotal") or 889),
             }
+            if isinstance(f_res.get("namedRegions"), list):
+                readers.append("regions")
+                # The map supplies revealed cells. STATS independently supplies
+                # a nullable visited flag for each named region.
+                visits = {row["key"]: row["visited"] for row in f_res["namedRegions"]
+                          if isinstance(row, dict) and row.get("key") and type(row.get("visited")) is bool}
     except Exception:
         pass
 
     try:
         import featurelib as fl
-        import savedit
-
-        st_res = savedit.stunts(fl.Save(jsav_bytes).text(fl.STATS))
-        if isinstance(st_res, dict):
-            for grp in st_res.get("groups", []):
-                for key_hex in (grp.get("doneKeys") or []):
-                    add_item(key_hex, "stunts")
+        import activities
+        import activities2
+        import completiondata as cd
+        stats = fl.Stats(fl.Save(jsav_bytes).text(fl.STATS))
+        ground = set(cd.STUNT_JUMPS + cd.BASE_JUMPS)
+        flights = set(cd.BRIDGES_AND_KNIFE_FLIGHTS)
+        races = {fl.joaat(q) if isinstance(q, str) else q for q, _ in activities2.RACE_CHALLENGES}
+        for family, base, keys, successes in (("stunts", fl.joaat("completionstate"), ground, (1, 3)),
+                                   ("stunts", fl.joaat("completionstate"), flights, (1,)),
+                                   ("meditations", activities.SPOT_BASE, set(activities.SPOTS), (1,)),
+                                   ("raceTrials", fl.joaat("highestmedal"), races, (2, 3, 4)),
+                                   ("bottles", fl.joaat("found"), BOTTLE_KEYS, (1,))):
+            # Only a valid row can revoke its own prior result in the current slot.
+            for h, complete in activity_flags(stats, base, keys, family, successes).items():
+                key = norm_hash(h)
+                activity_tables[family + "/" + key] = [key] if complete else []
+                if complete:
+                    add_item(key, family)
     except Exception:
         pass
 
     try:
-        import activities
-
-        a_res = activities.read(jsav_bytes)
-        med = a_res.get("meditation") if isinstance(a_res, dict) else None
-        if isinstance(med, dict):
-            for sp in (med.get("spots") or []):
-                if isinstance(sp, dict) and sp.get("done"):
-                    add_item(sp.get("id"), "meditations", name=sp.get("label"))
+        import featurelib as fl
+        stats = fl.Stats(fl.Save(jsav_bytes).text(fl.STATS))
+        for pin, complete in drone_flags(stats).items():
+            activity_tables['droneTrials/' + pin] = [pin] if complete else []
+            if complete:
+                items.append({'hash': pin, 'category': 'droneTrials'})
+        from range_flags import shooting_range_flags
+        for pin, complete in shooting_range_flags(stats).items():
+            key = 'range:' + pin
+            activity_tables['shootingRanges/' + pin] = [key] if complete else []
+            if complete:
+                items.append({'hash': key, 'category': 'shootingRanges'})
     except Exception:
+        # Optional indexed stats unavailable (including plaintext exports).
         pass
+
+    if jsav_bytes.startswith(b"JSAV"):
+        from race_pool_evidence import reviewed_race_pool_flags, positive_race_stat_qualifiers
+        from race_last_result_evidence import reviewed_race_last_result_flags, reviewed_race_stat_flags
+        # Only parse the exact typed race-win stat family if needed, once per blob.
+        from functools import lru_cache
+        @lru_cache(maxsize=1)
+        def race_stats():
+            return positive_race_stat_qualifiers(jsav_bytes)
+        proofs = {**reviewed_race_pool_flags(jsav_bytes, stat_reader=race_stats),
+                  **reviewed_race_last_result_flags(jsav_bytes, stat_reader=race_stats),
+                  **reviewed_race_stat_flags(jsav_bytes, stat_reader=race_stats)}
+        for pin, won in proofs.items():
+            if won is True:
+                key = "race:" + pin
+                activity_tables["ordinaryRaces/" + pin] = [key]
+                items.append({"hash": key, "category": "ordinaryRaces"})
 
     extended_progress = {"challenges": None, "animals": [], "weapons": [], "vehicles": [], "sideMissions": []}
     try:
@@ -714,12 +1050,24 @@ def extract_from_jsav_bytes(jsav_bytes):
     except Exception:
         pass
 
+    owned_kits = set()
     try:
         import weaponunlocks
 
-        owned_kits = owned_variant_ids(weaponunlocks.fl.Save(jsav_bytes))
+        inventory_save = weaponunlocks.fl.Save(jsav_bytes)
+        owned_kits = owned_variant_ids(inventory_save)
+        if jsav_bytes.startswith(b"JSAV"):
+            # owned() skips unreadable characters. Only replace the inventory
+            # for a character whose rows were actually decoded.
+            guns = weaponunlocks.guns
+            _, inventories = guns._inventories(inventory_save.text(weaponunlocks.money.SEC_INV))
+            for who, _, index in guns.CHARACTERS:
+                try:
+                    rows = guns._view(inventories[index], who)["rows"]
+                    sources["inventory_" + who] = sorted({norm_hash(r["item"]) for r in rows} & owned_kits)
+                except (fl.FeatureError, fl.money.SaveError, IndexError, KeyError, TypeError, ValueError):
+                    extended_progress["inventoryUnavailable"] = True
     except Exception:
-        owned_kits = set()
         extended_progress["inventoryUnavailable"] = True
 
     if jsav_bytes.startswith(b"JSAV"):
@@ -727,11 +1075,13 @@ def extract_from_jsav_bytes(jsav_bytes):
             import compendium
             lists = compendium._lists(fl.Save(jsav_bytes).text(compendium.SEC))
             extended_progress["collection"] = format_collection(lists, presets, preset_ids)
+            indexed_groups = [group for kind, group in DISCOVERY_GROUPS.items() if kind in lists]
             # Indexed discoveries remain authoritative even if the optional stats reader fails.
-            for row in extended_progress["collection"]["vehicles"]:
-                if row["id"] in preset_ids:
-                    found_presets.add(preset_ids[row["id"]])
-        except (fl.FeatureError, KeyError, ValueError, TypeError, IndexError):
+            if "vehicles" in indexed_groups:
+                sources["presets"] = sorted({preset_ids[row["id"]] for row in
+                                             extended_progress["collection"]["vehicles"] if row["id"] in preset_ids})
+                found_presets.update(sources["presets"])
+        except (fl.FeatureError, fl.money.SaveError, KeyError, ValueError, TypeError, IndexError):
             print("Collection table unavailable", file=sys.stderr)
     elif plain_lists:
         extended_progress["collection"] = format_collection(plain_lists, presets, preset_ids)
@@ -746,12 +1096,17 @@ def extract_from_jsav_bytes(jsav_bytes):
                     continue
                 gname = grp.get("group")
                 if gname == "weapons":
+                    discovered = []
                     for entry in grp.get("entries") or []:
                         if not isinstance(entry, dict) or not entry.get("id"):
                             continue
                         is_kit = str(entry.get("name") or "").lower().startswith("weaponkit_")
                         if (norm_hash(entry["id"]) in owned_kits if is_kit else entry.get("discovered") and (entry.get("flag", 1) & 1)):
                             extended_progress[gname].append(entry["id"])
+                            if not is_kit:
+                                discovered.append(entry["id"])
+                    if "weapons" in indexed_groups:
+                        sources["weapons"] = discovered
                 elif gname in ("animals", "vehicles"):
                     extended_progress[gname] = [
                         e.get("id") for e in (grp.get("entries") or []) if isinstance(e, dict) and e.get("discovered") and e.get("id") and (e.get("flag", 1) & 1)
@@ -769,6 +1124,8 @@ def extract_from_jsav_bytes(jsav_bytes):
                                 extended_progress[gname].append(key)
                         for key in extended_progress[gname]:
                             add_item(key, "vehicles")
+                        if "vehicles" in indexed_groups:
+                            indexed_tables.add("vehicles")
     except Exception:
         if jsav_bytes.startswith(b"JSAV"):
             extended_progress["compendiumUnavailable"] = True
@@ -777,7 +1134,7 @@ def extract_from_jsav_bytes(jsav_bytes):
         import sidemissions
 
         sm_res = sidemissions.read(jsav_bytes)
-        if isinstance(sm_res, dict):
+        if isinstance(sm_res, dict) and isinstance(sm_res.get("tasks"), list):
             extended_progress["sideMissions"] = [
                 {
                     "id": t.get("id"),
@@ -789,6 +1146,7 @@ def extract_from_jsav_bytes(jsav_bytes):
                 for t in (sm_res.get("tasks") or [])
                 if isinstance(t, dict) and t.get("state") in ("done", "offered", "refused", "withdrawn")
             ]
+            readers.append("sideMissions")
     except Exception:
         pass
 
@@ -835,9 +1193,23 @@ def extract_from_jsav_bytes(jsav_bytes):
         import featurelib as fl
 
         st = fl.Stats(fl.Save(jsav_bytes).text(fl.STATS))
-        val = st.value(0x61F97681)
-        if isinstance(val, (int, float)):
-            bottles_cnt = int(val)
+        count = verified_card_set_count(st)
+        if count is not None:
+            extended_progress["cardSetsCompleted"] = count
+        scored = scored_hoops_from_stats(st)
+        if scored is not None:
+            extended_progress["scoredHoops"] = scored
+        # Diagnostic only; it is not linked to any bottle or map total.
+        bases, owners, quals = (st.tables[k] for k in ("base", "owner", "qual"))
+        counters = []
+        for group in st.groups.values():
+            for b, o, q, val in zip(*(group[k] for k in ("base", "owner", "qual", "value")), strict=True):
+                if (0 <= b < len(bases) and 0 <= o < len(owners) and 0 <= q < len(quals) and
+                        (bases[b], owners[o], quals[q]) == (0x61F97681, fl.joaat("story000"), 0)):
+                    counters.append((group["type"], val))
+        if (len(counters) == 1 and counters[0][0] == "u8" and type(counters[0][1]) is int
+                and 0 <= counters[0][1] <= 6):
+            bottles_cnt = counters[0][1]
     except Exception:
         pass
     if bottles_cnt is not None:
@@ -860,6 +1232,15 @@ def extract_from_jsav_bytes(jsav_bytes):
         present = {norm_hash(h) for h in extended_progress[group]}
         extended_progress[group].extend(key for key in keys if key not in present)
     if jsav_bytes.startswith(b"JSAV"):
+        # Only the reviewed logical one-off group may share a terminal result
+        # between its alternate starts. No family, proximity or running-state guess.
+        try:
+            from encounter_group_evidence import read_reviewed_encounter_groups
+            group_states = read_reviewed_encounter_groups(jsav_bytes)
+            if group_states:
+                extended_progress["encounterGroupStates"] = group_states
+        except (ImportError, ValueError, TypeError, KeyError, IndexError, AttributeError):
+            pass  # Unknown evidence is not a negative result.
         # Engagement is per family, not a completion signal for a map location.
         try:
             import encounters
@@ -873,12 +1254,82 @@ def extract_from_jsav_bytes(jsav_bytes):
             print("Encounter records unavailable", file=sys.stderr)
         try:
             section = fl.Save(jsav_bytes).text(0x5399D3F4)
-            extended_progress["savedContainers"] = saved_containers(json.loads(section))
+            containers = saved_containers(json.loads(section))
+            if containers is not None:
+                extended_progress["savedContainers"] = containers
         except (fl.FeatureError, fl.money.SaveError, KeyError, ValueError, IndexError, TypeError):
             print("Saved container records unavailable", file=sys.stderr)
     extended_progress["standouts"] = sorted(found_presets)
     extended_progress["unnamedCollectibles"] = unnamed
+    if playlist_completion:
+        extended_progress["playlistCompletion"] = playlist_completion
+    if flamingo_count is not None:
+        extended_progress["flamingosCompleted"] = flamingo_count
+    if jsav_bytes.startswith(b"JSAV"):
+        sections = {category: [row["hash"] for row in items if row["category"] == category]
+                    for category in sorted(indexed_tables)}
+        sections.update(activity_tables)
+        extended_progress["_authority"] = {"format": "indexed", "tables": sections, "readers": readers,
+                                           "groups": indexed_groups, "sources": sources, "visits": visits}
+    elif plain_blocks is not None:
+        extended_progress["_authority"] = {"format": "plain", "tables": sections,
+                                           "groups": [DISCOVERY_GROUPS[k] for k in plain_lists]}
     return items, checklist_summary, gang_details, explored_regions, extended_progress
+
+
+def validate_indexed_section_table(jsav_bytes):
+    """Reject ambiguous authoritative sections before any vendor reader picks a copy.
+
+    Mirror Lite's indexed-table extent/order and duplicate-STATS/collection
+    boundary. Do not discard unrelated optional readers merely because an
+    unsupported section hash appears more than once. Encounter proof separately
+    treats its own optional duplicated sections as unknown.
+    """
+    if len(jsav_bytes) < 16 or len(jsav_bytes) > 64 * 1024 * 1024 or jsav_bytes[:4] != b"JSAV":
+        raise ValueError("Invalid indexed save header")
+    n = sum(struct.unpack_from("<II", jsav_bytes, 8))
+    last = 16 + 20 * n
+    if not 0 < n <= 8192 or last > len(jsav_bytes):
+        raise ValueError("Invalid indexed section table")
+    seen_evidence = set()
+    for i in range(n):
+        sec, _, _, start, size = struct.unpack_from("<IIIII", jsav_bytes, 16 + 20 * i)
+        if start < last or start + size > len(jsav_bytes):
+            raise ValueError("Invalid indexed section extent")
+        last = start + size
+        if sec in (0x0635cbd9, 0xe4fcc5fa, 0xdbf71c51):
+            if sec in seen_evidence:
+                raise ValueError("Duplicate authoritative indexed section")
+            seen_evidence.add(sec)
+            if sec == 0x0635cbd9:
+                from strict_save_stats import validate_stats_section
+                validate_stats_section(jsav_bytes[start:last])
+            elif sec == 0xe4fcc5fa:
+                from strict_save_stats import validate_collectibles_section
+                validate_collectibles_section(jsav_bytes[start:last])
+            elif sec == 0xdbf71c51:
+                from strict_save_stats import validate_discovery_section
+                validate_discovery_section(jsav_bytes[start:last])
+
+
+def extract_validated_save(jsav_bytes):
+    # Plaintext exports are a distinct format. A truncated JSON document or
+    # unrelated JSON must not look like a successful empty story snapshot.
+    if not jsav_bytes.startswith(b"JSAV"):
+        from strict_save_stats import decode_strict_progress_json
+        doc = decode_strict_progress_json(jsav_bytes)
+        blocks = doc.get("CodeSaveBlocks") if isinstance(doc, dict) else None
+        if not isinstance(blocks, list):
+            raise ValueError("Invalid plaintext save: missing CodeSaveBlocks records")
+        return extract_from_jsav_bytes(jsav_bytes, plain_blocks=blocks)
+    validate_indexed_section_table(jsav_bytes)
+    parsed = extract_from_jsav_bytes(jsav_bytes)
+    progress = parsed[-1]
+    evidence = progress["_authority"]
+    if not (evidence["tables"] or evidence["groups"] or evidence["sources"] or evidence["readers"] or parsed[1] or
+            any(k in progress for k in ("savedContainers", "scoredHoops", "encounterFamilies", "encounterGroupStates", "story"))):
+        raise ValueError("No readable indexed progress tables")
+    return parsed
 
 
 def parse_save_file(file_path, keys_path=None):
@@ -890,7 +1341,7 @@ def parse_save_file(file_path, keys_path=None):
     # Plaintext JSAV JSON
     stripped = raw.lstrip()
     if stripped.startswith(b"{") or raw.startswith(b"JSAV"):
-        items, checklist_summary, gang_details, explored_regions, extended_progress = extract_from_jsav_bytes(raw)
+        items, checklist_summary, gang_details, explored_regions, extended_progress = extract_validated_save(raw)
         return {
             "ok": True,
             "format": "jsav",
@@ -924,7 +1375,7 @@ def parse_save_file(file_path, keys_path=None):
                     raise ValueError("Invalid ASAV payload length")
                 lz4_payload = raw[xboxsave.HDR : xboxsave.HDR + clear_len]
                 jsav_bytes = xboxsave.lz4_decompress(lz4_payload, limit=decoded_len)
-                items, checklist_summary, gang_details, explored_regions, extended_progress = extract_from_jsav_bytes(jsav_bytes)
+                items, checklist_summary, gang_details, explored_regions, extended_progress = extract_validated_save(jsav_bytes)
                 return {
                     "ok": True,
                     "format": "asav_unencrypted",
@@ -962,7 +1413,7 @@ def parse_save_file(file_path, keys_path=None):
             try:
                 keys = xboxsave.parse_keys(Path(effective_keys_path).read_text(encoding="utf-8"))
                 jsav_bytes, _ = xboxsave.decode(raw, keys)
-                items, checklist_summary, gang_details, explored_regions, extended_progress = extract_from_jsav_bytes(jsav_bytes)
+                items, checklist_summary, gang_details, explored_regions, extended_progress = extract_validated_save(jsav_bytes)
                 return {
                     "ok": True,
                     "format": "asav_decrypted",
@@ -1172,8 +1623,8 @@ def build_catalog_meta():
     # Resolve formerly anonymous keys only when their game records identify a group.
     resolved = set()
     for group, label in (("style", "Magazine Styles"), ("rocks", "Meteorites"), ("kenton", "Kenton's treasures"),
-                         ("magazines", "Reading material")):
-        for key, site in details[group]["items"].items():
+                         ("magazines", "Reading material"), ("playlists", "Unique playlist posters")):
+        for key, site in details.get(group, {}).get("items", {}).items():
             if key in unnamed and (group == "style" or site.get("resolved")):
                 resolved.add(key)
                 extras.append({"id": key, "group": "Style masks" if site.get("style") == "masks" else label,

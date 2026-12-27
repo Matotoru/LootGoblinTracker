@@ -5,11 +5,13 @@
 #include "native_hooks.h"
 #include "telemetry_core.h"
 #include "waypoint.h"
+#include "../../launcher/sony_pad.h"
 #include "native_blips.h"
 #include "native_map_cam.h"
 #include "vehicle_tracking.h"
 #include "player_ped.h"
 #include "collectible_scan.h"
+#include "positive_cache.h"
 #include "inventory_tracking.h"
 
 #include <gta6mod/gta6mod.h>
@@ -126,6 +128,15 @@ void test_waypoint_delayed_activation_only_writes_once() {
     CHECK(game.writes == expected);
     CHECK(game.confirmed);
     CHECK(result.ok && result.active);
+}
+
+void test_waypoint_tick_only_never_fakes_wait() {
+    WaypointHost game;
+    TrackerWaypoint gps;
+    game.waits_before_activation=2;
+    CHECK(!gps.set(game.api, game.position, false).ok);
+    CHECK(game.waits_before_activation==2);
+    CHECK(game.writes.size()==1);
 }
 
 void test_waypoint_timeout_does_not_retry_or_claim_later_pin() {
@@ -325,6 +336,15 @@ void test_telemetry_json_schema() {
         "\"pos\":{\"x\":123.4500,\"y\":-456.7800,\"z\":12.3400},"
         "\"heading_rad\":1.570796,\"in_vehicle\":true,\"map_open\":false,\"zone_hash\":\"0x9099ABE4\"}";
     CHECK(json == expected);
+    s.runtime_profile=RuntimeProfile::LmbNative;
+    s.runtime_capabilities=RuntimePosition;
+    CHECK(serialize_telemetry_json(s)==expected.substr(0,expected.size()-1)+
+        ",\"runtime_profile\":\"lmb_native\",\"runtime_capabilities\":1}");
+    s.runtime_capabilities=0xffffffffu;
+    CHECK(serialize_telemetry_json(s)==expected.substr(0,expected.size()-1)+
+        ",\"runtime_profile\":\"lmb_native\",\"runtime_capabilities\":31}");
+    s.runtime_profile=RuntimeProfile::Legacy;
+    CHECK(serialize_telemetry_json(s)==expected);
 
     // Non-finite floats must be sanitized to 0.0 so JSON remains valid.
     TelemetrySample bad{};
@@ -443,6 +463,22 @@ void test_pickup_hook_dispatch_and_dedup() {
     CHECK(ev.item_hash == 0xC63881012176A9D4ULL);
     CHECK(ev.source == "runtime_hook");
     CHECK(packets.size() == 3);
+    // A membership query is not positive collectible evidence on false /
+    // missing return. An empty pickup result is not an item either.
+    PickupNativeBinding membership{};
+    membership.native_id = 0xCE80C3D0540CAD29ULL;
+    membership.category = "collectible";
+    membership.item_arg_index = 1;
+    mgr.add_binding(membership);
+    const uint64_t args[2] = {123, 456};
+    const uint64_t no = 0, yes = 1;
+    CHECK(!mgr.on_native_invoked(membership.native_id, args, 2, &no, 1, pos, 0, 3000, sender));
+    CHECK(!mgr.on_native_invoked(membership.native_id, args, 2, nullptr, 0, pos, 0, 3001, sender));
+    CHECK(!mgr.on_native_invoked(natives1021::kCollectableGetPickupItem, nullptr, 0, &no, 1, pos, 0, 3002, sender));
+    CHECK(!mgr.on_native_invoked(membership.native_id, args, 1, &yes, 1, pos, 0, 3003, sender));
+    CHECK(packets.size() == 3);
+    CHECK(mgr.on_native_invoked(membership.native_id, args, 2, &yes, 1, pos, 0, 3004, sender));
+    CHECK(packets.size() == 4);
 }
 
 void test_udp_loopback_send_recv() {
@@ -485,6 +521,36 @@ void test_udp_loopback_send_recv() {
     const int n = ::recv(rx, recv_buf, static_cast<int>(sizeof(recv_buf) - 1), 0);
     CHECK(n == static_cast<int>(expected.size()));
     CHECK(std::string(recv_buf, static_cast<std::size_t>(n)) == expected);
+
+    // The production sender orders all three paths even at identical times.
+    auto packet = [&]() {
+        const int size = ::recv(rx, recv_buf, sizeof(recv_buf), 0);
+        return size > 0 ? std::string(recv_buf, size) : std::string{};
+    };
+    CHECK(tx.begin_stream());
+    CHECK(tx.send_telemetry(sample));
+    const auto first = packet();
+    const std::string prefix = expected.substr(0, expected.size()-1) + ",\"sender_id\":\"";
+    CHECK(first.starts_with(prefix));
+    const auto id = first.substr(prefix.size(), 32);
+    CHECK(id.size()==32 && id.find_first_not_of("0123456789abcdef")==std::string::npos);
+    CHECK(first==prefix+id+"\",\"sender_seq\":1}");
+    ProgressUpdateEvent event{};
+    event.ts_ms=sample.ts_ms;
+    event.category="stunts";
+    event.item_hash=0xf8008cf3;
+    event.native_id=0x37fd10c1898043d5ULL;
+    event.completion_state=1;
+    CHECK(tx.send_progress_update(event));
+    auto expectedEvent=serialize_progress_update_json(event);
+    expectedEvent.pop_back();
+    CHECK(packet()==expectedEvent+",\"sender_id\":\""+id+"\",\"sender_seq\":2}");
+    CHECK(tx.send(R"({"type":"live_action_pickup","ts":999999})"));
+    CHECK(packet()=="{\"type\":\"live_action_pickup\",\"ts\":999999,\"sender_id\":\""+id+"\",\"sender_seq\":3}");
+    CHECK(tx.begin_stream());
+    CHECK(tx.send_telemetry(sample));
+    const auto next = packet();
+    CHECK(next.starts_with(prefix) && next.substr(prefix.size(),32)!=id && next.ends_with("\"sender_seq\":1}"));
 
     tx.close();
     closesocket(rx);
@@ -801,6 +867,62 @@ void test_vehicle_compendium_model_keys() {
     CHECK(vehicle_compendium_key(0ULL) == 0u);
 }
 
+void test_sony_pad_reports() {
+    using namespace lootgoblin_overlay;
+    unsigned char usb[64]={1};
+    usb[1]=usb[2]=128; usb[6]=200; usb[8]=0x81;
+    SonyPadState s{};
+    CHECK(decodeSonyPad(0x054c,0x0ce6,usb,sizeof usb,s));
+    CHECK(s.buttons==0x8009 && s.rt==200 && !s.moved);
+    usb[8]=8;
+    CHECK(decodeSonyPad(0x054c,0x0ce6,usb,sizeof usb,s) && !s.buttons && s.rt==200);
+    usb[6]=0; usb[8]=0x88;
+    CHECK(decodeSonyPad(0x054c,0x0ce6,usb,sizeof usb,s) && s.buttons==0x8000 && !s.rt);
+    usb[8]=6;
+    CHECK(decodeSonyPad(0x054c,0x0ce6,usb,sizeof usb,s) && s.buttons==4 && !s.rt);
+    usb[8]=0x28;
+    CHECK(decodeSonyPad(0x054c,0x0ce6,usb,sizeof usb,s) && !s.buttons);
+    usb[0]=0x32;
+    CHECK(!decodeSonyPad(0x054c,0x0ce6,usb,sizeof usb,s));
+    usb[0]=1;
+    unsigned char bt[78]={0x31};
+    bt[2]=255; bt[3]=128; bt[7]=180; bt[9]=0x88;
+    CHECK(decodeSonyPad(0x054c,0x0df2,bt,sizeof bt,s));
+    CHECK(s.buttons==0x8000 && s.rt==180 && s.moved);
+    unsigned char basic[10]={1,128,128,0,0,0x85,0,0,0,141};
+    CHECK(decodeSonyPad(0x054c,0x0ce6,basic,sizeof basic,s));
+    CHECK(s.buttons==0x8006 && s.rt==141);
+    unsigned char padded[78]={};
+    std::memcpy(padded,basic,sizeof basic);
+    CHECK(decodeSonyPad(0x054c,0x0ce6,padded,sizeof padded,s) && s.buttons==0x8006 && s.rt==141);
+    basic[5]=8; basic[9]=0;
+    CHECK(decodeSonyPad(0x054c,0x0ce6,basic,sizeof basic,s) && !s.buttons && !s.rt);
+    CHECK(!decodeSonyPad(1,0x0ce6,usb,sizeof usb,s));
+    CHECK(!decodeSonyPad(0x054c,1,usb,sizeof usb,s));
+    CHECK(!decodeSonyPad(0x054c,0x0ce6,bt,9,s));
+    CHECK(!decodeSonyPad(0x054c,0x0ce6,usb,12,s));
+}
+
+void test_resync_reads_current_slot_not_positive_cache() {
+    std::unordered_set<uint32_t> cache;
+    size_t added = 0, reads = 0;
+    int sample = 1; // 0 = absent, -1 = unavailable
+    auto current = [&]{ ++reads; return sample > 0; };
+    CHECK(report_current_positive(cache, 42, false, added, current));
+    CHECK(!report_current_positive(cache, 42, false, added, current));
+    CHECK(added==1 && reads==1);
+    CHECK(report_current_positive(cache, 42, true, added, current));
+    CHECK(added==1 && reads==2);
+    sample=0; // slot B has no such item
+    CHECK(!report_current_positive(cache, 42, true, added, current));
+    CHECK(cache.empty());
+    sample=1;
+    CHECK(report_current_positive(cache, 42, false, added, current));
+    sample=-1;
+    CHECK(!report_current_positive(cache, 42, true, added, current));
+    CHECK(cache.empty() && reads==5);
+}
+
 void test_loot_container_tracker() {
     LootContainerTracker tracker;
     LootCompletionEvent ev{};
@@ -819,37 +941,39 @@ void test_loot_container_tracker() {
     CHECK(!tracker.update(3000, ppos, true, 101, 202, bpos, true, false, ev));
     CHECK(tracker.update(3400, ppos, true, 101, 202, bpos, true, true, ev));
     CHECK(ev.pos.x == bpos.x && ev.pos.y == bpos.y);
+    CHECK(ev.confirmed && ev.lo==101 && ev.hi==202);
     CHECK(!tracker.update(3600, ppos, true, 101, 202, bpos, true, true, ev));
 
     // Brief flicker (< 400ms) with native present never emits
     CHECK(!tracker.update(5000, ppos, true, 303, 0, Vec3{108.0f, 200.0f, 5.0f, 0.0f}, true, false, ev));
     CHECK(!tracker.update(5200, ppos, false, 0, 0, Vec3{}, true, false, ev));
 
-    // When native is present and target clears AFTER >= 400ms hold, emit (covers Yellow Loot Boxes / Scoop containers
-    // whose looting target clears as soon as the animation completes).
-    CHECK(!tracker.update(6000, ppos, true, 304, 0, Vec3{104.0f, 200.0f, 5.0f, 0.0f}, true, false, ev));
-    CHECK(tracker.update(6500, ppos, false, 0, 0, Vec3{}, true, false, ev));
-    CHECK(ev.pos.x == 104.0f && ev.pos.y == 200.0f);
+    // An animation ending at the box is not a confirmed pickup.
+    CHECK(!tracker.update(6000, ppos, true, 304, 0, bpos, true, false, ev));
+    CHECK(!tracker.update(6500, ppos, false, 0, 0, Vec3{}, true, false, ev));
+    CHECK(tracker.update(6700, ppos, true, 304, 0, bpos, true, true, ev));
 
     // prev_is_fully_looted == true emits immediately even if < 400ms
     CHECK(!tracker.update(9000, ppos, true, 305, 0, Vec3{108.0f, 200.0f, 5.0f, 0.0f}, true, false, ev));
     CHECK(tracker.update(9150, ppos, false, 0, 0, Vec3{}, true, false, ev, true));
+    CHECK(ev.confirmed && ev.lo==305);
     CHECK(ev.pos.x == 108.0f && ev.pos.y == 200.0f);
 
-    // Fallback mode (no _IS_ENTITY_FULLY_LOOTED): requires >= 400ms hold + clear within <= 6m
-    CHECK(!tracker.update(10000, ppos, true, 404, 0, Vec3{104.0f, 200.0f, 5.0f, 0.0f}, false, false, ev));
-    CHECK(!tracker.update(10200, ppos, false, 0, 0, Vec3{}, false, false, ev));  // too short (< 400ms)
-    CHECK(!tracker.update(11000, ppos, true, 405, 0, Vec3{104.0f, 200.0f, 5.0f, 0.0f}, false, false, ev));
-    CHECK(!tracker.update(11500, ppos, true, 405, 0, Vec3{104.0f, 200.0f, 5.0f, 0.0f}, false, false, ev));
-    CHECK(tracker.update(11600, ppos, false, 0, 0, Vec3{}, false, false, ev));
-    CHECK(ev.pos.x == 104.0f && ev.pos.y == 200.0f);
+    // No native confirmation: neither holding, clearing nor switching awards A.
+    CHECK(!tracker.update(10000,ppos,true,501,0,bpos,false,false,ev));
+    CHECK(!tracker.update(10500,ppos,true,502,0,ppos,false,false,ev));
+    CHECK(!tracker.update(11000,ppos,false,0,0,Vec3{},false,false,ev));
+    // A canceled target cannot mask a one-frame confirmed B on a direct handoff.
+    CHECK(!tracker.update(12000,ppos,true,503,0,bpos,true,false,ev));
+    CHECK(tracker.update(12500,ppos,true,504,0,bpos,true,true,ev));
+    CHECK(ev.confirmed && ev.lo==504);
+    CHECK(tracker.update(12600,ppos,true,505,0,bpos,true,true,ev));
+    CHECK(ev.confirmed && ev.lo==505);
+    CHECK(!tracker.update(12700,ppos,true,504,0,bpos,true,true,ev));
 
-    // Direct handoff A -> B after >= 400ms hold in fallback mode emits A cleanly and tracks B
-    CHECK(!tracker.update(20000, ppos, true, 501, 0, Vec3{103.0f, 200.0f, 5.0f, 0.0f}, false, false, ev));
-    CHECK(tracker.update(20500, ppos, true, 502, 0, Vec3{105.0f, 200.0f, 5.0f, 0.0f}, false, false, ev));
-    CHECK(ev.pos.x == 103.0f);
-    CHECK(tracker.update(26000, ppos, false, 0, 0, Vec3{}, false, false, ev));
-    CHECK(ev.pos.x == 105.0f);
+    CHECK(!tracker.update(27000,ppos,true,601,71,bpos,true,false,ev));
+    CHECK(tracker.update(27100,ppos,true,602,72,ppos,true,false,ev,true));
+    CHECK(ev.confirmed && ev.lo==601 && ev.hi==71 && ev.pos.x==bpos.x);
 
     // Reset clears remembered entity dedup
     tracker.reset();
@@ -878,6 +1002,18 @@ void test_native_blip_manager_and_parser() {
     CHECK(parsed[0].x == 0 && parsed[0].y == 0 && parsed[0].style_hash == overlay_style_for_kind(0));
     CHECK(parsed[1].x == 10 && parsed[1].y == -5 && parsed[1].style_hash == overlay_style_for_kind(1));
     CHECK(parsed[2].x == 20 && parsed[2].y == -10 && parsed[2].style_hash == overlay_style_for_kind(2));
+
+    // Malformed command bodies must never be treated as destructive updates.
+    for (const auto* invalid : {
+        R"({"cmd":"unrelated","note":"clear_overlay_blips"})",
+        R"({"cmd":"set_overlay_blips"})",
+        R"({"cmd":"set_overlay_blips","blips":[[1,2,0],[3]]})",
+        R"({"cmd":"set_overlay_blips","blips":[[99999999999999999,2,0]]})",
+        R"({"cmd":"clear_overlay_blips"} trailing)",
+        R"({"cmd":"clear_overlay_blips","cmd":"set_waypoint"})"
+    }) {
+        CHECK(!parse_overlay_blips_command(invalid, is_clear, scale, parsed));
+    }
 
     // 2. NativeBlipManager diff reconciliation + cleanup
     struct MockState {
@@ -1151,6 +1287,16 @@ void test_nearby_loot_object_tracker_prelooted() {
     CHECK(tracker.observe_ex(12399, 0xBBBBULL, {250.0f, 350.0f, 12.0f}, true, ev) == LootObserveKind::None);
     CHECK(tracker.observe_ex(12400, 0xBBBBULL, {250.0f, 350.0f, 12.0f}, true, ev) == LootObserveKind::TransitionRetry);
     CHECK(ev.ts_ms == 12400 && ev.pos.x == 250.0f);
+    // A distinct box at the same XY (different floor) gets its own transition
+    // and silent retry even inside the former blanket 2.5 m/5 s cooldown.
+    CHECK(tracker.observe_ex(12500, 0xCCCC, {250,350,15}, false, ev) == LootObserveKind::None);
+    CHECK(tracker.observe_ex(12600, 0xDDDD, {250,350,12}, false, ev) == LootObserveKind::None);
+    CHECK(tracker.observe_ex(12700, 0xCCCC, {250,350,15}, true, ev) == LootObserveKind::TransitionLooted);
+    CHECK(tracker.observe_ex(12800, 0xDDDD, {250,350,12}, true, ev) == LootObserveKind::TransitionLooted);
+    CHECK(tracker.observe_ex(12810, 0xDDDD, {250,350,12}, true, ev) == LootObserveKind::None);
+    CHECK(tracker.observe_ex(12820, 0xDDDD, {250,350,12}, false, ev) == LootObserveKind::None);
+    CHECK(tracker.observe_ex(12830, 0xDDDD, {250,350,12}, true, ev) == LootObserveKind::TransitionLooted);
+    CHECK(tracker.observe_ex(22830, 0xDDDD, {250,350,12}, true, ev) == LootObserveKind::TransitionRetry);
 }
 
 void test_world_cluster_grid_pan_invariance_and_hysteresis() {
@@ -1231,6 +1377,8 @@ int main() {
     RUN_TEST(test_live_collection_cycle);
     RUN_TEST(test_vehicle_driver_seat);
     RUN_TEST(test_vehicle_compendium_model_keys);
+    RUN_TEST(test_sony_pad_reports);
+    RUN_TEST(test_resync_reads_current_slot_not_positive_cache);
     RUN_TEST(test_loot_container_tracker);
     RUN_TEST(test_native_blip_manager_and_parser);
     RUN_TEST(test_native_map_cam_projection_and_unproject);
@@ -1241,6 +1389,7 @@ int main() {
     RUN_TEST(test_nearby_loot_object_tracker_prelooted);
     RUN_TEST(test_world_cluster_grid_pan_invariance_and_hysteresis);
     RUN_TEST(test_waypoint_delayed_activation_only_writes_once);
+    RUN_TEST(test_waypoint_tick_only_never_fakes_wait);
     RUN_TEST(test_waypoint_timeout_does_not_retry_or_claim_later_pin);
     RUN_TEST(test_waypoint_stale_active_coordinates_do_not_confirm_set);
     RUN_TEST(test_waypoint_observer_forgets_replaced_target);

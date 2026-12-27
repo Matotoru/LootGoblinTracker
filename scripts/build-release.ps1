@@ -1,24 +1,71 @@
 ﻿param(
     [string]$OutputZip = "",
     [bool]$IncludeNode = $true,
-    [string]$BinaryRoot = ""
+    [string]$BinaryRoot = "",
+    [string]$LauncherSha256 = "",
+    [string]$AsiSha256 = "",
+    [string]$DirectViseAsiSha256 = ""
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+# Explicitly select a tested launcher and ASI; the checkout root may hold
+# older deployed binaries and is never an implicit release payload.
+if (!$BinaryRoot -or $LauncherSha256 -notmatch '^[0-9a-fA-F]{64}$' -or $AsiSha256 -notmatch '^[0-9a-fA-F]{64}$' -or $DirectViseAsiSha256 -notmatch '^[0-9a-fA-F]{64}$') {
+    throw 'Explicit tested BinaryRoot, LauncherSha256, AsiSha256 and DirectViseAsiSha256 are required'
+}
+$BinaryRoot = [IO.Path]::GetFullPath($BinaryRoot)
+$binaryHashes = @{
+    'LootGoblinTracker.exe' = $LauncherSha256.ToUpperInvariant()
+    'plugin\build\auto_tracker.asi' = $AsiSha256.ToUpperInvariant()
+    'plugin\build\LootGoblinNativeLmbDirect.asi' = $DirectViseAsiSha256.ToUpperInvariant()
+}
 if (-not $OutputZip) {
     $OutputZip = Join-Path $root "dist\LootGoblinTracker-Portable.zip"
 } elseif (-not [System.IO.Path]::IsPathRooted($OutputZip)) {
     $OutputZip = Join-Path $root $OutputZip
 }
 
+# Keep any existing release intact until a fresh candidate is fully validated.
+$OutputZip = [IO.Path]::GetFullPath($OutputZip)
+if ([IO.Path]::GetExtension($OutputZip) -ine '.zip') { throw 'Output must be a ZIP file' }
 $distDir = Split-Path -Parent $OutputZip
-$stageDir = Join-Path $distDir "LootGoblinTracker-Portable"
+New-Item -ItemType Directory -Path $distDir -Force | Out-Null
+$distItem = Get-Item -LiteralPath $distDir -Force
+if (!$distItem.PSIsContainer -or ($distItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    throw 'Invalid release output directory'
+}
+function Get-ExistingOutputHash {
+    if (!(Test-Path -LiteralPath $OutputZip)) { return $null }
+    $item = Get-Item -LiteralPath $OutputZip -Force
+    if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Invalid existing ZIP target'
+    }
+    return (Get-FileHash -LiteralPath $OutputZip -Algorithm SHA256).Hash
+}
+function Commit-ValidatedCandidate {
+    # Never overwrite an archive that appeared or changed during staging.
+    if ((Get-ExistingOutputHash) -ne $oldOutputHash) { throw 'Release output changed during staging; refusing replacement' }
+    if ($null -eq $oldOutputHash) {
+        [IO.File]::Move($candidateZip, $OutputZip)
+    } else {
+        # Same-volume verified candidate. Preserve a recovery copy on a failed
+        # replacement, including Windows errors that move the old file first.
+        $backupZip = Join-Path $workDir 'previous.zip'
+        [IO.File]::Replace($candidateZip, $OutputZip, $backupZip)
+    }
+}
+$oldOutputHash = Get-ExistingOutputHash
+$committed = $false
+$workDir = Join-Path $distDir ('release-build-' + [Guid]::NewGuid().ToString('N'))
+$stageDir = Join-Path $workDir "LootGoblinTracker-Portable"
+$candidateZip = Join-Path $workDir 'candidate.zip'
+if (Test-Path -LiteralPath $workDir) { throw 'Unexpected release workspace collision' }
 
 function Copy-ItemExact {
     param([string]$RelPath)
     $src = Join-Path $root $RelPath
-    if ($BinaryRoot -and $RelPath -in @('LootGoblinTracker.exe','plugin\build\auto_tracker.asi')) {
+    if ($binaryHashes.ContainsKey($RelPath)) {
         $src = Join-Path $BinaryRoot $RelPath
     }
     if (-not (Test-Path -LiteralPath $src)) {
@@ -30,6 +77,9 @@ function Copy-ItemExact {
         New-Item -ItemType Directory -Force -Path $dstParent | Out-Null
     }
     Copy-Item -LiteralPath $src -Destination $dst -Force
+    if ($binaryHashes.ContainsKey($RelPath) -and (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash -ne $binaryHashes[$RelPath]) {
+        throw "Tested binary SHA-256 mismatch: $RelPath"
+    }
 }
 
 function Copy-DirRecursive {
@@ -58,14 +108,61 @@ function Copy-DirRecursive {
     }
 }
 
+function Copy-ExperimentalNativeInstaller {
+    $relative = 'scripts\lmb-vise-experimental.ps1'
+    $source = Join-Path $root $relative
+    $text=[IO.File]::ReadAllText($source)
+    $readonly = [regex]::Matches($text, '(?m)^\$ReadonlyAsi=''([0-9a-fA-F]{64})''\s*$')
+    $direct = [regex]::Matches($text, '(?m)^\$DirectAsi=''([0-9a-fA-F]{64})''\s*$')
+    if ($readonly.Count -ne 1 -or $direct.Count -ne 1 -or
+        $readonly[0].Groups[1].Value.ToUpperInvariant() -ne $binaryHashes['plugin\build\auto_tracker.asi'] -or
+        $direct[0].Groups[1].Value.ToUpperInvariant() -ne $binaryHashes['plugin\build\LootGoblinNativeLmbDirect.asi']) {
+        throw 'Experimental Native installer pin does not match the reviewed ASI; re-test before packaging'
+    }
+    # Explicit optional backend, never invoked by normal deploy or Lite.
+    Copy-ItemExact 'plugin\build\LootGoblinNativeLmbDirect.asi'
+    Copy-ItemExact 'plugin\cpp\vise_sdk\LICENSE'
+    Copy-ItemExact $relative
+}
+
+function Copy-ServerRuntime {
+    # Explicit portable manifest: recursive copying of the working server
+    # directory can leak config.json.bak, alternate progress snapshots or
+    # any unknown personal runtime artifact. New runtime sources must be
+    # listed deliberately.
+    $files = @(
+        'build_extra_pois.js', 'calibration.js', 'catalog.js', 'changelog.js',
+        'checklist_evidence.py', 'collection_details.json', 'completion_links.js',
+        'container_world_proofs.js', 'content_pool_observations.py',
+        'coordinate_feed.js', 'data_updater.js', 'diagnostics.js',
+        'encounter_group_evidence.py', 'encounter_groups.js', 'hoop_supplement.js',
+        'index.js', 'live_action_matcher.js', 'location_calibration.js',
+        'location_report.js', 'manual_progress.js', 'map_coordinates.json',
+        'mock_player.js', 'notifications.js', 'package-lock.json', 'package.json',
+        'phone_world_positions.js', 'place_positions.js', 'place_precision.json',
+        'race_last_result_evidence.py', 'race_pool_evidence.py', 'range_flags.py',
+        'reviewed_bottle_links.json', 'reviewed_card_links.json',
+        'reviewed_completion_links.json', 'reviewed_drone_route_supplement.json',
+        'reviewed_encounter_groups.json', 'reviewed_flamingo_meteorite_links.json',
+        'reviewed_hoop_supplement.json', 'reviewed_kenton_links.json',
+        'reviewed_manual_positions.json', 'reviewed_phone_positions.json',
+        'reviewed_race_last_result_links.json', 'reviewed_race_pool_links.json',
+        'reviewed_race_stat_links.json', 'reviewed_scoop_world_links.json',
+        'reviewed_shooting_range_links.json', 'reviewed_stunt_links.json',
+        'reviewed_watch_supplement.json', 'reviewed_yellow_world_links.json',
+        'runtime_capabilities.js', 'save_parser_bridge.py', 'save_watcher.js', 'self_updater.js',
+        'standout_details.json', 'standout_keys.json', 'standout_wire_keys.json',
+        'story_missions.json', 'strict_save_stats.py', 'unnamed_collectibles.json',
+        'verified_containers.json', 'vodka_manager.js', 'world_placements.json'
+    )
+    foreach ($file in $files) { Copy-ItemExact "server\$file" }
+    Copy-DirRecursive 'server\node_modules\ws'
+}
+
 Write-Host "Staging clean portable release in $stageDir ..."
-if (Test-Path -LiteralPath $stageDir) {
-    Remove-Item -LiteralPath $stageDir -Recurse -Force
-}
-if (Test-Path -LiteralPath $OutputZip) {
-    Remove-Item -LiteralPath $OutputZip -Force
-}
-New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+New-Item -ItemType Directory -Path $workDir | Out-Null
+try {
+New-Item -ItemType Directory -Path $stageDir | Out-Null
 
 # 1. Root launcher + bat + optional bundled node.exe
 Copy-ItemExact "LootGoblinTracker.exe"
@@ -109,7 +206,7 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
    Не запускайте .exe прямо изнутри ZIP!
 2. Запустите LootGoblinTracker.exe.
    Карта откроется в отдельном окне или вкладке. Значок трекера появится в трее Windows.
-   Переключатель EN / RU / IT меняет язык приложения. Итальянский перевод частичный. Оверлей и трей поддерживают русский и английский.
+   Переключатель EN / RU / IT / ZH меняет язык браузерного Full. Итальянский и китайский переводы игрового содержимого частичные. Внутриигровой Native и трей поддерживают русский и английский.
 3. Откройте Настройка (Setup). Выберите VODKA, LARPCity или VIctory / Suspect.
    На шаге «Папки» укажите папку игры (с vodka.exe, Larp\bin или victory.exe/mods\) и папку сюжетных сохранений:
    data\7952987A (VODKA), %LOCALAPPDATA%\larp\data\7952987A (LARPCity) или %LOCALAPPDATA%\victory\data\7952987A (VIctory / Suspect).
@@ -154,12 +251,8 @@ foreach ($asset in $gallery) {
 Copy-ItemExact "scripts\diagnose.ps1"
 Copy-ItemExact "scripts\deploy.ps1"
 
-# 3. Server (excluding personal configs, runtime logs, and test directory)
-Copy-DirRecursive "server" -ExcludeNames @('__pycache__', 'secrets', '.env', '.env.local', 'keys.json', 'credentials.json', 'test', 'config.json', 'calibration.json', 'update_state.json', 'map_coordinates_cache.json', 'pickup-locations.json', 'pickup-locations.json.tmp', 'map-observations.json', 'map-observations.json.tmp', 'map-review.json', 'map-review.json.tmp', 'live-action-progress.json', 'live-action-progress.json.tmp', 'manual-progress.json', 'manual-progress.json.tmp', 'startup.log', 'state.json', '.git')
-foreach ($personal in @('server\config.json', 'server\calibration.json', 'server\update_state.json', 'server\live-action-progress.json', 'server\manual-progress.json', 'server\startup.log', 'server\state.json')) {
-    $p = Join-Path $stageDir $personal
-    if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
-}
+# 3. Allowlisted public server sources and the single runtime dependency.
+Copy-ServerRuntime
 
 # Include a read-only save reader and a precomputed catalog for machines without Python.
 Copy-DirRecursive "runtime\python"
@@ -173,6 +266,7 @@ if ($LASTEXITCODE) { throw 'Embedded Python is incomplete' }
 
 # 4. Plugin runtime artifacts
 Copy-ItemExact "plugin\build\auto_tracker.asi"
+Copy-ExperimentalNativeInstaller
 Copy-ItemExact "plugin\cpp\pickup_natives.ini"
 Copy-ItemExact "plugin\cpp\pickup_natives.json"
 Copy-ItemExact "plugin\vise\auto_tracker.luau"
@@ -220,11 +314,12 @@ foreach ($vf in $vendorFiles) {
 $meta = & $reader -B (Join-Path $stageDir 'server\save_parser_bridge.py') --catalog-meta
 if ($LASTEXITCODE) { throw 'Could not load packaged save reader' }
 $catalog = $meta | ConvertFrom-Json
-if (!$catalog.ok -or $catalog.story.Count -ne 94 -or !$catalog.animals.Count -or !$catalog.sideMissions.Count -or $catalog.trophies.Count -ne 55 -or $catalog.standouts.Count -ne 280 -or $catalog.collectionDetails.flamingos.places.PSObject.Properties.Name.Count -ne 125 -or $catalog.extraCollectibles.Count -ne 194 -or $catalog.unnamedCollectibles.Count -ne 54 -or
+if (!$catalog.ok -or $catalog.story.Count -ne 94 -or !$catalog.animals.Count -or !$catalog.sideMissions.Count -or $catalog.trophies.Count -ne 55 -or $catalog.standouts.Count -ne 280 -or $catalog.collectionDetails.flamingos.places.PSObject.Properties.Name.Count -ne 125 -or $catalog.extraCollectibles.Count -ne 201 -or $catalog.unnamedCollectibles.Count -ne 47 -or
     $catalog.collectionDetails.style.items.PSObject.Properties.Name.Count -ne 47 -or
     $catalog.collectionDetails.scans.items.PSObject.Properties.Name.Count -ne 146 -or
     $catalog.collectionDetails.flamingos.items.PSObject.Properties.Name.Count -ne 125 -or
     $catalog.collectionDetails.magazines.items.PSObject.Properties.Name.Count -ne 27 -or
+    $catalog.collectionDetails.playlists.items.PSObject.Properties.Name.Count -ne 7 -or
     $catalog.collectionDetails.watches.items.PSObject.Properties.Name.Count -ne 30 -or
     $catalog.collectionDetails.rocks.items.PSObject.Properties.Name.Count -ne 311 -or
     $catalog.collectionDetails.kenton.items.PSObject.Properties.Name.Count -ne 41 -or
@@ -254,9 +349,10 @@ if ($privateFiles) { throw 'Unexpected private files or bytecode in release' }
 $uncompressedBytes = (Get-ChildItem -LiteralPath $stageDir -Recurse -File | Measure-Object Length -Sum).Sum
 Write-Host ("Compressing {0:N1} MB -> {1} ..." -f ($uncompressedBytes / 1MB), $OutputZip)
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory($stageDir, $OutputZip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
-# Both installation modes use the same validated core. Check the actual ZIP bytes.
-$archive = [System.IO.Compression.ZipFile]::OpenRead($OutputZip)
+[System.IO.Compression.ZipFile]::CreateFromDirectory($stageDir, $candidateZip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
+# Both installation modes use the same validated core. Check the actual ZIP bytes
+# before replacing the local artifact.
+$archive = [System.IO.Compression.ZipFile]::OpenRead($candidateZip)
 try {
     $core = @($archive.Entries | Where-Object { $_.Name -eq 'ScriptHookVI.dll' })
     if ($core.Count -ne 1) { throw 'Expected one shared ScriptHookVI.dll' }
@@ -266,6 +362,47 @@ try {
     if ($hash -ne 'BA7A8070BD389BA451C4D98758597FD486D1186ADDF69ACECB8BDC246C0E785D') {
         throw 'Unexpected ScriptHookVI.dll in ZIP. Validate the new build before updating its hash.'
     }
+    $asi = @($archive.Entries | Where-Object { $_.Name -ieq 'auto_tracker.asi' })
+    if ($asi.Count -ne 1) { throw 'Expected one native tracker ASI' }
+    $stream = $asi[0].Open()
+    try { $asiHash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+    finally { $stream.Dispose() }
+    if ($asiHash -ne $binaryHashes['plugin\build\auto_tracker.asi']) {
+        throw 'Packaged ASI does not match tested tracker'
+    }
+    $directAsi = @($archive.Entries | Where-Object { $_.Name -ieq 'LootGoblinNativeLmbDirect.asi' })
+    if ($directAsi.Count -ne 1) { throw 'Expected one separate experimental Direct VISE ASI' }
+    $stream = $directAsi[0].Open()
+    try { $directHash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+    finally { $stream.Dispose() }
+    if ($directHash -ne $binaryHashes['plugin\build\LootGoblinNativeLmbDirect.asi']) {
+        throw 'Packaged Direct VISE ASI does not match tested artifact'
+    }
+    $launcher = @($archive.Entries | Where-Object { $_.Name -ieq 'LootGoblinTracker.exe' })
+    if ($launcher.Count -ne 1) { throw 'Expected one tracker launcher' }
+    $stream = $launcher[0].Open()
+    try { $launcherHash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+    finally { $stream.Dispose() }
+    if ($launcherHash -ne $binaryHashes['LootGoblinTracker.exe']) {
+        throw 'Packaged launcher does not match tested launcher'
+    }
 } finally { $archive.Dispose() }
+
+Commit-ValidatedCandidate
+$committed = $true
 $zipBytes = (Get-Item -LiteralPath $OutputZip).Length
 Write-Host ("Built Release ZIP: {0} ({1:N1} MB zipped, {2:N1} MB unpacked)" -f $OutputZip, ($zipBytes / 1MB), ($uncompressedBytes / 1MB))
+} finally {
+    # Only remove the unique workspace created by this invocation, never an
+    # existing staging directory or the destination ZIP.
+    $work = Get-Item -LiteralPath $workDir -Force -ErrorAction SilentlyContinue
+    $hasRecovery = !$committed -and (Test-Path -LiteralPath (Join-Path $workDir 'previous.zip'))
+    if ($hasRecovery) { Write-Warning "Release replacement failed; recovery archive retained: $workDir\previous.zip" }
+    if (!$hasRecovery -and $work -and $work.PSIsContainer -and
+        $work.FullName.StartsWith($distItem.FullName.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -and
+        (Split-Path -Parent $work.FullName) -ieq $distItem.FullName -and
+        $work.Name -match '^release-build-[0-9a-f]{32}$' -and
+        !($work.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        Remove-Item -LiteralPath $work.FullName -Recurse -Force
+    }
+}

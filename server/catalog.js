@@ -65,6 +65,14 @@ function loadDataCatalog(options = {}) {
 
   const markers = loadJsonFile(path.join(mapDataDir, 'gta-6-markers.json'));
   const thresholds = loadJsonFile(path.join(mapDataDir, 'completion-100-thresholds.json'));
+  // Seven poster records represent two actual playlist completions (save-garage issue #780).
+  // Story's game-owned line is percentage (not mission count), 50% weight.
+  const storyThreshold = thresholds?.thresholds?.find(row => row.key === 'story');
+  if(storyThreshold) Object.assign(storyThreshold,{category:'Main Story Completion',required_for_100:100,total_in_game:100,unit:'percent'});
+  const playlistThreshold = thresholds?.thresholds?.find(row => row.key === 'playlists');
+  if (playlistThreshold) Object.assign(playlistThreshold, {required_for_100:2,total_in_game:2});
+  const meditationThreshold = thresholds?.thresholds?.find(row => row.key === 'meditation');
+  if (meditationThreshold) Object.assign(meditationThreshold, {required_for_100:15,total_in_game:18});
 
   const sourceRows = parseTsv(path.join(hashDbSaveDir, 'collectibles.tsv'));
   const ignoredHoops = new Set(sourceRows.filter(r=>r.category==='basketball hoops').map(r=>normalizeHash(r.key_hash)));

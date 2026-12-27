@@ -169,19 +169,16 @@
       const hud = document.getElementById('ov-hud');
       const wsDot = document.getElementById('ov-dot');
 
+      const supportedLang = value => ['en','ru','zh'].includes(value);
+      const explicitLang = supportedLang(params.get('lang')) ? params.get('lang') : null;
       function applyOverlayLang(nextLang) {
         if (!window.LootI18n) return;
-        const l = nextLang === 'ru' ? 'ru' : (nextLang === 'en' ? 'en' : window.LootI18n.getLang());
-        if (nextLang === 'ru' || nextLang === 'en') {
-          window.LootI18n.setLang(l);
-        } else {
-          window.LootI18n.apply(l);
-        }
+        window.LootI18n.setDocumentLang(supportedLang(nextLang) ? nextLang : null);
         compactBtn.title = window.LootI18n.t('ov_settings');
       }
-      applyOverlayLang(params.get('lang') || undefined);
+      applyOverlayLang(explicitLang || (supportedLang(window.LootI18n.getLang()) ? window.LootI18n.getLang() : 'en'));
       window.addEventListener('storage', (ev) => {
-        if (ev.key === 'lootgoblin_lang' && ev.newValue) applyOverlayLang(ev.newValue);
+        if (ev.key === 'lootgoblin_lang' && !explicitLang && supportedLang(ev.newValue)) applyOverlayLang(ev.newValue);
       });
 
       const initialOpacity = params.has('opacity')
@@ -508,7 +505,7 @@
           ]);
           if (ovRes.ok) {
             const ov = await ovRes.json();
-            if (!params.get('lang') && ov?.config?.lang) applyOverlayLang(ov.config.lang);
+            if (!explicitLang && ov?.config?.lang) applyOverlayLang(ov.config.lang);
           }
           if (mRes.ok) {
             const md = await mRes.json();
@@ -533,9 +530,9 @@
                 if (msg.type === 'telemetry') updatePlayer(msg);
                 else if (msg.type === 'state_snapshot') {
                   applyProgressSnapshot(msg.progress);
-                  if (!params.get('lang') && msg.overlayConfig?.lang) applyOverlayLang(msg.overlayConfig.lang);
+                  if (!explicitLang && msg.overlayConfig?.lang) applyOverlayLang(msg.overlayConfig.lang);
                 } else if (msg.type === 'overlay_config' && msg.config?.lang) {
-                  if (!params.get('lang')) applyOverlayLang(msg.config.lang);
+                  if (!explicitLang) applyOverlayLang(msg.config.lang);
                 } else if (msg.type === 'progress_update') {
                   for (const it of msg.items || []) {
                     const h = normHash(it.pinId || it.hash || it.item_hash || it.id);

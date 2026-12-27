@@ -1,0 +1,216 @@
+{
+  "version": 1,
+  "sources": {
+    "gameWritten": "https://github.com/NotHGM/save-garage/issues/779",
+    "nativeCatalog": "https://jeanropke.github.io/GTAVIMap/",
+    "nativeCacheSha256": "bf9aaa69e323c639e9c4c4434cfe356c746ac954f16626e7194fcd40ed3801be",
+    "sourcePublicIssueMethod": "Observed Xbox natural race results, compared successive saves; named ContentId only where player could distinguish result; no source code reused."
+  },
+  "requiredUnlocks": [
+    "5bf7f75e",
+    "afe8c284",
+    "7437b693",
+    "6d65fff1"
+  ],
+  "rows": [
+    {
+      "id": "race-055",
+      "title": "Gellhorn Raceway - Rallycross Loop",
+      "nativeKey": "race_meet_rallycross_loop",
+      "missionKey": "native_race_12c461ad",
+      "mapPlaceId": "1tumbgz",
+      "authoredXYZ": [
+        -6952.435546875,
+        2089.691650390625,
+        20.18239974975586
+      ],
+      "legacyXY": [
+        -6703.9,
+        2337.6
+      ],
+      "pool": "bfaffcf7",
+      "contentId": "f7949ba031801858",
+      "rule": "exact-race-content-first-and-cumulative-results",
+      "status": "verified",
+      "category": "races",
+      "identityScope": "race-title-series",
+      "gpsVerified": false
+    },
+    {
+      "id": "race-033",
+      "title": "Gellhorn Raceway - Long Loop CCW",
+      "legacyXY": [
+        -6819.2,
+        2240
+      ],
+      "pool": "1f34d7c2",
+      "contentId": "b4c5250b56b188b5",
+      "raceStatQualifier": "aad55c3d",
+      "timeKey": "d0841d0e",
+      "status": "verified",
+      "category": "races",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-content-first-and-cumulative-results",
+      "sourceGameplay": "https://www.youtube.com/watch?v=Mi5vipT37JM",
+      "note": "Natural isolated 7th-to-first run; exact raceswon qualifier, same course named on independent PS5 gameplay video. Current title+series unique, authored precise start remains unresolved.",
+      "requiredStat": {
+        "base": "2984a514",
+        "qualifier": "aad55c3d",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      }
+    },
+    {
+      "id": "race-040",
+      "category": "races",
+      "title": "Hit 'N' Run VC - Mural Tour",
+      "legacyXY": [
+        -627.2,
+        1942.4
+      ],
+      "mapPlaceId": "1pvl16a",
+      "pool": "84f50707",
+      "contentId": "073db72cc4be67cf",
+      "rule": "exact-race-content-first-and-cumulative-results",
+      "status": "verified",
+      "identityScope": "race-title-series",
+      "gpsVerified": false
+    },
+    {
+      "id": "race-041",
+      "category": "races",
+      "title": "Hit 'N' Run VC - Beach Blast",
+      "legacyXY": [
+        1430.4,
+        1324.8
+      ],
+      "mapPlaceId": "1r2i2w0",
+      "pool": "84f50707",
+      "contentId": "51ea731d0b863717",
+      "rule": "exact-race-content-first-and-cumulative-results",
+      "status": "verified",
+      "identityScope": "race-title-series",
+      "gpsVerified": false
+    },
+    {
+      "id": "race-047",
+      "category": "races",
+      "title": "Hit 'N' Run VC - Port Cruise",
+      "legacyXY": [
+        681.6,
+        -1840
+      ],
+      "mapPlaceId": "8ly5fz",
+      "pool": "84f50707",
+      "contentId": "217d11ce3ac927da",
+      "rule": "exact-race-content-first-and-cumulative-results",
+      "status": "verified",
+      "identityScope": "race-title-series",
+      "gpsVerified": false
+    },
+    {
+      "id": "race-028",
+      "title": "Gellhorn Raceway - Intermediate Loop CCW",
+      "category": "races",
+      "legacyXY": [
+        -6729.6,
+        2348.8
+      ],
+      "pool": "bfaffcf7",
+      "contentId": "fbd7277e06c18012",
+      "rule": "exact-race-content-first-and-cumulative-results",
+      "status": "verified",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "authoredCourseId": "89223716",
+      "missionKey": "native_race_89223716",
+      "localeLabel": "Intermediate Loop CCW",
+      "nativeVenueKey": "race_meet_keep_it_pg_races",
+      "acthubOffsets": [
+        "026F02"
+      ],
+      "note": "Exact named natural ContentPools identity from #779 individual finishing-place comparison; independently corroborated authored route title."
+    },
+    {
+      "id": "race-012",
+      "title": "Thrillbilly Mud Club - Figure 8 Blitz",
+      "category": "races",
+      "legacyXY": [
+        -3923.2,
+        4995.2
+      ],
+      "pool": "9ec1083f",
+      "contentId": "f43f3021e0dbc8bf",
+      "rule": "exact-race-content-first-and-cumulative-results",
+      "status": "verified",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "authoredCourseId": "70fb36d1",
+      "missionKey": "native_race_70fb36d1",
+      "localeLabel": "Figure 8 Blitz",
+      "nativeVenueKey": "race_meet_oval_track_races",
+      "acthubOffsets": [
+        "03112F"
+      ],
+      "note": "Exact named natural ContentPools identity from #779 individual finishing-place comparison; independently corroborated authored route title."
+    },
+    {
+      "id": "race-022",
+      "title": "Thrillbilly Mud Club - Sludge Rush",
+      "category": "races",
+      "legacyXY": [
+        -4041.6,
+        4694.4
+      ],
+      "pool": "9ec1083f",
+      "contentId": "42c6ae00df2569c1",
+      "rule": "exact-race-content-first-and-cumulative-results",
+      "status": "verified",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "authoredCourseId": "7775c99e",
+      "missionKey": "native_race_7775c99e",
+      "localeLabel": "Sludge Rush",
+      "nativeVenueKey": "race_meet_dirt_track_races",
+      "acthubOffsets": [
+        "022257"
+      ],
+      "note": "Exact named natural ContentPools identity from #779 individual finishing-place comparison; independently corroborated authored route title."
+    },
+    {
+      "id": "race-052",
+      "title": "Boone Speedway - Oval",
+      "category": "races",
+      "legacyXY": [
+        -3193.6,
+        -3481.6
+      ],
+      "pool": "1db1d389",
+      "contentId": "d2181c3f37b3643d",
+      "rule": "exact-race-content-first-and-cumulative-results",
+      "status": "verified",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "missionKey": "native_race_boone_oval",
+      "note": "Exact named natural ContentPools identity from #779 individual finishing-place comparison; independently corroborated authored route title."
+    },
+    {
+      "id": "race-053",
+      "title": "Boone Speedway - Figure 8",
+      "category": "races",
+      "legacyXY": [
+        -3187.2,
+        -3484.8
+      ],
+      "pool": "1db1d389",
+      "contentId": "f6e91b256883cd3b",
+      "rule": "exact-race-content-first-and-cumulative-results",
+      "status": "verified",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "missionKey": "native_race_boone_figure_8",
+      "note": "Exact named natural ContentPools identity from #779 individual finishing-place comparison; independently corroborated authored route title."
+    }
+  ]
+}

@@ -65,7 +65,34 @@ function match(groups, source = extras, data = precision) {
     const [m] = nearby;
     if (distance(p,m)>16 || pins.some(q=>q!==p && distance(q,m)<=25)) continue;
     const title = p.name.toLowerCase().replace(/ \([^()]*\)$/, '');
-    if (title!==m.type.replaceAll('_',' ') && !titles[m.type]?.includes(title)) continue;
+    // Taser Arrest is a different community title for the police-car encounter.
+    // Require the specific police-car narrative as additional identity evidence.
+    const taserAlias=m.type==='police_car_drunk' && title==='taser arrest' &&
+      /(?:climbs onto|jumps on top of) a police car/i.test(p.desc||'') && /tasered/i.test(p.desc||'');
+    // The following exact titles/narratives were independently confirmed by the
+    // Out for Delivery and IE_BRJMP mission descriptions. Location only, never completion.
+    const deliveryAlias=m.type==='package_delivery' && title==='delivery van crash' &&
+      /crashed delivery van.*three remaining packages.*photos as proof/i.test(p.desc||'');
+    const bridgeAlias=m.type==='bridge_jumpers' && (
+      (title==='bridge jump & car chase' && /jump off a bridge.*steal your car.*car chase/i.test(p.desc||'')) ||
+      (title==='jump together' && /people jumping from the bridge.*jump together/i.test(p.desc||'')));
+    // Independent IE_COUCH narrative and firsthand trap report identify this start.
+    // Same exact shakedown narrative as already reviewed #218, but a separate site.
+    const couchAlias=m.type==='couch_trap' && p.name.toLowerCase()==='the hunt (sofa trap)' &&
+      /woman with her couch.*knocks you out.*wake up in a container/i.test(p.desc||'');
+    const shakedownAlias=m.type==='dirty_cops' && title==='corrupt cops shake down a driver' &&
+      /cops pull a man over.*envelope full of his cash/i.test(p.desc||'');
+    // Three distinct native event families confirmed by named gameplay/script narratives.
+    const paleoAlias=m.type==='paleo_bro' && title==='panther in a tree' &&
+      /panther sitting on a tree.*running race/i.test(p.desc||'');
+    const drunkStealsAlias=m.type==='sobriety_test' && title==='drunk man steals a police car' &&
+      /police aressts drunk guy.*steals police car/i.test(p.desc||'');
+    const beefslapAlias=m.type==='broken_down_car' && title==='beefslap needs a ride' &&
+      /race driver has broken down.*ride to a race/i.test(p.desc||'');
+    const m7BeatingAlias=m.type==='m7_initiation' && title==='m7 beating' && /the M7 beat up one of their own/i.test(p.desc||'');
+    const beefslapRideAlias=m.type==='broken_down_car' && title==="give ole' beefslap a ride" && /Ole' Beefslap asks you for a ride/i.test(p.desc||'');
+    const skunkEffigyAlias=m.type==='skunk_ape_traces' && /^skunk ape effigy \d+$/.test(title) && /wooden figure on a tree, surrounded by glowing flowers/i.test(p.desc||'');
+    if (title!==m.type.replaceAll('_',' ') && !titles[m.type]?.includes(title) && !taserAlias && !deliveryAlias && !bridgeAlias && !couchAlias && !shakedownAlias && !paleoAlias && !drunkStealsAlias && !beefslapAlias && !m7BeatingAlias && !beefslapRideAlias && !skunkEffigyAlias) continue;
     const targets = sites.filter(([,a]) => Math.hypot(m.x-a[0],m.y-a[1],m.z-a[2])<0.001);
     if (targets.length!==1 || used.has(targets[0][0])) continue;
     const [id] = targets[0];

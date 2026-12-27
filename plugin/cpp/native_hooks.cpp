@@ -302,6 +302,10 @@ bool PickupHookManager::on_native_invoked(
     const PickupNativeBinding* binding = find_binding(native_id);
     if (!binding) return false;
 
+    // _COLLECTABLE_CATEGORY_HAS_ITEM is a membership query, not an
+    // acquisition. Its requested hash is evidence only on a positive result.
+    constexpr uint64_t kCategoryHasItem = 0xCE80C3D0540CAD29ULL;
+    if (native_id == kCategoryHasItem && (!ret || retc == 0 || (ret[0] & 0xFFULL) == 0)) return false;
     uint64_t item_hash = 0;
     if (binding->item_arg_index < 0) {
         if (ret && retc > 0) {
@@ -317,6 +321,7 @@ bool PickupHookManager::on_native_invoked(
         }
     }
 
+    if (item_hash == 0) return false;
     const uint64_t dedup_key = make_dedup_key(native_id, item_hash);
     auto it = last_emit_by_key_.find(dedup_key);
     if (it != last_emit_by_key_.end() && ts_ms >= it->second && (ts_ms - it->second) < dedup_window_ms_) {

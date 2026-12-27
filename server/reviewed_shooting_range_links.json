@@ -1,0 +1,388 @@
+{
+  "version": 1,
+  "sources": {
+    "activities": {
+      "path": "vendor/save-garage/engine/activities2.py",
+      "sha256": "67b1aa49245d93b1e68abccf6e2404be4bb48cbe09294abbd3535da13784f5da",
+      "repository": "https://github.com/NotHGM/save-garage/blob/c363c6d6156289582c9a40691020e466f960ae3e/engine/activities2.py",
+      "evidence": "SHOOTING RANGE GOLD MEDALS; THE MEDAL SCALE; RANGES/RANGE_LABELS; _read_shootingranges"
+    },
+    "markers": {
+      "path": "dist/qa162/coords/native-catalog-locations.json",
+      "sha256": "ac2236148d26a7a204d4b895b6eea9006d24c66495103131899ab2433cc73bc9",
+      "repository": "https://jeanropke.github.io/GTAVIMap/",
+      "evidence": "native_region_shooting_ranges; exact current native marker keys, XYZ and course tier checklists, no asset copied"
+    },
+    "hashDatabase": {
+      "path": "vendor/gta6-hash-database/data/save",
+      "repository": "https://github.com/NotHGM/gta6-hash-database/tree/66a512b7943ac226c3d1a6764b65f2f2eeac1410/data/save",
+      "evidence": "stat_bases/owners/qualifiers TSV independently identify base, range and tier names"
+    }
+  },
+  "stat": {
+    "base": "88b7a27f",
+    "scalarType": "u8",
+    "acceptedValues": [
+      2,
+      3,
+      4
+    ],
+    "requireAll": true,
+    "requireSameSlot": true
+  },
+  "manualOnly": [
+    {
+      "id": "1xvx5md",
+      "title": "Griffin Shooting Range",
+      "reason": "aggregate venue, not unique course; no automatic mark"
+    },
+    {
+      "id": "1jwiicp",
+      "title": "Rodgers Ranch & Shooting Range",
+      "reason": "aggregate venue, not unique course; no automatic mark"
+    },
+    {
+      "id": "69ke0y",
+      "title": "Free Fire Range",
+      "reason": "no tier list or verified medal owner; no automatic mark"
+    }
+  ],
+  "rows": [
+    {
+      "id": "14hnvkp",
+      "category": "shooting-ranges",
+      "kind": "shootingRange",
+      "hashes": [
+        "51af2b7e",
+        "f2be5437",
+        "0b71a8a7",
+        "f21da8b2"
+      ],
+      "ownerHash": "ab5f3da1",
+      "owner": "rodgerssaloonrange",
+      "title": "Saloon Range",
+      "tiers": [
+        "beginner",
+        "intermediate",
+        "advanced",
+        "master"
+      ],
+      "nativeKey": "native_catalog_7b86b5d0",
+      "xyz": [
+        -5982.092,
+        4482.615,
+        13.273
+      ],
+      "status": "verified",
+      "rule": "owner-and-all-tiers-highestmedal-2-3-4-only",
+      "join": "exact-native-key-fnv-title-and-tier-list"
+    },
+    {
+      "id": "1oibip0",
+      "category": "shooting-ranges",
+      "kind": "shootingRange",
+      "hashes": [
+        "51af2b7e",
+        "f2be5437",
+        "0b71a8a7",
+        "f21da8b2"
+      ],
+      "ownerHash": "4f07285c",
+      "owner": "rodgerscopsandrobbersrange",
+      "title": "Cops & Robbers Range",
+      "tiers": [
+        "beginner",
+        "intermediate",
+        "advanced",
+        "master"
+      ],
+      "nativeKey": "native_catalog_56ef80e6",
+      "xyz": [
+        -5931.708,
+        4555.146,
+        10.567
+      ],
+      "status": "verified",
+      "rule": "owner-and-all-tiers-highestmedal-2-3-4-only",
+      "join": "exact-native-key-fnv-title-and-tier-list"
+    },
+    {
+      "id": "dxfplj",
+      "category": "shooting-ranges",
+      "kind": "shootingRange",
+      "hashes": [
+        "51af2b7e",
+        "f2be5437",
+        "0b71a8a7",
+        "f21da8b2"
+      ],
+      "ownerHash": "39c71eea",
+      "owner": "rodgershuntingrange",
+      "title": "Hunting Range",
+      "tiers": [
+        "beginner",
+        "intermediate",
+        "advanced",
+        "master"
+      ],
+      "nativeKey": "native_catalog_7612350f",
+      "xyz": [
+        -5961.497,
+        4504.278,
+        12.398
+      ],
+      "status": "verified",
+      "rule": "owner-and-all-tiers-highestmedal-2-3-4-only",
+      "join": "exact-native-key-fnv-title-and-tier-list"
+    },
+    {
+      "id": "stjh94",
+      "category": "shooting-ranges",
+      "kind": "shootingRange",
+      "hashes": [
+        "51af2b7e",
+        "f2be5437",
+        "0b71a8a7",
+        "f21da8b2"
+      ],
+      "ownerHash": "646a68fc",
+      "owner": "rodgersalienrange",
+      "title": "Alien Range",
+      "tiers": [
+        "beginner",
+        "intermediate",
+        "advanced",
+        "master"
+      ],
+      "nativeKey": "native_catalog_0404506d",
+      "xyz": [
+        -5943.246,
+        4609.156,
+        7.741
+      ],
+      "status": "verified",
+      "rule": "owner-and-all-tiers-highestmedal-2-3-4-only",
+      "join": "exact-native-key-fnv-title-and-tier-list"
+    },
+    {
+      "id": "1e4x0l6",
+      "category": "shooting-ranges",
+      "kind": "shootingRange",
+      "hashes": [
+        "51af2b7e",
+        "f2be5437",
+        "0b71a8a7",
+        "f21da8b2"
+      ],
+      "ownerHash": "c74f6967",
+      "owner": "rodgersmarketrange",
+      "title": "Market Range",
+      "tiers": [
+        "beginner",
+        "intermediate",
+        "advanced",
+        "master"
+      ],
+      "nativeKey": "native_catalog_df428bda",
+      "xyz": [
+        -5994.629,
+        4559.666,
+        9.885
+      ],
+      "status": "verified",
+      "rule": "owner-and-all-tiers-highestmedal-2-3-4-only",
+      "join": "exact-native-key-fnv-title-and-tier-list"
+    },
+    {
+      "id": "1jgbkoy",
+      "category": "shooting-ranges",
+      "kind": "shootingRange",
+      "hashes": [
+        "51af2b7e",
+        "f2be5437",
+        "0b71a8a7",
+        "f21da8b2"
+      ],
+      "ownerHash": "8e14fb43",
+      "owner": "rodgersundeadrange",
+      "title": "Zombie Range",
+      "tiers": [
+        "beginner",
+        "intermediate",
+        "advanced",
+        "master"
+      ],
+      "nativeKey": "native_catalog_d9449166",
+      "xyz": [
+        -5947.755,
+        4526.586,
+        11.002
+      ],
+      "status": "verified",
+      "rule": "owner-and-all-tiers-highestmedal-2-3-4-only",
+      "join": "exact-native-key-fnv-title-and-tier-list"
+    },
+    {
+      "id": "16cd92m",
+      "category": "shooting-ranges",
+      "kind": "shootingRange",
+      "hashes": [
+        "f2be5437",
+        "0b71a8a7",
+        "f21da8b2"
+      ],
+      "ownerHash": "9d80e001",
+      "owner": "griffincompoundrange",
+      "title": "Compound Range",
+      "tiers": [
+        "intermediate",
+        "advanced",
+        "master"
+      ],
+      "nativeKey": "native_catalog_32468987",
+      "xyz": [
+        -2435.548,
+        1404.079,
+        2.804
+      ],
+      "status": "verified",
+      "rule": "owner-and-all-tiers-highestmedal-2-3-4-only",
+      "join": "exact-native-key-fnv-title-and-tier-list"
+    },
+    {
+      "id": "qkegky",
+      "category": "shooting-ranges",
+      "kind": "shootingRange",
+      "hashes": [
+        "51af2b7e",
+        "f2be5437",
+        "0b71a8a7"
+      ],
+      "ownerHash": "00167f88",
+      "owner": "griffinhookrange",
+      "title": "Hook Range",
+      "tiers": [
+        "beginner",
+        "intermediate",
+        "advanced"
+      ],
+      "nativeKey": "native_catalog_6f1dfc45",
+      "xyz": [
+        -2333.114,
+        1329.348,
+        6.42
+      ],
+      "status": "verified",
+      "rule": "owner-and-all-tiers-highestmedal-2-3-4-only",
+      "join": "exact-native-key-fnv-title-and-tier-list"
+    },
+    {
+      "id": "1bfrtyk",
+      "category": "shooting-ranges",
+      "kind": "shootingRange",
+      "hashes": [
+        "51af2b7e",
+        "f2be5437",
+        "0b71a8a7"
+      ],
+      "ownerHash": "e93f1518",
+      "owner": "griffinlooprange",
+      "title": "Loop Range",
+      "tiers": [
+        "beginner",
+        "intermediate",
+        "advanced"
+      ],
+      "nativeKey": "native_catalog_abd9ef40",
+      "xyz": [
+        -2354.869,
+        1342.281,
+        6.417
+      ],
+      "status": "verified",
+      "rule": "owner-and-all-tiers-highestmedal-2-3-4-only",
+      "join": "exact-native-key-fnv-title-and-tier-list"
+    },
+    {
+      "id": "17knkzx",
+      "category": "shooting-ranges",
+      "kind": "shootingRange",
+      "hashes": [
+        "f2be5437",
+        "0b71a8a7",
+        "f21da8b2"
+      ],
+      "ownerHash": "d7e7a910",
+      "owner": "griffinmazerange",
+      "title": "Maze Range",
+      "tiers": [
+        "intermediate",
+        "advanced",
+        "master"
+      ],
+      "nativeKey": "native_catalog_1a8bccca",
+      "xyz": [
+        -2387.22,
+        1363.741,
+        6.414
+      ],
+      "status": "verified",
+      "rule": "owner-and-all-tiers-highestmedal-2-3-4-only",
+      "join": "exact-native-key-fnv-title-and-tier-list"
+    },
+    {
+      "id": "aw2320",
+      "category": "shooting-ranges",
+      "kind": "shootingRange",
+      "hashes": [
+        "f2be5437",
+        "0b71a8a7",
+        "f21da8b2"
+      ],
+      "ownerHash": "29e41e4c",
+      "owner": "griffinvillarange",
+      "title": "Villa Range",
+      "tiers": [
+        "intermediate",
+        "advanced",
+        "master"
+      ],
+      "nativeKey": "native_catalog_687b69e4",
+      "xyz": [
+        -2509.144,
+        1456.078,
+        5.684
+      ],
+      "status": "verified",
+      "rule": "owner-and-all-tiers-highestmedal-2-3-4-only",
+      "join": "exact-native-key-fnv-title-and-tier-list"
+    },
+    {
+      "id": "1hjj493",
+      "category": "shooting-ranges",
+      "kind": "shootingRange",
+      "hashes": [
+        "51af2b7e",
+        "f2be5437",
+        "0b71a8a7"
+      ],
+      "ownerHash": "2da06564",
+      "owner": "griffin3pointrange",
+      "title": "3-Point Range",
+      "tiers": [
+        "beginner",
+        "intermediate",
+        "advanced"
+      ],
+      "nativeKey": "native_catalog_40848eaf",
+      "xyz": [
+        -2340.056,
+        1285.495,
+        5.948
+      ],
+      "status": "verified",
+      "rule": "owner-and-all-tiers-highestmedal-2-3-4-only",
+      "join": "exact-native-key-fnv-title-and-tier-list"
+    }
+  ]
+}

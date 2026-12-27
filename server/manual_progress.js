@@ -7,7 +7,9 @@ const path = require('node:path');
 // Keep user corrections separate from game data. A failed write never replaces the last good state.
 function createManualProgress(dir) {
   const file = path.join(dir, 'manual-progress.json');
-  let data = { profile: 'default', gameSync: true, scopes: {} };
+  let data = { profile: 'default', gameSync: true, scopes: {}, encounterScopes: {} };
+  const validStatus = status => Number.isInteger(status) && status >= 0 && status <= 2;
+  const validEncounterId = id => typeof id === 'string' && /^random-event-\d{3,}$/.test(id);
   let readError = false;
   try {
     if (fs.existsSync(file)) {
@@ -18,8 +20,13 @@ function createManualProgress(dir) {
             Array.isArray(group) || Object.values(group).some(value => typeof value !== 'boolean'))) {
         throw new Error('Invalid manual progress format');
       }
+      if (loaded.encounterScopes !== undefined && (!loaded.encounterScopes ||
+          typeof loaded.encounterScopes !== 'object' || Array.isArray(loaded.encounterScopes) ||
+          Object.values(loaded.encounterScopes).some(group => !group || typeof group !== 'object' ||
+            Array.isArray(group) || Object.entries(group).some(([id,status]) =>
+              !validEncounterId(id) || !validStatus(status))))) throw new Error('Invalid encounter progress format');
       for (const marks of Object.values(loaded.scopes)) mergeMarks(marks);
-      data = loaded;
+      data = { ...loaded, encounterScopes:loaded.encounterScopes || {} };
     }
   } catch (error) {
     readError = true;
@@ -34,25 +41,34 @@ function createManualProgress(dir) {
   function current(slot) {
     return data.scopes[scope(data.profile, slot, data.gameSync)] || {};
   }
-  function save(profile, slot, gameSync, marks, reset = false) {
+  function readEncounters(profile, slot, sync) {
+    return data.encounterScopes[scope(profile, slot, sync)] || {};
+  }
+  function save(profile, slot, gameSync, marks, reset = false, encounterStatuses = readEncounters(profile,slot,gameSync)) {
     if (readError) throw new Error('Check manual-progress.json before saving');
     const key = scope(profile, slot, gameSync);
     const scopes = {...data.scopes};
+    const encounterScopes = {...data.encounterScopes};
     const resets = {...data.resets};
     if (reset) {
       for (const id of Object.keys(scopes)) {
         if (JSON.parse(id)[0] === profile) delete scopes[id];
       }
+      for (const id of Object.keys(encounterScopes)) {
+        if (JSON.parse(id)[0] === profile) delete encounterScopes[id];
+      }
       resets[profile] = Date.now();
     }
-    const next = { profile, gameSync, resets, scopes: { ...scopes, [key]: marks } };
+    const next = { profile, gameSync, resets, scopes: { ...scopes, [key]: marks },
+      encounterScopes: { ...encounterScopes, [key]: reset ? {} : encounterStatuses } };
     fs.mkdirSync(dir, {recursive:true});
     fs.writeFileSync(file + '.tmp', JSON.stringify(next));
     fs.renameSync(file + '.tmp', file);
     data = next;
   }
   return {
-    validProfile, current, save,
+    validProfile, validStatus, validEncounterId, current, save, readEncounters,
+    currentEncounters(slot) { return readEncounters(data.profile,slot,data.gameSync); },
     resetAt(profile) { return data.resets?.[profile] || 0; },
     get profile() { return data.profile; },
     get gameSync() { return data.gameSync; },

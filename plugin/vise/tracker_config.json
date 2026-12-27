@@ -2,14 +2,11 @@
   "udp_host": "127.0.0.1",
   "udp_port": 8766,
   "telemetry_interval_ms": 150,
-  "collectable_poll_interval_ms": 750,
+  "collectable_poll_interval_ms": 150,
   "show_hud": true,
-  "watched_categories": [
-    "collectible_hidden_package",
-    "collectible_stunt_jump",
-    "collectible_letter_scrap",
-    "collectible_spaceship_part",
-    "collectible_treasure"
-  ],
-  "storage_bridge_file": ".data/auto_tracker.json"
+  "storage_bridge_file": ".data/auto_tracker.json",
+  "collectable_batch_size": 32,
+  "collectable_max_reports_per_batch": 8,
+  "collectable_resync_ms": 30000,
+  "collectable_native": "0xB2C37E9607C2C225"
 }

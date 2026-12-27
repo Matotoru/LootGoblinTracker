@@ -17,7 +17,9 @@ test('escalator and performer share a placement without losing descriptions or p
     assert.equal(matches.length,1);
     const [pin] = matches;
     assert.equal(pin.id,id);
-    assert.equal(pin.wx,-206.715);
+    const proof=require('../reviewed_yellow_world_links.json').rows.find(row=>row.id===id);
+    assert.equal(proof.anchor[0],-206.715);
+    assert.deepEqual([pin.wx,pin.wy,pin.wz],proof.xyz);
     for(const row of pair){
       assert.ok(pin.searchNames.includes(row.name));
       assert.ok(pin.desc.includes(row.desc));

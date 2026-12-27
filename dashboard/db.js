@@ -47,7 +47,7 @@
     }
   }
 
-  function getActiveProfileId() {
+  function storedProfileId() {
     try {
       const cur = global.localStorage.getItem(ACTIVE_PROFILE_KEY);
       if (cur && getProfiles().some((p) => p.id === cur)) {
@@ -59,14 +59,32 @@
     return 'default';
   }
 
+  // Bind writes to the profile whose UI is loaded in this document. Another
+  // tab's localStorage change is adopted only when the UI handles its event.
+  let activeProfileId = null;
+  let profileGeneration = 0;
+  function getActiveProfileId() {
+    return activeProfileId ??= storedProfileId();
+  }
+
   function setActiveProfile(profileId) {
     const valid = getProfiles().some((p) => p.id === profileId) ? profileId : 'default';
+    if (valid !== getActiveProfileId()) profileGeneration++;
+    activeProfileId = valid;
     try {
       global.localStorage.setItem(ACTIVE_PROFILE_KEY, valid);
     } catch (_err) {
-      // ignore
+      // The current document still has a consistent local scope.
     }
     return valid;
+  }
+
+  function syncActiveProfileFromStorage() {
+    const next = storedProfileId();
+    if (next === getActiveProfileId()) return false;
+    profileGeneration++;
+    activeProfileId = next;
+    return true;
   }
 
   function createProfile(name) {
@@ -192,6 +210,14 @@
     });
   }
 
+  const validEncounterStatus = value => Number.isInteger(value) && value >= 0 && value <= 2;
+  const encounterManualKey = (id,slot,sync) => 'encounters:' + id + '@' +
+    (sync ? 'slot:' + encodeURIComponent(slot ?? '') : 'offline');
+  function encounterFields(record) {
+    return record.source === 'manual' && record.category === 'encounters' &&
+      validEncounterStatus(record.encounterStatus) && record.collected === (record.encounterStatus === 2)
+      ? {encounterStatus:record.encounterStatus} : {};
+  }
   async function setProgressItem(record) {
     const pid = getActiveProfileId();
     const storedKey = toStoredKey(record.itemKey, pid);
@@ -203,6 +229,7 @@
       collected: Boolean(record.collected),
       ...(Number.isInteger(record.count) && record.count >= 0 && record.count <= 7 ? { count: record.count } : {}),
       source: record.source || 'manual',
+      ...encounterFields(record),
       slotId: record.slotId || null,
       pos: record.pos || null,
       updatedAt: record.updatedAt || Date.now()
@@ -224,7 +251,7 @@
     });
   }
 
-  async function bulkSetProgress(records, metadata = [], pid = getActiveProfileId()) {
+  async function bulkSetProgress(records, metadata = [], pid = getActiveProfileId(), guard = null) {
     if (!Array.isArray(records) || (!records.length && !metadata.length)) return;
     const items = records.filter(r=>r?.itemKey).map(r=>({
       itemKey: toStoredKey(r.itemKey, pid),
@@ -234,11 +261,13 @@
       collected: Boolean(r.collected),
       ...(Number.isInteger(r.count) && r.count >= 0 && r.count <= (r.category === 'challenges' ? 80 : 7) ? { count:r.count } : {}),
       source: r.source || 'import',
+      ...encounterFields(r),
       slotId: r.slotId || null,
       pos: r.pos || null,
       updatedAt: r.updatedAt || Date.now()
     }));
     const db = await openDb();
+    guard?.();
     if (!db) {
       const state = loadFallbackState();
       for (const item of items) state.progress[item.itemKey] = item;
@@ -264,26 +293,37 @@
 
   async function clearProgressBySource(sourceName) {
     const pid = getActiveProfileId();
-    const all = await readStoredProgress();
-    const matchingKeys = all.filter((r) => r && r.source === sourceName).map((r) => toStoredKey(r.itemKey, pid));
-    if (matchingKeys.length === 0) return 0;
-
     const db = await openDb();
     if (!db) {
       const state = loadFallbackState();
-      for (const k of matchingKeys) delete state.progress[k];
-      saveFallbackState(state);
-      return matchingKeys.length;
+      let count = 0;
+      for (const [k, item] of Object.entries(state.progress)) {
+        if (belongsToProfile(k, pid) && item?.source === sourceName) {
+          delete state.progress[k];
+          count++;
+        }
+      }
+      if (count) saveFallbackState(state);
+      return count;
     }
 
+    // Match and delete in a single read-write transaction. A newer write to
+    // the same key can no longer be deleted by a stale readonly result.
     return new Promise((resolve, reject) => {
+      let count = 0;
       const tx = db.transaction(STORE_PROGRESS, 'readwrite');
-      const store = tx.objectStore(STORE_PROGRESS);
-      for (const k of matchingKeys) {
-        store.delete(k);
-      }
-      tx.oncomplete = () => resolve(matchingKeys.length);
-      tx.onerror = () => reject(tx.error);
+      const req = tx.objectStore(STORE_PROGRESS).openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) return;
+        if (belongsToProfile(cursor.key, pid) && cursor.value?.source === sourceName) {
+          cursor.delete();
+          count++;
+        }
+        cursor.continue();
+      };
+      tx.oncomplete = () => resolve(count);
+      tx.onabort = () => reject(tx.error || new Error('Progress reset aborted'));
     });
   }
 
@@ -320,16 +360,24 @@
     });
   }
 
-  function assertProfile(pid) {
-    if (getActiveProfileId() !== pid) throw new Error('Active profile changed');
+  // The generation detects A -> B -> A, not just unequal final names.
+  function captureProgressScope() {
+    return {profile:getActiveProfileId(), generation:profileGeneration,
+      slot:global.VodkaDB.currentSlot?.() || null,
+      scope:global.VodkaDB.progressScope?.() ?? null};
+  }
+  function assertProgressScope(expected) {
+    const current = captureProgressScope();
+    if (Object.keys(current).some(key=>current[key]!==expected[key]))
+      throw new Error('Active profile or save changed');
   }
 
   async function exportAllData() {
-    const pid = getActiveProfileId();
+    const scope = captureProgressScope(), pid = scope.profile;
     const progress = global.VodkaDB.snapshotProgress?.() ?? await getAllProgress();
     const calibration = await getMeta('calibration');
     const settings = await getMeta('settings');
-    assertProfile(pid);
+    assertProgressScope(scope);
     return {
       schema: 'vodka-gta6-tracker-v1',
       profileId: pid,
@@ -352,8 +400,7 @@
         (payload.schema && payload.schema !== 'vodka-gta6-tracker-v1')) {
       throw new Error('Invalid progress backup');
     }
-    const pid = getActiveProfileId();
-    const slot = global.VodkaDB.currentSlot?.() || null;
+    const scope = captureProgressScope(), pid = scope.profile, slot = scope.slot;
     const manual = new Set((await getAllProgress()).filter(r=>r.source==='manual').map(r=>r.itemKey));
     const records = [];
     for (const r of payload.progress) {
@@ -363,16 +410,30 @@
       }
     }
     for (const r of global.PinAliases.mergeRecords(payload.progress)) {
-      if (r.category === 'encounters' || r.source === 'random_event' ||
-          (r.source === 'runtime_hook' && r.itemKey.startsWith('weapons:'))) continue;
+      if (r.source === 'random_event' || (r.source === 'runtime_hook' && r.itemKey.startsWith('weapons:'))) continue;
+      if (r.category === 'encounters' || /^(missions|encounters):random-event-\d{3,}/.test(r.itemKey)) {
+        // Old automatic encounters were family/proximity guesses: never import them.
+        if (r.source !== 'manual' || !/^random-event-\d{3,}$/.test(r.item_hash) ||
+            typeof r.collected !== 'boolean') continue;
+        const key = encounterManualKey(r.item_hash,r.slotId,r.slotId !== 'offline');
+        if (r.itemKey === key) {
+          if (!validEncounterStatus(r.encounterStatus) || r.collected !== (r.encounterStatus === 2)) continue;
+        } else if (r.itemKey !== 'encounters:'+r.item_hash && r.itemKey !== 'missions:'+r.item_hash) continue;
+        if (Object.hasOwn(r,'encounterStatus') &&
+            (!validEncounterStatus(r.encounterStatus) || r.collected !== (r.encounterStatus === 2))) continue;
+      }
       if (r.source === 'manual') {
+        // A synthesized retired-pin correction must not override an existing
+        // explicit destination correction (including an unchecked marker).
+        if (r.itemKey==='collectibles:treasure-009' && r.retiredManualFrom==='treasure-062' &&
+            manual.has(r.itemKey)) continue;
         records.push(r);
         manual.add(r.itemKey);
       } else if (!manual.has(r.itemKey)) {
         records.push({ ...r, source: 'backup', slotId: slot });
       }
     }
-    assertProfile(pid);
+    assertProgressScope(scope);
     const metadata = [[recoveryKey('import',pid), await exportAllData()]];
     if (Array.isArray(payload.unnamedCollectibles)) {
       const keys = payload.unnamedCollectibles.filter(k => typeof k === 'string' && /^[a-f0-9]{8}$/.test(k));
@@ -380,11 +441,12 @@
     }
     if (payload.calibration) metadata.push(['calibration',payload.calibration]);
     if (payload.settings) metadata.push(['settings',payload.settings]);
-    assertProfile(pid);
-    if ((global.VodkaDB.currentSlot?.() || null) !== slot) throw new Error('Active save changed');
-    await bulkSetProgress(records,metadata,pid);
-    assertProfile(pid);
-    return getAllProgress();
+    assertProgressScope(scope);
+    await bulkSetProgress(records,metadata,pid,()=>assertProgressScope(scope));
+    assertProgressScope(scope);
+    const result = await getAllProgress();
+    assertProgressScope(scope);
+    return result;
   }
 
   global.VodkaDB = {
@@ -392,17 +454,20 @@
     getProfiles,
     getActiveProfileId,
     setActiveProfile,
+    syncActiveProfileFromStorage,
     createProfile,
     activePrefix,
     getAllProgress,
     setProgressItem,
     bulkSetProgress,
+    encounterManualKey, validEncounterStatus,
     clearProgressBySource,
     clearManualProgress,
     getMeta,
     setMeta,
     saveBeforeUpdate,
     getRecovery: reason => getMeta(recoveryKey(reason,getActiveProfileId())),
+    captureProgressScope, assertProgressScope,
     exportAllData,
     importAllData
   };

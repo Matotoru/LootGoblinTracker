@@ -47,7 +47,8 @@ void PaintLite(Gdiplus::Graphics& g,float s,bool open,int focus,std::vector<Butt
     std::unique_lock<std::mutex> guard(mu_);
     const auto st=state_;
     const auto pins=pinsSnapshot_;
-    const auto totalFound=found.size();
+    const auto totalFound=LogicalFound();
+    const auto totalPins=LogicalTotal();
     const auto search=query;
     const int view=tab, category=detail, currentPage=page;
     const auto rows=VisibleSites();
@@ -95,7 +96,7 @@ void PaintLite(Gdiplus::Graphics& g,float s,bool open,int focus,std::vector<Butt
     box(166,16,46,22,wine);
     text(166,15,46,22,L"LITE",12,pink,true,StringAlignmentCenter);
     text(213,11,131,30,failed?(ru?L"Сбой записи":L"Save error"):
-        ((ru?L"Точки  ":L"Pins  ")+std::to_wstring(totalFound)+L" / "+std::to_wstring(pins->size())),12,failed?pink:mint,true,StringAlignmentFar);
+        ((ru?L"Точки  ":L"Pins  ")+std::to_wstring(totalFound)+L" / "+std::to_wstring(totalPins)),12,failed?pink:mint,true,StringAlignmentFar);
     button(70,16,52,108,31,ru?L"Категории":L"Categories",view==0);
     button(71,128,52,108,31,ru?L"Пресеты":L"Presets",view==1);
     button(72,240,52,104,31,ru?L"Вид":L"Display",view==2);
@@ -114,10 +115,17 @@ void PaintLite(Gdiplus::Graphics& g,float s,bool open,int focus,std::vector<Butt
             const auto& p=(*pins)[index];
             float y=130.f+44*i;
             button(50000+index,16,y,211,40,L"");
-            text(21,y,203,21,p.nameW,13,white,true);
-            text(21,y+18,203,19,std::to_wstring(int(std::round(p.wx)))+L"   /   "+std::to_wstring(int(std::round(p.wy))),12,muted);
+            text(21,y,203,21,IsLinkedEncounter(p)?L"\u2194 "+EncounterDisplayName(p):p.nameW,13,white,true);
+            const bool encounter=p.cat=="encounters";
+            const Color amber(255,255,194,88);
+            const auto rowLabel=encounter?EncounterStatusLabel(p.encounterStatus,ru):
+                std::to_wstring(int(std::round(p.wx)))+L"   /   "+std::to_wstring(int(std::round(p.wy)));
+            text(21,y+18,203,19,rowLabel+(IsLinkedEncounter(p)?L"  •  "+std::to_wstring(int(std::round(p.wx)))+
+                L"/"+std::to_wstring(int(std::round(p.wy))):L""),12,
+                encounter&&p.encounterStatus==1?amber:encounter&&p.encounterStatus==2?mint:muted);
             button(1000+index*2,234,y+2,61,32,L"GPS",st.hasWaypoint&&std::hypot(st.wpX-p.wx,st.wpY-p.wy)<.1);
-            button(1001+index*2,301,y+2,43,32,p.found?L"✓":L"○",p.found);
+            button(1001+index*2,301,y+2,43,32,encounter&&p.encounterStatus==1?L"…":p.found?L"✓":L"○",
+                p.found||(encounter&&p.encounterStatus==1));
         }
         button(33,16,448,48,26,L"‹");button(34,296,448,48,26,L"›");
         text(66,448,228,26,std::to_wstring(currentList+1)+L"  /  "+std::to_wstring(pages),13,muted,true,StringAlignmentCenter);
@@ -127,8 +135,8 @@ void PaintLite(Gdiplus::Graphics& g,float s,bool open,int focus,std::vector<Butt
              L" / "+std::to_wstring(cats.size()),13,muted,true);
         button(31,188,94,69,26,ru?L"Все":L"All");
         button(32,262,94,82,26,ru?L"Скрыть":L"None");
-        std::unordered_map<std::string,std::pair<int,int>> counts;
-        for(auto& p:*pins){auto& v=counts[p.cat];v.first+=p.found;v.second++;}
+        std::unordered_map<std::string,OverlayProgressCounter> counts;
+        for(auto& p:*pins)counts[p.cat].add(p);
         for(int i=0;i<pageSize;i++){
             int n=currentPage*pageSize+i;
             if(n>=int(cats.size()))break;
@@ -143,8 +151,8 @@ void PaintLite(Gdiplus::Graphics& g,float s,bool open,int focus,std::vector<Butt
                 g.DrawImage(sheet.get(),RectF(25.f,y+3.f,26.f,26.f),a.normX,a.normY,cell,cell,UnitPixel);
             }
             text(56,y,152,32,Label(key,ru),14,on?white:muted,on);
-            auto count=counts[key];
-            text(205,y,67,32,std::to_wstring(count.first)+L"/"+std::to_wstring(count.second),12,muted,false,StringAlignmentFar);
+            const auto& count=counts[key];
+            text(205,y,67,32,std::to_wstring(count.found())+L"/"+std::to_wstring(count.total()),12,muted,false,StringAlignmentFar);
             box(280,y+8,16,16,on?pink:Color(255,99,82,114),4);
             if(on)text(280,y+7,16,17,L"✓",12,dark,true,StringAlignmentCenter);
         }
@@ -180,5 +188,16 @@ void PaintLite(Gdiplus::Graphics& g,float s,bool open,int focus,std::vector<Butt
     }
     toggle(13,483,ru?L"Скрыть найденное":L"Hide found",st.hideFound);
     if(st.hasWaypoint)button(40,16,525,328,30,ru?L"Убрать GPS":L"Clear GPS",true);
-    else text(16,521,328,36,NativeKeyLabel(st.gpsKey)+L" GPS     "+NativeKeyLabel(st.markKey)+(ru?L" Отметка     ":L" Mark     ")+NativeKeyLabel(st.menuKey)+(ru?L" Меню":L" Menu"),13,muted,true,StringAlignmentCenter);
+    else {
+        const bool sonyHint=sonyPadHint_.load();
+        const auto keys=[sonyHint](int key,const wchar_t* xbox,const wchar_t* sony){
+            std::wstring name=NativeKeyLabel(key);
+            if(!name.empty())name+=L"/";
+            return name+(sonyHint?sony:xbox);
+        };
+        text(16,516,328,45,keys(st.gpsKey,L"RT+Y",L"R2+\u25b3")+L" GPS     "+
+             keys(st.markKey,L"Y",L"\u25b3")+(ru?L" Отметка     ":L" Mark     ")+
+             keys(st.menuKey,L"Hold Y",ru?L"Удерж. \u25b3":L"Hold \u25b3")+(ru?L" Меню":L" Menu"),
+             12,muted,true,StringAlignmentCenter);
+    }
 }

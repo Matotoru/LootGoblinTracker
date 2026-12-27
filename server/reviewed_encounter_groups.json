@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "groups": [
+    {
+      "id": "no-paws-clause",
+      "name": "No Paws Clause",
+      "repeatable": false,
+      "pins": [
+        {
+          "id": "random-event-065",
+          "name": "Fox Furry Cornered by Police",
+          "xyz": [
+            -2271,
+            415,
+            3.6
+          ]
+        },
+        {
+          "id": "random-event-336",
+          "name": "Man in a Fox Costume",
+          "xyz": [
+            -311,
+            1737,
+            3.9
+          ]
+        },
+        {
+          "id": "random-event-357",
+          "name": "Man in a Fox Costume",
+          "xyz": [
+            -1390,
+            769,
+            5.5
+          ]
+        },
+        {
+          "id": "random-event-360",
+          "name": "Man in a Fox Costume",
+          "xyz": [
+            -535,
+            1119,
+            5.3
+          ]
+        }
+      ],
+      "proof": {
+        "scope": "One logical, normally non-repeatable encounter, not four separate successes. On confirmed completion only, all four cataloged alternative start labels refer to the same consumed encounter; their XY and names are verified to the local current catalog, but each map location and display-only terrain Z are not independently game-surveyed.",
+        "sources": [
+          {
+            "url": "https://github.com/NotHGM/save-garage/issues/525",
+            "evidence": "Primary researcher controlled plays at different start sites (Crosstown/Rockridge); a terminal failed run left all four known starts empty; both successful routes wrote the same rescue/consumed markers. Maintainer confirmed the encounter consumed state, distinct successful/failed outcomes. Multiple known alternative spawns for one event."
+          },
+          {
+            "url": "https://leonidapedia.wiki/code/programs/policechopperhunt",
+            "evidence": "Independent script analysis identifies Police Chopper Hunt/No Paws Clause with six alternative starter functions and the same stage sequence; not six required encounters."
+          },
+          {
+            "url": "https://maps.gta6.rarethief.com/m/ipkka9/no-paws-clause",
+            "evidence": "Independent map guide identifies the specific police-cornered man in a fox suit as the one event and explicitly records alternate starts."
+          },
+          {
+            "url": "https://rarethief.com/gta-vi-furry-mission-no-paws-clause-guide/",
+            "evidence": "First-hand play guide observes the mission and states the fox encounter occurs only once, including if Chase dies."
+          },
+          {
+            "url": "https://www.dexerto.com/wikis/gta-6/npc-encounters/cults-and-weirdos/no-paws-clause/",
+            "evidence": "Independent narrative index explicitly equates aliases Fox Furry Cornered by Police and Man in a Fox Costume to No Paws Clause."
+          },
+          {
+            "url": "https://github.com/NotHGM/save-garage/issues/373",
+            "evidence": "Independent successful-rescue capture and early, before-aftermath regression verified rescue tag plus done nodes."
+          }
+        ],
+        "localCatalog": "vendor/gta6-weapons-data/extra_pois.json; 1119 encounter pins loaded by server/live_action_matcher.loadOverlayPinsCatalog(). Snapshot identity guard includes exact title, original XY and display Z; raw source descriptions checked by audit. No proximity-based matching.",
+        "rawDescriptions": {
+          "random-event-065": "A man in a fox costume cornered by the police.",
+          "random-event-336": "A man in a fox costume under siege from the police: drive up and offer him a ride.",
+          "random-event-357": "The police chase a man in a fox costume: offer him a ride to his gang.",
+          "random-event-360": "Around 4:30 am the police track down a man in a fox costume."
+        },
+        "excluded": [
+          {
+            "id": "random-event-337",
+            "reason": "Fox House is aftermath/reward hideout, not alternate start."
+          },
+          {
+            "id": "easter-egg-094",
+            "reason": "Furry Mansion Hideout is a different category and aftermath location."
+          },
+          {
+            "id": "random-event-1119",
+            "reason": "Man walking a pet fox is unrelated."
+          }
+        ],
+        "sourceLimits": "Catalog contains four documented narrative start pins, while script contains six trigger entrypoints. No guessed additional coordinates or attribution of which spawn ran. This grouping describes ordinary story-mode behavior, not save editing or replay by loading an older save."
+      },
+      "statusEvidence": {
+        "kind": "strict-save-only",
+        "completed": {
+          "contentTagsRequired": [
+            "0308b043"
+          ],
+          "flowDoneRequired": [
+            "7393ef18",
+            "d263d73e"
+          ],
+          "flowDoneForbidden": [
+            "ed699cde",
+            "5b2a230b"
+          ],
+          "armingTag": "289f15b1",
+          "rule": "Rescue tag plus terminal and success nodes; arming tag is not proof and is not required."
+        },
+        "started": {
+          "flowDoneRequired": [
+            "7393ef18"
+          ],
+          "flowDoneAny": [
+            "ed699cde",
+            "5b2a230b"
+          ],
+          "contentTagsForbidden": [
+            "0308b043"
+          ],
+          "flowDoneForbidden": [
+            "d263d73e"
+          ],
+          "rule": "Confirmed consumed failure counts as encountered only, never successful. Running/visit/arming/ambiguous outcomes are not inferred."
+        },
+        "unknown": "Absent, partial, duplicated, malformed or contradictory evidence omitted; no explicit not_found/reset emitted. Conservative rule may leave genuine Xbox/VODKA rescues with only tags unknown: #525 documents missing nodes. Does not rely on cooldown, family counts, inventory, articles, social posts or active wait node.",
+        "sections": {
+          "contentTags": {
+            "id": "8496351d",
+            "path": [
+              "$0x7a47cb05",
+              "$0x8496351d",
+              "$0x87fcfc4b"
+            ],
+            "rowId": "$0x964561c1"
+          },
+          "scriptFlowDone": {
+            "id": "d9851844",
+            "path": [
+              "$0x24d043f2",
+              "$0xd9851844",
+              "$0x45a134ec",
+              "$0xb1c573d9",
+              "$0xe528edb8"
+            ],
+            "rowId": "$0xe30a73b2"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,4 +1,6 @@
-# LootGoblin Tracker · 1.7.0
+# LootGoblin Tracker · 1.7.1-beta.1
+
+**Opt-in beta:** offline QA passed; real gameplay and DualSense testing are pending. Keep a backup of tracker progress and [stable 1.7.0](https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.7.0). LMB Native is experimental, position-only in Full browser.
 
 **English** · [Русский](README.ru.md) · [Releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new)
 
@@ -6,7 +8,7 @@ LootGoblin Tracker maps collectibles and tracks story mode progress in Leonida. 
 
 ## Choose a Windows x64 download
 
-| | [Download Full](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.0/Full-LootGoblinTracker-Portable.zip) | [Download Lite](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.0/Lite-LootGoblinTracker.zip) |
+| | [Download Full](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.1-beta.1/Full-LootGoblinTracker-Portable.zip) | [Download Lite](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.1-beta.1/Lite-LootGoblinTracker.zip) |
 | --- | --- | --- |
 | Best for | Reviewing your collection, tracking completion or using a second screen | Finding things during gameplay without a separate map window |
 | Map | Pause map, minimap, desktop window, browser and phone | Pause map and minimap |
@@ -15,13 +17,13 @@ LootGoblin Tracker maps collectibles and tracks story mode progress in Leonida. 
 | Saves | Guided import setup | Built-in JSAV and JSON import. Encrypted ASAV requires a local Save Garage reader profile |
 | Installer | VODKA, LARPCity, VIctory / Suspect | VODKA and LARPCity |
 
-**Run one edition at a time.** They share a port and a compatible plugin. Full and Lite keep separate progress profiles. Both can import supported progress from the same save. Some locations are approximate.
+**Run one edition at a time.** They share a port and a compatible plugin. Full and Lite keep separate progress profiles. Both can import supported progress from the same save. Full tracks the latest written story slot separately; Lite merges positive finds from all slots into one `lite.profile` and does not undo marks when an older save is loaded. Some locations are approximate.
 
 ## First launch with Lite
 
-1. Extract Lite to a separate writable folder. Close the game and Full. If you have the Full 1.7.0 plugin, skip installation. Otherwise run `Install.cmd` and select `larp.exe` or `vodka.exe`.
-2. Start `LootGoblinLite.exe` and the game. Press **N** or hold **Y** on the pause map. Use **F6 / RT + Y** for GPS and **F8 / Y** to toggle a mark. The cursor may remain visible after closing the map.
-3. Choose a save folder from the tray, review the slot and confirm import. Enable sync if desired. Lite detects compatible local reader profiles. If none is found, select your own JSON from the Save Garage menu. No keys are included. [Lite instructions](https://github.com/Matotoru/LootGoblinTracker/blob/v1.7.0/lite/README.en.md).
+1. Extract Lite to a separate writable folder. Close the game and Full. If you have the Full 1.7.1-beta.1 plugin, skip installation. Otherwise run `Install.cmd` and select `larp.exe` or `vodka.exe`.
+2. Start `LootGoblinLite.exe` and the game. Press **N** or hold **Y** on the pause map. Use **F6 / RT + Y** for GPS and **F8 / Y** to toggle a mark. In the development build DualSense uses Triangle (△) in place of Y and R2 in place of RT (physical controller testing pending). The cursor may remain visible after closing the map.
+3. Choose a save folder from the tray, review the slot and confirm import. Enable sync if desired. Lite detects compatible local reader profiles. If none is found, select your own JSON from the Save Garage menu. No keys are included. [Lite instructions](https://github.com/Matotoru/LootGoblinTracker/blob/v1.7.1-beta.1/lite/README.en.md).
 
 The sections below cover **Full**.
 
@@ -38,6 +40,10 @@ The sections below cover **Full**.
 | VODKA | Folder containing `vodka.exe` | `data/7952987A` under the game folder |
 | LARPCity | `Larp` or `Larp/bin` | `Larp/data/7952987A` or `%LOCALAPPDATA%/larp/data/7952987A` |
 | VIctory / Suspect | Root containing `mods` or `bin` | `%LOCALAPPDATA%/victory/data/7952987A` |
+
+**LMB Native Setup:** the converted native runtime is not the hosted LARPCity runtime, even if both use `larp.exe`. Bundled ScriptHook VI live tracking is unverified on LMB Native Setup. The installer refuses recognized native conversions without changing game files. Full browser map and manual marking remain available.
+
+**Experimental 1.7.1 development option:** LMB 0.9.1 Native Setup with verified conversion-manifest sidecars and exact stock VISE 1.1.0 Windows files can be checked using scripts/lmb-vise-experimental.ps1 -Action Check -Backend DirectVise -NativeRoot <absolute-native-root> -AsiPath <absolute-tested-direct-ASI>. Check is read-only. DirectVise uses status-bearing official SDK calls (the preferred experiment); ReadonlyBridge is an alternate explicitly selected legacy ABI route. Only one backend can be installed. The optional Install action only adds its specifically named read-only ASI and ownership receipt after exact SHA-256/layout checks; it never replaces VISE or its proxy. The game must be closed. This route is for Full browser position telemetry only; saved progress and manual marks are independent. Live pickup tracking, GPS, the Native overlay, Lite on this host and LMB 0.9.0 remain unverified/unsupported. No in-game testing has been performed; if Check fails, keep current files unchanged.
 
 4. Install the plugin while the game is closed. Under **Sync**, enable **Game sync** for your profile. Encrypted saves may require **Connect save import** to download reader data once. The tracker reads saves locally and leaves them unchanged.
 5. Start story mode and check the connection, plugin status and latest import. To explore the interface without the game, use **More → Demo**. For live tracking, keep the tracker running.
@@ -59,12 +65,14 @@ The sections below cover **Full**.
 
 Switch to **Native** to see tracker pins, clusters and completion checks on the pause map. Hover over a pin for details. The overlay follows the game's map camera. **Sync Filters** copies the current dashboard selection once. You can also show pins on the minimap. Choose a static HUD because the game may hide a dynamic minimap without telling the tracker.
 
-| Action | Keyboard | Controller |
-| --- | --- | --- |
-| Open or close the filter drawer | N | Hold Y |
-| Select a tracker pin for GPS | F7 | RT + Y |
-| Toggle Found on a tracker pin | F8 | Tap Y |
-| Move through the drawer and confirm | Use the mouse | D-pad and Y |
+| Action | Keyboard | Xbox / XInput | DualSense (development build) |
+| --- | --- | --- | --- |
+| Open or close the filter drawer | N | Hold Y | Hold △ |
+| Select a tracker pin for GPS | F7 | RT + Y | R2 + △ |
+| Toggle Found on a tracker pin | F8 | Tap Y | Tap △ |
+| Move through the drawer and confirm | Use the mouse | D-pad and Y | D-pad and △ |
+
+Direct DualSense and DualSense Edge input via USB and Bluetooth is implemented in the development build for the native pause map. If Steam Input or DS4Windows exposes only a virtual Xbox controller, use the XInput column. Both Full and Native Lite compile and simulated controller reports pass the offline regression tests; hands-on testing with a physical controller is pending. Developers can rerun the tests from the repository root with `powershell -NoProfile -File .\launcher\test_gamepad.ps1`.
 
 In **Settings → Native · Keyboard**, remap or disable any of these keys and the camera delay controls (`[` and `]`). If F7 switches the camera in VODKA, choose a free GPS key and click **Save keys**. Gamepad controls stay the same.
 
@@ -92,7 +100,19 @@ Scroll through 15 categories with the mouse wheel. Search by name, filter by cla
 
 **Story** groups missions by chapter, hides future titles by default and uses the game's own story percentage. The other tabs cover collectibles, vehicles, gang operations, robberies, weapons, challenges, trophies, animals and side missions. Track 100% requirements separately from full collection totals. Open a gang location to inspect individual **Key Valuables** and jump to related finds.
 
-**Yellow loot boxes and Scoop containers.** The tracker marks them as you loot them. To restore earlier finds, save your story save folder in Setup and enable Game sync. A saved object must match the right type and exactly one map location within one metre. If the record is missing or ambiguous, mark the pin manually.
+**Yellow loot boxes and Scoop containers.** The tracker marks them as you loot them. To restore earlier finds, save your story save folder in Setup and enable Game sync. A saved object must match the right type and exactly one map location within one metre (3D distance when the map elevation is verified, horizontal distance otherwise). In the development build, live scans require the game to report the entity fully looted and a recognized positive model; reviewed sites must match within one metre in 3D. A closed box, passing nearby, an unknown model, or a different floor is not enough. For locations without reviewed elevation, live matching still uses an approximate map position. A saved record with missing or invalid elevation cannot credit a reviewed-elevation site. If the record is missing or ambiguous, mark the pin manually.
+**Reviewed completion identities (development build).** 2,076 reviewed rows: 2,037 exact automatic identity links and 39 manual-only candidates. Individual actual game states identify 89/100 scored basketball hoops, 397/397 stunts (130 stunt jumps, 25 BASE jumps, 202 bridge flights, 40 knife flights), 9 meditation locations (all mapped variants required), 13 race trials (bronze or higher), 42/42 drone routes by venue, route and unique per-venue par-time evidence, 12/15 shooting-range pins (all 42 exact course-tier medal flags, bronze or higher required for each tier), and 1,469 collection links and six bottle flags, including 38 Kenton relics, 125 flamingos and 295 meteorites promoted from existing map metadata to strict reviewed identities. Kenton requires valid Unique state 5/7, flamingos Unique state 5, meteorites Infinite state 5 with a positive foundCount. The three Kenton and 17 meteorite candidates (including a documented ambiguous duplicate) are manual-only. Two earlier Draper route bindings were corrected; the six previously unmatched routes were added. The 42 gold medals for 100% are distinct from these completed range pins. Reading entries and the confirmed alternative copies of a watch title share the actual collected title, not a physical pickup at every location. 116 old book/street-art game-hash assignments were corrected while retaining the same map pin and its metadata. The runtime plugin now requires explicit owner-qualified positive hoop/medal/stunt/meditation results; drones, shooting ranges and multi-variant meditation require save evidence. Actual gameplay/runtime validation is pending. Other unmatched/ambiguous locations and pool tables remain manual. Sources: [GTAVIMap](https://jeanropke.github.io/GTAVIMap/) and [Save Garage](https://github.com/NotHGM/save-garage).
+
+**Stunts and 100% objectives (development build).** All 397 stunt identities are now reviewed: 130 stunt jumps and 25 BASE jumps use story000 completionstate 1 or 3, while 202 under-bridge and 40 knife flights require exactly 1. The updated native sender reports the actual completion state, and an older untyped aerial update is not enough. Ground and aerial state2 is not success; unknown aerial state3 is not assumed to be success. Three more exact watch identities were promoted, without crediting the seven unverified Ashore aliases. The nine Skunk Ape effigy pins remain individually manual-only: completion of the shared quest or aggregate counter is not per-site proof. The 100% checklist uses game objective evidence separately from map-pin marks: story is a 0–100 percent, Kenton requires completed sets, and scored-hoop count uses a complete 100-record save vector. Unknown data is not zero; exact fresh saved values override stale live counts. Real gameplay verification is pending.
+
+**Card and bottle evidence (development build).** 482 exact physical card links cover 480 distinct variants; two variants have confirmed alternate locations. One legacy duplicate stays manual-only. Indexed card records prove a past acquisition with Infinite state 5, foundCount > 0 and turnedInCount = 0, or sold state 7 with foundCount >= turnedInCount > 0. Sale and later repick do not erase a verified acquisition. The 100% card-set objective uses the game's exact set-completion statistic, not manually marked pins or guessed variant counts. All six message bottles have separate story000 FOUND BoolData qualifiers; only an exact true save flag marks one bottle. The aggregate bottle count, a visit, and an ambiguous location do not mark a bottle. Real-game validation is pending.
+
+**Map data (development build).** 10,840 physical map pins from the pinned refresh. The 1,219 encounter pins include 166 reviewed positions (location only, not completion). Seventeen cumulative scene/object anchors were reviewed for manual use only; three verified source duplicates were suppressed (airport phone box, Big Pine tree keypad, Kalaga logbook). Three automatically granted story weapon rewards remain gallery-only, not physical pickups. Old retired/duplicate manual marks are preserved with a verified manual-only migration where justified. Seven formerly unnamed playlist records represent two logical playlists: all four Sniper posters and all three Vault records respectively from one valid indexed save. The playlist and meditation 100% objectives are not counts of marked map pins.
+
+**Random encounters (development build).** Mark each event Not found, Found / started, or Completed; only Completed counts and is hidden by Hide Found. Confirmed non-repeatable encounters share one logical record across alternate start pins. No Paws Clause currently has 4 reviewed alternative start pins and one logical status: exact rescue tag plus successful terminal ScriptFlow nodes from an indexed save completes all four; an explicit terminal failure is only Found / started; missing or contradictory proof is unknown. The other 1,215 physical locations remain independent and manual. There are 1,219 physical encounter pins / 1,216 tracked logical entries under this reviewed grouping. Manual corrections take precedence. Full uses the active save slot and profile; remote Companion manual edits are local to the device and scoped by slot. Lite preserves its existing cumulative profile. No actual gameplay test has been performed.
+
+
+**Basketball hoops.** 43 of 100 pins have reviewed links to individual scored-basket IDs in story saves. Discovery or visiting the court does not count. The other 57 pins still require manual marks. Automatic marks appear after a supported story save reports a scored basket; live shot tracking is not implemented, and real-game scoring tests are still pending.
 
 **Map data.** Both maps share coordinates. The tracker checks for data updates at startup with a 12-hour cooldown. For a manual check, choose Setup → Update Map Data and reload the map. Some locations are still approximate. Merged pins remain searchable by their old names. Click the photo counter on a card to see the next image.
 
@@ -103,7 +123,7 @@ Coordinate data from [GTAVIMap by jeanropke](https://jeanropke.github.io/GTAVIMa
 - Create separate playthrough profiles. Game sync is optional per profile. Manual marks are shared with Native by profile and save slot. **Reset Manual** clears the profile's manual marks across slots and keeps game progress. Use **More → Export JSON** before moving browsers, ports or installations. Restore with **Import JSON**.
 - **More → Phone** generates a QR code locally. Scan it on a phone or tablet on the same trusted network. Keep setup, calibration and GPS controls on the gaming PC. Use the separate album link on another monitor.
 - Adjust discovery and collection-complete notifications, screen corner, size, duration and sound. Preview alerts in Settings. Copy browser source URLs from Tools for the progress widget (`/overlay`), transparent map (`/map-overlay`), alerts (`/notifications`) or standalone album (`/collection`).
-- Select English, Russian or Italian from the language menu. Italian coverage is partial. Some game content and overlay controls remain in English or Russian.
+- Select English, Russian or Italian from the language menu. The 1.7.1 development branch also adds Simplified Chinese to the Full dashboard (including browser-based OBS/notification pages); Italian and Chinese game-content coverage is partial, and Native in-game overlays and Lite remain English/Russian. Untranslated content falls back to English.
 
 ## Updates and troubleshooting
 
@@ -123,13 +143,13 @@ The Windows build uses Visual Studio for the [launcher](launcher/build_launcher.
 
 [Matotoru](https://github.com/Matotoru) created and maintains LootGoblin Tracker. Antigravity and Codex assisted with development and testing.
 
-Dashboard contributions by [matteorusso80](https://github.com/matteorusso80) (PRs #8–14). Region label coordinates from [MapGenie via LeonidaInteractiveMap](https://github.com/SuperReshui/LeonidaInteractiveMap/blob/main/assets/data/mapgenie.json).
+Dashboard contributions by [matteorusso80](https://github.com/matteorusso80) (PRs #8–14). Region label coordinates from [MapGenie via LeonidaInteractiveMap](https://github.com/SuperReshui/LeonidaInteractiveMap/blob/main/assets/data/mapgenie.json). Simplified Chinese localization adapted from the authorized community contribution by [niiicrain](https://github.com/niiicrain) ([#22](https://github.com/Matotoru/LootGoblinTracker/issues/22)) and the [PR #26](https://github.com/Matotoru/LootGoblinTracker/pull/26) contribution by [h752603-source](https://github.com/h752603-source). The external third-party guide is not bundled.
 
 Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 
 LootGoblin Tracker includes an unofficial, independently modified version of Save Garage for map rendering and save reading. Its license and notices are included in the portable archive.
 
-- **Map and game data** — [Open Leonida Map](https://github.com/fbritoferreira/gta6), [Leonida Hash Database](https://github.com/NotHGM/gta6-hash-database), [duanhesen](https://github.com/duanhesen).
+- **Map and game data** — [Open Leonida Map](https://github.com/fbritoferreira/gta6) by fbritoferreira and contributors (data [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); adapted coordinates/categories and filtered entries; Rockstar artwork excluded), [Leonida Hash Database](https://github.com/NotHGM/gta6-hash-database), [duanhesen](https://github.com/duanhesen).
 - **3D Native Map Overlay architecture (MIT License)** — **LeonidaInteractiveMap Contributors** (MIT), **Dimouch-Mod — [Leonida-Map-Tracker](https://github.com/dimouch-design/Leonida-Map-Tracker)** (MIT — `MapManager` / `grcViewport` 3D Pause Map camera projection & latency-synced `CameraSyncBuffer`), and **Logard0 — Leonida-Map-Tracker-3D** (MIT — frame-time `AutoSyncDelay` formula).
 - **Runtime and plugin tools** — [VODKA](https://github.com/skuza-oss/vodka), [ScriptHook VI](https://github.com/modpapi/scripthook-vi), [VISE](https://github.com/letilav0/VISE), [ViceHook](https://github.com/0x000NULL/vicehook), [OpenRage](https://github.com/ragetools/openrage), [OnlyMoisties](https://github.com/OnlyMoisties), [liam-mcelhaney122](https://github.com/liam-mcelhaney122).
 - **Browser interface and local server** — [Leaflet](https://leafletjs.com/), [Node.js](https://nodejs.org/), [ws](https://github.com/websockets/ws). The browser launch workflow was inspired by [phatnguyen-v1](https://github.com/phatnguyen-v1/totk-progress).

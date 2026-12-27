@@ -11,18 +11,24 @@
 
 #include "collectible_scan.h"
 #include "progress_hashes.h"
+#include "verified_owned_now.h"
 #include "weapon_hashes.h"
 #include "murmurhash3.h"
 #include "native_hooks.h"
 #include "telemetry_core.h"
+#include "positive_cache.h"
 #include "waypoint.h"
 #include "native_blips.h"
 #include "native_map_cam.h"
+#include "native_lmb_guard.h"
 #include "vehicle_tracking.h"
 #include "player_ped.h"
 #include "inventory_tracking.h"
 
+#include <algorithm>
 #include <atomic>
+#include <array>
+#include <tuple>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -60,17 +66,43 @@ constexpr uint64_t kStatIdGetInt = 0x37FD10C1898043D5ULL;
 constexpr uint64_t kStatIdIsValid = 0xE368BC003B701E68ULL;
 constexpr uint32_t kStatBaseGangCleared = 0x7B9F9321u;   // ganglocationcleared (bool, per owner)
 constexpr uint32_t kStatBaseRobbed = 0x3CC7FBB1u;        // robbed (u32, per robbery location)
-constexpr uint32_t kStatBaseLastDriven = 0x2B48C234u;    // lastdrivendate (per vehicle)
 constexpr uint32_t kStatOwnerStory000 = 0x5B5EEFFEu;     // story000
+constexpr uint32_t kStatBaseHoopScored = 0x41F14D28u;    // hoopscored, BoolData
+constexpr uint32_t kStatBaseHighestMedal = 0x88B7A27Fu;  // highestmedal, UInt8Data
+// Exact race challenge qualifiers from the independently reviewed 13-row
+// GTAVIMap/Save Garage mapping. No aggregate race or medal count.
+constexpr uint32_t kRaceTrialHashes[] = {
+    0x1DCF1743u, 0x90BFB16Au, 0xDB9CC39Du, 0x5F1C728Du, 0x51FBD5E3u,
+    0x83BC934Eu, 0xAC802ADFu, 0xF1CE4060u, 0x4F1F599Eu, 0x751CC590u,
+    0xE656DED1u, 0x9CAAE678u, 0x5D16F293u
+};
+// Joaat of basketballhoop0 ... basketballhoop99. The displayed guide
+// number isn't this index; the receiver applies reviewed qualifier links.
+constexpr uint32_t kHoopScoreHashes[] = {
+  0x4BB47669u, 0x5A4B139Eu, 0x6A4DB3A3u, 0x880FEF27u, 0x94CD88A2u, 0xA292A42Cu, 0xB36945D9u, 0xC129E15Au,
+  0xDE631BCCu, 0xEBB63672u, 0x05AD382Bu, 0xF8419D54u, 0x1B20E312u, 0x0D604791u, 0xCEFFCAD9u, 0x00BAAE4Eu,
+  0xEFAD0C33u, 0x126F51B7u, 0x9517D70Eu, 0xC60F38F8u, 0x4C5D472Au, 0x74F49858u, 0x2F308CD1u, 0x3986A17Du,
+  0x2191F180u, 0x16DFDC1Cu, 0x051F389Bu, 0xDCCDE7F9u, 0x59DB6216u, 0x50154E8Au, 0x0F36C966u, 0xBDF526E4u,
+  0xAB878209u, 0xEA81FFFDu, 0x448AB3FDu, 0x61BCEE61u, 0x500A4AFCu, 0xFF33294Bu, 0x7D7625D3u, 0x6AB88058u,
+  0x01EAAFEEu, 0xD32F5278u, 0xE434F483u, 0xB7769B07u, 0x1C5364C3u, 0xEF950B47u, 0x00EBADF4u, 0xD21A5052u,
+  0x535CD2D9u, 0x6692F945u, 0xA943FB56u, 0x371016F0u, 0x51A14C12u, 0x635CEF89u, 0xBEA9A609u, 0xD8E3DA7Du,
+  0xEA0D7CD0u, 0x76F796BAu, 0xF3A71003u, 0x05EBB48Cu, 0x5AB7DF3Bu, 0x68F57BB6u, 0x9B39E03Eu, 0x49703CACu,
+  0xFE41A660u, 0xF0878AECu, 0xB7C39965u, 0x2A09FDF0u, 0x45EF35BEu, 0x37211822u, 0x1E65E344u, 0xAEEE0456u,
+  0x01A8A9CAu, 0x13824D7Du, 0x7F992599u, 0xA8D3780Du, 0xE3286CB6u, 0x6E848370u, 0x567DD363u, 0x688C7780u,
+  0x59F45B80u, 0xEE388402u, 0x360F93B7u, 0x4BA1BEDBu, 0x22F2ED7Au, 0x0CA0C0D6u, 0xFE482425u, 0x6865F877u,
+  0xEBBB7F0Cu, 0xD5655260u, 0x8054A47Cu, 0x540B4BEAu, 0x9CA75D21u, 0x6E8D00EDu, 0x22986909u, 0xF77212BDu,
+  0x3E112002u, 0x110445E1u, 0xEBF2FBBFu, 0xBC771CC8u
+};
 constexpr uint32_t kStatBaseOwnedNow = 0x77C40F64u;      // ownednow (bool, per <model>_base_spec)
-constexpr uint32_t kStatBaseMessagesInBottle = 0x61F97681u;  // nummessagesinabottlefound
 constexpr uint64_t kGetLootingPickupTargetEntity = 0x1BAF6545A8D34CFDULL;
 constexpr uint64_t kIsEntityFullyLooted = 0xFD17A8A9721BE166ULL;
 constexpr uint64_t kCollectibleScanIntervalMs = 5000;
 constexpr uint64_t kCollectibleResyncIntervalMs = 30000;
 
 const shvi_api* g_api = nullptr;
-std::atomic<bool> g_stopping{false};
+std::atomic<bool> g_stopping{true};
+std::atomic<bool> g_native_lmb_readonly{false}; // experimental VISE-on-NativeDirect: no gameplay writes/progress proof
+bool g_tick_only = false;
 
 constexpr uint16_t kCommandUdpPort = 8767;
 std::mutex g_udp_mutex;
@@ -82,13 +114,16 @@ bool g_cmd_wsa_ready = false;
 #endif
 TrackerWaypoint g_waypoint;
 PendingWaypointCmd g_pending_waypoint{};
+uint64_t g_pending_waypoint_since_ms = 0;
+uint64_t g_pending_blips_since_ms = 0;
+constexpr uint64_t kOwnerReadyTimeoutMs = 5000;
 NativeBlipManager g_native_blips;
 bool g_pending_blips_dirty = false;
 bool g_pending_blips_clear = false;
 float g_pending_blips_scale = 1.0f;
-uint32_t g_pending_blips_wait_ticks = 0;
 std::vector<OverlayBlipSpec> g_pending_blips;
 Vec3 g_last_pos{};
+bool g_has_last_pos = false; // protected by g_udp_mutex
 uint32_t g_last_zone_hash = 0;
 TelemetryCadence g_cadence(kTelemetryIntervalMs);
 uint64_t g_last_collectible_scan_ms = 0;
@@ -101,6 +136,8 @@ std::unordered_set<uint32_t> g_reported_robberies;
 std::unordered_set<uint32_t> g_reported_vehicles;
 std::unordered_set<uint32_t> g_reported_stunts;
 std::unordered_set<uint32_t> g_reported_meditations;
+std::unordered_set<uint32_t> g_reported_hoops;
+std::unordered_set<uint32_t> g_reported_race_trials;
 std::unordered_set<uint32_t> g_reported_regions;
 std::unordered_map<uint64_t, uint64_t> g_reported_gang_slots;
 std::unordered_map<std::string, int32_t> g_last_checklist_counts;
@@ -111,8 +148,6 @@ bool g_logged_initial_ext_scan = false;
 uint64_t g_last_weapon_resync_ms = 10000;
 uint64_t g_last_stats_resync_ms = 20000;
 uint64_t g_last_ext_resync_ms = 15000;
-int32_t g_last_bottle_count = -1;
-uint64_t g_last_bottle_probe_ms = 0;
 LootContainerTracker g_loot_tracker;
 bool g_loot_hook_disabled = false;
 NearbyLootObjectTracker g_nearby_loot_objects;
@@ -223,22 +258,22 @@ EntityRef query_player_ped() {
     return g_api ? read_local_player_ped(*g_api) : EntityRef{};
 }
 
-Vec3 query_entity_coords(const EntityRef& ped) {
-    Vec3 pos{};
+bool query_entity_coords(const EntityRef& ped, Vec3& pos) {
+    pos = {};
     const uint64_t h_engine = shvi_engine_hash("GET_ENTITY_COORDS");
     const uint64_t h_raw = natives1021::kGetEntityCoords;
     const uint64_t target = host_has_native(h_engine) ? h_engine : (host_has_native(h_raw) ? h_raw : 0);
-    if (target == 0) return pos;
+    if (target == 0) return false;
 
     g_api->native_init(target);
     g_api->native_push64(ped.lo);
     g_api->native_push64(ped.hi);
     g_api->native_push64(1ULL);  // alive = true
     const uint64_t* r = g_api->native_call();
-    if (r) {
-        pos = unpack_vec3_slots(r);
-    }
-    return pos;
+    if (!r) return false;
+    pos = unpack_vec3_slots(r);
+    return std::isfinite(pos.x) && std::isfinite(pos.y) && std::isfinite(pos.z) &&
+           (pos.x != 0.0f || pos.y != 0.0f || pos.z != 0.0f);
 }
 
 float query_entity_heading_rad(const EntityRef& ped) {
@@ -412,7 +447,9 @@ int& layout_slot(uint32_t base) {
     static int dummy = -2; return dummy;
 }
 
-// Returns true and the raw 64-bit value when the stat exists (preserves int64 dates).
+// Legacy mixed checklist/gang reader. The GET_INT output is only 4 bytes;
+// this route does NOT prove an int64/date or qualified story tuple. Reviewed
+// per-item/region story reads use the exact typed reader below.
 bool read_stat_raw(uint32_t base, uint32_t qual, uint32_t owner, bool as_bool, uint64_t& out) {
     init_stat_targets();
     const uint64_t target = as_bool ? g_stat.t_bool : g_stat.t_int;
@@ -455,13 +492,134 @@ void finalize_stat_layout(uint32_t base) {
     }
 }
 
-bool stat_says_true(uint32_t base, uint32_t qual) {
-    uint64_t v = 0;
-    if (read_stat_raw(base, qual, kStatOwnerStory000, true, v) && (v & 0xFFFFFFFFULL) != 0ULL) return true;
-    return false;
+// Exact StatId ABI established from the original 1.0.2.1 PE:
+// constructor 001807D0 writes DWORD at 0/4/8; common 00CA35D0 reads those
+// fields. GET_BOOL writes exactly one byte (0447CA34), GET_INT four bytes
+// (00CA3580), return cell carries zero-extended BOOL success. Do not use
+// speculative legacy u64 layout probing for qualified story completion.
+struct StoryStatId { uint32_t base, qualifier, owner; };
+static_assert(sizeof(StoryStatId)==12 && offsetof(StoryStatId,base)==0 &&
+              offsetof(StoryStatId,qualifier)==4 && offsetof(StoryStatId,owner)==8);
+struct StoryCompletionLayout { bool confirmed=false; size_t cursor=0; bool disabled=false; };
+// Invalid/missing/fault are distinct; a fault disables only this activity
+// family until plugin reinit, not the rest of telemetry.
+int story_tuple_valid(const StoryStatId* sid) noexcept {
+#if defined(_WIN32)
+    __try {
+#endif
+        g_api->native_init(g_stat.t_valid);
+        g_api->native_push64(shvi_p2u(sid));
+        const auto* ret=g_api->native_call();
+        if (!ret || *ret>1) return -1;
+        return static_cast<int>(*ret);
+#if defined(_WIN32)
+    } __except(EXCEPTION_EXECUTE_HANDLER) { return -2; }
+#endif
+}
+int story_tuple_read(uint64_t target,const StoryStatId* sid,uint64_t* value) noexcept {
+#if defined(_WIN32)
+    __try {
+#endif
+        g_api->native_init(target);
+        g_api->native_push64(shvi_p2u(sid));
+        g_api->native_push64(shvi_p2u(value));
+        const auto* ret=g_api->native_call();
+        return ret && *ret==1 ? 1 : 0;
+#if defined(_WIN32)
+    } __except(EXCEPTION_EXECUTE_HANDLER) { return -2; }
+#endif
+}
+// Read only an explicitly scoped tuple. A native failure may write zero,
+// so require semantic success plus exactly the expected output width; a
+// successful bool false or int zero is data, never a positive by itself.
+bool read_exact_story_stat(StoryCompletionLayout& state,uint32_t base,uint32_t qual,
+                           bool as_bool,uint64_t& out) {
+    const auto target=as_bool?g_stat.t_bool:g_stat.t_int;
+    if (!g_api || !target || !g_stat.t_valid || !base || !qual || state.disabled) return false;
+    if (SHVI_API_HAS(g_api,script_owner_tick) && g_api->script_owner_tick &&
+        g_api->script_owner_tick()!=SHVI_OK) return false;
+    if (g_api->is_blocked && g_api->is_blocked()) return false;
+    auto valid_tuple=[&](uint32_t q,uint32_t owner) {
+        if (state.disabled) return -2;
+        const StoryStatId sid{base,q,owner};
+        const int valid=story_tuple_valid(&sid);
+        if (valid==-2) state.disabled=true;
+        return valid;
+    };
+    if (valid_tuple(qual,kStatOwnerStory000)!=1 ||
+        valid_tuple(qual,0xffffffffu)!=0 ||
+        valid_tuple(0xffffffffu,kStatOwnerStory000)!=0) return false;
+    const StoryStatId sid{base,qual,kStatOwnerStory000};
+    constexpr uint64_t sentinel=0x5A5AA5A5FFFFFFFFULL;
+    uint64_t value=sentinel;
+    const int read=story_tuple_read(target,&sid,&value);
+    if (read==-2) state.disabled=true;
+    if (read!=1) return false;
+    if (as_bool) {
+        if ((value>>8)!=(sentinel>>8) || (value&0xffu)>1) return false;
+        out=value&0xffu;
+    } else {
+        if ((value>>32)!=(sentinel>>32) || (value&0xffffffffull)==0xffffffffull) return false;
+        out=value&0xffffffffull;
+    }
+    state.confirmed=true;
+    return true;
+}
+StoryCompletionLayout g_story_stunts, g_story_meditations, g_story_hoops, g_story_trials;
+StoryCompletionLayout g_story_robbed, g_story_owned_now, g_story_regions;
+enum class CompletionValue { Boolean, Stunt, Medal };
+bool read_story_completion(StoryCompletionLayout& state, unsigned& probes_left,
+                           uint32_t base, uint32_t qual, CompletionValue kind, uint64_t& out) {
+    if (state.disabled) return false;
+    if (!state.confirmed) {
+        if (!probes_left) return false;
+        --probes_left;
+    }
+    const bool as_bool=kind==CompletionValue::Boolean;
+    if (!read_exact_story_stat(state,base,qual,as_bool,out)) return false;
+    // Exact typed range rejects unexpected return garbage.
+    return out<=(as_bool?1ULL:kind==CompletionValue::Stunt?3ULL:4ULL);
 }
 
-void scan_found_collectibles(const Vec3& player_pos) {
+bool completed_activity_value(CompletionValue kind,uint64_t value) noexcept {
+    switch(kind){
+        case CompletionValue::Boolean: return value==1;
+        case CompletionValue::Stunt: return value==1 || value==3;
+        case CompletionValue::Medal: return value==2 || value==3 || value==4;
+    }
+    return false;
+}
+template<class Emit>
+void scan_story_completion(StoryCompletionLayout& state, std::unordered_set<uint32_t>& cache,
+                           uint32_t base, const uint32_t* keys, size_t count,
+                           CompletionValue kind, bool resync, size_t& added, Emit emit) {
+    if (!count) return;
+    unsigned budget=8;
+    const auto start=state.cursor;
+    for (size_t i=0;i<count;++i) {
+        const auto index=(i+start)%count;
+        const auto key=keys[index];
+        if (state.disabled || (!state.confirmed && budget==0)) break;
+        uint64_t v=0;
+        if (report_current_positive(cache,key,resync,added,[&]{
+            if (!read_story_completion(state,budget,base,key,kind,v)) return false;
+            // The first 130 +25 are jump and BASE keys from exact generated
+            // families; the remaining 242 flight keys have only successful
+            // state 1 established in game-written saves.
+            if (kind==CompletionValue::Stunt && keys==kStuntHashes && index>=kGroundStuntHashCount)
+                return v==1;
+            return completed_activity_value(kind,v);
+        })) emit(key,v);
+    }
+    // Probe a different segment on a host with sparsely initialized stat rows.
+    state.cursor=(start+8)%count;
+}
+bool exact_story_stat_says_true(StoryCompletionLayout& state,uint32_t base,uint32_t qual) {
+    uint64_t v=0;
+    return read_exact_story_stat(state,base,qual,true,v) && v==1;
+}
+
+void scan_found_collectibles(const Vec3& player_pos, uint64_t now_ms, uint64_t schedule_ms) {
     if (!g_api) return;
     const uint64_t h_engine = shvi_engine_hash("_COLLECTABLE_GET_NUM_FOUND");
     const uint64_t target = host_has_native(h_engine)
@@ -475,8 +633,7 @@ void scan_found_collectibles(const Vec3& player_pos) {
         return;
     }
 
-    const uint64_t now_ms = now_epoch_ms();
-    g_collectible_scan.step(now_ms, [&](uint32_t key) -> int32_t {
+    g_collectible_scan.step(schedule_ms, [&](uint32_t key) -> int32_t {
         g_api->native_init(target);
         g_api->native_push64(key);
         const uint64_t* ret = g_api->native_call();
@@ -502,7 +659,7 @@ void scan_found_collectibles(const Vec3& player_pos) {
     }
 }
 
-void scan_found_weapons(const EntityRef& ped, const Vec3& player_pos) {
+void scan_found_weapons(const EntityRef& ped, const Vec3& player_pos, uint64_t now_ms, uint64_t schedule_ms) {
     if (!g_api) return;
     const uint64_t h_inv_eng = shvi_engine_hash("_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID");
     const uint64_t inv_target = host_has_native(h_inv_eng)
@@ -547,36 +704,18 @@ void scan_found_weapons(const EntityRef& ped, const Vec3& player_pos) {
         }
     }
 
-    const uint64_t now_ms = now_epoch_ms();
-    const bool do_resync = (now_ms - g_last_weapon_resync_ms) >= kCollectibleResyncIntervalMs;
+    const bool do_resync = schedule_ms >= g_last_weapon_resync_ms && (schedule_ms - g_last_weapon_resync_ms) >= kCollectibleResyncIntervalMs;
     if (do_resync) {
-        g_last_weapon_resync_ms = now_ms;
+        g_last_weapon_resync_ms = schedule_ms;
     }
 
     size_t newly_found = 0;
 
     for (size_t i = 0; i < kWeaponKitHashCount; ++i) {
         const auto& entry = kWeaponKitHashes[i];
-        const bool already_known = (g_reported_weapons.find(entry.hash) != g_reported_weapons.end());
-        if (already_known) {
-            if (do_resync) {
-                ProgressUpdateEvent ev{};
-                ev.ts_ms = now_ms;
-                ev.native_id = inv_target ? kInventoryGetItemCount : kHasPedGotWeapon;
-                ev.source = "weapon_owned";
-                ev.category = "weapons";
-                ev.item_hash = static_cast<uint64_t>(entry.hash);
-                ev.pos = player_pos;
-                ev.zone_hash = g_last_zone_hash;
-                send_progress_locked(ev);
-            }
-            continue;
-        }
-
-        if (inventory_owns_kit(*g_api, ped, entry.hash, inv_target, weap_target, inv_ids, inv_id_count)) {
-            g_reported_weapons.insert(entry.hash);
-            ++newly_found;
-
+        if (report_current_positive(g_reported_weapons, entry.hash, do_resync, newly_found, [&] {
+            return inventory_owns_kit(*g_api, ped, entry.hash, inv_target, weap_target, inv_ids, inv_id_count);
+        })) {
             ProgressUpdateEvent ev{};
             ev.ts_ms = now_ms;
             ev.native_id = inv_target ? kInventoryGetItemCount : kHasPedGotWeapon;
@@ -641,8 +780,9 @@ int32_t query_stat_int_pair(uint64_t target_int, uint64_t target_valid, uint32_t
     return static_cast<int32_t>(out_val & 0xFFFFFFFFULL);
 }
 
-void scan_found_stats(const Vec3& player_pos) {
+void scan_found_stats(const Vec3& player_pos, uint64_t now_ms, uint64_t schedule_ms) {
     if (!g_api) return;
+    init_stat_targets();
     const uint64_t h_bool = shvi_engine_hash("STAT_ID_GET_BOOL");
     const uint64_t t_bool = host_has_native(h_bool) ? h_bool : (host_has_native(kStatIdGetBool) ? kStatIdGetBool : 0ULL);
 
@@ -654,10 +794,9 @@ void scan_found_stats(const Vec3& player_pos) {
 
 
 
-    const uint64_t now_ms = now_epoch_ms();
-    const bool do_resync = (now_ms - g_last_stats_resync_ms) >= kCollectibleResyncIntervalMs;
+    const bool do_resync = schedule_ms >= g_last_stats_resync_ms && (schedule_ms - g_last_stats_resync_ms) >= kCollectibleResyncIntervalMs;
     if (do_resync) {
-        g_last_stats_resync_ms = now_ms;
+        g_last_stats_resync_ms = schedule_ms;
     }
 
     auto emit_item = [&](const char* category, uint64_t native_id, uint32_t hash) {
@@ -676,13 +815,9 @@ void scan_found_stats(const Vec3& player_pos) {
     if (t_bool != 0ULL) {
         for (size_t i = 0; i < kGangOpHashCount; ++i) {
             const uint32_t h = kGangOpHashes[i].hash;
-            if (g_reported_gang_ops.find(h) != g_reported_gang_ops.end()) {
-                if (do_resync) emit_item("gang_operations", kStatIdGetBool, h);
-                continue;
-            }
-            if (query_stat_bool_pair(t_bool, t_valid, kStatBaseGangCleared, h)) {
-                g_reported_gang_ops.insert(h);
-                ++new_gangs;
+            if (report_current_positive(g_reported_gang_ops, h, do_resync, new_gangs, [&] {
+                return query_stat_bool_pair(t_bool, t_valid, kStatBaseGangCleared, h);
+            })) {
                 emit_item("gang_operations", kStatIdGetBool, h);
             }
         }
@@ -692,14 +827,13 @@ void scan_found_stats(const Vec3& player_pos) {
     if (t_int != 0ULL) {
         for (size_t i = 0; i < kRobberyHashCount; ++i) {
             const uint32_t h = kRobberyHashes[i].hash;
-            if (g_reported_robberies.find(h) != g_reported_robberies.end()) {
-                if (do_resync) emit_item("robberies", kStatIdGetInt, h);
-                continue;
-            }
-            uint64_t robbed = 0;
-            if (read_stat_raw(kStatBaseRobbed, h, kStatOwnerStory000, false, robbed) && (robbed & 0xFFFFFFFFULL) > 0ULL) {
-                g_reported_robberies.insert(h);
-                ++new_robs;
+            if (report_current_positive(g_reported_robberies, h, do_resync, new_robs, [&] {
+                uint64_t robbed = 0;
+                // Named exact location qualifier + story000, u32 counter.
+                // Sign-negative or ambiguous GET_INT output is not positive.
+                return read_exact_story_stat(g_story_robbed,kStatBaseRobbed,h,false,robbed) &&
+                       robbed>0 && robbed<=0x7fffffffull;
+            })) {
                 emit_item("robberies", kStatIdGetInt, h);
             }
         }
@@ -708,25 +842,20 @@ void scan_found_stats(const Vec3& player_pos) {
     size_t new_vehs = 0;
     {
         for (size_t i = 0; i < kVehicleHashCount; ++i) {
-            const uint32_t h = kVehicleHashes[i].hash;
-            if (g_reported_vehicles.find(h) != g_reported_vehicles.end()) {
-                if (do_resync) emit_item("vehicles", kStatIdGetInt, h);
-                continue;
-            }
-            const uint32_t spec = kVehicleHashes[i].spec_hash;
-            uint64_t driven = 0;
-            const bool hit = stat_says_true(kStatBaseOwnedNow, spec) ||
-                (read_stat_raw(kStatBaseLastDriven, spec, kStatOwnerStory000, false, driven) && driven != 0ULL);
-            if (hit) {
-                g_reported_vehicles.insert(h);
-                ++new_vehs;
-                emit_item("vehicles", kStatIdGetInt, h);
+            const auto& vehicle=kVehicleHashes[i];
+            const uint32_t h=vehicle.hash;
+            // Do not attribute a positive OwnedNow row to a weak/held-back
+            // compendium key. LastDrivenDate is int64 in game saves; GET_INT
+            // writes just 4 bytes and cannot attest the full date. Actual
+            // driver-seat observation and independent save evidence remain.
+            if (!verified_owned_now_pair(h,vehicle.spec_hash)) continue;
+            if (report_current_positive(g_reported_vehicles,h,do_resync,new_vehs,[&] {
+                return exact_story_stat_says_true(g_story_owned_now,kStatBaseOwnedNow,vehicle.spec_hash);
+            })) {
+                emit_item("vehicles",kStatIdGetBool,h);
             }
         }
     }
-    finalize_stat_layout(kStatBaseRobbed);
-    finalize_stat_layout(kStatBaseOwnedNow);
-    finalize_stat_layout(kStatBaseLastDriven);
 
     if (!g_logged_initial_stats_scan || new_gangs > 0 || new_robs > 0 || new_vehs > 0) {
         g_logged_initial_stats_scan = true;
@@ -745,24 +874,24 @@ void scan_found_stats(const Vec3& player_pos) {
     }
 }
 
-void scan_extended_progress(const Vec3& player_pos) {
+void scan_extended_progress(const Vec3& player_pos, uint64_t now_ms, uint64_t schedule_ms) {
     if (!g_api) return;
     init_stat_targets();
     if (g_stat.t_bool == 0ULL && g_stat.t_int == 0ULL) return;
 
-    const uint64_t now_ms = now_epoch_ms();
-    const bool do_resync = (now_ms - g_last_ext_resync_ms) >= kCollectibleResyncIntervalMs;
+    const bool do_resync = schedule_ms >= g_last_ext_resync_ms && (schedule_ms - g_last_ext_resync_ms) >= kCollectibleResyncIntervalMs;
     if (do_resync) {
-        g_last_ext_resync_ms = now_ms;
+        g_last_ext_resync_ms = schedule_ms;
     }
 
-    auto emit_item = [&](const char* category, uint64_t native_id, uint32_t hash) {
+    auto emit_item = [&](const char* category, uint64_t native_id, uint32_t hash, int32_t completion_state = -1) {
         ProgressUpdateEvent ev{};
         ev.ts_ms = now_ms;
         ev.native_id = native_id;
         ev.source = "runtime_hook";
         ev.category = category;
         ev.item_hash = static_cast<uint64_t>(hash);
+        ev.completion_state = completion_state;
         ev.pos = player_pos;
         ev.zone_hash = g_last_zone_hash;
         send_progress_locked(ev);
@@ -803,63 +932,52 @@ void scan_extended_progress(const Vec3& player_pos) {
     finalize_stat_layout(kStatBaseGangSlotTaken);
     finalize_stat_layout(kStatBaseGangSlotItem);
 
-    // 2. Individual Stunts (397)
+    // 2. Exact individual stunt completion, not discovery or challenge-only bit.
     size_t new_stunts = 0;
-    if (g_stat.t_int != 0ULL) {
-        for (size_t i = 0; i < kStuntHashCount; ++i) {
-            const uint32_t h = kStuntHashes[i];
-            if (g_reported_stunts.count(h)) {
-                if (do_resync) emit_item("stunts", kStatIdGetInt, h);
-                continue;
-            }
-            uint64_t st_val = 0;
-            if (read_stat_raw(kStatBaseCompletionState, h, kStatOwnerStory000, false, st_val) && (st_val & 0xFFFFFFFFULL) > 0ULL) {
-                g_reported_stunts.insert(h);
-                ++new_stunts;
-                emit_item("stunts", kStatIdGetInt, h);
-            }
-        }
-    }
-    finalize_stat_layout(kStatBaseCompletionState);
+    scan_story_completion(g_story_stunts,g_reported_stunts,kStatBaseCompletionState,
+                          kStuntHashes,kStuntHashCount,CompletionValue::Stunt,do_resync,new_stunts,
+                          [&](uint32_t h,uint64_t v){emit_item("stunts",kStatIdGetInt,h,static_cast<int32_t>(v));});
 
-    // 4. Individual Meditation Spots (18)
+    // 3. Exact made-basket stat. Never send these as generic discovery/collection.
+    size_t new_hoops = 0;
+    scan_story_completion(g_story_hoops,g_reported_hoops,kStatBaseHoopScored,
+                          kHoopScoreHashes,sizeof kHoopScoreHashes / sizeof *kHoopScoreHashes,
+                          CompletionValue::Boolean,do_resync,new_hoops,[&](uint32_t h,uint64_t){
+        char b[220];
+        std::snprintf(b,sizeof b,
+            "{\"type\":\"hoop_score_update\",\"ts\":%llu,\"owner_hash\":\"0x%08X\",\"qualifier\":\"0x%08X\",\"scored\":true,\"native_id\":\"0x%016llX\"}",
+            static_cast<unsigned long long>(now_ms),kStatOwnerStory000,h,
+            static_cast<unsigned long long>(kStatIdGetBool));
+        send_raw_json_locked(b);
+    });
+
+    // 4. Per-character meditation flags; location completion may require
+    // both game row identities (receiver handles that with verified save scope).
     size_t new_meditations = 0;
-    if (g_stat.t_bool != 0ULL) {
-        for (size_t i = 0; i < kMeditationHashCount; ++i) {
-            const uint32_t h = kMeditationHashes[i];
-            if (g_reported_meditations.count(h)) {
-                if (do_resync) emit_item("meditations", kStatIdGetBool, h);
-                continue;
-            }
-            if (stat_says_true(kStatBaseMeditation, h)) {
-                g_reported_meditations.insert(h);
-                ++new_meditations;
-                emit_item("meditations", kStatIdGetBool, h);
-            }
-        }
-    }
-    finalize_stat_layout(kStatBaseMeditation);
+    scan_story_completion(g_story_meditations,g_reported_meditations,kStatBaseMeditation,
+                          kMeditationHashes,kMeditationHashCount,CompletionValue::Boolean,do_resync,new_meditations,
+                          [&](uint32_t h,uint64_t){emit_item("meditations",kStatIdGetBool,h);});
 
+    // 4b. Race challenges count only bronze/silver/gold (2/3/4).
+    size_t new_trials = 0;
+    scan_story_completion(g_story_trials,g_reported_race_trials,kStatBaseHighestMedal,
+                          kRaceTrialHashes,sizeof kRaceTrialHashes / sizeof *kRaceTrialHashes,
+                          CompletionValue::Medal,do_resync,new_trials,
+                          [&](uint32_t h,uint64_t){emit_item("raceTrials",kStatIdGetInt,h);});
     // 5. Named Regions Visited (52)
     size_t new_regions = 0;
     if (g_stat.t_bool != 0ULL) {
         for (size_t i = 0; i < kRegionHashCount; ++i) {
             const auto& reg = kRegionHashes[i];
-            if (g_reported_regions.count(reg.hash)) {
-                if (!do_resync) continue;
-            } else if (!stat_says_true(kStatBaseRegionVisited, reg.hash)) {
-                continue;
-            } else {
-                g_reported_regions.insert(reg.hash);
-                ++new_regions;
-            }
+            if (!report_current_positive(g_reported_regions, reg.hash, do_resync, new_regions, [&] {
+                return exact_story_stat_says_true(g_story_regions,kStatBaseRegionVisited,reg.hash);
+            })) continue;
             std::string json = "{\"type\":\"region_update\",\"ts\":" + std::to_string(now_ms) +
                                ",\"slug\":\"" + json_escape(reg.slug) +
                                "\",\"name\":\"" + json_escape(reg.name) + "\"}";
             send_raw_json_locked(json);
         }
     }
-    finalize_stat_layout(kStatBaseRegionVisited);
 
     // 6. Live 100% Checklist Counters (activities, robberies, vaults, optional tasks, vehicles, weapons, animals, categories)
     std::string counts_json;
@@ -877,24 +995,22 @@ void scan_extended_progress(const Vec3& player_pos) {
     if (g_stat.t_int != 0ULL) {
         for (size_t i = 0; i < kChecklistStatSpecCount; ++i) {
             const auto& sp = kChecklistStatSpecs[i];
+            // This base has mixed saved types, and the legacy packed
+            // qualifier path can read aggregate 7 for every category.
+            // Keep the exact saved checklist authoritative until per-row
+            // live types and context are independently verified.
+            if (sp.base==0xA1A4B648u) continue;
             uint64_t val = 0;
             if (read_stat_raw(sp.base, sp.qual, sp.owner, false, val)) {
                 push_count(sp.key, static_cast<int32_t>(val & 0xFFFFFFFFULL));
             }
         }
         for (size_t i = 0; i < kChecklistStatSpecCount; ++i) {
-            finalize_stat_layout(kChecklistStatSpecs[i].base);
+            if (kChecklistStatSpecs[i].base!=0xA1A4B648u)
+                finalize_stat_layout(kChecklistStatSpecs[i].base);
         }
-        for (size_t i = 0; i < kChallengeCategorySpecCount; ++i) {
-            const auto& sp = kChallengeCategorySpecs[i];
-            uint64_t val = 0;
-            if (read_stat_raw(sp.base, sp.qual, sp.owner, false, val)) {
-                push_count(sp.key, static_cast<int32_t>(val & 0xFFFFFFFFULL));
-            }
-        }
-        for (size_t i = 0; i < kChallengeCategorySpecCount; ++i) {
-            finalize_stat_layout(kChallengeCategorySpecs[i].base);
-        }
+        // The eight challenge_* counters are intentionally save-only;
+        // never replace them with a repeated aggregate or renamed ch_*.
     }
     for (const auto& cw : g_category_watches) {
         if (cw.initialized && cw.last_count > 0) {
@@ -925,13 +1041,12 @@ void scan_extended_progress(const Vec3& player_pos) {
     }
 }
 
-void scan_category_deltas(const Vec3& player_pos) {
+void scan_category_deltas() {
     if (!g_api) return;
     const uint64_t h_eng = shvi_engine_hash("_COLLECTABLE_CATEGORY_GET_NUM_FOUND");
     const uint64_t target = host_has_native(h_eng)
         ? h_eng
         : (host_has_native(kCollectableCategoryGetNumFound) ? kCollectableCategoryGetNumFound : 0ULL);
-    const uint64_t now_ms = now_epoch_ms();
     if (target != 0ULL) {
         for (auto& cw : g_category_watches) {
             g_api->native_init(target);
@@ -939,96 +1054,9 @@ void scan_category_deltas(const Vec3& player_pos) {
             g_api->native_push64(0ULL);
             const uint64_t* ret = g_api->native_call();
             const int32_t cur = ret ? static_cast<int32_t>((*ret) & 0xFFFFFFFFULL) : 0;
-            if (!cw.initialized) {
-                cw.initialized = true;
-                cw.last_count = cur;
-                continue;
-            }
-            if (cur < cw.last_count) {
-                cw.last_count = cur;
-                continue;
-            }
-            if (cur > cw.last_count) {
-                const int32_t delta = cur - cw.last_count;
-                cw.last_count = cur;
-                ProgressUpdateEvent ev{};
-                ev.ts_ms = now_ms;
-                ev.native_id = kCollectableCategoryGetNumFound;
-                ev.source = "runtime_hook";
-                ev.category = cw.subcat;
-                ev.item_hash = (static_cast<uint64_t>(cw.hash) << 32) | static_cast<uint32_t>(cur);
-                ev.pos = player_pos;
-                ev.zone_hash = g_last_zone_hash;
-                send_progress_locked(ev);
-                if (delta > 0 && delta <= 2 &&
-                    (std::strcmp(cw.subcat, "scoops") == 0 || std::strcmp(cw.subcat, "doubloons") == 0)) {
-                    const bool isDoubloon = (std::strcmp(cw.subcat, "doubloons") == 0);
-                    const char* subcatsJson = isDoubloon
-                        ? "[\"yellow-loot-boxes\",\"doubloons\"]"
-                        : "[\"scoops\"]";
-                    char buf[384];
-                    const float px = sanitize_float(player_pos.x);
-                    const float py = sanitize_float(player_pos.y);
-                    const float pz = sanitize_float(player_pos.z);
-                    std::snprintf(
-                        buf,
-                        sizeof(buf),
-                        "{\"type\":\"live_action_pickup\",\"ts\":%llu,\"action\":\"category_counter\","
-                        "\"subcats\":%s,\"x\":%.4f,\"y\":%.4f,\"z\":%.4f,\"radius\":16.0,\"count\":%d}",
-                        static_cast<unsigned long long>(now_ms),
-                        subcatsJson,
-                        static_cast<double>(px),
-                        static_cast<double>(py),
-                        static_cast<double>(pz),
-                        cur);
-                    send_raw_json_locked(buf);
-                    char logbuf[192];
-                    std::snprintf(
-                        logbuf,
-                        sizeof(logbuf),
-                        "auto_tracker: category_counter delta cat=%s count=%d (+%d) at (%.1f, %.1f, %.1f)",
-                        cw.subcat,
-                        cur,
-                        delta,
-                        static_cast<double>(px),
-                        static_cast<double>(py),
-                        static_cast<double>(pz));
-                    log_info(logbuf);
-                }
-            }
-        }
-    }
-
-    // Message in a bottle stat delta (nummessagesinabottlefound)
-    if (layout_slot(kStatBaseMessagesInBottle) >= 0 ||
-        (g_last_bottle_probe_ms == 0 || (now_ms - g_last_bottle_probe_ms) >= kCollectibleScanIntervalMs)) {
-        g_last_bottle_probe_ms = now_ms;
-        uint64_t val = 0;
-        if (read_stat_raw(kStatBaseMessagesInBottle, 0u, kStatOwnerStory000, false, val)) {
-            const int32_t cur = static_cast<int32_t>(val & 0xFFFFFFFFULL);
-            if (g_last_bottle_count < 0 || cur < g_last_bottle_count) {
-                g_last_bottle_count = cur;
-            } else if (cur > g_last_bottle_count) {
-                const int32_t delta = cur - g_last_bottle_count;
-                g_last_bottle_count = cur;
-                if (delta > 0 && delta <= 2) {
-                    char buf[384];
-                    const float px = sanitize_float(player_pos.x);
-                    const float py = sanitize_float(player_pos.y);
-                    const float pz = sanitize_float(player_pos.z);
-                    std::snprintf(
-                        buf,
-                        sizeof(buf),
-                        "{\"type\":\"live_action_pickup\",\"ts\":%llu,\"action\":\"bottle_stat\","
-                        "\"subcats\":[\"bottles\"],\"x\":%.4f,\"y\":%.4f,\"z\":%.4f,\"radius\":18.0,\"count\":%d}",
-                        static_cast<unsigned long long>(now_ms),
-                        static_cast<double>(px),
-                        static_cast<double>(py),
-                        static_cast<double>(pz),
-                        cur);
-                    send_raw_json_locked(buf);
-                }
-            }
+            // Only publish counters via checklist_update. A synthetic item hash
+            // made from a category and a count does not represent a pickup.
+            if (ret && cur >= 0) { cw.initialized = true; cw.last_count = cur; }
         }
     }
 }
@@ -1061,7 +1089,8 @@ bool safe_query_looting_target_pod(
     }
 }
 
-bool safe_query_entity_fully_looted_pod(
+enum class LootQuery { Ok, Unavailable, Fault };
+LootQuery safe_query_entity_fully_looted_pod(
     const shvi_api* api,
     uint64_t native_hash,
     uint64_t ent_lo,
@@ -1073,10 +1102,10 @@ bool safe_query_entity_fully_looted_pod(
         api->native_push64(ent_hi);
         const uint64_t* r = api->native_call();
         *out_looted = (r && (r[0] & 0xFFULL) != 0ULL);
-        return true;
+        return r ? LootQuery::Ok : LootQuery::Unavailable;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         *out_looted = false;
-        return false;
+        return LootQuery::Fault;
     }
 }
 
@@ -1094,7 +1123,7 @@ uint32_t loot_object_model(const shvi_api* api, const shvi_entity_ref& object) n
     }
 }
 
-bool safe_query_entity_coords_pod(
+LootQuery safe_query_entity_coords_pod(
     const shvi_api* api,
     uint64_t native_hash,
     uint64_t ent_lo,
@@ -1110,15 +1139,15 @@ bool safe_query_entity_coords_pod(
         api->native_push64(alive ? 1ULL : 0ULL);
         api->native_push64(0ULL); // realCoords, previously zero-filled by the host
         const uint64_t* r = api->native_call();
-        if (!r) return false;
+        if (!r) return LootQuery::Unavailable;
         const Vec3 p = unpack_vec3_slots(r);
-        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return false;
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return LootQuery::Unavailable;
         *out_x = p.x;
         *out_y = p.y;
         *out_z = p.z;
-        return true;
+        return LootQuery::Ok;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
+        return LootQuery::Fault;
     }
 }
 
@@ -1157,9 +1186,9 @@ bool query_hud_hidden_state() {
 #endif
 }
 
-void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
+void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms, uint64_t schedule_ms) {
 #if defined(_WIN32)
-    if (!g_api || now_ms < g_obj_retry_after_ms) return;
+    if (!g_api || schedule_ms < g_obj_retry_after_ms) return;
     if (!SHVI_API_HAS(g_api, world_get_all) || !g_api->world_get_all) return;
 
     const uint64_t h_full_eng = shvi_engine_hash("_IS_ENTITY_FULLY_LOOTED");
@@ -1172,12 +1201,20 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
         : (host_has_native(natives1021::kGetEntityCoords) ? natives1021::kGetEntityCoords : 0ULL);
     if (t_full == 0ULL || t_coords == 0ULL) return;
 
+    struct Probe {
+        uint64_t key, hi, ts, cadence;
+        Vec3 pos;
+        uint32_t model;
+        bool looted;
+    };
+    static std::vector<Probe> sweep;
     static std::vector<shvi_entity_ref> objs;
     if (g_obj_scan_cursor == 0) {
-        if (g_last_obj_loot_scan_ms != 0 && (now_ms - g_last_obj_loot_scan_ms) < 1200ULL) return;
-        g_last_obj_loot_scan_ms = now_ms;
+        sweep.clear(); // also discard an interrupted sweep
+        if (g_last_obj_loot_scan_ms != 0 && (schedule_ms - g_last_obj_loot_scan_ms) < 1200ULL) return;
+        g_last_obj_loot_scan_ms = schedule_ms;
         if (objs.size() < 2048) objs.resize(2048);
-        std::erase_if(g_obj_faults, [now_ms](const auto& fault) { return fault.second <= now_ms; });
+        std::erase_if(g_obj_faults, [schedule_ms](const auto& fault) { return fault.second <= schedule_ms; });
         auto enumerate = [&]() {
             const auto capacity = static_cast<int>(objs.size());
             if (!g_nearby_objects) {
@@ -1194,17 +1231,20 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
         };
         int n = enumerate();
         if (n < 0) return;
-        if (n > static_cast<int>(objs.size()) && objs.size() < 4096) {
-            const size_t wanted = (n > 4096) ? 4096 : static_cast<size_t>(n);
-            objs.resize(wanted);
+        constexpr int maxRefs = static_cast<int>(NearbyLootObjectTracker::kMaxTracked);
+        if (n > static_cast<int>(objs.size()) && objs.size() < maxRefs) {
+            objs.resize(maxRefs);
             n = enumerate();
             if (n < 0) return;
         }
-        g_obj_scan_count = (n > static_cast<int>(objs.size())) ? static_cast<int>(objs.size()) : n;
+        // WorldGetAll returns total live count even when the tail did not fit.
+        // An omitted negative could otherwise turn a disputed box into a hit.
+        if (n > static_cast<int>(objs.size())) return;
+        g_obj_scan_count = n;
         g_obj_sweep_nearby = 0;
         g_obj_sweep_unlooted = 0;
         g_obj_sweep_looted = 0;
-        g_log_loot_sweep = g_loot_diagnostics && (!g_last_obj_scan_log_ms || now_ms - g_last_obj_scan_log_ms >= 3000);
+        g_log_loot_sweep = g_loot_diagnostics && (!g_last_obj_scan_log_ms || schedule_ms - g_last_obj_scan_log_ms >= 3000);
         g_logged_loot_candidates = 0;
         g_missing_loot_refs = 0;
         if (g_log_loot_sweep) {
@@ -1227,7 +1267,7 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
         Vec3 opos{};
         auto readNearby = [&](bool alive) {
             return safe_query_entity_coords_pod(g_api, t_coords, objs[i].lo, objs[i].hi,
-                                                &opos.x, &opos.y, &opos.z, alive) &&
+                                                &opos.x, &opos.y, &opos.z, alive) == LootQuery::Ok &&
                    std::fabs(opos.x - player_pos.x) <= 18.0f &&
                    std::fabs(opos.y - player_pos.y) <= 18.0f &&
                    std::fabs(opos.z - player_pos.z) <= 8.0f;
@@ -1237,10 +1277,12 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
         const uint64_t key = objs[i].lo ^ (objs[i].hi * 0x9E3779B97F4A7C15ULL);
         if (g_obj_faults.contains(key)) continue;
         bool is_looted = false;
-        if (!safe_query_entity_fully_looted_pod(g_api, t_full, objs[i].lo, objs[i].hi, &is_looted)) {
-            g_obj_faults[key] = now_ms + 60000;
+        const auto query = safe_query_entity_fully_looted_pod(g_api, t_full, objs[i].lo, objs[i].hi, &is_looted);
+        if (query == LootQuery::Unavailable) continue;
+        if (query == LootQuery::Fault) {
+            g_obj_faults[key] = schedule_ms + 60000;
             if (g_obj_faults.size() >= 4) {
-                g_obj_retry_after_ms = now_ms + 10000;
+                g_obj_retry_after_ms = schedule_ms + 10000;
                 g_obj_scan_cursor = 0;
                 log_info("auto_tracker: object scan paused for 10s after repeated loot query exceptions");
                 return;
@@ -1250,22 +1292,76 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
         }
         ++g_obj_sweep_nearby;
         if (is_looted) ++g_obj_sweep_looted; else ++g_obj_sweep_unlooted;
+        const uint32_t model = loot_object_model(g_api, objs[i]);
         if (g_log_loot_sweep && g_logged_loot_candidates < 20 &&
             std::hypot(opos.x-player_pos.x, opos.y-player_pos.y) <= 8.0f) {
             ++g_logged_loot_candidates;
             char msg[160];
             std::snprintf(msg, sizeof(msg), "auto_tracker: loot probe model=%08X pos=(%.2f,%.2f,%.2f) fully_looted=%d alive_coords=%d",
-                          loot_object_model(g_api, objs[i]), opos.x, opos.y, opos.z, is_looted, aliveCoords);
+                          model, opos.x, opos.y, opos.z, is_looted, aliveCoords);
             log_info(msg);
         }
-
+        // An unavailable identity must not consume the first valid report.
+        if (model) sweep.push_back({key, objs[i].hi, now_ms, schedule_ms, opos, model, is_looted});
+    }
+    g_obj_scan_cursor = (end >= total) ? 0 : end;
+    if (g_obj_scan_cursor != 0) return;
+    // Include negative evidence from the whole enumeration, independent of
+    // entity order or the 256-object tick boundary. Never send a negative alone.
+    struct NegativeGroup {
+        std::vector<Vec3> positions;
+        float minX{}, maxX{}, minY{}, maxY{};
+        void add(const Vec3& p) {
+            if (positions.empty()) {
+                minX=maxX=p.x;
+                minY=maxY=p.y;
+            } else {
+                minX=(std::min)(minX,p.x); maxX=(std::max)(maxX,p.x);
+                minY=(std::min)(minY,p.y); maxY=(std::max)(maxY,p.y);
+            }
+            positions.push_back(p);
+        }
+        double axisGap(const Vec3& p) const {
+            return (std::max)({minX-p.x,p.x-maxX,minY-p.y,p.y-maxY,0.f});
+        }
+    };
+    std::unordered_map<uint32_t,NegativeGroup> negativesByModel;
+    for (const auto& p : sweep) if (p.looted) negativesByModel.try_emplace(p.model);
+    for (const auto& p : sweep) if (!p.looted) {
+        const auto group = negativesByModel.find(p.model);
+        if (group != negativesByModel.end()) group->second.add(p.pos);
+    }
+    for (auto& [model,group] : negativesByModel) {
+        auto& positions = group.positions;
+        if (positions.size() < 32) continue;
+        // Collapse exact repetitions once, never merge adjacent floors or sites.
+        std::sort(positions.begin(),positions.end(),[](const Vec3& a,const Vec3& b){
+            return std::tie(a.x,a.y,a.z)<std::tie(b.x,b.y,b.z);
+        });
+        positions.erase(std::unique(positions.begin(),positions.end(),[](const Vec3& a,const Vec3& b){
+            return a.x==b.x && a.y==b.y && a.z==b.z;
+        }),positions.end());
+    }
+    const std::vector<Vec3> none;
+    for (const auto& probe : sweep) {
         LootCompletionEvent ev{};
-        const LootObserveKind kind = g_nearby_loot_objects.observe_ex(now_ms, key, opos, is_looted, ev);
+        const auto* group = probe.looted ? &negativesByModel.at(probe.model) : nullptr;
+        const LootObserveKind kind = g_nearby_loot_objects.observe_ex(
+            probe.cadence, probe.key, probe.pos, probe.looted, ev, probe.model, probe.hi,
+            group ? group->positions : none, group ? group->axisGap(probe.pos) : 0);
         if (kind != LootObserveKind::None) {
             const bool isPreLooted = (kind == LootObserveKind::PreLooted);
             const char* actionName = isPreLooted ? "object_already_looted" : "object_looted";
-            const uint32_t model = loot_object_model(g_api, objs[i]);
+            const uint32_t model = probe.model;
             const double matchRadius = isPreLooted ? 4.0 : 12.0;
+            std::string negatives;
+            for (const auto& pos : ev.not_looted) {
+                char xyz[96];
+                std::snprintf(xyz, sizeof(xyz), "[%.4f,%.4f,%.4f]", pos.x, pos.y, pos.z);
+                negatives += negatives.empty() ? ",\"not_looted\":[" : ",";
+                negatives += xyz;
+            }
+            if (!negatives.empty()) negatives += "]";
             char buf[512];
             const float px = sanitize_float(ev.pos.x);
             const float py = sanitize_float(ev.pos.y);
@@ -1275,8 +1371,8 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
                 sizeof(buf),
                 "{\"type\":\"live_action_pickup\",\"ts\":%llu,\"action\":\"%s\","
                 "\"subcats\":[%s],\"model\":%u,"
-                "\"x\":%.4f,\"y\":%.4f,\"z\":%.4f,\"radius\":%.1f,\"count\":0,\"retry\":%s}",
-                static_cast<unsigned long long>(now_ms),
+                "\"x\":%.4f,\"y\":%.4f,\"z\":%.4f,\"radius\":%.1f,\"count\":0,\"retry\":%s",
+                static_cast<unsigned long long>(probe.ts),
                 actionName,
                 loot_scan_categories(model),
                 static_cast<unsigned>(model),
@@ -1284,7 +1380,7 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
                 static_cast<double>(py),
                 static_cast<double>(pz),
                 matchRadius, kind == LootObserveKind::TransitionRetry ? "true" : "false");
-            send_raw_json_locked(buf);
+            send_raw_json_locked(buf + negatives + "}");
             if (kind == LootObserveKind::TransitionRetry) continue;
             char logbuf[176];
             std::snprintf(
@@ -1300,11 +1396,10 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
         }
     }
 
-    g_obj_scan_cursor = (end >= total) ? 0 : end;
     if (g_obj_scan_cursor == 0) {
-        g_nearby_loot_objects.prune(now_ms);
-        if (g_log_loot_sweep || !g_last_obj_scan_log_ms || now_ms - g_last_obj_scan_log_ms >= 30000) {
-            g_last_obj_scan_log_ms = now_ms;
+        g_nearby_loot_objects.prune(schedule_ms);
+        if (g_log_loot_sweep || !g_last_obj_scan_log_ms || schedule_ms - g_last_obj_scan_log_ms >= 30000) {
+            g_last_obj_scan_log_ms = schedule_ms;
             char msg[192];
             std::snprintf(
                 msg,
@@ -1317,7 +1412,7 @@ void scan_nearby_loot_objects(const Vec3& player_pos, uint64_t now_ms) {
     }
 #else
     (void)player_pos;
-    (void)now_ms;
+    (void)schedule_ms; (void)now_ms;
 #endif
 }
 
@@ -1351,16 +1446,28 @@ void scan_looting_entity(const EntityRef& ped, const Vec3& player_pos, uint64_t 
     const EntityRef target{ent_lo, ent_hi};
     const bool valid_ent = target.is_valid() && (target != ped);
     Vec3 target_pos{};
+    uint32_t target_model = 0;
     bool is_looted = false;
 
     if (valid_ent) {
-        if (!safe_query_entity_coords_pod(g_api, t_coords, target.lo, target.hi, &target_pos.x, &target_pos.y, &target_pos.z)) {
-            g_loot_hook_disabled = true;
-            log_info("auto_tracker: GET_ENTITY_COORDS on loot target raised SEH exception; disabling loot hook");
+        const auto coords = safe_query_entity_coords_pod(g_api, t_coords, target.lo, target.hi,
+                                                         &target_pos.x, &target_pos.y, &target_pos.z);
+        if (coords != LootQuery::Ok) {
+            // A despawn/streaming gap is not a host exception. Forget the incomplete
+            // interaction so an old handle cannot become evidence on a later tick.
+            LootCompletionEvent ignored{};
+            g_loot_tracker.update(now_ms, player_pos, false, 0, 0, {}, false, false, ignored);
+            if (coords == LootQuery::Fault) {
+                g_loot_hook_disabled = true;
+                log_info("auto_tracker: GET_ENTITY_COORDS on loot target raised SEH exception; disabling loot hook");
+            }
             return;
         }
+        target_model = loot_object_model(g_api, shvi_entity_ref{target.lo, target.hi});
         if (t_full != 0ULL) {
-            if (!safe_query_entity_fully_looted_pod(g_api, t_full, target.lo, target.hi, &is_looted)) {
+            const auto query = safe_query_entity_fully_looted_pod(g_api, t_full, target.lo, target.hi, &is_looted);
+            if (query == LootQuery::Unavailable) return;
+            if (query == LootQuery::Fault) {
                 g_loot_hook_disabled = true;
                 log_info("auto_tracker: _IS_ENTITY_FULLY_LOOTED raised SEH exception; disabling loot hook");
                 return;
@@ -1369,12 +1476,19 @@ void scan_looting_entity(const EntityRef& ped, const Vec3& player_pos, uint64_t 
     }
 
     bool prev_is_looted = false;
+    uint32_t prev_model = 0;
     if (g_loot_tracker.has_active() && t_full != 0ULL &&
         (!valid_ent || target.lo != g_loot_tracker.active_lo() || target.hi != g_loot_tracker.active_hi())) {
-        // Query previous active container safely; ignore SEH fault if the entity despawned.
-        if (!safe_query_entity_fully_looted_pod(g_api, t_full, g_loot_tracker.active_lo(), g_loot_tracker.active_hi(), &prev_is_looted)) {
-            prev_is_looted = false;
-        }
+        // Positive state from a stale or moved reference cannot credit the old
+        // location. On handoff require fresh XYZ and the same known object model.
+        const shvi_entity_ref previous{g_loot_tracker.active_lo(),g_loot_tracker.active_hi()};
+        if (safe_query_entity_fully_looted_pod(g_api,t_full,previous.lo,previous.hi,&prev_is_looted)==LootQuery::Ok && prev_is_looted) {
+            Vec3 fresh{};
+            prev_model = loot_object_model(g_api,previous);
+            prev_is_looted = prev_model &&
+                safe_query_entity_coords_pod(g_api,t_coords,previous.lo,previous.hi,&fresh.x,&fresh.y,&fresh.z)==LootQuery::Ok &&
+                g_loot_tracker.revalidate_active_identity(fresh,prev_model);
+        } else prev_is_looted = false;
     }
 
     LootCompletionEvent ev{};
@@ -1386,9 +1500,14 @@ void scan_looting_entity(const EntityRef& ped, const Vec3& player_pos, uint64_t 
             target.hi,
             target_pos,
             t_full != 0ULL,
-            is_looted,
+            is_looted && target_model != 0,
             ev,
-            prev_is_looted)) {
+            prev_is_looted,
+            target_model)) {
+        if (!ev.confirmed) return;
+        // Publish the model from the same observation as the positive state + XYZ.
+        const uint32_t model = valid_ent && ev.lo == target.lo && ev.hi == target.hi ? target_model : prev_model;
+        if (!model) return;
         char buf[512];
         const float px = sanitize_float(ev.pos.x);
         const float py = sanitize_float(ev.pos.y);
@@ -1396,10 +1515,11 @@ void scan_looting_entity(const EntityRef& ped, const Vec3& player_pos, uint64_t 
         std::snprintf(
             buf,
             sizeof(buf),
-            "{\"type\":\"live_action_pickup\",\"ts\":%llu,\"action\":\"loot_entity\","
-            "\"subcats\":[\"yellow-loot-boxes\",\"hidden-packages\",\"treasures\",\"scoops\",\"clothing-pickups\"],"
-            "\"x\":%.4f,\"y\":%.4f,\"z\":%.4f,\"radius\":16.0,\"count\":0}",
+            "{\"type\":\"live_action_pickup\",\"ts\":%llu,\"action\":\"object_looted\","
+            "\"subcats\":[%s],\"model\":%u,"
+            "\"x\":%.4f,\"y\":%.4f,\"z\":%.4f,\"radius\":12.0,\"count\":0}",
             static_cast<unsigned long long>(now_ms),
+            loot_scan_categories(model), static_cast<unsigned>(model),
             static_cast<double>(px),
             static_cast<double>(py),
             static_cast<double>(pz));
@@ -1421,9 +1541,16 @@ void scan_looting_entity(const EntityRef& ped, const Vec3& player_pos, uint64_t 
 #endif
 }
 
+uint64_t tracker_monotonic_ms() noexcept {
+    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+
 void reset_plugin_state() {
     g_last_pos = {};
+    g_has_last_pos = false;
     g_last_zone_hash = 0;
+    g_player_pos_ms.store(0, std::memory_order_release);
     g_collectible_scan = {};
     g_reported_weapons.clear();
     g_reported_gang_ops.clear();
@@ -1431,6 +1558,10 @@ void reset_plugin_state() {
     g_reported_vehicles.clear();
     g_reported_stunts.clear();
     g_reported_meditations.clear();
+    g_reported_hoops.clear();
+    g_reported_race_trials.clear();
+    g_story_stunts={}; g_story_meditations={}; g_story_hoops={}; g_story_trials={};
+    g_story_robbed={}; g_story_owned_now={}; g_story_regions={};
     g_reported_regions.clear();
     g_reported_gang_slots.clear();
     g_last_checklist_counts.clear();
@@ -1442,19 +1573,18 @@ void reset_plugin_state() {
     g_layout_n = 0;
     g_waypoint = {};
     g_pending_waypoint = {};
+    g_pending_waypoint_since_ms = 0;
+    g_pending_blips_since_ms = 0;
     g_native_blips = {};
     g_pending_blips_dirty = false;
     g_pending_blips_clear = false;
     g_pending_blips_scale = 1.0f;
-    g_pending_blips_wait_ticks = 0;
     g_pending_blips.clear();
     // Stagger resync epochs so 100% saves never burst all categories on the same tick
-    const uint64_t now_ms = now_epoch_ms();
+    const uint64_t now_ms = tracker_monotonic_ms();
     g_last_weapon_resync_ms = now_ms + 10000ULL;
     g_last_stats_resync_ms = now_ms + 20000ULL;
     g_last_ext_resync_ms = now_ms + 15000ULL;
-    g_last_bottle_count = -1;
-    g_last_bottle_probe_ms = 0;
     g_loot_tracker.reset();
     g_loot_hook_disabled = false;
     g_nearby_loot_objects.clear();
@@ -1496,6 +1626,7 @@ void close_command_socket() noexcept {
 }
 
 bool open_command_socket() noexcept {
+    if (g_native_lmb_readonly.load(std::memory_order_acquire)) return false;
 #if defined(_WIN32)
     close_command_socket();
     WSADATA wsa{};
@@ -1507,7 +1638,9 @@ bool open_command_socket() noexcept {
         return false;
     }
     u_long nonblock = 1;
-    ioctlsocket(s, FIONBIO, &nonblock);
+    if (ioctlsocket(s, FIONBIO, &nonblock) != 0) {
+        closesocket(s); close_command_socket(); return false;
+    }
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
@@ -1540,21 +1673,9 @@ bool open_command_socket() noexcept {
     return h;
 }
 
-bool extract_json_float(const std::string& json, const char* key, float& out_val) noexcept {
-    const std::string pat = std::string("\"") + key + "\":";
-    const size_t pos = json.find(pat);
-    if (pos == std::string::npos) return false;
-    const char* start = json.c_str() + pos + pat.size();
-    while (*start == ' ' || *start == '\t') ++start;
-    char* end = nullptr;
-    const float v = std::strtof(start, &end);
-    if (end == start) return false;
-    out_val = sanitize_float(v);
-    return true;
-}
-
 void clear_tracker_waypoint() {
-    const auto result = g_waypoint.clear(*g_api);
+    if (g_native_lmb_readonly.load(std::memory_order_acquire)) return;
+    const auto result = g_waypoint.clear(*g_api, !g_tick_only);
     char ackbuf[192];
     std::snprintf(ackbuf, sizeof(ackbuf),
         "{\"type\":\"waypoint_ack\",\"action\":\"clear\",\"ok\":%s,\"waypoint_active\":%s,\"blip\":0}",
@@ -1565,7 +1686,8 @@ void clear_tracker_waypoint() {
 }
 
 void set_tracker_waypoint(float x, float y, float z) {
-    const auto result = g_waypoint.set(*g_api, {x, y, z});
+    if (g_native_lmb_readonly.load(std::memory_order_acquire)) return;
+    const auto result = g_waypoint.set(*g_api, {x, y, z}, !g_tick_only);
     if (result.ok && SHVI_API_HAS(g_api, notify) && g_api->notify) {
         g_api->notify("LootGoblin: GPS Waypoint set", 2500);
     }
@@ -1585,8 +1707,8 @@ void set_tracker_waypoint(float x, float y, float z) {
     send_raw_json_locked(ackbuf);
 }
 
-void process_pending_waypoint_cmd() {
-    if (!g_api) return;
+void process_pending_waypoint_cmd(uint64_t cadence_ms) {
+    if (!g_api || g_native_lmb_readonly.load(std::memory_order_acquire)) return;
     if (g_pending_waypoint.kind == PendingWaypointCmd::Kind::None) {
         const auto target = g_waypoint.target();
         if (target && g_waypoint.observe(*g_api)) {
@@ -1598,14 +1720,24 @@ void process_pending_waypoint_cmd() {
         }
         return;
     }
-    bool owner_ready = true;
-    if (SHVI_API_HAS(g_api, script_owner_tick) && g_api->script_owner_tick) {
-        if (g_api->script_owner_tick() != SHVI_OK && g_pending_waypoint.wait_ticks < 15) {
-            ++g_pending_waypoint.wait_ticks;
-            owner_ready = false;
+    // Expiration is unconditional, even when the owner finally becomes
+    // ready after a long loading/focus gap.
+    if (cadence_ms - g_pending_waypoint_since_ms >= kOwnerReadyTimeoutMs) {
+        const auto cmd = g_pending_waypoint;
+        g_pending_waypoint = {};
+        char ack[256];
+        if (cmd.kind == PendingWaypointCmd::Kind::Set) {
+            std::snprintf(ack,sizeof(ack),
+                "{\"type\":\"waypoint_ack\",\"action\":\"set\",\"ok\":false,\"error\":\"owner_not_ready\",\"x\":%.2f,\"y\":%.2f,\"z\":%.2f}",
+                cmd.x,cmd.y,cmd.z);
+        } else {
+            std::snprintf(ack,sizeof(ack),"{\"type\":\"waypoint_ack\",\"action\":\"clear\",\"ok\":false,\"error\":\"owner_not_ready\"}");
         }
+        send_raw_json_locked(ack);
+        return;
     }
-    if (!owner_ready) return;
+    if (SHVI_API_HAS(g_api, script_owner_tick) && g_api->script_owner_tick &&
+        g_api->script_owner_tick() != SHVI_OK) return;
 
     const PendingWaypointCmd cmd = g_pending_waypoint;
     g_pending_waypoint = {};
@@ -1616,23 +1748,22 @@ void process_pending_waypoint_cmd() {
     }
 }
 
-void process_pending_overlay_blips() {
-    if (!g_api || !g_pending_blips_dirty) return;
-    bool owner_ready = true;
-    if (SHVI_API_HAS(g_api, script_owner_tick) && g_api->script_owner_tick) {
-        if (g_api->script_owner_tick() != SHVI_OK && g_pending_blips_wait_ticks < 15) {
-            ++g_pending_blips_wait_ticks;
-            owner_ready = false;
-        }
+void process_pending_overlay_blips(uint64_t cadence_ms) {
+    if (!g_api || !g_pending_blips_dirty || g_native_lmb_readonly.load(std::memory_order_acquire)) return;
+    if (cadence_ms - g_pending_blips_since_ms >= kOwnerReadyTimeoutMs) {
+        g_pending_blips_dirty = false;
+        g_pending_blips.clear();
+        log_info("auto_tracker: overlay command expired (owner not ready)");
+        return;
     }
-    if (!owner_ready) return;
+    if (SHVI_API_HAS(g_api, script_owner_tick) && g_api->script_owner_tick &&
+        g_api->script_owner_tick() != SHVI_OK) return;
 
     const bool do_clear = g_pending_blips_clear;
     const float scale = g_pending_blips_scale;
     const std::vector<OverlayBlipSpec> specs = g_pending_blips;
     g_pending_blips_dirty = false;
     g_pending_blips_clear = false;
-    g_pending_blips_wait_ticks = 0;
     g_pending_blips.clear();
 
     const bool has_native = NativeBlipManager::has_spawn_native(*g_api);
@@ -1654,41 +1785,36 @@ void process_pending_overlay_blips() {
     send_raw_json_locked(ackbuf);
 }
 
-void poll_command_socket() {
+bool accept_command_datagram(std::string_view text, uint64_t cadence_ms) {
+    if (g_native_lmb_readonly.load(std::memory_order_acquire)) return false;
+    NativeCommand cmd;
+    if (!parse_native_command(text, cmd, NativeBlipManager::kMaxBlips)) return false;
+    using Kind = NativeCommand::Kind;
+    if (cmd.kind == Kind::ClearBlips || cmd.kind == Kind::SetBlips) {
+        g_pending_blips_dirty = true;
+        g_pending_blips_since_ms = cadence_ms;
+        g_pending_blips_clear = cmd.kind == Kind::ClearBlips;
+        g_pending_blips_scale = cmd.scale;
+            g_pending_blips = std::move(cmd.blips);
+    } else if (cmd.kind == Kind::ClearWaypoint) {
+        if (cmd.targeted_clear && !g_pending_waypoint.matches_clear(cmd.x, cmd.y, g_waypoint.target())) return false;
+        g_pending_waypoint = {PendingWaypointCmd::Kind::Clear, 0.0f, 0.0f, 20.0f, 0};
+        g_pending_waypoint_since_ms = cadence_ms;
+    } else if (cmd.kind == Kind::SetWaypoint) {
+        g_pending_waypoint = {PendingWaypointCmd::Kind::Set, cmd.x, cmd.y, cmd.z, 0};
+        g_pending_waypoint_since_ms = cadence_ms;
+    }
+    return true;
+}
+
+void poll_command_socket(uint64_t cadence_ms) {
 #if defined(_WIN32)
     if (g_cmd_sock == INVALID_SOCKET) return;
     char buf[16384];
     for (int iter = 0; iter < 8; ++iter) {
-        const int n = recv(g_cmd_sock, buf, static_cast<int>(sizeof(buf) - 1), 0);
+        const int n = recv(g_cmd_sock, buf, static_cast<int>(sizeof(buf)), 0);
         if (n <= 0) break;
-        buf[n] = '\0';
-        const std::string msg(buf, static_cast<size_t>(n));
-        bool blips_clear = false;
-        float blips_scale = 1.0f;
-        std::vector<OverlayBlipSpec> blips_specs;
-        if (parse_overlay_blips_command(msg, blips_clear, blips_scale, blips_specs, NativeBlipManager::kMaxBlips)) {
-            g_pending_blips_dirty = true;
-            g_pending_blips_clear = blips_clear;
-            g_pending_blips_scale = blips_scale;
-            g_pending_blips_wait_ticks = 0;
-            g_pending_blips = std::move(blips_specs);
-            continue;
-        }
-        if (msg.find("\"clear_waypoint\"") != std::string::npos) {
-            float x, y;
-            if (extract_json_float(msg, "x", x) && extract_json_float(msg, "y", y)) {
-                if (!g_pending_waypoint.matches_clear(x, y, g_waypoint.target())) continue;
-            }
-            g_pending_waypoint = {PendingWaypointCmd::Kind::Clear, 0.0f, 0.0f, 20.0f, 0};
-        } else if (msg.find("\"set_waypoint\"") != std::string::npos) {
-            float wx = 0.0f;
-            float wy = 0.0f;
-            float wz = 20.0f;
-            if (extract_json_float(msg, "x", wx) && extract_json_float(msg, "y", wy)) {
-                extract_json_float(msg, "z", wz);
-                g_pending_waypoint = {PendingWaypointCmd::Kind::Set, wx, wy, wz, 0};
-            }
-        }
+        accept_command_datagram(std::string_view(buf, static_cast<std::size_t>(n)), cadence_ms);
     }
 #endif
 }
@@ -1707,6 +1833,10 @@ void log_startup_banner_once() {
         static_cast<unsigned>(UdpTelemetrySender::kDefaultPort),
         g_hooks.binding_count());
     log_info(banner);
+    if (g_native_lmb_readonly.load(std::memory_order_acquire)) {
+        log_info("auto_tracker: LMB Native experimental read-only browser telemetry; native map, progress scans, GPS and blip commands disabled");
+        return;
+    }
 
     const uint64_t h_loot_eng = shvi_engine_hash("GET_LOOTING_PICKUP_TARGET_ENTITY");
     const bool has_loot_target = host_has_native(h_loot_eng);
@@ -1727,21 +1857,64 @@ void log_startup_banner_once() {
     log_info(diag);
 }
 
-void tracker_step() {
+void invalidate_player_sample(uint64_t ts) {
+    g_player_pos_ms.store(0, std::memory_order_release);
+    // Drop an unconfirmed interaction and the current object-sweep references
+    // when the game cannot report the player. Keep confirmed duplicate guards.
+    LootCompletionEvent ignored{};
+    g_loot_tracker.update(ts, {}, false, 0, 0, {}, false, false, ignored);
+    g_obj_scan_cursor = 0;
+    g_obj_scan_count = 0;
+}
+
+// Exact supported SHVI ABI callbacks only. Never invoke raw memory readers,
+// arbitrary pickup/stat/ownership hooks, native map or game commands here.
+void tracker_step_native_lmb_readonly(uint64_t ts, uint64_t cadence_ms) {
+    if (!g_api || !g_api->is_blocked || !SHVI_API_HAS(g_api,native_exists) || !g_api->native_exists ||
+        !SHVI_API_HAS(g_api,script_owner_tick) || !g_api->script_owner_tick ||
+        g_api->script_owner_tick() != SHVI_OK || !g_cadence.should_emit(cadence_ms)) return;
+    // Do not fall back to PLAYER_PED_ID, which NativeDirect transforms and
+    // whose hook compatibility was independently reported in VISE #535.
+    const auto engine = shvi_engine_hash("GET_PLAYER_PED");
+    const auto target = g_api->native_exists(engine) ? engine :
+        g_api->native_exists(natives1021::kGetPlayerPed) ? natives1021::kGetPlayerPed : 0;
+    if (!target) return;
+    g_api->native_init(target);
+    g_api->native_push64(0);
+    const auto* ret = g_api->native_call();
+    const EntityRef ped = ret ? EntityRef{ret[0],ret[1]} : EntityRef{};
+    Vec3 pos{};
+    if (!ped.is_valid() || !query_entity_coords(ped,pos)) return;
+    TelemetrySample sample{};
+    sample.ts_ms = ts; sample.pos = pos;
+    sample.heading_rad = query_entity_heading_rad(ped);
+    sample.in_vehicle = query_in_vehicle(ped);
+    sample.runtime_profile=RuntimeProfile::LmbNative;
+    sample.runtime_capabilities=RuntimePosition;
+    // Map state, zones and native overlay coordinates are not verified.
+    std::lock_guard<std::mutex> lock(g_udp_mutex);
+    g_udp.send_telemetry(sample);
+}
+
+void tracker_step_at(uint64_t ts, uint64_t cadence_ms) {
     if (!g_api || g_stopping.load(std::memory_order_relaxed)) return;
     log_startup_banner_once();
 
     if (g_api->is_blocked && g_api->is_blocked()) {
-        g_native_blips.clear_all(*g_api);
+        if (!g_native_lmb_readonly.load(std::memory_order_acquire)) g_native_blips.clear_all(*g_api);
         g_stopping.store(true, std::memory_order_relaxed);
         log_info("auto_tracker: online guard latched, halting telemetry");
         return;
     }
+    if (g_native_lmb_readonly.load(std::memory_order_acquire)) {
+        tracker_step_native_lmb_readonly(ts,cadence_ms);
+        return;
+    }
 
-    const uint64_t ts = now_epoch_ms();
-    const bool map_open_now = detect_map_open(ts);
+    const bool map_open_now = detect_map_open(cadence_ms);
     if (map_open_now) {
-        if (g_cadence.should_emit(ts)) {
+        invalidate_player_sample(ts);
+        if (g_cadence.should_emit(cadence_ms)) {
             TelemetrySample sample{};
             sample.ts_ms = ts;
             {
@@ -1749,24 +1922,25 @@ void tracker_step() {
                 sample.pos = g_last_pos;
                 sample.zone_hash = g_last_zone_hash;
                 sample.map_open = true;
-                g_udp.send_telemetry(sample);
+                if (g_has_last_pos) g_udp.send_telemetry(sample);
             }
-            poll_command_socket();
+            poll_command_socket(cadence_ms);
         }
         if (g_pending_waypoint.kind != PendingWaypointCmd::Kind::None) {
-            process_pending_waypoint_cmd();
+            process_pending_waypoint_cmd(cadence_ms);
         }
         if (g_pending_blips_dirty) {
-            process_pending_overlay_blips();
+            process_pending_overlay_blips(cadence_ms);
         }
         return;
     }
-    if (g_cadence.should_emit(ts)) {
+    if (g_cadence.should_emit(cadence_ms)) {
         const EntityRef ped = query_player_ped();
-        if (ped.is_valid()) {
+        Vec3 pos{};
+        if (ped.is_valid() && query_entity_coords(ped, pos)) {
             TelemetrySample sample{};
             sample.ts_ms = ts;
-            sample.pos = query_entity_coords(ped);
+            sample.pos = pos;
             sample.heading_rad = query_entity_heading_rad(ped);
             sample.in_vehicle = query_in_vehicle(ped);
             sample.map_open = false;
@@ -1777,33 +1951,36 @@ void tracker_step() {
             g_player_wx.store(sample.pos.x, std::memory_order_relaxed);
             g_player_wy.store(sample.pos.y, std::memory_order_relaxed);
             g_player_wz.store(sample.pos.z, std::memory_order_relaxed);
-            g_player_pos_ms.store(ts, std::memory_order_release);
 
             {
                 std::lock_guard<std::mutex> lock(g_udp_mutex);
                 g_last_pos = sample.pos;
+                g_has_last_pos = true;
+                g_player_pos_ms.store(cadence_ms, std::memory_order_release);
                 g_last_zone_hash = sample.zone_hash;
                 g_udp.send_telemetry(sample);
             }
 
-            scan_found_collectibles(sample.pos);
-            if (g_last_collectible_scan_ms == 0 || (ts - g_last_collectible_scan_ms) >= kCollectibleScanIntervalMs) {
-                g_last_collectible_scan_ms = ts;
-                scan_found_weapons(ped, sample.pos);
-                scan_found_stats(sample.pos);
-                scan_extended_progress(sample.pos);
+            scan_found_collectibles(sample.pos, ts, cadence_ms);
+            if (g_last_collectible_scan_ms == 0 || (cadence_ms - g_last_collectible_scan_ms) >= kCollectibleScanIntervalMs) {
+                g_last_collectible_scan_ms = cadence_ms;
+                scan_found_weapons(ped, sample.pos, ts, cadence_ms);
+                scan_found_stats(sample.pos, ts, cadence_ms);
+                scan_extended_progress(sample.pos, ts, cadence_ms);
             }
 
-            scan_category_deltas(sample.pos);
+            scan_category_deltas();
             scan_looting_entity(ped, sample.pos, ts);
-            scan_nearby_loot_objects(sample.pos, ts);
+            scan_nearby_loot_objects(sample.pos, ts, cadence_ms);
+        } else {
+            invalidate_player_sample(ts);
         }
-        poll_command_socket();
+        poll_command_socket(cadence_ms);
     }
-    process_pending_waypoint_cmd();
-    process_pending_overlay_blips();
-    if (g_native_blips.count() > 0 && (g_last_blip_prune_ms == 0 || (ts - g_last_blip_prune_ms) >= 2000ULL)) {
-        g_last_blip_prune_ms = ts;
+    process_pending_waypoint_cmd(cadence_ms);
+    process_pending_overlay_blips(cadence_ms);
+    if (g_native_blips.count() > 0 && (g_last_blip_prune_ms == 0 || (cadence_ms - g_last_blip_prune_ms) >= 2000ULL)) {
+        g_last_blip_prune_ms = cadence_ms;
         if (g_native_blips.prune_missing(*g_api)) {
             char ackbuf[128];
             std::snprintf(ackbuf, sizeof(ackbuf),
@@ -1813,6 +1990,10 @@ void tracker_step() {
             send_raw_json_locked(ackbuf);
         }
     }
+}
+
+void tracker_step() {
+    tracker_step_at(now_epoch_ms(), tracker_monotonic_ms());
 }
 
 void on_tick(void* /*user*/) {
@@ -1825,7 +2006,7 @@ void script_main(void* /*user*/) {
         if (g_stopping.load(std::memory_order_relaxed)) break;
         g_api->script_wait(kTelemetryIntervalMs);
     }
-    if (g_api) {
+    if (g_api && !g_native_lmb_readonly.load(std::memory_order_acquire)) {
         g_native_blips.clear_all(*g_api);
     }
 }
@@ -1878,6 +2059,7 @@ void stop_map_cam_worker() noexcept {
 
 void start_map_cam_worker() {
     stop_map_cam_worker();
+    if (g_native_lmb_readonly.load(std::memory_order_acquire)) return;
 #if defined(_WIN32)
     g_map_cam_shm = CreateFileMappingW(
         INVALID_HANDLE_VALUE,
@@ -1915,7 +2097,7 @@ void start_map_cam_worker() {
         uint64_t cachedHwnd = 0;
         uint64_t lastHwndProbeMs = 0;
         while (!g_map_cam_stop.load(std::memory_order_relaxed)) {
-            const uint64_t nowMs = now_epoch_ms();
+            const uint64_t nowMs = tracker_monotonic_ms();
             if (cachedHwnd == 0 || !IsWindow(reinterpret_cast<HWND>(cachedHwnd)) || (nowMs - lastHwndProbeMs) >= 1500ULL) {
                 cachedHwnd = lootgoblin_map::find_current_process_game_hwnd();
                 lastHwndProbeMs = nowMs;
@@ -1959,6 +2141,10 @@ SHVI_PLUGIN_EXPORT int lootgoblin_notify_native_hook(
     const uint64_t* ret,
     uint32_t retc) {
     std::lock_guard<std::mutex> lock(g_udp_mutex);
+    if (g_native_lmb_readonly.load(std::memory_order_acquire) || g_stopping.load(std::memory_order_acquire) || !g_api || !g_has_last_pos) return 0;
+    const auto sample_ms = g_player_pos_ms.load(std::memory_order_acquire);
+    const auto now_ms = tracker_monotonic_ms();
+    if (sample_ms == 0 || now_ms < sample_ms || now_ms - sample_ms >= 350) return 0;
     const bool emitted = g_hooks.on_native_invoked(
         native_id,
         args,
@@ -1972,47 +2158,132 @@ SHVI_PLUGIN_EXPORT int lootgoblin_notify_native_hook(
     return emitted ? 1 : 0;
 }
 
+// Inspect only the bounded main image header; no arbitrary process scan or
+// execution. NativeDirect converts the original PE and adds .nvi* sections.
+static bool is_native_lmb_main_image() noexcept {
+#if defined(_WIN32)
+    const auto base = GetModuleHandleW(nullptr);
+    if (!base) return false;
+    std::array<uint8_t,65536> data{};
+    SIZE_T got=0;
+    if (!ReadProcessMemory(GetCurrentProcess(),base,data.data(),data.size(),&got) && got<4096) {
+        got=0;
+        if (!ReadProcessMemory(GetCurrentProcess(),base,data.data(),4096,&got)) return false;
+    }
+    return lootgoblin::is_native_lmb_pe(data.data(),static_cast<size_t>(got));
+#else
+    return false;
+#endif
+}
+
+#if defined(_WIN32)
+// The opt-in installer gives its ASI a distinct fixed name. Failure to
+// identify that module or classify its main image must not fall through
+// into the normal raw camera/command/collection route.
+static bool native_lmb_own_module_name(bool& experimental) noexcept {
+    HMODULE mod = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+          reinterpret_cast<LPCWSTR>(SHVI_THIS_MODULE), &mod)) return false;
+    wchar_t path[32768]{};
+    const DWORD n = GetModuleFileNameW(mod,path,static_cast<DWORD>(std::size(path)));
+    if (!n || n >= std::size(path)) return false;
+    const wchar_t* name = path;
+    for (const wchar_t* i=path; *i; ++i) if (*i==L'\\' || *i==L'/') name=i+1;
+    experimental = _wcsicmp(name,L"LootGoblinNativeLmbReadonly.asi")==0;
+    return true;
+}
+#endif
+
 SHVI_PLUGIN_EXPORT int shvi_plugin_load(const shvi_api* api) {
     if (!api || api->abi_major != SHVI_ABI_MAJOR ||
         api->size < offsetof(shvi_api, native_call) + sizeof(api->native_call)) {
         return SHVI_E_ABI_MISMATCH;
     }
 
+    if (g_api || !api->native_init || !api->native_push64 || !api->native_call || !api->module_unregister) {
+        return SHVI_E_INVALID_ARG;
+    }
+    const bool have_script = api->script_register && api->script_wait;
+    const bool have_tick = SHVI_API_HAS(api, tick_register) && api->tick_register;
+    if (!have_script && !have_tick) return SHVI_E_UNSUPPORTED;
+    const bool nativeLmb = is_native_lmb_main_image();
+#if defined(_WIN32)
+    bool explicitExperimental = false;
+    if (!native_lmb_own_module_name(explicitExperimental) || (explicitExperimental && !nativeLmb))
+        return SHVI_E_UNSUPPORTED;
+#endif
+    // Actual VISE 1.1.0 SHVI compatibility provides these callbacks. Never
+    // permit speculative native lookup or missing owner/online guard here.
+    if (nativeLmb && (!api->is_blocked || !SHVI_API_HAS(api,native_exists) || !api->native_exists ||
+        !SHVI_API_HAS(api,script_owner_tick) || !api->script_owner_tick)) return SHVI_E_UNSUPPORTED;
+    g_native_lmb_readonly.store(nativeLmb,std::memory_order_release);
     g_api = api;
 #if defined(_WIN32)
     HMODULE core = nullptr;
     g_nearby_objects = nullptr;
-    if (SHVI_API_HAS(api, world_get_all) && api->world_get_all &&
+    if (!nativeLmb && SHVI_API_HAS(api, world_get_all) && api->world_get_all &&
         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                            reinterpret_cast<LPCWSTR>(api->world_get_all), &core)) {
         g_nearby_objects = reinterpret_cast<NearbyObjectsFn>(GetProcAddress(core, "lgt_nearby_objects_v1"));
     }
 #endif
-    g_stopping.store(false, std::memory_order_relaxed);
+    // The full script fiber is preferred: SHVI forbids script_wait from a
+    // plain tick and its Wait() returns immediately there. The delayed
+    // waypoint confirmations need real yields. Tick-only hosts still work
+    // with an immediate, conservative confirmation, never a fake wait.
+    g_stopping.store(true, std::memory_order_release);
+    g_tick_only = !have_script;
+    int registration = have_script ? api->script_register(SHVI_THIS_MODULE, script_main, nullptr)
+                                   : api->tick_register(SHVI_THIS_MODULE, on_tick, nullptr);
+    if (registration == SHVI_E_UNSUPPORTED && have_script && have_tick) {
+        g_tick_only = true;
+        registration = api->tick_register(SHVI_THIS_MODULE, on_tick, nullptr);
+    }
+    if (registration != SHVI_OK) {
+        g_api = nullptr;
+        g_native_lmb_readonly.store(false,std::memory_order_release);
+        return registration;
+    }
 
-    {
+    try {
+        {
+            std::lock_guard<std::mutex> lock(g_udp_mutex);
+            reset_plugin_state();
+            g_hooks.clear();
+            if (!nativeLmb) load_pickup_configs();
+            if (!g_udp.begin_stream()) {
+                log_info("auto_tracker: stream identity unavailable, using legacy telemetry");
+            }
+            if (!g_udp.open(UdpTelemetrySender::kDefaultHost, UdpTelemetrySender::kDefaultPort)) {
+                log_info("auto_tracker: warning - failed to open UDP socket 127.0.0.1:8766");
+            }
+            if (!nativeLmb && !open_command_socket()) {
+                log_info("auto_tracker: warning - failed to bind UDP command socket 127.0.0.1:8767");
+            }
+        }
+        if (!nativeLmb) start_map_cam_worker();
+        g_stopping.store(false, std::memory_order_release);
+        return SHVI_OK;
+    } catch (...) {
+        g_stopping.store(true, std::memory_order_release);
+        stop_map_cam_worker();
+        api->module_unregister(SHVI_THIS_MODULE);
         std::lock_guard<std::mutex> lock(g_udp_mutex);
+        close_command_socket();
+        g_udp.close();
+        g_hooks.clear();
         reset_plugin_state();
-        load_pickup_configs();
-        if (!g_udp.open(UdpTelemetrySender::kDefaultHost, UdpTelemetrySender::kDefaultPort)) {
-            log_info("auto_tracker: warning - failed to open UDP socket 127.0.0.1:8766");
-        }
-        if (!open_command_socket()) {
-            log_info("auto_tracker: warning - failed to bind UDP command socket 127.0.0.1:8767");
-        }
+        g_api = nullptr;
+        g_native_lmb_readonly.store(false,std::memory_order_release);
+        return SHVI_E_FAILED;
     }
-
-    start_map_cam_worker();
-    if (SHVI_API_HAS(api, tick_register) && api->tick_register) {
-        return api->tick_register(SHVI_THIS_MODULE, on_tick, nullptr);
-    }
-    return api->script_register(SHVI_THIS_MODULE, script_main, nullptr);
 }
 
 SHVI_PLUGIN_EXPORT void shvi_plugin_unload(void) {
     g_stopping.store(true, std::memory_order_relaxed);
     stop_map_cam_worker();
-    if (g_api && (!SHVI_API_HAS(g_api, script_owner_tick) || !g_api->script_owner_tick || g_api->script_owner_tick() == SHVI_OK)) {
+    if (!g_native_lmb_readonly.load(std::memory_order_acquire) && g_api &&
+        (!SHVI_API_HAS(g_api, script_owner_tick) || !g_api->script_owner_tick || g_api->script_owner_tick() == SHVI_OK)) {
         g_native_blips.clear_all(*g_api);
     }
     if (g_api && g_api->module_unregister) {
@@ -2024,6 +2295,7 @@ SHVI_PLUGIN_EXPORT void shvi_plugin_unload(void) {
     g_hooks.clear();
     reset_plugin_state();
     g_api = nullptr;
+    g_native_lmb_readonly.store(false,std::memory_order_release);
 }
 
 }  // extern "C"

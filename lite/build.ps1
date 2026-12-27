@@ -12,7 +12,7 @@ try {
     if ($ReleaseStage) { $out='dist\release170\LootGoblinLite'; $obj='dist\release170\lite-build' }
     node lite/prepare.js $out
     if($LASTEXITCODE){throw 'Lite generation failed'}
-    $flags="cl /nologo /utf-8 /std:c++20 /W4 /O2 /EHsc /MT /DUNICODE /D_UNICODE /Ilauncher /Ilite /I$obj lite\lite.cpp $obj\app.res"
+    $flags="cl /nologo /utf-8 /std:c++20 /W4 /O2 /EHsc /MT /bigobj /DUNICODE /D_UNICODE /Ilauncher /Ilite /I$obj lite\lite.cpp $obj\app.res"
     $libs='/link /SUBSYSTEM:WINDOWS advapi32.lib bcrypt.lib windowsapp.lib comdlg32.lib ws2_32.lib shell32.lib user32.lib gdi32.lib gdiplus.lib winmm.lib d2d1.lib d3d11.lib dxgi.lib dcomp.lib dwrite.lib windowscodecs.lib ole32.lib shlwapi.lib'
     $cmd='"'+$vc+'"'+ " >nul && rc /nologo /I launcher /fo$obj\app.res lite\lite.rc && $flags /DLITE_TEST /Fo$obj\test.obj /Fe$obj\test.exe $libs && $flags /Fo$obj\lite.obj /Fe$out\LootGoblinLite.exe $libs"
     cmd.exe /c $cmd

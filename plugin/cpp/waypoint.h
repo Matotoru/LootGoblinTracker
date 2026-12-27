@@ -32,7 +32,7 @@ public:
         Vec3 coords{};
     };
 
-    Result set(const shvi_api& api, Vec3 target) {
+    Result set(const shvi_api& api, Vec3 target, bool allow_wait = true) {
         owned_.reset();
         Result result;
         auto setter = shvi_engine_hash("_0x43D5F41AED047FF0");
@@ -49,7 +49,7 @@ public:
         api.native_push64(0);
         api.native_call();
 
-        for (int attempt = 0; attempt < kReadAttempts; ++attempt) {
+        for (int attempt = 0; attempt < (allow_wait && api.script_wait ? kReadAttempts : 1); ++attempt) {
             if (attempt && api.script_wait) api.script_wait(kReadIntervalMs);
             if (read(api, result) && result.active && same_xy(target, result.coords)) {
                 owned_ = result.coords;
@@ -62,7 +62,7 @@ public:
 
     std::optional<Vec3> target() const { return owned_; }
 
-    Result clear(const shvi_api& api) {
+    Result clear(const shvi_api& api, bool allow_wait = true) {
         Result result;
         if (!read(api, result)) return result;
         if (result.active) {
@@ -71,7 +71,7 @@ public:
             if (!bound(api, off)) return result;
             api.native_init(off);
             api.native_call();
-            for (int attempt = 0; attempt < kReadAttempts; ++attempt) {
+            for (int attempt = 0; attempt < (allow_wait && api.script_wait ? kReadAttempts : 1); ++attempt) {
                 if (attempt && api.script_wait) api.script_wait(kReadIntervalMs);
                 if (!read(api, result)) return result;
                 if (!result.active) break;

@@ -5,17 +5,34 @@ const {parseFeed, scoopId, updateCoordinates, coordinates} = require('../coordin
 const {mapExtras, createLiveActionMatcher} = require('../live_action_matcher');
 const seed = require('../map_coordinates.json');
 
-test('every bundled placement matches one pin and stays on its own category', () => {
+test('every bundled placement stays on its own category; only ordinary containers accept the generic saved model', () => {
   const matcher = createLiveActionMatcher();
+  const pins=new Map(matcher.getPins().map(p=>[p.id,p]));
+  const reserved=new Map(require('../reviewed_phone_positions.json').rows.map(p=>[p.id,p]));
+  const checked=new Set();
+  assert.equal(reserved.size,149);
+  const check=(id,key,x,y,z,type)=>{
+    const hit=matcher.matchLiveActionPickup({x,y,z,action:'saved_container',subcats:[type]});
+    if(type==='yellow-loot-boxes'&&reserved.has(id)){
+      const row=reserved.get(id),pin=pins.get(id);
+      assert.equal(key,row.key,id);
+      assert.deepEqual([x,y,z],row.anchor,id);
+      assert.equal(pin?.subcat,type,id);
+      assert.deepEqual([pin.wx,pin.wy,pin.wz],row.xyz||row.anchor,id);
+      assert.equal(hit,null,id);
+      assert.ok(!checked.has(id),id);checked.add(id);
+    }else assert.equal(hit?.id,id,id);
+  };
   for (const [type,table] of [['yellow-loot-boxes',seed.boxes],['scoops',seed.scoops]]) {
-    for (const [id,[key,x,y]] of Object.entries(table)) {
+    for (const [id,[key,x,y,z]] of Object.entries(table)) {
       if (type==='scoops') assert.equal(scoopId(key), id);
-      assert.equal(matcher.matchLiveActionPickup({x,y,action:'saved_container',subcats:[type]})?.id,id);
+      check(id,key,x,y,z,type);
     }
   }
-  for(const [id,[x,y]] of Object.entries(seed.additional)) {
-    assert.equal(matcher.matchLiveActionPickup({x,y,action:'saved_container',subcats:['yellow-loot-boxes']})?.id,id);
+  for(const [id,[x,y,z]] of Object.entries(seed.additional)) {
+    check(id,id,x,y,z,'yellow-loot-boxes');
   }
+  assert.deepEqual(checked,new Set(reserved.keys()));
 });
 
 test('nearby boxes keep the correct screenshot and stable ID', () => {

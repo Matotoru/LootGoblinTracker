@@ -190,6 +190,8 @@ test('Native manual corrections survive restart and respect profiles, slots, sha
   await f.post('pin-toggle',{id:mural.id,found:false});
   assert.equal(await flag(mural.id),0);
   await f.post('manual',{profile:'default',slot:'slot2',reset:true});
+  assert.equal(await flag(mural.id),0,'quest-level completion alone is not per-mural evidence');
+  f.server.udpSocket.emit('message',Buffer.from(JSON.stringify({type:'progress_update',source:'runtime_hook',category:'collectibles',item_hash:mural.gameHash,native_id:'0xB2C37E9607C2C225'})),{address:'127.0.0.1'});
   assert.equal(await flag(mural.id),1);
   f.watcher.resetSlot(null);
   await f.post('manual',{profile:'default',slot:null,seed:{[id]:true},seedTimes:{[id]:1}});
@@ -234,7 +236,7 @@ test('Object evidence distinguishes floors, rejects near ties and limits pre-loo
   const match = createLiveActionMatcher({pins:[
     {...pin,id:'upper'}, {...pin,id:'lower',wz:3}, {...pin,id:'nearby',wx:3}
   ]}).matchLiveActionPickup;
-  const event = {subcats:['scoops'],action:'object_already_looted',x:1,y:2,z:3,radius:12};
+  const event = {subcats:['scoops'],model:0x75b22870,action:'object_already_looted',x:1,y:2,z:3,radius:12};
   assert.equal(match(event).id,'lower');
   assert.equal(match({...event,z:20}).id,'upper');
   assert.equal(match({...event,z:10}),null);
@@ -247,7 +249,7 @@ test('Nearby containers straddling a radius cannot resolve a tie or expand the r
   const {createLiveActionMatcher}=require('../live_action_matcher');
   const pin={id:'a',subcat:'scoops',wx:3.9,wy:0};
   const other={...pin,id:'b',wx:4.1};
-  const event={action:'object_already_looted',subcats:['scoops'],x:0,y:0};
+  const event={action:'object_already_looted',model:0x75b22870,subcats:['scoops'],x:0,y:0};
   const hit=(pins,patch={})=>createLiveActionMatcher({pins}).matchLiveActionPickup({...event,...patch});
   assert.equal(hit([pin,other]),null);
   assert.equal(hit([other,pin]),null);
@@ -270,13 +272,13 @@ test('Invalid manual data cannot be silently replaced', async t=>{
 
 test('Native cached pins reflect both directions of live status changes', async t=>{
   const f=await fixture(t);
-  const id='yellow-loot-box-221';
+  const {id,gameHash}= (await f.pins()).find(pin=>pin.c==='unique-weapons'&&/^[0-9a-f]{8}$/.test(pin.gameHash));
   const flag=async()=> (await f.pins()).find(pin=>pin.id===id).f;
   assert.equal(await flag(),0);
   const socket=require('node:dgram').createSocket('udp4');
   t.after(()=>socket.close());
   for (const collected of [true,false,true]) {
-    const packet=JSON.stringify({type:'progress_update',category:'collectibles',id,collected});
+    const packet=JSON.stringify({type:'progress_update',category:'weapons',source:'weapon_owned',item_hash:gameHash,collected});
     await new Promise((resolve,reject)=>socket.send(packet,f.udpPort,'127.0.0.1',err=>err?reject(err):resolve()));
     for(let i=0;i<20 && await flag()!==Number(collected);i++) await new Promise(resolve=>setTimeout(resolve,25));
     assert.equal(await flag(),Number(collected));
@@ -286,7 +288,7 @@ test('Native cached pins reflect both directions of live status changes', async 
 async function sendBox(f) {
   const socket=require('node:dgram').createSocket('udp4');
   const msg={type:'live_action_pickup',action:'object_already_looted',subcats:['yellow-loot-boxes'],
-    x:-4069.7,y:7404.1,z:27.9,radius:4};
+    x:-4069.7,y:7404.1,z:27.9,radius:4,model:0xc0323ac3};
   try {
     await new Promise((resolve,reject)=>socket.send(JSON.stringify(msg), f.udpPort, '127.0.0.1',
       err=>err?reject(err):resolve()));
@@ -341,25 +343,35 @@ test('Native preset categories match server filtering on the complete catalog',a
   }
 });
 
-test('Exact catalog coordinates resolve each container to its own ID across pickup modes',()=>{
+test('Exact catalog coordinates resolve each ordinary container to its own ID, not reserved phoneboxes, across pickup modes',()=>{
   const {createLiveActionMatcher}=require('../live_action_matcher');
   const matcher=createLiveActionMatcher();
+  const reserved=new Set(require('../reviewed_phone_positions.json').rows.map(p=>p.id));
+  const checked=new Map();
+  assert.equal(reserved.size,149);
   for (const subcat of ['yellow-loot-boxes','scoops']) {
     const boxes=matcher.getPins().filter(pin=>pin.subcat===subcat);
     assert.ok(boxes.length,subcat);
     for (const pin of boxes) {
       for (const action of ['object_looted','object_already_looted','saved_container']) {
-        const hit=matcher.matchLiveActionPickup({action,subcats:[subcat],x:pin.wx,y:pin.wy,z:pin.wz});
-        assert.equal(hit?.id,pin.id,`${action} at ${pin.id}`);
+        const model=pin.model || (subcat==='scoops'?0x75b22870:0xc0323ac3);
+        const hit=matcher.matchLiveActionPickup({action,model,subcats:[subcat],x:pin.wx,y:pin.wy,z:pin.wz});
+        if(subcat==='yellow-loot-boxes'&&reserved.has(pin.id)){
+          assert.equal(hit,null,`${action} at reserved phonebox ${pin.id}`);
+          if(!checked.has(pin.id))checked.set(pin.id,new Set());
+          checked.get(pin.id).add(action);
+        } else assert.equal(hit?.id,pin.id,`${action} at ${pin.id}`);
       }
     }
   }
+  assert.deepEqual(new Set(checked.keys()),reserved);
+  for(const modes of checked.values())assert.deepEqual(modes,new Set(['object_looted','object_already_looted','saved_container']));
 });
 
 test('Unverified catalog elevations cannot reject a pickup or break a horizontal tie',()=>{
   const {createLiveActionMatcher,loadLiveActionPins}=require('../live_action_matcher');
   const pin={id:'a',subcat:'scoops',wx:1,wy:2,wz:100};
-  const event={subcats:['scoops'],x:1,y:2,z:5,radius:4};
+  const event={subcats:['scoops'],model:0x75b22870,x:1,y:2,z:5,radius:4};
   for(const action of ['object_looted','object_already_looted']){
     const hit=createLiveActionMatcher({pins:[pin]}).matchLiveActionPickup({...event,action});
     assert.equal(hit?.id,'a');
@@ -368,7 +380,7 @@ test('Unverified catalog elevations cannot reject a pickup or break a horizontal
     assert.equal(pair.matchLiveActionPickup({...event,action}),null);
   }
   const catalog=loadLiveActionPins();
-  const scoop=catalog.find(p=>p.subcat==='scoops' && Number.isFinite(p.wz));
+  const scoop=catalog.find(p=>p.subcat==='scoops' && Number.isFinite(p.wz) && !p.wzVerified);
   assert.ok(scoop && !scoop.wzVerified);
   const box=catalog.find(p=>p.id==='yellow-loot-box-790');
   assert.equal(box.wzVerified,true);
@@ -525,7 +537,7 @@ test('saved positions reject another floor only for measured containers',()=>{
     const pin=matcher.getPins().find(p=>p.id===id);
     const match=z=>matcher.matchLiveActionPickup({action:'saved_container',subcats:[pin.subcat],x:pin.wx,y:pin.wy,z});
     assert.equal(match(pin.wz)?.id,id);
-    assert.equal(match(null)?.id,id);
+    assert.equal(match(null),null,id);
     assert.equal(match(pin.wz+10),null,id);
   }
 });
@@ -569,7 +581,7 @@ test('Port Scoop records restore independently and the upper model cannot claim 
   const upper={subcat:'scoops',x:562.396545,y:-795.051147,z:9.749577};
   const matcher=require('../live_action_matcher').createLiveActionMatcher();
   for(const action of ['object_looted','object_already_looted','saved_container']){
-    const hit=row=>matcher.matchLiveActionPickup({...row,action,subcats:['scoops']});
+    const hit=row=>matcher.matchLiveActionPickup({...(action==='saved_container'?{}:{model:0x75b22870}),...row,action,subcats:['scoops']});
     assert.equal(hit(rows[0])?.id,'scoop-port-center');
     assert.equal(hit(upper),null);
     assert.equal(hit({...rows[0],z:null}),null);
@@ -711,4 +723,160 @@ test('Encounter engagement is a local report, never a completed pin, and resets 
   assert.ok(!(await (await f.request('/api/progress')).json()).items.some(p=>p.category==='encounters'));
   f.watcher.resetSlot('two');
   assert.deepEqual(await read(0),[]);
+});
+
+test('scored-only hoop facts use reviewed IDs; no discovery, stale replay, or old save after rewind',async t=>{
+  const f=await fixture(t);
+  const api=async()=> (await (await f.request('/api/progress')).json()).items
+    .filter(x=>x.itemType==='scored_hoop').map(x=>x.pinId).sort();
+  const apply=extendedProgress=>f.watcher.onSaveParsed({extendedProgress});
+  f.watcher.resetSlot('hoop-a');
+  f.server.udpSocket.emit('message',Buffer.from(JSON.stringify({type:'progress_update',source:'save_parser',
+    id:'basketball-002',pinId:'basketball-002',category:'hoops',itemType:'scored_hoop'})),{address:'127.0.0.1'});
+  apply({foundHoops:[65],scoredHoops:[]});assert.deepEqual(await api(),[]);
+  apply({scoredHoops:[65,2]}); assert.deepEqual(await api(),['basketball-002','basketball-005']);
+  for(const payload of [{},{scoredHoops:[99,101]},{scoredHoops:[65,65]},{scoredHoops:['65']}]){
+    apply(payload);assert.deepEqual(await api(),['basketball-002','basketball-005']);
+  }
+  apply({scoredHoops:[]});assert.deepEqual(await api(),[]);
+  apply({scoredHoops:[65]});assert.deepEqual(await api(),['basketball-002']);
+  f.watcher.resetSlot('hoop-b');apply({});assert.deepEqual(await api(),[]);
+});
+
+
+test('reviewed completion requires typed item, score or medal evidence and preserves physical manual legacy keys', async t=>{
+  const f=await fixture(t);
+  const rows=require('../reviewed_completion_links.json').rows;
+  const selected=(kind,pred=()=>true)=>rows.find(r=>r.kind===kind&&r.status==='verified'&&pred(r));
+  const snapshots=async()=> (await (await f.request('/api/progress')).json()).reviewedCompletion;
+  const found=async id=>(await snapshots()).found.includes(id);
+  const wire=(msg,address='127.0.0.1')=>f.server.udpSocket.emit('message',Buffer.from(JSON.stringify(msg)),{address});
+  const item=(r,category,native_id,source='runtime_hook')=>wire({type:'progress_update',category,native_id,source,item_hash:r.hashes[0],collected:true});
+  const playlist=selected('collection',r=>r.category==='playlists');
+  const reading=selected('collection',r=>r.category==='reading');
+  const base=selected('stunt'); const trial=selected('raceTrial'); const hoop=selected('hoop');
+  const med=selected('meditation',r=>r.hashes.length===2); const drone=selected('drone');
+  const id='0xB2C37E9607C2C225', int='0x37FD10C1898043D5', bool='0x518C0B70EE4A192D';
+  item(playlist,'collectibles','0x1');item(playlist,'stunts',id);item(playlist,'collectibles',id,'save_parser');
+  wire({type:'progress_update',category:'collectibles',native_id:id,source:'runtime_hook',item_hash:playlist.hashes[0]},'192.168.1.1');
+  assert.equal(await found(playlist.id),false);
+  item(playlist,'collectibles',id);assert.equal(await found(playlist.id),true);
+  item(reading,'collectibles',id);const s=await snapshots();
+  assert.deepEqual(rows.filter(r=>r.kind==='collection'&&r.scope==='title'&&r.category==='reading'&&r.hashes.includes(reading.hashes[0])).map(r=>r.id).filter(k=>!s.found.includes(k)),[]);
+  item(base,'collectibles',id);assert.equal(await found(base.id),false);
+  item(base,'stunts',int);assert.equal(await found(base.id),true);
+  item(trial,'raceTrials',bool);assert.equal(await found(trial.id),false);
+  item(trial,'raceTrials',int);assert.equal(await found(trial.id),true);
+  wire({type:'progress_update',item_hash:hoop.hashes[0],category:'collectibles',source:'runtime_hook',native_id:id});assert.equal(await found(hoop.id),false);
+  const score={type:'hoop_score_update',owner_hash:'0x5B5EEFFE',qualifier:hoop.hashes[0],native_id:bool,scored:true,ts:Date.now()};
+  wire({...score,owner_hash:'00000000'});wire({...score,native_id:int});wire({...score,scored:'true'});wire(score,'192.168.1.1');
+  assert.equal(await found(hoop.id),false);
+  wire(score);assert.equal(await found(hoop.id),true);
+  wire({...score,scored:false});assert.equal(await found(hoop.id),false);
+  for(const hash of med.hashes)item({hashes:[hash]},'meditations',bool);
+  assert.equal(await found(med.id),false,'multi-variant meditation cannot combine unslotted native evidence');
+  const saveItem=(hash,category)=>({hash,category,source:'save_parser'});
+  f.watcher.onProgress([saveItem(med.hashes[0],'meditations')],{});assert.equal(await found(med.id),false);
+  f.watcher.onProgress([saveItem(med.hashes[1],'meditations')],{});assert.equal(await found(med.id),true);
+  item(drone,'droneTrials',int);wire({type:'progress_update',id:drone.id,category:'droneTrials',source:'save_parser'});
+  assert.equal(await found(drone.id),false);
+  f.watcher.onProgress([saveItem(drone.id,'droneTrials')],{});assert.equal(await found(drone.id),true);
+  const sameQualifier=rows.filter(r=>r.kind==='drone'&&r.hashes[0]===drone.hashes[0]&&r.id!==drone.id);
+  assert.ok(sameQualifier.length);for(const r of sameQualifier)assert.equal(await found(r.id),false);
+
+  const physical=rows.find(r=>r.status==='verified'&&r.previousHash&&r.previousHash!==r.hashes[0]);
+  const other=rows.find(r=>r.id!==physical.id&&r.kind==='collection'&&r.hashes[0]===physical.previousHash);
+  assert.ok(other);
+  fs.writeFileSync(path.join(f.dir,'manual-progress.json'),JSON.stringify({profile:'default',gameSync:true,scopes:{[JSON.stringify(['default',null])]:{[physical.previousHash]:true}}}));
+  await f.restart();
+  const status=async id=>(await f.pins()).find(p=>p.id===id).f;
+  assert.equal(await status(physical.id),1,'legacy hash remains a manual mark on its original physical pin');
+  assert.equal(await status(other.id),0,'legacy hash never moves the manual mark to the newly corrected pin');
+  await f.post('pin-toggle',{id:physical.id,found:false});
+  assert.equal(await status(physical.id),0);assert.equal(await status(other.id),0);
+  await f.restart();assert.equal(await status(physical.id),0);assert.equal(await status(other.id),0);
+});
+
+test('reviewed pin validation rejects duplicate non-title qualifiers and preserves explicit alternate titles',()=>{
+  const {bindReviewed}=require('../completion_links');
+  const a={id:'a',c:'base-jumps',wx:1,wy:2,wz:3},b={...a,id:'b'};
+  const row={id:'a',kind:'stunt',category:'base-jumps',status:'verified',xyz:[1,2,3],hashes:['deadbeef']};
+  assert.equal(bindReviewed([a,b],[row,{...row,id:'b'}]).links.length,0);
+  const u={...a,c:'reading'},v={...b,c:'reading'},title={...row,kind:'collection',category:'reading',scope:'title'};
+  assert.equal(bindReviewed([u,v],[title,{...title,id:'b'}]).links.length,2);
+  assert.equal(bindReviewed([u,v],[title,{...title,id:'b',scope:undefined}]).links.length,0);
+});
+test('Candidate and ambiguous reviewed pins never inherit old hash-only manual marks',async t=>{
+  const f=await fixture(t);
+  const old={'bb37d528':true,'d6e3c981':true,'567a773d':true};
+  const file=path.join(f.dir,'manual-progress.json');
+  fs.writeFileSync(file,JSON.stringify({profile:'default',gameSync:true,scopes:{[JSON.stringify(['default',null])]:old}}));
+  await f.restart();
+  const candidates=['1wykzgr','4lky88','1r96uoc','story-567a773d-1','story-567a773d-2','story-567a773d-3','1r889xc','story-567a773d-5','story-567a773d-6','story-567a773d-7'];
+  const verifiedTitle='1gyxzld';
+  const flag=async id=>(await f.pins()).find(p=>p.id===id).f;
+  for(const id of candidates)assert.equal(await flag(id),0,id);
+  assert.equal(await flag(verifiedTitle),1,'exact reviewed title may retain its manual acquisition mark');
+  await f.post('pin-toggle',{id:candidates[0],found:true});
+  assert.equal(await flag(candidates[0]),1);
+  for(const id of candidates.slice(1))assert.equal(await flag(id),0,id);
+  await f.post('pin-toggle',{id:candidates[0],found:false});
+  await f.restart();
+  for(const id of candidates)assert.equal(await flag(id),0,id);
+  assert.equal(await flag(verifiedTitle),1);
+  await f.post('pin-toggle',{id:verifiedTitle,found:false});
+  await f.restart();
+  for(const id of candidates)assert.equal(await flag(id),0,id);
+  assert.equal(await flag(verifiedTitle),0,'explicit physical false overrides old title hash');
+  const marks=JSON.parse(fs.readFileSync(file,'utf8')).scopes[JSON.stringify(['default',null])];
+  for(const key of Object.keys(old))assert.equal(marks[key],true,key);
+  assert.equal(marks[candidates[0]],false);
+  assert.equal(marks[verifiedTitle],false);
+});
+
+test('exact hoop supplement is all-or-nothing and legacy manual records are never migrated',async t=>{
+  const proof=require('../reviewed_hoop_supplement.json');
+  const {mapExtras,loadOverlayPinsCatalog,joaat32Hex}=require('../live_action_matcher');
+  const {applyHoopSupplement}=require('../hoop_supplement');
+  const {bindReviewed}=require('../completion_links');
+  const {reviewedCatalog}=require('../../lite/completion_catalog');
+  const raw=require('../../vendor/gta6-weapons-data/extra_pois.json');
+  const pins=loadOverlayPinsCatalog(),hoops=pins.filter(p=>p.c==='hoops');
+  assert.equal(hoops.length,100);
+  assert.equal(new Set(hoops.map(p=>p.id)).size,100);
+  const old=proof.legacyRows[0],exact=proof.rows[0];
+  assert.ok(!hoops.some(p=>p.id===old.id));
+  const map=mapExtras(raw);
+  assert.ok(map.some(p=>p.id===exact.id)&&!map.some(p=>p.id===old.id));
+  const full=bindReviewed(pins),lite=reviewedCatalog(structuredClone(pins));
+  assert.equal(full.hoops.length,100);
+  assert.equal(lite.links.filter(r=>r.kind==='hoop').length,100);
+  for(const r of proof.rows){
+    assert.equal(r.hashes[0],joaat32Hex('basketballhoop'+r.gameIndex));
+    const pin=hoops.find(p=>p.id===r.id);
+    assert.deepEqual(full.snapshot(new Map(),new Set([r.gameIndex])).found,[r.id]);
+    assert.equal(full.legacyBindings[r.id],'');
+    const bad=structuredClone(r);bad.ownerHash='00000000';
+    assert.equal(bindReviewed([pin],[bad]).hoops.length,0);
+    assert.equal(reviewedCatalog([structuredClone(pin)],[bad]).links.length,0);
+  }
+  const oldRows=[...map.filter(p=>p.subcat==='hoops'&&!proof.rows.some(r=>r.id===p.id)),...proof.legacyRows];
+  assert.equal(applyHoopSupplement(oldRows).length,100);
+  const badRows=structuredClone(oldRows);badRows.find(p=>p.id===old.id).wx+=.01;
+  assert.equal(applyHoopSupplement(badRows),badRows);
+  const f=await fixture(t);
+  fs.writeFileSync(path.join(f.dir,'manual-progress.json'),JSON.stringify({profile:'default',gameSync:false,scopes:{[JSON.stringify(['default','offline'])]:{[old.id]:true,'basketball-002':true}},encounterScopes:{}}));
+  await f.restart();
+  const scope=await f.post('manual',{profile:'default',slot:null,gameSync:false});
+  assert.equal(scope.marks[old.id],true);
+  const ctx={profile:scope.profile,slot:scope.slot,gameSync:scope.gameSync,scopeVersion:scope.scopeVersion};
+  const rev=await f.post('pin-toggle',{...ctx,legacyHoopReview:true});
+  assert.equal(rev.rows.find(r=>r.id===old.id).found,true);
+  assert.ok(!(await f.pins()).find(p=>p.id===exact.id).f);
+  assert.equal((await f.request('/api/overlay/pin-toggle',{...ctx,scopeVersion:'stale',legacyHoopClear:true,id:old.id})).status,409);
+  assert.equal((await f.request('/api/overlay/pin-toggle',{...ctx,legacyHoopClear:true,id:exact.id})).status,400);
+  const cleared=await f.post('pin-toggle',{...ctx,legacyHoopClear:true,id:old.id});
+  assert.equal(cleared.rows.find(r=>r.id===old.id).found,null);
+  const after=await f.post('manual',{profile:'default',slot:null,gameSync:false});
+  assert.ok(!Object.hasOwn(after.marks,old.id));assert.equal(after.marks['basketball-002'],true);
 });

@@ -32,11 +32,13 @@ test('real catalog retains all matched points and keeps unmapped names out of th
   // The local map updater can install the expanded spawn catalog independently.
   const expanded = points.some(p=>p.id==='standout-vehicle-322');
   const refreshed = points.some(p=>p.id==='standout-vehicle-323');
+  const updated = points.some(p=>p.id==='standout-vehicle-324');
+  if (updated) assert.ok(refreshed && ids.includes('standout-vehicle-324') && rows.find(x=>x.hash==='e55b138e').locations.some(p=>p.id==='standout-vehicle-324'));
   if (refreshed) {
     assert.ok(expanded && ids.includes('standout-vehicle-323'));
     for (const n of [103,142,254]) assert.ok(!points.some(p=>p.id==='standout-vehicle-'+n));
   }
-  assert.equal(points.length,refreshed ? 319 : expanded ? 321 : 316);
+  assert.equal(points.length,updated ? 320 : refreshed ? 319 : expanded ? 321 : 316);
   if (expanded) for (let n=317;n<=322;n++) assert.ok(ids.includes('standout-vehicle-'+n));
   assert.equal(points.filter(p=>!ids.includes(p.id)).length,refreshed ? 37 : 38);
   assert.equal(rows.find(r=>r.hash==='757c3544').sub,'Standout • Supercars');
@@ -46,8 +48,8 @@ test('real catalog retains all matched points and keeps unmapped names out of th
   assert.equal(new Set(allKeys).size,allKeys.length);
   assert.ok(rows.find(r=>r.hash==='757c3544').aliases.includes('35b11e27'));
   assert.equal(rows.length,280);
-  assert.equal(ids.length,refreshed ? 297 : expanded ? 298 : 293);
-  assert.equal(rows.filter(x=>x.locations.length).length,expanded ? 276 : 273);
+  assert.equal(ids.length,(updated ? 298 : refreshed ? 297 : expanded ? 298 : 293)+4);
+  assert.equal(rows.filter(x=>x.locations.length).length,(expanded ? 276 : 273)+4);
   assert.equal(rows.find(r=>r.hash==='149b25ef').locations.length,1);
   assert.equal(rows.find(r=>r.hash==='fd3e679d').locations.length,1);
   const cdWeapons = Object.values(require('../collection_details.json').weapons.items);
@@ -95,7 +97,7 @@ test('real catalog retains all matched points and keeps unmapped names out of th
   const sets=groupsFor({vehicles:[],weapons:[],collectibles});
   assert.deepEqual(Object.fromEntries(sets.map(g=>[g.key,g.items.length])),{
     cards:480,flamingos:125,watches:34,street:112,coins:103,rocks:312,kenton:41,wyman:20,
-    style:47,books:7,magazines:27,scans:146,unknown:54
+    style:47,books:7,magazines:27,scans:146,playlists:7,unknown:47
   });
   const all=sets.flatMap(g=>g.items.map(x=>x.hash));
   assert.equal(new Set(all).size,1508);
@@ -139,6 +141,24 @@ test('album keeps place guides separate from save IDs and never reuses approxima
   assert.equal(flamingos.places.length,125);
   const dock = flamingos.places.filter(r=>['f6f00eb4','04baaa49'].includes(r.hash));
   assert.equal(dock.length,2);
+  // The archived Open photo is the under-dock bird, not the bird by the red crate.
+  const dockDetails = require('../collection_details.json').flamingos.items;
+  assert.match(dockDetails['04baaa49'].hint[1],/under the dock stairs/);
+  assert.match(dockDetails['f6f00eb4'].hint[1],/in the water by the red crate/);
+  const image = 'items/open-cy67h64j.webp';
+  assert.equal(dockDetails['04baaa49'].image,image);
+  assert.equal(dock.find(r=>r.hash==='04baaa49').image,image);
+  assert.ok(!dockDetails['f6f00eb4'].image);
+  assert.ok(!dock.find(r=>r.hash==='f6f00eb4').image);
+  const fs = require('node:fs');
+  const asset = path.resolve(__dirname,'../../runtime/gallery',image);
+  if (fs.existsSync(asset)) {
+    const bytes = fs.readFileSync(asset);
+    assert.equal(bytes.length,5312);
+    const blob = require('node:crypto').createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+    assert.equal(blob,'4c9fe026b2152218634b05c5e863681632400763');
+  }
+  assert.ok(['04baaa49','f6f00eb4'].every(id=>dockDetails[id].hint.length===2));
   assert.deepEqual(dock.map(r=>[r.locations[0].wx,r.locations[0].wy]).sort(),[[-8749.67,488.48],[-8756.92,498.68]]);
   assert.ok(flamingos.places.every(r=>!r.guideOnly && r.locations.length===1 && r.locations[0].gameHash===r.hash));
   assert.equal(new Set(flamingos.places.map(r=>r.locations[0].id)).size,125);
@@ -346,6 +366,46 @@ test('all 112 Ahol Street Art entries uniquely match places.json within 20m', ()
   assert.equal(matched, 112);
 });
 
+test('four mission-stage Standouts are conditional exact GPS destinations, not free-roam spawns', () => {
+  const meta = JSON.parse(execFileSync('python',[path.resolve(__dirname,'../save_parser_bridge.py'),'--catalog-meta'],{maxBuffer:8e6}));
+  const {loadOverlayPinsCatalog,loadLiveActionPins} = require('../live_action_matcher');
+  const overlay = loadOverlayPinsCatalog(meta);
+  const expected = {
+    '002eb6cd':[-1303.3819580078125,2771.58740234375,9.995746612548828,'Peach!'],
+    '0f7cea84':[-1146.2047119140625,1362.22900390625,4.525241851806641,'Brother to Brother'],
+    '99a7c190':[-3762.906005859375,-416.827392578125,9.201458930969238,'AudaCity Stunts (VCIA)'],
+    'e4071965':[-272.3544006347656,-1959.3677978515625,5.393799781799316,'Quit Your Job, Sell Your House'],
+  };
+  assert.equal(meta.standouts.length,280);
+  assert.equal(meta.standouts.filter(r=>r.extraPin?.missionOnly).length,4);
+  assert.equal(overlay.filter(p=>p.missionOnly).length,4);
+  const liveIds=new Set(loadLiveActionPins().map(p=>p.id));
+  const rawDetails=require('../standout_details.json');
+  const litePins=overlay.map(p=>({id:p.id,c:p.c,gameHash:p.gh||'',name:p.name,wx:p.wx,wy:p.wy,wz:p.wz}));
+  const bindings=require('../../lite/generic_catalog').genericCatalog(litePins,{reserved:[]});
+  for(const [hash,[x,y,z,mission]] of Object.entries(expected)){
+    const id='standout-mission-'+hash;
+    const car=meta.standouts.find(r=>r.id===hash);
+    assert.deepEqual(car.locations,[id]);
+    assert.equal(car.details.missionPin.mission,mission);
+    assert.equal(car.details.missionPin.hint.length,3);
+    assert.ok(!rawDetails[hash].spawn);
+    assert.deepEqual([car.extraPin.wx,car.extraPin.wy,car.extraPin.wz],[x,y,z]);
+    const pin=overlay.find(p=>p.id===id);
+    assert.equal(pin.missionOnly,true);
+    assert.equal(pin.mission,mission);
+    assert.equal(pin.c,'standouts');
+    assert.equal(pin.gh,hash);
+    assert.deepEqual([pin.wx,pin.wy,pin.gpsZ],[x,y,z]);
+    assert.match(pin.name,/^Mission only: /);
+    assert.ok(!liveIds.has(id));
+    const binding=bindings.find(b=>b.id===id);
+    assert.equal(binding?.hash,hash);
+    assert.equal(binding?.domain,'vehicle'); // native requires exact Standout, not base model/proximity
+    assert.equal(overlay.filter(p=>p.gh===hash&&p.c==='standouts').length,1);
+  }
+});
+
 test('mission and edition hints are scoped to the right collection and localized', () => {
   const {unlockHint} = require('../../dashboard/collection');
   for (const [group, items] of Object.entries({
@@ -365,9 +425,13 @@ test('Discovery filters preserve site IDs and only animal sightings match specie
   const catalog = JSON.parse(execFileSync('python',[path.resolve(__dirname,'../save_parser_bridge.py'),'--catalog-meta'],{maxBuffer:8e6}));
   const pins = require('../live_action_matcher').loadOverlayPinsCatalog(catalog);
   const old = require('../../vendor/gta6-weapons-data/extra_pois.json')
-    .filter(p=>p.subcat==='new-discoveries' && ['Animal Spawn','Target deck','Cafe Takeout'].includes(p.catName));
-  const species = {'hunting-062':'c038cabb','hunting-063':'fdc10b19','hunting-091':'71d3bbd3','animal-spawn-001':'4ad63e19'};
-  assert.equal(old.length,24);
+    .filter(p=>p.previousCategory==='collectibles' && ['hunting','cafes'].includes(p.subcat));
+  const species = {'hunting-062':'c038cabb','hunting-063':'fdc10b19','hunting-091':'71d3bbd3','animal-spawn-001':'4ad63e19',
+    'animal-spawn-002':'07cc8fb1','animal-spawn-003':'6540c48f','animal-spawn-004':'404c5502','animal-spawn-005':'6d1ffbe3',
+    'animal-spawn-006':'70032674','animal-spawn-007':'cb49e3be','animal-spawn-008':'de6b234d','animal-spawn-010':'31043138'};
+  assert.equal(old.length,32); // 24 legacy reclassifications + 8 newly reviewed sightings.
+  assert.equal(old.filter(p=>p.subcat==='cafes').length,8);
+  assert.equal(old.filter(p=>p.id.startsWith('target-deck-')).length,12);
   for (const p of old) {
     const updated = preciseExtra(p);
     assert.equal(updated.previousCategory,'collectibles');
@@ -375,7 +439,7 @@ test('Discovery filters preserve site IDs and only animal sightings match specie
     const matches = pins.filter(pin=>pin.id===p.id);
     assert.equal(matches.length,1);
     const [pin] = matches;
-    assert.equal(pin.c,p.catName==='Cafe Takeout'?'cafes':'hunting');
+    assert.equal(pin.c,p.subcat);
     assert.equal(pin.gh || '',species[p.id] || '');
     assert.deepEqual([pin.wx,pin.wy],[updated.wx,updated.wy]);
   }
@@ -409,4 +473,76 @@ test('Reading sites become linked only after distinct pickup evidence for each p
   assert.equal(pins.filter(p=>p.gh).length,92);
   assert.equal(pins.find(p=>p.id==='j0ymej').gh,'4354f2a1');
   assert.equal(readings().filter(p=>!p.gh).length,48);
+});
+
+
+test('seven verified playlist records describe two playlists, and five 1010 murals have localized identities', () => {
+  const details=require('../collection_details.json');
+  const rows=require('../reviewed_completion_links.json').rows;
+  const expected={
+    playlists:['9d1f8143','03b2ce68','0e91e426','6b7782d1','7d35264c','e04d6c7b','6b0a8203'],
+    scans:['59818da8','9c16f4d0','8ac4522b','c18ebfbf','ae5f1960']};
+  const catalog={vehicles:[],weapons:[],collectibles:[],collectionDetails:details};
+  for(const [key,hashes] of Object.entries(expected)) for(const hash of hashes){
+    const entry=details[key].items[hash];
+    const exact=rows.find(r=>r.hashes?.length===1 && r.hashes[0]===hash && r.category===(key==='scans'?'murals':key));
+    assert.ok(exact && entry.resolved && entry.titleI18n.length===3 && entry.hint.length===3);
+    assert.equal(entry.markerId || entry.reviewedMarkerId,exact.id);
+    assert.ok(entry.source.startsWith('https://github.com/NotHGM/save-garage/issues/'));
+    assert.equal(entry.image,undefined,'Unverified photos must not be assigned');
+    catalog.collectibles.push({hash,sub:key==='scans'?'Scan targets':'Unique playlist posters',name:'Old generic title',category:'collectibles',albumLocations:[{id:exact.id,wx:exact.xyz[0],wy:exact.xyz[1]}]});
+  }
+  const group=groupsFor(catalog);
+  for(const [key,hashes] of Object.entries(expected)){
+    const items=group.find(g=>g.key===key).items;
+    assert.deepEqual(items.map(i=>i.hash),hashes);
+    for(const i of items){assert.equal(i.name,i.entry.title);assert.equal(i.locations[0].id,i.entry.markerId || i.entry.reviewedMarkerId);}
+  }
+  assert.equal(Object.values(details.playlists.items).filter(x=>x.playlist==='vault').length,3);
+  assert.equal(Object.values(details.playlists.items).filter(x=>x.playlist==='sniper').length,4);
+  const threshold=require('../catalog').loadDataCatalog().thresholds.thresholds.find(x=>x.key==='playlists');
+  assert.equal(threshold.required_for_100,2);assert.equal(threshold.total_in_game,2);
+});
+
+
+test('Reviewed world-group album locations retain exact physical marker identities',()=>{
+  const details=require('../collection_details.json');
+  const catalog={vehicles:[],weapons:[],collectibles:[],collectionDetails:details};
+  const wanted=new Map([['flamingos',['flamingos','Flamingos',125]],['meteorites',['rocks','Meteorites',295]],['kenton',['kenton',"Kenton's treasures",38]]]);
+  const rows=require('../reviewed_completion_links.json').rows.filter(r=>r.status==='verified'&&wanted.has(r.category));
+  const pins=new Map(require('../live_action_matcher').loadOverlayPinsCatalog().map(p=>[p.id,p]));
+  for(const row of rows){const p=pins.get(row.id);assert.ok(p&&p.gh===row.hashes[0]);catalog.collectibles.push({category:'collectibles',hash:row.hashes[0],name:p.name,sub:wanted.get(row.category)[1],albumLocations:[{...p,gameHash:p.gh}]});}
+  const groups=groupsFor(catalog);
+  for(const [category,[key,,count]] of wanted){
+    const group=groups.find(g=>g.key===key);assert.equal(group.items.length,count);
+    for(const entry of group.items){const row=rows.find(r=>r.category===category&&r.hashes[0]===entry.hash);assert.equal(entry.locations[0].id,row.id);assert.deepEqual([entry.locations[0].wx,entry.locations[0].wy],row.xyz.slice(0,2));}
+  }
+  const original=catalog.collectibles[0];const forged={...original,albumLocations:[{...original.albumLocations[0],id:'not-a-real-place'}]};
+  const group=groupsFor({...catalog,collectibles:[forged]}).find(g=>g.items.length);assert.notEqual(group.items[0].locations[0].id,'not-a-real-place');
+});
+
+test('the verified Belpoint under-dock photo preserves only its exact completion binding', () => {
+  const {bindReviewed} = require('../completion_links');
+  const {loadOverlayPinsCatalog} = require('../live_action_matcher');
+  const {rows} = require('../reviewed_completion_links.json');
+  const archived = require('../reviewed_flamingo_meteorite_links.json').rows;
+  const id = 'hidden-package-054', hash = '04baaa49';
+  const pin = loadOverlayPinsCatalog().find(p=>p.id===id);
+  const row = rows.find(row=>row.id===id);
+  const image = require('../collection_details.json').flamingos.items[hash].image;
+  assert.equal(image,'items/open-cy67h64j.webp');
+  assert.equal(row.preExistingIdentity.image,image);
+  assert.equal(archived.find(row=>row.id===id).preExistingIdentity.image,image);
+  const bound = bindReviewed([pin],[row]);
+  assert.deepEqual(bound.links.map(row=>row.id),[id]);
+  const exact = new Map([[hash,{collected:true, category:'collectibles', source:'save_parser'}]]);
+  assert.deepEqual(bound.snapshot(exact,new Set()).found,[id]);
+  const wrongBird = new Map([['f6f00eb4',{collected:true, category:'collectibles', source:'save_parser'}]]);
+  assert.deepEqual(bound.snapshot(wrongBird,new Set()).found,[]);
+  for (const badImage of [null,'items/other.webp']) {
+    const bad = bindReviewed([pin],[{...row,preExistingIdentity:{...row.preExistingIdentity,image:badImage}}]);
+    assert.deepEqual(bad.links,[]);
+    assert.equal(bad.bindings[id],'');
+    assert.deepEqual(bad.snapshot(exact,new Set()).found,[]);
+  }
 });

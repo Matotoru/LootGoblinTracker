@@ -121,6 +121,7 @@ LRESULT CALLBACK Window(HWND hwnd,UINT m,WPARAM wp,LPARAM lp){
                     if(overlay.WatchError())AppendMenuW(menu,MF_DISABLED,0,overlay.IsRussian()?L"Слот недоступен. Повторяю…":L"Save unavailable. Retrying…");
                     AppendMenuW(menu,MF_STRING,5,overlay.IsRussian()?L"Остановить синхронизацию":L"Stop watching save");
                 }
+                AppendMenuW(menu,MF_STRING,8,L"Legacy hoop marks");
                 AppendMenuW(menu,MF_STRING,4,overlay.IsRussian()?L"Клавиши…":L"Key bindings…");
                 AppendMenuW(menu,MF_STRING,2,overlay.IsRussian()?L"Закрыть":L"Exit");
                 POINT pt{};GetCursorPos(&pt);SetForegroundWindow(hwnd);
@@ -131,6 +132,7 @@ LRESULT CALLBACK Window(HWND hwnd,UINT m,WPARAM wp,LPARAM lp){
                 if(command==6)PickFolder();
                 if(command==3)PickSave();
                 if(command==4)Edit(true);
+                if(command==8)overlay.ReviewLegacyHoops();
                 if(command==5){overlay.StopWatch();overlay.RememberWatch(L"");}
                 if(command==1){
                     auto help=overlay.KeysText()+(overlay.IsRussian()?

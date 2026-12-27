@@ -1,13 +1,13 @@
 {
   "easter-eggs": {
     "source": "fbritoferreira",
-    "locations": 279,
+    "locations": 332,
     "places": 63,
     "official": null
   },
   "encounters": {
     "source": "fbritoferreira",
-    "locations": 1119,
+    "locations": 1219,
     "places": 497,
     "official": null
   },
@@ -31,7 +31,7 @@
   },
   "safes": {
     "source": "fbritoferreira",
-    "locations": 335,
+    "locations": 341,
     "places": 373,
     "official": 138
   },
@@ -79,7 +79,7 @@
   },
   "gyms": {
     "source": "save-garage",
-    "locations": 14,
+    "locations": 25,
     "places": 10,
     "official": 10
   },
@@ -164,7 +164,7 @@
   },
   "meteorites": {
     "source": "save-garage",
-    "locations": 328,
+    "locations": 327,
     "places": 305,
     "official": 300
   },
@@ -195,13 +195,13 @@
   },
   "watches": {
     "source": "save-garage",
-    "locations": 43,
+    "locations": 45,
     "places": 39,
     "official": 38
   },
   "scoops": {
     "source": "save-garage",
-    "locations": 412,
+    "locations": 419,
     "places": 309,
     "official": 189
   },

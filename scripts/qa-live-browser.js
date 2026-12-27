@@ -233,7 +233,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-ob-finish').click();`);
     await cdp.waitFor(
       `const m = document.getElementById('onboarding-modal');
-       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1.7.0' ? true : null;`,
+       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1.7.1-beta.1' ? true : null;`,
       'Onboarding modal closes and persists seen flag'
     );
 
@@ -247,14 +247,14 @@ async function run() {
       await cdp.call('Page.reload', {ignoreCache:true});
       await sleep(600);
       await cdp.waitFor(`return document.querySelector('#whats-new-modal:not(.hidden)') &&
-        document.querySelector('#onboarding-modal.hidden') && document.querySelector('#wn-latest-section').textContent.includes('1.7.0') ? true : null;`, 'Upgrade shows news first');
+        document.querySelector('#onboarding-modal.hidden') && document.querySelector('#wn-latest-section').textContent.includes('1.7.1-beta.1') ? true : null;`, 'Upgrade shows news first');
       await cdp.eval(`document.querySelector('#btn-wn-ack').click();`);
       await cdp.waitFor(`return document.querySelector('#whats-new-modal.hidden') &&
         document.querySelector('#onboarding-modal:not(.hidden)') &&
         document.querySelector('#ob-slide-img').src.endsWith('guide-lite.svg') ? true : null;`, 'Upgrade opens the Lite slide after news');
       await cdp.eval(`document.querySelector('#btn-ob-skip').click();`);
       await cdp.waitFor(`const {config}=await (await fetch('/api/vodka/config')).json();
-        return config.guideVersion==='1.7.0' && config.lastSeenVersion==='1.7.0' ? true : null;`, 'Updated guide and news persisted');
+        return config.guideVersion==='1.7.1-beta.1' && config.lastSeenVersion==='1.7.1-beta.1' ? true : null;`, 'Updated guide and news persisted');
       await cdp.call('Page.reload', {ignoreCache:true});
       await sleep(1500);
       assert.ok(await cdp.eval(`return !!document.querySelector('#onboarding-modal.hidden') &&
@@ -431,6 +431,34 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-waypoint-clear').click();
       document.querySelector('.leaflet-popup-close-button')?.click();`);
     await cdp.waitFor(`return !(await (await fetch('/api/progress',{cache:'no-store'})).json()).activeWaypoint;`,'Gallery GPS cleared');
+    const missionRoutes = await cdp.eval(`
+      document.querySelector('#screen-gallery').click();
+      const st=qaGps.state, old=st.progressMap, ext=st.extendedProgress, sync=st.gameSync;
+      try {
+        st.progressMap=new Map(old);st.gameSync=true;
+        const ids=['002eb6cd','0f7cea84','99a7c190','e4071965'];
+        const statePins=ids.map(h=>st.markers.find(m=>m.id==='standout-mission-'+h));
+        const native=(await (await fetch('/api/overlay/pins?full=1')).json()).pins;
+        const results=ids.map((h,i)=>{
+          const pin=statePins[i], np=native.find(n=>n.id===pin?.id);
+          document.querySelector('.album-tile[data-id="'+h+'"]').focus();
+          const note=[...document.querySelectorAll('.album-note')].some(n=>n.textContent.includes('Mission only'));
+          const route=document.querySelector('.album-destination');
+          st.progressMap.set('vehicles:'+h,{source:'runtime_hook',collected:true});
+          st.extendedProgress={vehicles:[h]}; const wrong=qaGps.isMarkerFound(pin);
+          st.extendedProgress={standouts:[h]}; const right=qaGps.isMarkerFound(pin);
+          return [note,route?.textContent.includes('Mission-only GPS'),pin.missionOnly,np?.missionOnly,
+            pin.wx===np?.wx&&pin.wy===np?.wy&&pin.wz===np?.gpsZ,wrong,right];
+        });
+        return results;
+      } finally {st.progressMap=old;st.extendedProgress=ext;st.gameSync=sync;}
+    `);
+    assert.deepEqual(missionRoutes,Array.from({length:4},()=>[true,true,true,true,true,false,true]),'Mission-stage Standout labels, Native parity and exact ownership');
+    await cdp.eval(`document.querySelector('.album-tile[data-id="002eb6cd"]').focus(); document.querySelector('.album-destination').click();`);
+    await cdp.waitFor(`const wp=(await (await fetch('/api/progress',{cache:'no-store'})).json()).activeWaypoint;
+      return wp && wp.x===-1303.3819580078125 && wp.y===2771.58740234375 && wp.z===9.995746612548828;`,'Mission-only Standout GPS');
+    await cdp.eval(`document.getElementById('btn-waypoint-clear').click();document.querySelector('.leaflet-popup-close-button')?.click();`);
+    await cdp.waitFor(`return !(await (await fetch('/api/progress',{cache:'no-store'})).json()).activeWaypoint;`,'Mission GPS cleared');
     await cdp.eval(`document.querySelector('#screen-gallery').click();
       const input = document.querySelector('.album-search');
       input.value = '1010';
@@ -467,10 +495,15 @@ async function run() {
       const dock = ['04baaa49','f6f00eb4'].map(id=>{
         const tile = document.querySelector('.album-tile[data-id="'+id+'"]');
         tile.focus();
-        return [tile.title,document.querySelector('.album-destination').textContent];
+        return [tile.title,document.querySelector('.album-destination').textContent,tile.querySelector('img')?.getAttribute('src')];
       });
       if (dock[0][0]===dock[1][0] || !dock[0][1].includes('-8757, 499') || !dock[1][1].includes('-8750, 488'))
         throw Error('Belpoint dock GPS must be distinct');
+      if (dock[0][2]!=='/api/gallery/items/open-cy67h64j.webp' || dock[1][2])
+        throw Error('Belpoint photo belongs only to under-dock flamingo 050A');
+      const photo=await fetch(dock[0][2]);
+      if (!photo.ok || !(await photo.arrayBuffer()).byteLength)
+        throw Error('Belpoint 050A photo could not be served');
       if (!document.querySelector('[data-subcat="flamingos"] .g6-subcat-count').textContent.endsWith('/125')) throw Error('Flamingo map counter');
       document.querySelector('[data-mode="progress"]').click();
       const items = document.querySelectorAll('.album-tile').length;
@@ -605,10 +638,10 @@ async function run() {
     record('4. Show on map -> Auto-open popup', `clickedRow="${jumpedItem}", view=${jumpPopup.wsView}, openedPopup="${jumpPopup.title}"`);
 
     // 5. Manual Mark + Playthrough Profile Isolation
-    const afterManual = await cdp.eval(
-      `const btn = document.querySelector('.gta6-dark-popup .gta6-found-btn');
-       btn.click();
-       return btn.textContent?.trim();`
+    await cdp.eval(`document.querySelector('.gta6-dark-popup .gta6-found-btn').click();`);
+    const afterManual = await cdp.waitFor(
+      `return document.querySelector('.gta6-dark-popup .gta6-found-btn.is-found:not(:disabled)')?.textContent?.trim();`,
+      'Manual mark confirmed by the current scope'
     );
     assert.ok(afterManual.includes('☑'), `Expected ☑ Found, got ${afterManual}`);
 
@@ -639,9 +672,81 @@ async function run() {
     );
     record('5. Manual Mark & Profile Isolation', `profile2="${p2BtnState}" (${profile2Switched}), default="${defBtnState}"`);
 
+    // A real storage event from a same-origin second document must synchronize
+    // profile UI, not redirect the first tab's still-visible old-profile state.
+    const immediateProfile = await cdp.eval(`const frame=document.createElement('iframe');
+      frame.hidden=true; document.body.appendChild(frame); window.__qaProfileFrame=frame;
+      frame.contentWindow.localStorage.setItem('lg_active_profile_v1', ${JSON.stringify(profile2Switched)});
+      return window.VodkaDB.getActiveProfileId();`);
+    assert.equal(immediateProfile,'default','A foreign tab cannot change the active write scope before UI reload');
+    await cdp.waitFor(`return document.querySelector('#profile-select:not([aria-busy])')?.value === ${JSON.stringify(profile2Switched)};`, 'Cross-document profile reload');
+    await cdp.eval(`document.querySelector('#catalog-tbody .btn-jump-map')?.click();`);
+    await cdp.waitFor(`return document.querySelector('.gta6-dark-popup .gta6-found-btn')?.textContent?.trim() === ${JSON.stringify(p2BtnState)};`, 'Other profile mark stays separate');
+    await cdp.eval(`window.__qaProfileFrame.contentWindow.localStorage.setItem('lg_active_profile_v1','default');`);
+    await cdp.waitFor(`return document.querySelector('#profile-select:not([aria-busy])')?.value === 'default';`, 'Cross-document return to default');
+    await cdp.eval(`window.__qaProfileFrame.remove(); document.querySelector('#catalog-tbody .btn-jump-map')?.click();`);
+    await cdp.waitFor(`return document.querySelector('.gta6-dark-popup .gta6-found-btn')?.textContent?.trim() === ${JSON.stringify(defBtnState)};`, 'Default mark survives other document profile change');
+    record('Cross-document profiles','Real storage event reloads UI and isolates write scope');
+    if (process.env.QA_ISOLATED === '1') {
+      // The profile selector adopts the new DB scope synchronously. A context
+      // click while its async reload is pending must not save the old pins in it.
+      const notes = await cdp.eval(`
+        const map=qaGps.state.map;
+        const choose=id=>{const sel=document.getElementById('profile-select');sel.value=id;sel.dispatchEvent(new Event('change'));};
+        const note=(name)=>{const p=window.prompt;window.prompt=(_,value)=>value==='My Note'?name:'qa';
+          try{map.fire('contextmenu',{latlng:L.latLng(2,2),originalEvent:{preventDefault(){}}});}finally{window.prompt=p;}};
+        note('QA note A');
+        const keyA='lootgoblin_custom_pins_default',keyB='lootgoblin_custom_pins_'+${JSON.stringify(profile2Switched)};
+        const beforeA=localStorage.getItem(keyA),beforeB=localStorage.getItem(keyB);
+        const oldPlaylist=document.getElementById('playlist-count');
+        choose(${JSON.stringify(profile2Switched)});
+        const busy=qaGps.state.switchingProfile;
+        oldPlaylist.value='2';oldPlaylist.dispatchEvent(new Event('change'));
+        note('QA transitory note');
+        return {busy,beforeA,beforeB,afterA:localStorage.getItem(keyA),afterB:localStorage.getItem(keyB)};
+      `);
+      assert.ok(notes.busy && JSON.parse(notes.beforeA).some(p=>p.name==='QA note A'), 'Race fixture has an old-profile note and pending reload');
+      assert.equal(notes.afterA,notes.beforeA,'Old profile notes preserved');
+      assert.equal(notes.afterB,notes.beforeB,'Pending profile reload cannot copy old notes into the destination profile');
+      await cdp.waitFor(`return document.querySelector('#profile-select:not([aria-busy])')?.value === ${JSON.stringify(profile2Switched)};`, 'Notes destination profile reload');
+      assert.ok(await cdp.eval(`return !(await VodkaDB.getAllProgress()).some(r=>r.itemKey==='checklist:playlists');`),'A stale playlist counter cannot overwrite the destination profile during reload');
+      assert.ok(await cdp.eval(`
+        const map=qaGps.state.map,p=window.prompt;window.prompt=(_,value)=>value==='My Note'?'QA note B':'qa';
+        try{map.fire('contextmenu',{latlng:L.latLng(3,3),originalEvent:{preventDefault(){}}});}finally{window.prompt=p;}
+        const b=JSON.parse(localStorage.getItem('lootgoblin_custom_pins_'+${JSON.stringify(profile2Switched)}));
+        return b.length===1 && b[0].name==='QA note B';
+      `),'A note can still be added after the profile loads');
+      await cdp.eval(`const sel=document.getElementById('profile-select');sel.value='default';sel.dispatchEvent(new Event('change'));`);
+      await cdp.waitFor(`return document.querySelector('#profile-select:not([aria-busy])')?.value==='default' && qaGps.state.customPins.length===1 && qaGps.state.customPins[0].name==='QA note A';`, 'Original note remains isolated');
+      await cdp.eval(`
+        localStorage.removeItem('lootgoblin_custom_pins_default');
+        localStorage.removeItem('lootgoblin_custom_pins_'+${JSON.stringify(profile2Switched)});
+        qaGps.state.customPins=[];
+      `);
+      record('Custom notes profile reload','No notes migrate during a pending switch; settled additions remain per-profile');
+      // Queue a replacement write behind the first transaction of a clear.
+      // Filtering and deleting in separate transactions can remove a newer
+      // record whose source no longer matches the reset request.
+      const atomicClear = await cdp.eval(`
+        const db=window.VodkaDB, first='qa-regression:reset-race', second='qa-regression:reset-unmodified';
+        const row=(itemKey,source)=>({itemKey,category:'qa-regression',source,collected:true});
+        await db.bulkSetProgress([row(first,'qa-before-reset'),row(second,'qa-before-reset')]);
+        const clearing=db.clearProgressBySource('qa-before-reset');
+        const replacement=db.setProgressItem(row(first,'qa-after-reset'));
+        await Promise.all([clearing,replacement]);
+        const rows=await db.getAllProgress();
+        const retained=rows.some(r=>r.itemKey===first && r.source==='qa-after-reset');
+        const deleted=!rows.some(r=>r.itemKey===second);
+        await db.clearProgressBySource('qa-after-reset');
+        return {retained,deleted};
+      `);
+      assert.deepEqual(atomicClear,{retained:true,deleted:true},'Reset deletes only the matching current records, never a newer replacement');
+      record('Atomic progress reset','Concurrent replacement is preserved; unchanged matching source cleared');
+    }
+
     await sendUdpJson(UDP_PORT, '127.0.0.1', {
       type: 'progress_update', source: 'runtime_hook', category: 'collectibles',
-      item_hash: '0x0000000001832c64', collected: true
+      item_hash: '0x0000000001832c64', native_id:'0xB2C37E9607C2C225', collected: true
     });
     await cdp.waitFor(`return document.querySelector('#tab-cnt-collectibles').textContent === '1/1508';`,
       'Live unnamed pickup before any save');
@@ -673,8 +778,10 @@ async function run() {
     ]) {
       await sendUdpJson(UDP_PORT, '127.0.0.1', {
         type: 'progress_update',
-        source: 'native_test',
+        source: 'runtime_hook',
+        native_id:item.category==='stunts'?'0x37FD10C1898043D5':'0xB2C37E9607C2C225',
         collected: true,
+        ...(item.category==='stunts'?{completion_state:1}:{}),
         ...item,
       });
     }
@@ -707,11 +814,15 @@ async function run() {
     const catalogEvents = encounters.length;
     const eventIds = new Set(encounters.map(p=>p.id));
     assert.equal(eventIds.size, catalogEvents);
-    if (eventIds.has('random-event-1038')) {
-      assert.equal(catalogEvents, 1119);
-      assert.ok(eventIds.has('random-event-1123'));
-      for (let n=1032; n<=1038; ++n) assert.ok(eventIds.has('random-event-'+n));
-    } else assert.ok([883,1028].includes(catalogEvents), 'Unrecognized encounter catalog');
+    // Exact audited physical baseline: 1,219 distinct encounter pins; the four
+    // existing verified one-time starts contribute one logical event.
+    assert.equal(catalogEvents, 1219);
+    assert.ok(eventIds.has('random-event-1123'));
+    for (let n=1032; n<=1038; ++n) assert.ok(eventIds.has('random-event-'+n));
+    for (let n=1124; n<=1224; ++n) if (n!==1203) assert.ok(eventIds.has('random-event-'+n));
+    assert.ok(!eventIds.has('random-event-1203')); // deliberately absent in the pinned upstream snapshot
+    const logicalCatalogEvents = catalogEvents - 3;
+    assert.equal(logicalCatalogEvents,1216);
     const all6Counters = await cdp.waitFor(
       `const pills = Array.from(document.querySelectorAll('.g6-subcat-pill'));
        const getCnt = (lbl) => pills.find((p) => p.querySelector('.g6-subcat-label')?.textContent?.trim() === lbl)?.querySelector('.g6-subcat-count')?.textContent?.trim();
@@ -725,8 +836,8 @@ async function run() {
          encounters: getCnt('Random events'),
        };
        window.__qaDiag = s;
-       return s.stunts === '1/130' && s.bridges === '1/202' && s.knife === '1/40' && s.hoops === '0/100' && s.doubloons === '1/${coinTotal}' && s.watches === '1/39' && s.encounters === '0/${catalogEvents}' ? s : null;`,
-      `Five categories updated, hoops ignored and Random events stays 0/${catalogEvents}`
+       return s.stunts === '1/130' && s.bridges === '1/202' && s.knife === '1/40' && s.hoops === '0/100' && s.doubloons === '1/${coinTotal}' && s.watches === '1/39' && s.encounters === '0/${logicalCatalogEvents}' ? s : null;`,
+      `Five categories updated, hoops ignored and Random events stays 0/${logicalCatalogEvents}`
     );
     record('6-7. 5 Exact-Hash Syncs + Manual Hoops + Thresholds + Regions', `region="${liveRegion.txt}", counts=${JSON.stringify(all6Counters)}`);
 
@@ -800,7 +911,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.7.0') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.7.1-beta.1') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -887,6 +998,382 @@ async function run() {
       document.querySelector('#map-style-switcher button[data-map-style="map"]').click();
     `);
     record('12. Live Telemetry & Toolbar Controls', `tel=${telDom.x},${telDom.y} (${telDom.m}), hideFound=${mcBeforeHide}->${mcAfterHide}`);
+
+    if (process.env.QA_ISOLATED === '1') {
+      // Full dashboard regression for issue #24: manual hoops obey Hide Found.
+      const hoopId = 'basketball-001';
+      const otherHoopId = 'basketball-002';
+      const serviceId = await cdp.eval(`const p = qaGps.state.markers.find(m => (m.subcatKey || m.catId) === 'garages' && !m.guideOnly && !qaGps.isMarkerFound(m)); return p?.id || null;`);
+      assert.ok(serviceId, 'A permanent garage is available as a control');
+      const openPin = id => cdp.eval(`
+        const pin = qaGps.state.markers.find(m => m.id === ${JSON.stringify(id)});
+        if (!pin) throw Error('Fixture pin missing: ' + ${JSON.stringify(id)});
+        const input = document.getElementById('map-global-search');
+        input.value = pin.name;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        const hit = [...document.querySelectorAll('.map-search-item')].find(row => row.querySelector('.map-search-item-title')?.firstChild?.textContent === pin.name);
+        if (!hit) throw Error('No search result for ' + pin.name);
+        hit.click();
+        if (qaGps.state.pinPopup?.pin?.id !== pin.id) throw Error('Wrong popup opened');
+      `);
+      const found = id => cdp.eval(`return qaGps.isMarkerFound(qaGps.state.markers.find(m => m.id === ${JSON.stringify(id)}));`);
+      const onMap = id => cdp.eval(`return qaGps.state.canvasMarkerLayer._markers.some(m => m.id === ${JSON.stringify(id)});`);
+      const hideFound = () => cdp.eval(`document.getElementById('btn-hide-found').click();`);
+      const clickFound = async () => {
+        await cdp.eval(`document.querySelector('.gta6-dark-popup .gta6-found-btn').click();`);
+        await cdp.waitFor(`return !document.querySelector('.gta6-dark-popup .gta6-found-btn:disabled');`, 'Manual mark response applied');
+      };
+      await openPin(serviceId);
+      await clickFound();
+      assert.equal(await found(serviceId), true);
+      await openPin(hoopId);
+      assert.equal(await found(hoopId), false);
+      await clickFound();
+      assert.equal(await found(hoopId), true);
+      assert.equal(await onMap(hoopId), true, 'A manual hoop stays visible with Hide Found off');
+      assert.equal(await cdp.eval(`return !!document.querySelector('.gta6-found-btn.is-found');`), true);
+      await hideFound();
+      assert.equal(await onMap(hoopId), false, 'Hide Found must omit a manually marked hoop');
+      assert.equal(await onMap(otherHoopId), true, 'An unmarked hoop remains visible');
+      assert.equal(await onMap(serviceId), true, 'Permanent garages are not hidden');
+      assert.equal(await cdp.eval(`return ![...document.querySelectorAll('.map-search-item')].some(row => row.querySelector('.map-search-item-title')?.firstChild?.textContent === qaGps.state.markers.find(m => m.id === ${JSON.stringify(hoopId)}).name);`), true, 'Hide Found also omits the hoop from global search');
+      await hideFound();
+      assert.equal(await onMap(hoopId), true, 'Turning off Hide Found restores the hoop');
+      await openPin(hoopId);
+      await clickFound();
+      assert.equal(await found(hoopId), false);
+      await hideFound();
+      assert.equal(await onMap(hoopId), true);
+      await clickFound();
+      assert.equal(await onMap(hoopId), false, 'Marking a hoop with Hide Found active hides it immediately');
+      assert.equal(await cdp.eval(`return !document.querySelector('.gta6-dark-popup');`), true, 'Hidden hoop popup closes');
+      await hideFound();
+      await openPin(hoopId);
+      await clickFound();
+      await openPin(serviceId);
+      await clickFound();
+      assert.equal(await found(hoopId), false);
+      assert.equal(await found(serviceId), false);
+      await cdp.eval(`document.querySelector('.leaflet-popup-close-button')?.click();`);
+      record('12a. Hide Found basketball regression', 'Manual hoop hidden on map and in search, checkmark restored after toggling; unmarked hoop and permanent garage visible');
+      // Only the isolated browser profile receives a synthetic historical mark.
+      const legacyId='basketball-034',newHoopId='jzqb3b';
+      const reviewOpen=()=>cdp.eval(`document.getElementById('btn-legacy-hoops').click();`);
+      const reviewLine=id=>cdp.eval(`return [...document.querySelectorAll('#legacy-hoop-review p')].find(p=>p.textContent.includes('['+ ${JSON.stringify(id)} +']'))?.textContent||null;`);
+      const reviewClose=()=>cdp.eval(`document.getElementById('legacy-hoop-review')?.close();`);
+      const switchQAProfile=async id=>{
+        await cdp.eval(`const sel=document.getElementById('profile-select');sel.value=${JSON.stringify(id)};sel.dispatchEvent(new Event('change',{bubbles:true}));`);
+        await cdp.waitFor(`return document.querySelector('#profile-select:not([aria-busy])')?.value===${JSON.stringify(id)}&&!qaGps.state.switchingProfile;`,'Legacy review profile switched');
+      };
+      assert.equal(await cdp.eval(`return qaGps.state.markers.filter(m=>(m.subcatKey||m.catId)==='hoops').length;`),100);
+      assert.equal(await cdp.eval(`return qaGps.state.markers.some(m=>m.id===${JSON.stringify(legacyId)});`),false);
+      assert.equal(await found(newHoopId),false);
+      await cdp.eval(`const st=qaGps.state,record={itemKey:'hoops:'+ ${JSON.stringify(legacyId)},category:'hoops',item_hash:${JSON.stringify(legacyId)},item_name:'Historical guide hoop',source:'manual',collected:true,slotId:st.gameSync?st.slotId:'offline',updatedAt:Date.now()};
+        st.progressMap.set(record.itemKey,record);await window.VodkaDB.bulkSetProgress([record]);`);
+      await reviewOpen();
+      await cdp.waitFor(`return document.getElementById('legacy-hoop-review')?.open===true;`,'Legacy review opened');
+      assert.match(await reviewLine(legacyId),/FOUND/);
+      await reviewClose();
+      await switchQAProfile(profile2Switched);
+      await reviewOpen();
+      await cdp.waitFor(`return document.getElementById('legacy-hoop-review')?.open===true;`,'Other profile legacy review opened');
+      assert.match(await reviewLine(legacyId),/not recorded/);
+      await reviewClose();
+      await switchQAProfile('default');
+      await reviewOpen();
+      await cdp.waitFor(`return document.getElementById('legacy-hoop-review')?.open===true;`,'Default profile legacy review restored');
+      assert.match(await reviewLine(legacyId),/FOUND/);
+      await cdp.eval(`[...document.querySelectorAll('#legacy-hoop-review p')].find(p=>p.textContent.includes('['+${JSON.stringify(legacyId)}+']')).querySelector('button').click();`);
+      await cdp.waitFor(`return [...document.querySelectorAll('#legacy-hoop-review p')].some(p=>p.textContent.includes('['+${JSON.stringify(legacyId)}+']')&&p.textContent.includes('CLEARED'));`,'Explicit legacy clear completed');
+      assert.equal(await found(newHoopId),false);
+      await reviewClose();
+      record('12a-2. Legacy hoop review','100 physical pins; isolated old mark shown only in its profile, explicitly cleared; no migration');
+      const eventId = 'random-event-001', anotherEventId='random-event-002';
+      const eventSelect = '.gta6-encounter-status-select';
+      const openEvent = () => openPin(eventId);
+      const chooseEventStatus = status => cdp.eval(`
+        const select = document.querySelector('${eventSelect}');
+        select.value = '${status}'; select.dispatchEvent(new Event('change',{bubbles:true}));
+      `);
+      const serverEvent = status => cdp.waitFor(`
+        const data = await (await fetch('/api/overlay/pins?full=1')).json();
+        const p = data.pins.find(pin=>pin.id==='${eventId}');
+        return p?.encounterStatus===${status} && p.f===(${status}===2?1:0);
+      `,'Server/native event status '+status);
+      await openEvent();
+      assert.deepEqual(await cdp.eval(`return [...document.querySelector('${eventSelect}').options].map(o=>[o.value,o.textContent.trim()]);`),
+        [['0','Not found'],['1','Found / started'],['2','Completed']]);
+      assert.equal(await cdp.eval(`return !document.querySelector('.gta6-found-btn') && document.querySelector('${eventSelect}').value==='0';`),true);
+      await chooseEventStatus(1);
+      await serverEvent(1);
+      await cdp.waitFor(`return document.querySelector('${eventSelect}')?.closest('.gta6-encounter-status')?.dataset.status==='1' && !document.querySelector('${eventSelect}').disabled;`,'Started event selector updates after server result');
+      assert.equal(await found(eventId),false,'Started is not completed');
+      assert.equal(await cdp.eval(`
+        const backup = await VodkaDB.exportAllData();
+        return backup.progress.some(r=>r.category==='encounters' && r.item_hash==='${eventId}' &&
+          r.source==='manual' && r.encounterStatus===1 && r.collected===false);
+      `),true,'Backup preserves the explicit intermediate status');
+
+      assert.equal(await found(anotherEventId),false,'Other occurrence independent');
+      assert.equal(await cdp.eval("return document.querySelector('.g6-encounter-started')?.textContent.trim();"),'!1');
+      await hideFound();
+      assert.equal(await onMap(eventId),true,'Hide Found leaves started events visible');
+      await chooseEventStatus(2);
+      await serverEvent(2);
+      await cdp.waitFor(`return !document.querySelector('${eventSelect}') && !qaGps.state.canvasMarkerLayer._markers.some(m=>m.id==='${eventId}');`,'Completed event hidden and popup closed');
+      assert.equal(await found(eventId),true);
+      assert.equal(await found(anotherEventId),false);
+      await hideFound();
+      await openEvent();
+      assert.equal(await cdp.eval(`return document.querySelector('${eventSelect}').value;`),'2');
+      // Native-style scoped HTTP correction updates the open Companion popup.
+      assert.equal(await cdp.eval(`
+        const scope=await (await fetch('/api/overlay/pins?full=1')).json();
+        const {profile,slot,gameSync,scopeVersion}=scope;
+        return (await fetch('/api/overlay/pin-toggle',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({profile,slot,gameSync,scopeVersion,id:'${eventId}',encounterStatus:1,found:false})})).status;
+      `),200);
+      await cdp.waitFor(`return document.querySelector('${eventSelect}')?.value==='1';`,'Native correction arrives at Companion');
+      assert.equal(await found(eventId),false);
+      await chooseEventStatus(0);
+      await serverEvent(0);
+      await cdp.waitFor(`return document.querySelector('${eventSelect}')?.value==='0' && !document.querySelector('${eventSelect}').disabled;`,'Reset encounter status');
+      await cdp.eval("document.querySelector('.leaflet-popup-close-button')?.click();");
+      record('12b. Random encounters: three manual states', 'Explicit selector, authoritative Native/Companion synchronization, independent events, started badge and completed-only Hide Found');
+      // A checked range venue / pool table is not the 100% objective: only
+      // authoritative gold medals / defeated opponents contribute.
+      const thresholdPins=await cdp.eval(`
+        return ['shooting-ranges','pool','meditations'].map(subcat=>qaGps.state.markers.find(m=>m.subcatKey===subcat&&(subcat!=='meditations'||m.id==='e7by9x')&&!qaGps.isMarkerFound(m))?.id);
+      `);
+      assert.ok(thresholdPins.every(Boolean));
+      const manualFlag=(id,found)=>cdp.eval(`
+        return (await fetch('/api/overlay/pin-toggle',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({id:${JSON.stringify(id)},found:${found}})})).status;
+      `);
+      for(const pin of thresholdPins) {
+        assert.equal(await manualFlag(pin,true),200);
+        await cdp.waitFor(`return qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id===${JSON.stringify(pin)}));`,'Manual venue/table control checked');
+      }
+      const counts=await cdp.eval(`
+        const old=qaGps.state.liveChecklist;
+        try {
+          const totals=()=>['shootingranges','pool','meditation'].map(key=>qaGps.computeThresholdCurrent({key}));
+          const sources={shootingranges:'native',pool:'native',meditation:'native'};
+          qaGps.state.liveChecklist={...old,countSources:sources,counts:{...old?.counts,shootingranges:0,pool:0,meditation:0,cat_meditations:12}};
+          const noObjectives=totals();
+          qaGps.state.liveChecklist={...old,countSources:sources,counts:{...old?.counts,shootingranges:3,pool:2,meditation:16}};
+          const exact=totals();
+          qaGps.state.liveChecklist={...old,countSources:sources,counts:{...old?.counts,meditation:19}};
+          return [noObjectives,exact,qaGps.computeThresholdCurrent({key:'meditation'})];
+        } finally {qaGps.state.liveChecklist=old;}
+      `);
+      assert.deepEqual(counts,[[0,0,0],[3,2,16],null],'Manual pins cannot fabricate gold medals, defeated opponents, or unique meditation stats');
+      for(const pin of thresholdPins) {
+        assert.equal(await manualFlag(pin,false),200);
+        await cdp.waitFor(`return !qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id===${JSON.stringify(pin)}));`,'Manual control restored');
+      }
+      record('12c. 100% shooting range, pool and meditation semantics','Manual venues/tables/sites are not gold medals, defeated opponents, or unique meditation stats; live/save objective counts used');
+      const checklistAudit=await cdp.eval(`
+        const st=qaGps.state,old=st.progressMap,lc=st.liveChecklist,ext=st.extendedProgress,rev=st.reviewedCompletion,sync=st.gameSync;
+        try {
+          st.progressMap=new Map();st.gameSync=true;st.extendedProgress={};st.reviewedCompletion={...rev,found:new Set()};
+          const cases=[['optionaltasks','side-missions'],['gangs','operations'],['bankjobs','banks'],['paydayloans','payday-loans'],['smashngrabs','jewelry'],['stickups','convenience'],['kenton','kenton'],['waink','landmarks'],['underwater','underwater'],['magazines','reading'],['styles','style-magazines'],['stunts','stunt-jumps'],['hoops','hoops'],['drones','drone-races'],['races','races'],['videogames','arcade'],['minigolf','minigolf'],['flamingos','flamingos']];
+          const norm=id=>/^[0-9a-f]{1,8}$/.test(id)?id.padStart(8,'0'):id;
+          const pins=cases.map(([key,sub])=>st.markers.find(m=>sub==='minigolf'?m.catId==='minigolf'&&m.subcatKey==='golf':m.subcatKey===sub));
+          for(let i=0;i<pins.length;i++){const m=pins[i];if(!m)throw Error('Missing checklist test pin '+cases[i].join('/'));st.progressMap.set((m.category||'landmarks')+':'+norm(m.id),{source:'manual',collected:true});}
+          const manual=pins.every(m=>qaGps.isMarkerFound(m));
+          st.liveChecklist={counts:{cat_flamingos:125,cat_landmarks:200,cat_underwater:33,cat_stunt_jumps:300,kenton:41,story:91,waink:100},countSources:{kenton:'unverified',story:'unverified',waink:'unverified'},checklist:{lines:[]}};
+          const uncertain=cases.map(([key])=>qaGps.computeThresholdCurrent({key}));
+          const countValues={optionaltasks:25,gangs:3,bankjobs:4,paydayloans:2,smashngrabs:3,stickups:8,kenton:2,stunts:10,drones:6,races:7,videogames:1,minigolf:2,challenges:5,vehicles:100,weapons:25,animals:40};
+          const countSources=Object.fromEntries(Object.keys(countValues).map(key=>[key,'native']));
+          st.liveChecklist={counts:countValues,countSources,checklist:{lines:[{key:'story',source:'percent',pct:57.25},{key:'waink',source:'percent',count:10,of:100},{key:'underwater',source:'percent',count:2,of:33},{key:'magazines',source:'percent',count:3,of:30},{key:'styles',source:'percent',count:4,of:70}]}};
+          st.extendedProgress={scoredHoops:Array.from({length:90},(_,i)=>i),flamingosCompleted:0};
+          const exact=cases.map(([key])=>qaGps.computeThresholdCurrent({key}));
+          const story=qaGps.computeThresholdCurrent({key:'story'});
+          const savedOnly=qaGps.computeThresholdCurrent({key:'flamingos'});
+          st.extendedProgress={};const flames=st.markers.filter(m=>m.subcatKey==='flamingos'&&rev.bindings[m.id]).slice(0,3);
+          st.reviewedCompletion.found=new Set(flames.map(m=>m.id));const liveLower=qaGps.computeThresholdCurrent({key:'flamingos'});
+          st.gameSync=false;const offline=qaGps.computeThresholdCurrent({key:'bankjobs'});
+          return {manual,uncertain,exact,story,savedOnly,liveLower,offline};
+        } finally {st.progressMap=old;st.liveChecklist=lc;st.extendedProgress=ext;st.reviewedCompletion=rev;st.gameSync=sync;}
+      `);
+      assert.equal(checklistAudit.manual,true,'Manual map progress remains visible');
+      assert.deepEqual(checklistAudit.uncertain,Array(18).fill(null),'Manual and unverified aggregate counts cannot award actual objectives');
+      assert.deepEqual(checklistAudit.exact,[25,3,4,2,3,8,2,10,2,3,4,10,90,6,7,1,2,0]);
+      assert.equal(checklistAudit.story,57.25);assert.equal(checklistAudit.savedOnly,0);assert.equal(checklistAudit.liveLower,3);assert.equal(checklistAudit.offline,null);
+      record('12c2. Checklist exact objective sources','Manual map marks remain; typed counters, saved percentages, full hoop vector, flamingo zero and exact lower bound only');
+      // No Paws Clause has four verified start locations, one logical event.
+      const oneOff='random-event-065', alternatives=['random-event-065','random-event-336','random-event-357','random-event-360'];
+      const groupFound=()=>cdp.eval(`return ${JSON.stringify(alternatives)}.map(id=>qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id===id)));`);
+      const counter=()=>cdp.eval("return document.querySelector('[data-subcat=encounters] .g6-subcat-count')?.textContent.trim();");
+      await openPin(oneOff);
+      assert.ok(await cdp.eval("return document.querySelector('.gta6-encounter-group')?.textContent.includes('No Paws Clause') && document.querySelector('.gta6-encounter-group').textContent.includes('4');"));
+      assert.equal(await counter(),'0/1216','Four alternate starts count once, not four times');
+      await cdp.eval("await fetch('/qa-encounter-auto-2',{method:'POST'});");
+      await cdp.waitFor(`return ${JSON.stringify(alternatives)}.every(id=>qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id===id)));`,'Proven saved completion visible at all four starts');
+      assert.equal(await counter(),'1/1216','One successful event, four physical checked pins');
+      await cdp.waitFor(`return document.querySelector('${eventSelect}')?.value==='2';`,'Open event popup follows automatic group status');
+      await hideFound();
+      for(const pin of alternatives)assert.equal(await onMap(pin),false);
+      await hideFound();
+      await openPin(oneOff);
+      await chooseEventStatus(1);
+      await cdp.waitFor(`return document.querySelector('${eventSelect}')?.value==='1' && !document.querySelector('${eventSelect}').disabled;`,'One manual group edit overrides automatic completion');
+      assert.deepEqual(await groupFound(),[false,false,false,false]);assert.equal(await counter(),'0/1216');
+      assert.equal(await cdp.eval("return document.querySelector('.g6-encounter-started')?.textContent.trim();"),'!1','Group started once');
+      // Native chooses a different physical spawn, and all starts become completed.
+      assert.equal(await cdp.eval(`
+        const {profile,slot,gameSync,scopeVersion}=await (await fetch('/api/overlay/pins?full=1')).json();
+        return (await fetch('/api/overlay/pin-toggle',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({profile,slot,gameSync,scopeVersion,id:'random-event-336',encounterStatus:2,found:true})})).status;
+      `),200);
+      await cdp.waitFor(`return document.querySelector('${eventSelect}')?.value==='2';`,'Native alternate updates original Companion popup');
+      assert.deepEqual(await groupFound(),[true,true,true,true]);assert.equal(await counter(),'1/1216');
+      await chooseEventStatus(0);
+      await cdp.waitFor(`return document.querySelector('${eventSelect}')?.value==='0' && !document.querySelector('${eventSelect}').disabled;`,'Reset all alternatives');
+      await cdp.eval("await fetch('/qa-encounter-auto-2',{method:'POST'});");
+      await cdp.waitFor(`return document.querySelector('${eventSelect}')?.value==='0';`,'Explicit manual zero remains authoritative');
+      assert.deepEqual(await groupFound(),[false,false,false,false]);assert.equal(await counter(),'0/1216');
+      await cdp.eval("document.querySelector('.leaflet-popup-close-button')?.click();");
+      record('12d. Reviewed one-time alternative starts','Four verified No Paws Clause locations share one status and count, saved completion/manual override/Native alternate/Hide Found synchronized');
+
+
+
+    if(process.env.QA_ISOLATED){
+      const reviewed=require('../server/reviewed_completion_links.json').rows;
+      const poster=reviewed.find(r=>r.kind==='collection'&&r.category==='playlists'&&r.status==='verified');
+      const scored=reviewed.find(r=>r.kind==='hoop'&&r.status==='verified'&&r.id!==hoopId&&r.id!==otherHoopId);
+      const base=reviewed.find(r=>r.kind==='stunt'&&r.status==='verified');
+      const send=data=>sendUdpJson(UDP_PORT,'127.0.0.1',data);
+      const proof={type:'progress_update',category:'collectibles',source:'runtime_hook',item_hash:poster.hashes[0],native_id:'0xB2C37E9607C2C225',collected:true};
+      await send({...proof,native_id:'0x1'});await send({...proof,category:'stunts'});await send({...proof,source:'save_parser'});await sleep(100);assert.equal(await found(poster.id),false);
+      await send(proof);await cdp.waitFor(`return qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id===${JSON.stringify(poster.id)}));`,'Exact playlist proof');
+      await send({...proof,collected:false});await cdp.waitFor(`return !qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id===${JSON.stringify(poster.id)}));`,'Exact playlist retraction');
+      const jump={type:'progress_update',category:'stunts',source:'runtime_hook',item_hash:base.hashes[0],native_id:'0x37FD10C1898043D5',collected:true,completion_state:1};
+      await send(jump);await cdp.waitFor(`return qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id===${JSON.stringify(base.id)}));`,'Exact BASE jump');
+      await send({...jump,collected:false});await cdp.waitFor(`return !qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id===${JSON.stringify(base.id)}));`,'BASE jump retraction');
+      const basket={type:'hoop_score_update',owner_hash:'0x5B5EEFFE',qualifier:scored.hashes[0],native_id:'0x518C0B70EE4A192D',scored:true,ts:Date.now()};
+      await send({...basket,owner_hash:'0x1'});await sleep(100);assert.equal(await found(scored.id),false);
+      await send(basket);await cdp.waitFor(`return qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id===${JSON.stringify(scored.id)}));`,'Owner-qualified live score');
+      await send({...basket,scored:false,ts:Date.now()});await cdp.waitFor(`return !qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id===${JSON.stringify(scored.id)}));`,'Score retraction');
+      const med=reviewed.find(r=>r.kind==='meditation'&&r.hashes.length===2);
+      await cdp.eval(`await fetch('/qa-med-one',{method:'POST'});`);await sleep(100);assert.equal(await found(med.id),false);
+      await cdp.eval(`await fetch('/qa-med-two',{method:'POST'});`);await cdp.waitFor(`return qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id===${JSON.stringify(med.id)}));`,'Both saved meditation variants');
+      await cdp.eval(`await fetch('/qa-med-clear',{method:'POST'});`);await cdp.waitFor(`return !qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id===${JSON.stringify(med.id)}));`,'No stale meditation after negative snapshot');
+      const street=reviewed.find(r=>r.category==='street-art'&&r.previousHash&&r.previousHash!==r.hashes[0]);
+      assert.equal(await cdp.eval(`return qaGps.state.markers.find(m=>m.id===${JSON.stringify(street.id)}).gameHash;`),street.hashes[0]);
+      record('12a2. Exact reviewed live flags','Playlist/jump/hoop typed evidence, rejected wrong owner/source/category/native, saved meditation AND and corrected street identity, live retractions');
+
+      const canonicalCard='1y5jiqk', staleCard='collectible-card-023', cardAlternatives=['6ey59a','1vqccfl'];
+      const cardProof={...proof,item_hash:'1ef84be7'};
+      await send({...cardProof,category:'stunts'});await send({...cardProof,native_id:'0x1'});
+      await send({...cardProof,source:'save_parser'});await sleep(100);
+      assert.equal(await found(canonicalCard),false);assert.equal(await found(staleCard),false);
+      await send(cardProof);
+      await cdp.waitFor(`return qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id===${JSON.stringify(canonicalCard)}));`,'Exact card variant proof');
+      assert.equal(await found(staleCard),false,'Legacy duplicate remains manual');
+
+      const legacyCard=await cdp.eval(`
+        const st=qaGps.state,old=st.progressMap;
+        try {
+          st.progressMap=new Map(old);
+          const sites=['6ey59a','1vqccfl','1y5jiqk','collectible-card-023'].map(id=>st.markers.find(m=>m.id===id));
+          st.progressMap.set('collectibles:e1e95d20',{source:'manual',collected:true});
+          st.progressMap.set('collectibles:1ef84be7',{source:'import',collected:true});
+          const legacy=sites.map(m=>qaGps.isMarkerFound(m));
+          st.progressMap.set('collectibles:6ey59a',{source:'manual',collected:false});
+          const veto=sites.map(m=>qaGps.isMarkerFound(m));
+          st.progressMap.set('collectibles:e1e95d20',{source:'runtime_hook',collected:true});
+          return [legacy,veto,sites.slice(0,2).map(m=>qaGps.isMarkerFound(m))];
+        } finally {st.progressMap=old;}
+      `);
+      assert.deepEqual(legacyCard,[[true,true,true,false],[false,true,true,false],[false,false]],'Only explicit legacy verified variant marks preserved; physical false wins; candidate and stale auto never inherit');
+
+      await send({...cardProof,item_hash:'e1e95d20'});
+      await cdp.waitFor(`return ${JSON.stringify(cardAlternatives)}.every(id=>qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id===id)));`,'Exact shared variant alternatives');
+      await send({...cardProof,collected:false});await send({...cardProof,item_hash:'e1e95d20',collected:false});
+      await cdp.waitFor(`return ${JSON.stringify([canonicalCard,...cardAlternatives])}.every(id=>!qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id===id)));`,'Exact card variant retractions');
+      const cardThreshold=await cdp.eval(`
+        const st=qaGps.state,old=st.progressMap,lc=st.liveChecklist,ext=st.extendedProgress,sync=st.gameSync;
+        try {
+          st.progressMap=new Map(old);st.extendedProgress={};st.gameSync=true;
+          st.liveChecklist={...lc,counts:{...lc?.counts,cardsets:18}};
+          const norm=id=>/^[0-9a-f]{1,8}$/.test(id)?id.padStart(8,'0'):id;
+          const all=st.markers.filter(m=>String(m.subcatKey||'').startsWith('cardset:'));
+          for(const m of all)st.progressMap.set((m.category||'landmarks')+':'+norm(m.id),{source:'manual',collected:true});
+          return [all.length,all.filter(m=>qaGps.isMarkerFound(m)).length,qaGps.computeThresholdCurrent({key:'cardsets'})];
+        } finally {st.progressMap=old;st.liveChecklist=lc;st.extendedProgress=ext;st.gameSync=sync;}
+      `);
+      assert.deepEqual(cardThreshold,[483,483,0],'All physical card pins manually marked cannot prove a game-completed set or trust untyped aggregate');
+      await cdp.eval("await fetch('/qa-card-count-3',{method:'POST'});");
+      await cdp.waitFor("return qaGps.computeThresholdCurrent({key:'cardsets'})===3;",'Typed save card-set count reaches objective');
+      await cdp.eval("await fetch('/qa-card-count-clear',{method:'POST'});");
+      await cdp.waitFor("return qaGps.computeThresholdCurrent({key:'cardsets'})===0;",'Removed save authority clears card-set objective');
+      const standoutExact=await cdp.eval(`
+        const st=qaGps.state,old=st.progressMap,ext=st.extendedProgress,sync=st.gameSync;
+        try {
+          st.progressMap=new Map(old);st.gameSync=true;
+          const p=st.markers.find(m=>m.catId==='standouts'&&m.gameHash);
+          const h=p.gameHash,k='vehicles:'+h;
+          st.progressMap.set(k,{source:'runtime_hook',collected:true});
+          st.extendedProgress={vehicles:[h]};const model=qaGps.isMarkerFound(p);
+          st.extendedProgress={standouts:[h]};const exact=qaGps.isMarkerFound(p);
+          st.progressMap.set(k,{source:'manual',collected:false});const veto=qaGps.isMarkerFound(p);
+          st.progressMap.set(k,{source:'import',collected:true});st.extendedProgress={};st.gameSync=false;
+          return [model,exact,veto,qaGps.isMarkerFound(p)];
+        } finally {st.progressMap=old;st.extendedProgress=ext;st.gameSync=sync;}
+      `);
+      assert.deepEqual(standoutExact,[false,true,false,true],'Ordinary model progress cannot mark a Standout; exact saved preset or explicit manual record only');
+      record('12a3. Exact card variants and objective','Card source/native/domain guard, explicit two-location variant, stale duplicate manual, all 483 manual markers cannot prove a set; typed save counter only');
+
+    }
+
+
+      // An actual pickup can confirm its own ID, not an unrelated nearby POI.
+      const untypedHash = '071074bd';
+      const bottleId = 'message-bottle-001';
+      const pos = await cdp.eval(`
+        const p = qaGps.state.markers.find(m => m.id === ${JSON.stringify(bottleId)});
+        const item = qaAlbum.catalog().collectibles.find(row => row.hash === ${JSON.stringify(untypedHash)});
+        if (!p || p.gameHash || qaGps.isMarkerFound(p) || !item || CollectionUI.collectibleGroup(item) !== 'unknown') return null;
+        return {x:p.wx,y:p.wy,z:p.wz || 0};
+      `);
+      assert.ok(pos, 'Fixture includes the unbound bottle and a tracked unknown-group ID');
+      await sendUdpJson(UDP_PORT, '127.0.0.1', {type:'progress_update',category:'collectibles',source:'collectible_pickup',item_hash:'0x'+untypedHash,pos});
+      await cdp.waitFor(`return qaGps.state.progressMap.get('collectibles:${untypedHash}')?.source === 'collectible_pickup' &&
+        qaGps.state.progressMap.get('collectibles:${untypedHash}')?.collected;`, 'Exact unnamed pickup still recorded');
+      assert.equal(await cdp.eval(`
+        const p = qaGps.state.markers.find(m => m.id === ${JSON.stringify(bottleId)});
+        return Boolean(qaGps.isMarkerFound(p) || p.gameHash || qaAlbum.catalog().pickupPlaces[${JSON.stringify(untypedHash)}]);
+      `), false, 'An unnamed pickup must not bind or complete the nearby bottle');
+      record('12b. Untyped pickup identity', 'Exact unnamed pickup credited; unrelated nearby bottle neither linked nor marked');
+      // A reported aggregate 6 cannot mark any of six physical bottle pins or
+      // inflate the sidebar. One proven individual flag counts exactly one.
+      const bottleCount = "document.querySelector('[data-subcat=bottles] .g6-subcat-count')?.textContent.trim()";
+      await cdp.eval("await fetch('/qa-bottles-aggregate',{method:'POST'});");
+      await cdp.waitFor("return qaGps.state.extendedProgress?.bottlesFoundCount===6;",'Aggregate bottle diagnostic received');
+      assert.equal(await cdp.eval("return "+bottleCount+";"),'0/6');
+      assert.equal(await cdp.eval("return qaGps.state.markers.filter(m=>m.subcatKey==='bottles'&&qaGps.isMarkerFound(m)).length;"),0);
+      await cdp.eval("await fetch('/qa-bottles-one',{method:'POST'});");
+      await cdp.waitFor("return "+bottleCount+"==='1/6';",'One reviewed bottle reflected in physical sidebar');
+      assert.equal(await cdp.eval("return qaGps.state.markers.filter(m=>m.subcatKey==='bottles'&&qaGps.isMarkerFound(m)).length;"),1);
+      await cdp.eval("await fetch('/qa-bottles-clear',{method:'POST'});");
+      await cdp.waitFor("return "+bottleCount+"==='0/6';",'Bottle proof retracted without aggregate inflation');
+      record('12b2. Individual bottle count','Aggregate 6 stays diagnostic with 0/6 physical finds; one exact save proof and retraction update the sidebar');
+      await cdp.eval("await fetch('/qa-effigy-complete',{method:'POST'});");
+      await cdp.waitFor("return qaGps.state.extendedProgress?.skunkApeCompleted===true;",'Kirk mission diagnostic received');
+      const effigies=await cdp.eval(`return qaGps.state.markers.filter(m=>m.subcatKey==='effigies').map(m=>[m.id,qaGps.isMarkerFound(m)]);`);
+      assert.equal(effigies.length,9);assert.ok(effigies.every(([,found])=>!found),'Quest completion cannot mark nine separate effigy locations');
+      const effigyId=effigies[0][0];
+      const effigyManual=found=>cdp.eval(`return (await fetch('/api/overlay/pin-toggle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:${JSON.stringify(effigyId)},found:${found}})})).status;`);
+      assert.equal(await effigyManual(true),200);
+      await cdp.waitFor(`return qaGps.state.markers.filter(m=>m.subcatKey==='effigies'&&qaGps.isMarkerFound(m)).map(m=>m.id).join()===${JSON.stringify(effigyId)};`,'Only explicitly marked effigy is found');
+      assert.equal(await effigyManual(false),200);
+      await cdp.waitFor(`return !qaGps.state.markers.some(m=>m.subcatKey==='effigies'&&qaGps.isMarkerFound(m));`,'Manual effigy mark restores zero');
+      record('12b3. Individual effigy evidence','Kirk quest complete stays diagnostic; nine physical pins manual only; explicit one-pin correction and clear');
+
+
+    }
 
     await cdp.eval(`
       const map=LeonidaHDMap.layer._map;
@@ -1158,20 +1645,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & What's New Modal
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.7.0', 'Update API must report 1.7.0');
+    assert.equal(updateApi.currentVersion, '1.7.1-beta.1', 'Update API must report 1.7.1-beta.1');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.7.0';
+       pill.textContent = '⬆ Update v1.7.1-beta.1';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.7.0',
-           latestVersion: '1.7.0',
+           currentVersion: '1.7.1-beta.1',
+           latestVersion: '1.7.1-beta.1',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.0/Full-LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.7.0',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.1-beta.1/Full-LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.7.1-beta.1',
            canSelfUpdate: true,
            requiresPluginReinstall: true,
            highlightsEn: ["Automatic What's New modal", 'Plugin reinstall warning'],
@@ -1197,7 +1684,7 @@ async function run() {
        const wnModal = document.getElementById('whats-new-modal');
        const wnLatest = document.getElementById('wn-latest-section');
        const wnCards = document.querySelectorAll('#wn-history-list .wn-release-card').length;
-       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.7.0') && wnCards >= 5);
+       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.7.1-beta.1') && wnCards >= 5);
        document.getElementById('btn-wn-ack')?.click();
        await new Promise((res) => setTimeout(res, 100));
        const okWhatsNewClosed = Boolean(wnModal && wnModal.classList.contains('hidden'));
@@ -1231,10 +1718,84 @@ async function run() {
         select.dispatchEvent(new Event('change', { bubbles: true }));
         return [select.value, document.documentElement.lang, localStorage.getItem('lootgoblin_lang')];
       `);
-      assert.deepEqual(state, [lang, lang, lang]);
+      assert.deepEqual(state, [lang, lang==='zh'?'zh-CN':lang, lang]);
     }
-    await chooseLanguage('it');
-    await chooseLanguage('ru');
+    await chooseLanguage('zh');
+    assert.ok(await cdp.eval(`
+      return document.querySelector('#btn-vodka-setup').textContent.includes('安装设置') &&
+        document.querySelector('[data-subcat="safehouses"] .g6-subcat-label').textContent==='安全屋' &&
+        LootI18n.t('encounter_started')==='已发现 / 已开始' &&
+        LootI18n.pinLabel('247 - Millport').includes('米尔港') &&
+        LootI18n.pinLabel('<img src=x onerror=alert(1)>')==='<img src=x onerror=alert(1)>';
+    `));
+    await cdp.waitFor(`return (await (await fetch('/api/overlay/state')).json()).config.lang==='zh';`,'Chinese overlay config persisted');
+    assert.ok(await cdp.eval(`
+      const zone=document.querySelector('#zone-filter'), previousZone=zone.value;
+      const input=document.querySelector('#map-global-search');
+      const search=value=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));};
+      try{
+        zone.value='';zone.dispatchEvent(new Event('change'));
+        search('247 - Millport');
+        const hit=[...document.querySelectorAll('#map-search-results .map-search-item')].some(b=>b.textContent.includes('米尔港'));
+        search('24/7 便利店 · 米尔港');
+        const matches=[...document.querySelectorAll('#map-search-results .map-search-item')];
+        return hit && matches.some(b=>b.textContent.includes('24/7 便利店 · 米尔港'));
+      }finally{search('');zone.value=previousZone;zone.dispatchEvent(new Event('change'));}
+    `),'English and Chinese names find the same translated marker');
+    assert.ok(await cdp.eval(`
+      const st=qaGps.state,input=document.querySelector('#map-global-search');
+      const zone=document.querySelector('#zone-filter'), oldZone=zone.value;
+      const pin=st.markers.find(m=>m.name==='247 - Millport');
+      if(!pin)return false;
+      const original=st.markers;
+      const custom={...pin,id:'qa-custom-name-collision',isCustomPin:true,category:'custom',catId:'custom-note',subcatKey:'custom-note'};
+      const search=value=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));};
+      try{
+        zone.value='';zone.dispatchEvent(new Event('change'));
+        st.markers=[custom,pin];
+        search('247 - Millport');
+        const both=[...document.querySelectorAll('#map-search-results .map-search-item-title')].map(e=>e.textContent);
+        search('24/7 便利店 · 米尔港');
+        const zh=[...document.querySelectorAll('#map-search-results .map-search-item-title')].map(e=>e.textContent);
+        return both.some(x=>x.startsWith('247 - Millport')) && both.some(x=>x.startsWith('24/7 便利店 · 米尔港')) &&
+          zh.length===1 && zh[0].startsWith('24/7 便利店 · 米尔港');
+      }finally{st.markers=original;zone.value=oldZone;zone.dispatchEvent(new Event('change'));search('');}
+    `),'A custom note with the same name as a game marker is never translated');
+
+
+    // The tracker deliberately denies framing. Exercise separate browser targets
+    // using the same isolated Chrome profile and preserve this security header.
+    const languagePages=[];
+    async function openLanguagePage(src){
+      const url=new URL(src,DASHBOARD_URL).href;
+      const {targetId}=await cdp.call('Target.createTarget',{url});
+      const client=new CdpClient(await waitForCdpTarget(userDataDir,url));
+      languagePages.push({targetId,client});
+      await client.connect();
+      return client;
+    }
+    try {
+      const overlay=await openLanguagePage('/overlay?lang=zh');
+      const map=await openLanguagePage('/map-overlay?lang=zh');
+      const notif=await openLanguagePage('/notifications?lang=zh');
+      const english=await openLanguagePage('/overlay?lang=en');
+      await overlay.waitFor(`return document.querySelector('.pct-label')?.textContent==='追踪项目';`,'Chinese OBS overlay text');
+      await map.waitFor(`return document.querySelector('[data-i18n="ov_map_title"]')?.textContent==='地图叠加层';`,'Chinese map overlay text');
+      await notif.waitFor(`return document.documentElement.lang==='zh-CN';`,'Chinese notification language');
+      await english.waitFor(`return document.querySelector('.pct-label')?.textContent==='Tracked Items';`,'English overlay remains explicit');
+      assert.equal(await cdp.eval("return localStorage.getItem('lootgoblin_lang');"),'zh','Explicit overlay URLs cannot change the dashboard locale');
+      await sleep(500);
+      assert.equal(await cdp.eval(`return fetch('/api/notifications/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({complete:true})}).then(r=>r.ok);`),true);
+      await notif.waitFor(`return document.querySelector('.notif-kicker')?.textContent.includes('收集完成');`,'Chinese notification banner',15000);
+      await chooseLanguage('ru');
+      assert.equal(await overlay.eval("return document.documentElement.lang;"),'zh-CN');
+      for(const {client} of languagePages)assert.deepEqual(client.exceptions,[]);
+    } finally {
+      for(const {client,targetId} of languagePages){client.close();await cdp.call('Target.closeTarget',{targetId});}
+      await cdp.call('Page.bringToFront');
+    }
+    await cdp.waitFor(`return (await (await fetch('/api/overlay/state')).json()).config.lang==='ru';`,'Russian overlay config restored');
+    record('Chinese dashboard and browser overlays','Exact UI text, overlay/config/notification locale and explicit URL isolation');
     const ruSetupTxt = await cdp.waitFor(
       `const t = document.getElementById('btn-vodka-setup')?.textContent?.trim();
        return t && t.includes('Настройка') &&
@@ -1281,7 +1842,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.7.0') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.7.1-beta.1') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -1323,6 +1884,9 @@ async function run() {
       console.log('Album markers',JSON.stringify(alignment.linked));
       assert.equal(alignment.linked.cards,480);
       assert.equal(alignment.linked.coins,103);
+      assert.equal(alignment.linked.flamingos,125);
+      assert.equal(alignment.linked.rocks,295);
+      assert.equal(alignment.linked.kenton,38);
       assert.equal(alignment.linked.street,112);
       assert.equal(alignment.linked.books,7);
       assert.ok(alignment.count>1000);
@@ -1572,23 +2136,46 @@ async function run() {
     await cdp.waitFor(`return !!document.querySelector('.gta6-wp-pin');`, 'GPS marker visible');
     await move(895);
     await cdp.waitFor(`return !document.querySelector('.gta6-wp-pin') && document.querySelector('#waypoint-pill').hidden;`, 'Arrival clears pin and pill');
-    await udp({ type: 'progress_update', category: 'vehicles', item_hash: '0x00000000c1e908d2', source: 'vehicle_driven' });
+    const drivenModel={type:'progress_update',category:'vehicles',source:'runtime_hook',native_id:'0x37FD10C1898043D5',collected:true};
+    await udp({...drivenModel,item_hash:'0x00000000c1e908d2'});
     await cdp.waitFor(`window.__qaDiag = { vehicles: document.querySelector('#tab-cnt-vehicles').textContent,
       rows: (await VodkaDB.getAllProgress()).filter(x => x.category === 'vehicles').map(x => x.itemKey) };
       return window.__qaDiag.vehicles === '0/280' && window.__qaDiag.rows.includes('vehicles:c1e908d2');`, 'Base model saved separately', 3500);
-    for (const hash of ['55d2367e','6a3806d9']) {
-      await udp({ type:'progress_update', category:'vehicles', item_hash:hash, source:'vehicle_driven' });
+    for (const hash of ['55d2367e','6a3806d9']) await udp({...drivenModel,item_hash:hash});
+    await sleep(150);
+    assert.equal(await cdp.eval(`return document.querySelector('#tab-cnt-vehicles').textContent;`),'0/280','Runtime preset/alias cannot prove saved Standout');
+    const exactStandoutCount=process.env.QA_ISOLATED==='1'?1:0;
+    if(exactStandoutCount){
+      await cdp.eval("await fetch('/qa-standout-exact',{method:'POST'});");
+      await cdp.waitFor(`return document.querySelector('#tab-cnt-vehicles').textContent === '1/280';`, 'Exact saved Standout counts once');
     }
-    await cdp.waitFor(`return document.querySelector('#tab-cnt-vehicles').textContent === '1/280';`, 'Standout and its alias count once');
     await udp({ type: 'checklist_update', counts: { cat_playlists: 7, hoops: 8, stunts: 13 } });
     await cdp.waitFor(`return [...document.querySelectorAll('.threshold-item')].some(item =>
       /stunt/i.test(item.textContent) && item.querySelector('.threshold-nums').textContent.startsWith('13/'));`, 'Music discovery update received');
     assert.equal(await cdp.eval(`return document.querySelector('#playlist-count').value;`), '');
-    await udp({ type: 'checklist_update', counts: { playlists: 4 } });
-    await cdp.waitFor(`return document.querySelector('#playlist-count')?.value === '4';`, 'Playlist completion independent of music finds');
+    await udp({ type: 'checklist_update', counts: { playlists: 4, stunts: 14 } });
+    await cdp.waitFor(`return [...document.querySelectorAll('.threshold-item')].some(item =>
+      /stunt/i.test(item.textContent) && item.querySelector('.threshold-nums').textContent.startsWith('14/'));`, 'Untrusted aggregate received');
+    assert.equal(await cdp.eval(`return document.querySelector('#playlist-count').value;`), '');
+    if(process.env.QA_ISOLATED){
+    const exactPlaylist = await cdp.eval(`
+      const st=qaGps.state, old=st.extendedProgress, sync=st.gameSync;
+      try {
+        const count=()=>qaGps.computeThresholdCurrent({key:'playlists'});
+        st.gameSync=true; st.extendedProgress={playlistCompletion:{sniper:0}}; const partial=count();
+        st.extendedProgress={playlistCompletion:{sniper:1,vault:0}}; const sniper=count();
+        st.extendedProgress={playlistCompletion:{vault:1}}; const replaced=count();
+        st.extendedProgress={playlistCompletion:{sniper:1,vault:1}}; const both=count();
+        st.gameSync=false; const disabled=count();
+        return [partial,sniper,replaced,both,disabled];
+      } finally {st.extendedProgress=old;st.gameSync=sync;}
+    `);
+    assert.deepEqual(exactPlaylist,[0,1,1,2,0],'Exact groups count once; replacement never unions prior slot evidence');
+    }
+    assert.deepEqual(await cdp.eval(`return [...document.querySelector('#playlist-count').options].map(o=>o.value);`),['','0','1','2']);
     await cdp.eval(`
       const count = document.querySelector('#playlist-count');
-      count.value = '3';
+      count.value = '2';
       count.dispatchEvent(new Event('change'));
       document.querySelector('[data-preset="weapons"]').click();
       document.querySelector('#btn-hide-found').click();
@@ -1613,17 +2200,23 @@ async function run() {
       document.querySelector('#catalog-status-filter').value === 'remaining' &&
       document.querySelector('#catalog-search').value === 'Banshee' &&
       document.querySelector('#catalog-subcat-filter').value === 'Standout • Sports' &&
-      document.querySelector('#tab-cnt-vehicles').textContent.startsWith('1/') &&
+      document.querySelector('#tab-cnt-vehicles').textContent.startsWith('${exactStandoutCount}/') &&
       document.querySelector('[data-subcat="unique-weapons"].is-active') &&
       !document.querySelector('[data-subcat="garages"].is-active') &&
-      document.querySelector('#playlist-count').value === '3' && !document.querySelector('.gta6-wp-pin') &&
+      document.querySelector('#playlist-count').value === '2' && !document.querySelector('.gta6-wp-pin') &&
       document.querySelector('#tab-cnt-weapons').textContent.startsWith('0/');`, 'Profile filters and corrections survive reload');
     const checkInventory = `const all = await VodkaDB.getAllProgress();
       return all.some(r => r.itemKey === 'weapons:0094be96' && r.collected && r.source === 'weapon_owned') &&
         all.some(r => r.itemKey === 'weapons:026f10c5' && !r.collected && r.source === 'manual') &&
         document.querySelector('#tab-cnt-weapons').textContent.startsWith('1/');`;
-    assert.deepEqual(await cdp.eval(`return (await VodkaDB.getAllProgress())
-      .filter(r => r.category === 'vehicles').map(r => r.itemKey).sort();`), ['vehicles:6a3806d9','vehicles:c1e908d2']);
+    const savedVehicleState=await cdp.eval(`const items=(await VodkaDB.getAllProgress()).filter(r=>r.category==='vehicles');
+      const ext=(await (await fetch('/api/progress',{cache:'no-store'})).json()).extendedProgress;
+      return {base:items.some(r=>r.itemKey==='vehicles:c1e908d2'&&r.collected),
+        forged:items.some(r=>['vehicles:55d2367e','vehicles:6a3806d9'].includes(r.itemKey)&&r.source==='runtime_hook'&&r.collected),
+        exact:ext?.standouts||[]};`);
+    assert.equal(savedVehicleState.base,true,'Real base-model stat remains independently stored');
+    assert.equal(savedVehicleState.forged,false,'No forged runtime Standout or alias record');
+    if(exactStandoutCount)assert.deepEqual(savedVehicleState.exact,['6a3806d9']);
     await udp({ type: 'progress_update', category: 'weapons', item_hash: '0x026f10c5', source: 'weapon_owned' });
     if (process.env.QA_ISOLATED === '1') {
       const dropped = await fetch(new URL('/qa-disconnect', DASHBOARD_URL), { method:'POST' });
@@ -1812,14 +2405,61 @@ async function run() {
       db.setActiveProfile(original);
       return [!!before,saved.profileId===original,JSON.stringify(snapshot.progress)===JSON.stringify(saved.progress),rejected,unchanged,isolated];`);
     assert.deepEqual(backupCheck,[true,true,true,true,true,true],'Recovery snapshots and profile isolation');
+    const backupABA=await cdp.eval(`
+      const db=VodkaDB, profile=db.getActiveProfileId();
+      const before=JSON.stringify(await db.getRecovery('import'));
+      const job=db.importAllData({progress:[{itemKey:'collectibles:qa-import-aba',collected:true,source:'manual'}]});
+      db.setActiveProfile('default');db.setActiveProfile(profile);
+      let rejected=false;
+      try{await job;}catch{rejected=true;}
+      const untouched=!(await db.getAllProgress()).some(r=>r.itemKey==='collectibles:qa-import-aba');
+      return [rejected,untouched,before===JSON.stringify(await db.getRecovery('import'))];`);
+    assert.deepEqual(backupABA,[true,true,true],'A->B->A must not resume a stale import or overwrite recovery');
+    assert.ok(await cdp.eval(`
+      const db=VodkaDB, profile=db.getActiveProfileId();
+      const before=JSON.stringify(await db.getRecovery('import'));
+      const input=document.querySelector('#file-import'), dt=new DataTransfer();
+      dt.items.add(new File([JSON.stringify({progress:[
+        {itemKey:'collectibles:qa-file-aba',collected:true,source:'manual'}
+      ]})],'progress.json',{type:'application/json'}));
+      const original=File.prototype.text;
+      let unblock;
+      try{
+        File.prototype.text=function(){const read=original.call(this);return new Promise(resolve=>{unblock=()=>resolve(read);});};
+        input.files=dt.files;
+        input.dispatchEvent(new Event('change'));
+        if(!unblock)throw Error('File import did not wait for text');
+        db.setActiveProfile('default');db.setActiveProfile(profile);
+        unblock();
+        for(let i=0;i<100&&input.files.length;i++)await new Promise(r=>setTimeout(r,10));
+        return input.files.length===0 &&
+          !(await db.getAllProgress()).some(r=>r.itemKey==='collectibles:qa-file-aba') &&
+          before===JSON.stringify(await db.getRecovery('import'));
+      }finally{if(unblock)unblock();File.prototype.text=original;}
+    `),'Real file import rejects a profile ABA while reading the file');
+    assert.ok(await cdp.eval(`
+      const db=VodkaDB, original=db.progressScope;
+      let generation=0;db.progressScope=()=>String(generation);
+      try {
+        const before=JSON.stringify(await db.getRecovery('import'));
+        const pending=db.importAllData({progress:[{itemKey:'collectibles:qa-slot-aba',collected:true,source:'manual'}]});
+        generation+=2;
+        let rejected=false;try{await pending;}catch{rejected=true;}
+        return rejected && !((await db.getAllProgress()).some(r=>r.itemKey==='collectibles:qa-slot-aba')) &&
+          before===JSON.stringify(await db.getRecovery('import'));
+      }finally{db.progressScope=original;}
+    `),'Scope generation changes cannot commit stale imports even with the same slot name');
+    record('Backup scope ABA','Delayed IndexedDB and file input reject profile/slot round trips without changing progress or recovery');
+
+
     await cdp.eval(`document.getElementById('profile-sync').click();`);
-    await cdp.waitFor(`return document.querySelector('#playlist-count')?.value === '4' &&
+    await cdp.waitFor(`return document.querySelector('#playlist-count')?.value === '' &&
       document.querySelector('#btn-trail[aria-pressed="true"]') &&
       Number(document.querySelector('#marker-count').textContent) > 1000;`, 'Filters and playlist count isolated between profiles');
 
     await cdp.eval(`document.querySelector('#screen-gallery').click();
       document.querySelector('[data-group="flamingos"]').click();`);
-    await udp({type:'progress_update',category:'collectibles',source:'collectible_pickup',item_hash:'0xd45befc0',pos:{x:-5919,y:-6176,z:4}});
+    await udp({type:'progress_update',category:'collectibles',source:'collectible_pickup',native_id:'0xB2C37E9607C2C225',item_hash:'0xd45befc0',pos:{x:-5919,y:-6176,z:4}});
     await cdp.waitFor(`return document.querySelector('[data-id="d45befc0"].found') &&
       document.querySelector('.album-total').textContent.endsWith('1 / 125');`, 'Fresh pickup links the location and counts once');
     await udp({type:'progress_update',category:'collectibles',source:'runtime_hook',item_hash:'0xd45befc0',pos:{x:0,y:0,z:0}});
@@ -1828,7 +2468,7 @@ async function run() {
     await cdp.waitFor(`const wp=(await (await fetch('/api/progress',{cache:'no-store'})).json()).activeWaypoint;
       window.__qaDiag={wp,hidden:document.querySelector('#gallery').hidden};
       return wp?.x===-5356.71 && wp.y===8099.69;`,'Snapshot cannot move pickup GPS',4000);
-    await udp({type:'progress_update',category:'collectibles',source:'collectible_pickup',
+    await udp({type:'progress_update',category:'collectibles',source:'collectible_pickup',native_id:'0xB2C37E9607C2C225',
       item_hash:'0x7e29435c',pos:{x:-4817,y:3165,z:1}});
     await cdp.eval("document.querySelector('#screen-gallery').click(); document.querySelector('.album-title .album-back')?.click(); if(document.querySelector('[data-group=unknown],[data-group=hoops]')) throw Error('Non-collection group'); document.querySelector('[data-group=flamingos]').click(); document.querySelector('[data-mode=progress]').click();");
     await cdp.waitFor(`const c=document.querySelector('[data-id="7e29435c"].found img');
@@ -2014,6 +2654,11 @@ async function run() {
       await click('btn-route-clear');
       assert.deepEqual(cdp.exceptions,[]);
       record('21. Route GPS','Two arrivals, restart and external cancellation');
+      await chooseLanguage('zh');
+      await reload();
+      await cdp.waitFor(`return document.documentElement.lang === 'zh-CN' &&
+        document.querySelector('#language-select')?.value === 'zh' &&
+        document.querySelector('#btn-vodka-setup')?.textContent.includes('安装设置');`,'Chinese restored after reload');
       await chooseLanguage('it');
       await reload();
       await cdp.waitFor(`return document.documentElement.lang === 'it' &&
@@ -2055,7 +2700,63 @@ async function run() {
       await sleep(200);
       const finalSlot=await cdp.eval('return VodkaDB.currentSlot();');
       assert.equal(finalSlot,'qa-slot-a','Late response must not restore the previous slot');
+      // The server switches immediately; the local slot remains old while
+      // its manual marks response is pending. A real UDP observation arriving
+      // during that interval must not be persisted in the previous slot.
+      await cdp.eval(`
+        const original=window.fetch;
+        window.fetch=async (url,options)=>{
+          const response=await original(url,options);
+          if(url==='/api/overlay/manual' && JSON.parse(options.body).slot==='qa-slot-b'){
+            window.fetch=original;
+            await new Promise(resolve=>window.releasePickupSlot=resolve);
+          }
+          return response;
+        };`);
+      await slot('b');
+      await cdp.waitFor("return !!window.releasePickupSlot;",'New slot manual scope delayed');
+      await udp({type:'progress_update',category:'collectibles',item_hash:'0x00c0ffee',item_name:'QA transition observation',source:'runtime_hook',native_id:'0xB2C37E9607C2C225',ts:Date.now(),collected:true});
+      await sleep(250);
+      assert.ok(await cdp.eval(`return !(await VodkaDB.getAllProgress()).some(row=>row.item_hash==='00c0ffee' && row.slotId==='qa-slot-a');`),'A pickup arriving during the handover cannot be written to the previous slot');
+      await cdp.eval('window.releasePickupSlot();delete window.releasePickupSlot;');
+      await cdp.waitFor(`return VodkaDB.currentSlot()==='qa-slot-b' && VodkaDB.snapshotProgress().some(row=>row.item_hash==='00c0ffee' && row.slotId==='qa-slot-b' && row.collected);`,'Deferred pickup recovered from current server snapshot in slot B');
+      await slot('a');
+      await cdp.waitFor(`return VodkaDB.currentSlot()==='qa-slot-a' && !VodkaDB.snapshotProgress().some(row=>row.item_hash==='00c0ffee' && row.collected);`,'Deferred pickup absent from previous slot A');
+      record('Slot-transition live pickup','Delayed manual response does not misattribute live progress; fresh snapshot recovers it in the new slot');
       assert.equal(await cdp.eval(marked),false);
+      // Hold a real popup action before transmission, then put the server
+      // back on the same visible slot via another slot (generation ABA).
+      // A refused action must never be published locally or persisted as
+      // an IndexedDB seed during later scope reconciliation.
+      await cdp.eval(`
+        const id='yellow-loot-box-221';
+        qaGps.jumpToMapMarker(qaGps.state.markers.find(m=>m.id===id));
+        const original=window.fetch;
+        window.fetch=async (url,options)=>{
+          if(url!=='/api/overlay/pin-toggle'||JSON.parse(options.body).id!==id) return original(url,options);
+          window.fetch=original;
+          window.staleMarkRequest=JSON.parse(options.body);
+          await new Promise(resolve=>window.releaseStaleMark=resolve);
+          const response=await original(url,options);
+          window.staleMarkStatus=response.status;
+          return response;
+        };
+        document.querySelector('.gta6-dark-popup .gta6-found-btn').click();
+      `);
+      await cdp.waitFor("return !!window.releaseStaleMark;",'Hold an ordinary mark before HTTP transmission');
+      assert.equal(await cdp.eval(marked),false,'Pending mark must not publish locally');
+      await slot('b');
+      await slot('a');
+      await cdp.eval('window.releaseStaleMark();delete window.releaseStaleMark;');
+      await cdp.waitFor(`return window.staleMarkStatus===409 && !qaGps.state.syncingSlot &&
+        VodkaDB.currentSlot()==='qa-slot-a' && qaGps.state.encounterScopeVersion!==window.staleMarkRequest.scopeVersion;`,
+        'Stale ordinary mark rejected and current scope refreshed');
+      assert.equal(await cdp.eval(marked),false,'Refused mark must not publish locally');
+      assert.equal(await cdp.eval(`return (await VodkaDB.getAllProgress()).some(r=>r.item_hash==='yellow-loot-box-221' && r.source==='manual');`),
+        false,'Refused mark must not become an IndexedDB seed');
+      assert.equal(await cdp.eval(`return (await (await fetch('/api/overlay/pins?full=1')).json()).pins.find(p=>p.id==='yellow-loot-box-221').f;`),
+        0,'Refused mark must not change the authoritative native snapshot');
+      record('Stale ordinary map mark','Real delayed popup POST rejected after slot ABA; no IndexedDB or native mark');
       const savedPins = `const ids=['yellow-loot-box-790','1u9fca9'];
         const markers=qaGps.state.markers.filter(p=>ids.includes(p.id));
         return markers.length===2 ? markers.filter(p=>qaGps.isMarkerFound(p)).length : -1;`;
@@ -2092,6 +2793,59 @@ async function run() {
       await cdp.waitFor(marked,'Original slot restores the Native correction');
       assert.deepEqual(cdp.exceptions,[]);
       record('23. Slot changes and reconnect','Delayed responses, missed corrections and player position');
+      // Reviewed logical ordinary race evidence must not enter the generic
+      // collectible path or mark a neighbouring course after a single victory.
+      const ordinary=['race-033','race-040','race-041','race-047','race-055'];
+      const checkOrdinary=`const st=qaGps.state; return ${JSON.stringify(ordinary)}.map(id=>{
+        const p=st.markers.find(m=>m.id===id); if(!p)throw Error('Missing race marker '+id);
+        return Boolean(qaGps.isMarkerFound(p));});`;
+      assert.deepEqual(await cdp.eval(checkOrdinary),[false,false,false,false,false]);
+      await udp({type:'progress_update',category:'ordinaryRaces',item_hash:'race:race-047',source:'save_parser',collected:true,ts:Date.now()});
+      await sleep(100);
+      assert.deepEqual(await cdp.eval(checkOrdinary),[false,false,false,false,false]);
+      await cdp.eval("await fetch('/qa-ordinary-race-one',{method:'POST'});");
+      await cdp.waitFor(`return qaGps.isMarkerFound(qaGps.state.markers.find(p=>p.id==='race-047'));`,'Exact saved ordinary race winner visible');
+      assert.deepEqual(await cdp.eval(checkOrdinary),[false,false,false,true,false]);
+      const savedOrdinary=await cdp.eval(`const p=await (await fetch('/api/overlay/pins?full=1')).json();return p.pins.filter(x=>${JSON.stringify(ordinary)}.includes(x.id)&&x.f).map(x=>x.id);`);
+      assert.deepEqual(savedOrdinary,['race-047']);
+      // Rialto Run and Beach Blast are separate routes sharing a meet. A
+      // reviewed last-result first place is positive evidence only, not a
+      // group completion or a replacement for another route's stored win.
+      assert.equal(await cdp.eval(`return qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id==='race-042'));`),false);
+      await cdp.eval("await fetch('/qa-ordinary-race-last',{method:'POST'});");
+      await cdp.waitFor(`return qaGps.isMarkerFound(qaGps.state.markers.find(p=>p.id==='race-042'));`,'Exact saved last-result first place visible');
+      assert.deepEqual(await cdp.eval(checkOrdinary),[false,false,false,true,false]);
+      const bothWinners=await cdp.eval(`const p=await (await fetch('/api/overlay/pins?full=1')).json();return p.pins.filter(x=>['race-042','race-047','race-041'].includes(x.id)&&x.f).map(x=>x.id).sort();`);
+      assert.deepEqual(bothWinners,['race-042','race-047']);
+      record('25. Exact ordinary last result','A first-place result only marks its individual route, not another course at the same meetup');
+      // Simulated parser publication of Basic Loop's exact typed win + time
+      // proof. Time-only and malformed stat controls are exercised in parser QA.
+      assert.equal(await cdp.eval(`return qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id==='race-038'));`),false);
+      await cdp.eval("await fetch('/qa-ordinary-race-basic',{method:'POST'});");
+      await cdp.waitFor(`return qaGps.isMarkerFound(qaGps.state.markers.find(p=>p.id==='race-038'));`,'Exact saved Basic Loop completed proof visible');
+      const exactThree=await cdp.eval(`const p=await (await fetch('/api/overlay/pins?full=1')).json();return p.pins.filter(x=>['race-038','race-042','race-047','race-041','race-035','race-037'].includes(x.id)&&x.f).map(x=>x.id).sort();`);
+      assert.deepEqual(exactThree,['race-038','race-042','race-047']);
+      record('26. Exact ordinary Basic Loop','Typed win and time publication marks only its stable logical route');
+      await slot('b');
+      await cdp.waitFor(`return VodkaDB.currentSlot()==='qa-slot-b'&&!qaGps.isMarkerFound(qaGps.state.markers.find(p=>p.id==='race-047'));`,'Ordinary race proof is scoped to the written slot');
+      assert.deepEqual(await cdp.eval(checkOrdinary),[false,false,false,false,false]);
+      assert.equal(await cdp.eval(`return qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id==='race-042'));`),false);
+      assert.equal(await cdp.eval(`return qaGps.isMarkerFound(qaGps.state.markers.find(m=>m.id==='race-038'));`),false);
+      assert.deepEqual(cdp.exceptions,[]);
+      record('24. Exact ordinary race','One saved victory, no spoofed UDP, no neighbouring route or other slot credit');
+      // The experimental LMB host advertises only position capability.
+      // Even if Native mode was selected before connecting, the dashboard
+      // must fall back to Companion and never optimistically claim GPS.
+      assert.equal(await cdp.eval("return (await fetch('/api/overlay/mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'native'})})).status;"),200);
+      await udp({type:'telemetry',x:700,y:800,z:5,ts:Date.now(),sender_id:'a'.repeat(32),sender_seq:1,runtime_profile:'lmb_native',runtime_capabilities:1});
+      await cdp.waitFor("return qaGps.state.runtimeCapabilities?.mask===1&&qaGps.state.overlayMode==='companion'&&document.querySelector('[data-overlay-mode=native]').disabled;",'LMB position-only capability switches to Companion');
+      assert.equal(await cdp.eval("return await qaGps.setGameWaypoint(10,20,3,'unsupported');"),false);
+      const refused=await cdp.eval("return (await fetch('/api/game/waypoint',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({x:1,y:2,z:3})})).status;");
+      assert.equal(refused,409);
+      assert.equal(await cdp.eval("const res=await fetch('/api/progress?qa-lmb-caps=1',{cache:'no-store'});const data=await res.json();return res.ok&&Object.hasOwn(data,'activeWaypoint')&&data.activeWaypoint===null;"),true);
+      assert.deepEqual(cdp.exceptions,[]);
+      record('LMB Native capability handshake','Position remains visible; Native and GPS are explicitly disabled, no optimistic waypoint');
+
     }
     console.log(`\nALL ${results.length} LIVE BROWSER QA CHECKS PASSED!`);
   } finally {

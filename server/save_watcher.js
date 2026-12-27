@@ -5,12 +5,19 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
+const { StringDecoder } = require('string_decoder');
+const encounterGroupIds = new Set(require('./reviewed_encounter_groups.json').groups.filter(g=>g.repeatable===false).map(g=>g.id));
 
 const TITLE_ID = '7952987A';
 const BRIDGE_SCRIPT = path.join(__dirname, 'save_parser_bridge.py');
 const embeddedPython = path.resolve(__dirname, '../runtime/python/python.exe');
 const defaultPython = process.env.PYTHON_EXE || (fs.existsSync(embeddedPython) ? embeddedPython : 'python');
 const VERSION_DIR_RE = /^v([1-9][0-9]*)$/;
+// Metadata identity, not only data size + write time. Covers atomic
+// replacement and manifest-only publication without hashing every blob.
+const fileRevision = st => [st.size,st.mtimeMs,st.ctimeMs,st.ino].join(':');
+const validHoopVector = v => Array.isArray(v) && v.length <= 100 &&
+  v.every(n => Number.isInteger(n) && n >= 0 && n < 100) && new Set(v).size === v.length;
 
 /**
  * Parse VODKA XGameSave binary manifest:
@@ -168,8 +175,10 @@ class PersistentParserBridge {
       process.off('exit', this._onProcExit);
       process.once('exit', this._onProcExit);
       if (child.stdout) {
+        const decoder = new StringDecoder('utf8');
         child.stdout.on('data', (chunk) => {
-          this.buf += chunk.toString('utf8');
+          if (this.proc !== child) return; // obsolete output cannot corrupt another generation
+          this.buf += decoder.write(chunk);
           let nl;
           while ((nl = this.buf.indexOf('\n')) !== -1) {
             const line = this.buf.slice(0, nl).trim();
@@ -195,14 +204,21 @@ class PersistentParserBridge {
       }
       const failPending = () => {
         if (this.proc === child) this.proc = null;
-        for (const [, entry] of this.pending) {
+        for (const [id, entry] of this.pending) {
+          if (entry.child !== child) continue;
           clearTimeout(entry.timer);
+          this.pending.delete(id);
           entry.resolve(null);
         }
-        this.pending.clear();
       };
       child.on('error', failPending);
       child.on('exit', failPending);
+      // The process may exit just as stdin.write is queued. Stream errors
+      // (notably EPIPE) are independent EventEmitter errors; handle them on
+      // their own generation rather than allowing a process-wide exception.
+      for (const pipe of [child.stdin,child.stdout,child.stderr]) {
+        pipe?.on('error', () => this.stopProcOnly(child));
+      }
       return child;
     } catch {
       this.proc = null;
@@ -220,36 +236,37 @@ class PersistentParserBridge {
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        this.stopProcOnly();
+        this.stopProcOnly(child);
         resolve(null);
       }, timeoutMs);
-      this.pending.set(id, { resolve, timer });
+      this.pending.set(id, { resolve, timer, child });
       try {
         child.stdin.write(payload, 'utf8');
       } catch {
         clearTimeout(timer);
         this.pending.delete(id);
-        this.stopProcOnly();
+        this.stopProcOnly(child);
         resolve(null);
       }
     });
   }
 
-  stopProcOnly() {
-    process.off('exit', this._onProcExit);
-    if (this.proc) {
-      try {
-        this.proc.stdin?.end();
-      } catch {
-        // ignore
-      }
-      try {
-        this.proc.kill();
-      } catch {
-        // ignore
-      }
+  stopProcOnly(child = this.proc) {
+    if (!child) return;
+    if (this.proc === child) {
+      process.off('exit', this._onProcExit);
       this.proc = null;
     }
+    // Settle only this generation. A delayed exit/error from it cannot cancel
+    // a request that has already started in a replacement process.
+    for (const [id, entry] of this.pending) {
+      if (entry.child !== child) continue;
+      clearTimeout(entry.timer);
+      this.pending.delete(id);
+      entry.resolve(null);
+    }
+    try { child.stdin?.end(); } catch {}
+    try { child.kill(); } catch {}
   }
 
   stop() {
@@ -273,6 +290,9 @@ class VodkaSaveWatcher {
     this.saveDirs = Array.isArray(options.saveDirs) ? [...options.saveDirs] : discoverVodkaSaveDirs();
     this.onSlotChanged = options.onSlotChanged || (() => {});
     this.slotId = null;
+    this.lastSelectedMtime = -Infinity;
+    this.lastSelectedVersion = null;
+    this.hasCompleteSnapshot = false;
     this.pollIntervalMs = options.pollIntervalMs || 5000;
     this.keysPath = options.keysPath || process.env.GTA6_SAVE_KEYS || null;
     this.pythonExe = options.pythonExe || defaultPython;
@@ -284,6 +304,7 @@ class VodkaSaveWatcher {
     this.fileFingerprints = new Map();
     this.manifestCache = new Map();
     this.knownHashes = new Set();
+    this.tableSnapshot = null;
     this._parserDaemon = new PersistentParserBridge({ pythonExe: this.pythonExe });
     this.lastScanAt = null;
     this.importStatus = 'waiting';
@@ -294,13 +315,23 @@ class VodkaSaveWatcher {
     this.lastExtendedProgress = null;
     this._timer = null;
     this.activeScan = null;
+    this.stopped = false;
+    this.lifecycle = 0;
   }
 
   start() {
     if (this._timer) return;
-    this.scanNow().catch((err) => {
-      console.warn(`[save_watcher] Initial scan error: ${err.message}`);
-    });
+    if (this.stopped) {
+      this.stopped = false;
+      this._parserDaemon = new PersistentParserBridge({pythonExe:this.pythonExe});
+    }
+    const generation = this.lifecycle;
+    const initial = () => {
+      if (this.stopped || this.lifecycle !== generation) return;
+      this.scanNow().catch((err) => console.warn(`[save_watcher] Initial scan error: ${err.message}`));
+    };
+    if (this.activeScan) this.activeScan.then(initial,initial);
+    else initial();
     this._timer = setInterval(() => {
       this.scanNow().catch((err) => {
         console.warn(`[save_watcher] Periodic scan error: ${err.message}`);
@@ -312,6 +343,8 @@ class VodkaSaveWatcher {
   }
 
   stop() {
+    this.stopped = true;
+    ++this.lifecycle;
     if (this._timer) {
       clearInterval(this._timer);
       this._timer = null;
@@ -349,37 +382,26 @@ class VodkaSaveWatcher {
       return results;
     }
 
-    // Check if this directory is a VODKA container containing v<N> committed versions
-    let highestVersion = 0;
-    let highestDir = null;
-    for (const entry of entries) {
-      if (entry.name.endsWith('.new') || entry.name.endsWith('.gone')) {
-        continue;
-      }
-      if (entry.isDirectory()) {
-        const match = VERSION_DIR_RE.exec(entry.name);
-        if (match) {
-          const num = parseInt(match[1], 10);
-          if (num > highestVersion) {
-            highestVersion = num;
-            highestDir = path.join(rootDir, entry.name);
-          }
+    // Do not let a higher, half-written vN hide the last committed version.
+    const versions = entries.filter(e => e.isDirectory() && VERSION_DIR_RE.test(e.name))
+      .map(e => ({ name: e.name, n: Number(e.name.slice(1)) }))
+      .filter(e => Number.isSafeInteger(e.n)).sort((a, b) => b.n - a.n);
+    const isStory = /^SARC[0-9]+(?:~|$)/i.test(path.basename(rootDir));
+    if (isStory) {
+      let incomplete = !versions.length;
+      for (const { name, n } of versions) {
+        const versionDir = path.join(rootDir, name);
+        const target = { kind: 'vodka_container', containerDir: rootDir,
+          versionDir, version: n, manifestPath: path.join(versionDir, 'manifest') };
+        if (this._containerBlob(target)) {
+          if (incomplete) results.push({ kind: 'incomplete_story', containerDir: rootDir });
+          results.push(target);
+          return results;
         }
+        incomplete = true;
       }
-    }
-
-    if (highestDir) {
-      const manifestPath = path.join(highestDir, 'manifest');
-      if (fs.existsSync(manifestPath)) {
-        results.push({
-          kind: 'vodka_container',
-          containerDir: rootDir,
-          versionDir: highestDir,
-          version: highestVersion,
-          manifestPath,
-        });
-      }
-      return results;
+      results.push({ kind: 'incomplete_story', containerDir: rootDir });
+      if (versions.length) return results;
     }
 
     for (const entry of entries) {
@@ -388,6 +410,8 @@ class VodkaSaveWatcher {
       }
       const fullPath = path.join(rootDir, entry.name);
       if (entry.isDirectory()) {
+        // Version internals of non-story containers are not standalone saves.
+        if (VERSION_DIR_RE.test(entry.name) && fs.existsSync(path.join(fullPath, 'manifest'))) continue;
         this._discoverSaveTargets(fullPath, depth + 1, results);
       } else if (entry.isFile()) {
         const lower = entry.name.toLowerCase();
@@ -409,37 +433,62 @@ class VodkaSaveWatcher {
     return results;
   }
 
-  async _processTarget(target) {
-    let blobSrcPath = null;
-    let fingerprintKey = null;
-    let label = null;
-    let cachedManifest = null;
-    let manifestCacheKey = null;
-    let manifestFp = null;
-
-    if (target.kind === 'vodka_container') {
-      const mst = fs.statSync(target.manifestPath, { throwIfNoEntry: false });
-      if (!mst || !mst.isFile()) return null;
-      manifestFp = `${mst.size}:${mst.mtimeMs}`;
-      manifestCacheKey = `${target.containerDir}|v${target.version}`;
-      const hit = this.manifestCache.get(manifestCacheKey);
-      if (hit && hit.manifestFp === manifestFp) {
-        cachedManifest = hit;
-        blobSrcPath = path.join(target.versionDir, String(hit.blobIdx));
-        fingerprintKey = `${manifestCacheKey}|${hit.blobIdx}`;
-        label = hit.label;
+  _containerBlob(target) {
+    // Metadata only is cached. Recheck the named data file: a manifest can
+    // become visible one poll before the writer publishes the numbered blob.
+    const cacheKey = target.containerDir + '|v' + target.version;
+    let temp;
+    try {
+      const mst = fs.lstatSync(target.manifestPath, { throwIfNoEntry: false });
+      if (!mst?.isFile() || !mst.size || mst.size > 1024 * 1024) return null;
+      const manifestFp = fileRevision(mst);
+      let hit = this.manifestCache.get(cacheKey);
+      if (!hit || hit.manifestFp !== manifestFp) {
+        temp = fs.mkdtempSync(path.join(os.tmpdir(), 'loot-goblin-manifest-'));
+        const copied = copyToTemp(target.manifestPath, temp, 'manifest');
+        const manifest = parseVodkaManifest(fs.readFileSync(copied));
+        const again = fs.lstatSync(target.manifestPath, { throwIfNoEntry: false });
+        if (!again?.isFile() || fileRevision(again)!==manifestFp) return null;
+        if (!manifest || !manifest.blobs.length) return null;
+        const named = manifest.blobs.findIndex(b => b.toLowerCase() === 'save game data');
+        hit = { manifestFp, named, count: manifest.blobs.length,
+          label: manifest.containerName + ' (v' + target.version + ')' };
+        this.manifestCache.set(cacheKey, hit);
       }
-    } else {
-      blobSrcPath = target.filePath;
-      fingerprintKey = target.filePath;
-      label = path.basename(target.filePath);
-    }
+      const blob = i => fs.lstatSync(path.join(target.versionDir, String(i)), { throwIfNoEntry: false });
+      let idx = hit.named;
+      if (idx >= 0) {
+        const st = blob(idx);
+        if (!st?.isFile() || !st.size) return null;
+      } else {
+        let max = 0;
+        for (let i = 0; i < hit.count; i++) {
+          const st = blob(i);
+          if (st?.isFile() && st.size > max) { idx = i; max = st.size; }
+        }
+        if (idx < 0) return null;
+      }
+      return { blobSrcPath: path.join(target.versionDir, String(idx)),
+        fingerprintKey: cacheKey + '|' + idx, label: hit.label, manifestFp };
+    } catch { return null; }
+    finally { if (temp) { try { fs.rmSync(temp, { recursive: true, force: true }); } catch {} } }
+  }
+
+  async _processTarget(target, beforeApply = () => {}, generation = this.lifecycle) {
+    const active = () => !this.stopped && this.lifecycle === generation;
+    if (!active()) return null;
+    const source = target.kind === 'vodka_container' ? this._containerBlob(target) : {
+      blobSrcPath: target.filePath, fingerprintKey: target.filePath, label: path.basename(target.filePath)
+    };
+    if (!source) return null;
+    const { blobSrcPath, fingerprintKey, label, manifestFp } = source;
+    const revision = st => fileRevision(st) + '|' + (manifestFp || '');
 
     // Fast pre-check BEFORE touching %TEMP% so idle polling creates zero disk churn
     if (blobSrcPath && fingerprintKey) {
       const preStat = fs.statSync(blobSrcPath, { throwIfNoEntry: false });
       if (preStat && preStat.isFile()) {
-        const preFp = `${preStat.size}:${preStat.mtimeMs}`;
+        const preFp = revision(preStat);
         if (this.fileFingerprints.get(fingerprintKey) === preFp) {
           return null;
         }
@@ -451,41 +500,6 @@ class VodkaSaveWatcher {
     );
 
     try {
-      if (target.kind === 'vodka_container' && !cachedManifest) {
-        // Always copy manifest to temp before reading
-        const copiedManifest = copyToTemp(target.manifestPath, tempDir, 'manifest');
-        const manifestBuf = fs.readFileSync(copiedManifest);
-        const manifest = parseVodkaManifest(manifestBuf);
-        if (!manifest || manifest.blobs.length === 0) return null;
-
-        // Prefer "Save Game Data", otherwise pick the largest blob
-        let blobIdx = manifest.blobs.findIndex(
-          (b) => b.toLowerCase() === 'save game data'
-        );
-        if (blobIdx === -1) {
-          let maxSize = -1;
-          for (let i = 0; i < manifest.blobs.length; i++) {
-            const candidatePath = path.join(target.versionDir, String(i));
-            try {
-              const st = fs.statSync(candidatePath);
-              if (st.isFile() && st.size > maxSize) {
-                maxSize = st.size;
-                blobIdx = i;
-              }
-            } catch {
-              // Incomplete version; skip
-            }
-          }
-        }
-        if (blobIdx === -1) return null;
-
-        blobSrcPath = path.join(target.versionDir, String(blobIdx));
-        if (!fs.existsSync(blobSrcPath)) return null;
-        fingerprintKey = `${manifestCacheKey}|${blobIdx}`;
-        label = `${manifest.containerName} (v${target.version})`;
-        this.manifestCache.set(manifestCacheKey, { manifestFp, blobIdx, label });
-      }
-
       let stat;
       try {
         stat = fs.statSync(blobSrcPath);
@@ -493,7 +507,7 @@ class VodkaSaveWatcher {
         return null;
       }
 
-      const fp = `${stat.size}:${stat.mtimeMs}`;
+      const fp = revision(stat);
       if (this.fileFingerprints.get(fingerprintKey) === fp) {
         return null;
       }
@@ -506,11 +520,13 @@ class VodkaSaveWatcher {
       }
 
       // Copy save blob to isolated temp directory BEFORE invoking parser
+      const readStarted = {wall:Date.now(), tick:performance.now()};
       const copiedBlob = copyToTemp(blobSrcPath, tempDir, 'save_blob.bin');
       const useDaemon = Boolean(this._timer || this.persistentParser);
       let parsed = (useDaemon && this._parserDaemon)
         ? await this._parserDaemon.parse(copiedBlob, this.keysPath)
         : null;
+      if (!active()) return null;
       if (!parsed) {
         parsed = await runParserBridge(copiedBlob, {
           pythonExe: this.pythonExe,
@@ -518,24 +534,86 @@ class VodkaSaveWatcher {
         });
       }
 
+      if (!active()) return null;
       if (!parsed || !parsed.ok) {
         this.importStatus = 'error';
         return { label, parsed };
       }
 
+      // Files can move or be replaced while the parser is working. Do not
+      // publish preliminary data under a new slot (or clear the previous one).
+      const again = fs.statSync(blobSrcPath, { throwIfNoEntry: false });
+      if (!again?.isFile() || revision(again) !== fp) return null;
+      if (target.kind === 'vodka_container') {
+        const current = this._containerBlob(target);
+        if (current?.blobSrcPath !== blobSrcPath || current.manifestFp !== manifestFp) return null;
+      }
+      const apply = beforeApply(parsed) !== false;
       this.fileFingerprints.set(fingerprintKey, fp);
-      this.importStatus = parsed.headerOnly ? (parsed.importStatus || 'header_only')
-        : (parsed.extendedProgress?.compendiumUnavailable || parsed.extendedProgress?.inventoryUnavailable) ? 'partial' : 'ready';
+      if (!apply) {
+        // Report an unreadable new save without assigning its header to the
+        // previous slot or clearing the last complete progress snapshot.
+        this.importStatus = parsed.importStatus || 'header_only';
+        return null;
+      }
+      // A header describes the save, not its progress. Keep the last complete
+      // state for this slot; resetSlot already removed all previous-slot data.
+      // Do not run full-snapshot reconciliation or first-import notifications.
+      if (parsed.headerOnly) {
+        this.importStatus = parsed.importStatus || 'header_only';
+        this.lastSaveHeader = parsed.header || null;
+        return { label, parsed, newItems: [] };
+      }
+      this.hasCompleteSnapshot = true;
+      this.importStatus = (parsed.extendedProgress?.compendiumUnavailable || parsed.extendedProgress?.inventoryUnavailable) ? 'partial' : 'ready';
       this.lastSaveHeader = parsed.header || null;
-      this.lastChecklist = parsed.checklist || null;
-      this.lastGangDetails = parsed.gangDetails || {};
-      this.lastExploredRegions = parsed.exploredRegions || null;
-      const { savedContainers, encounterFamilies, ...publicProgress } = parsed.extendedProgress || {};
+      const { savedContainers, encounterFamilies, _authority, ...publicProgress } = parsed.extendedProgress || {};
+      const continuing = _authority?.format === 'indexed' && this.tableSnapshot?.format === 'indexed';
+      // Reusing the last complete vector must not roll back a later live score.
+      const formatChanged = this.tableSnapshot && this.tableSnapshot.format !== _authority?.format;
+      const freshHoops = validHoopVector(publicProgress.scoredHoops);
+      const hoopRevision = fingerprintKey + '|' + fp;
+      const repeatedHoops = continuing && this.tableSnapshot.hoopRevision === hoopRevision;
+      const hoopBoundary = formatChanged || (freshHoops && !repeatedHoops) ? readStarted : null;
+      this.lastChecklist = continuing ? this._updateChecklist(parsed.checklist) : parsed.checklist || null;
+      if (!continuing || Object.hasOwn(_authority.tables, 'gang_operation')) {
+        this.lastGangDetails = parsed.gangDetails || {};
+      }
+      let items = parsed.items || [];
+      const freshActivities = [];
+      if (_authority) {
+        items = this._applyTables(_authority, items, publicProgress);
+        if (freshHoops) this.tableSnapshot.hoopRevision = hoopRevision;
+        if (_authority.format === 'indexed') {
+          // Only individually validated activity rows can revoke live proof.
+          // Re-reading the same committed blob is not a newer observation.
+          this.tableSnapshot.activityRevisions ??= new Map();
+          for (const [table, hashes] of Object.entries(_authority.tables)) {
+            const key = /^(stunts|raceTrials|meditations)\/([0-9a-f]{8})$/.exec(table);
+            if (!key || !Array.isArray(hashes) || (hashes.length !== 0 &&
+                (hashes.length !== 1 || hashes[0] !== key[2]))) continue;
+            if (this.tableSnapshot.activityRevisions.get(table) === hoopRevision) continue;
+            this.tableSnapshot.activityRevisions.set(table, hoopRevision);
+            freshActivities.push({category:key[1], hash:key[2], complete:hashes.length===1});
+          }
+        }
+      } else {
+        this.tableSnapshot = null;
+        delete publicProgress.encounterGroupStates;
+        delete publicProgress.playlistCompletion;
+        delete publicProgress.cardSetsCompleted;
+        delete publicProgress.flamingosCompleted;
+      }
+      if (_authority?.format === 'indexed' && _authority.readers.includes('regions')) {
+        this._updateRegions(parsed.exploredRegions, _authority.visits);
+      } else if (!continuing) {
+        this.lastExploredRegions = parsed.exploredRegions || null;
+      }
       this.lastExtendedProgress = parsed.extendedProgress ? publicProgress : null;
       this.knownHashes.clear();
 
       const newItems = [];
-      for (const rawItem of parsed.items || []) {
+      for (const rawItem of items) {
         const h = rawItem.hash;
         if (!h || this.knownHashes.has(h)) continue;
         this.knownHashes.add(h);
@@ -559,7 +637,7 @@ class VodkaSaveWatcher {
           source: 'save_parser',
           saveLabel: label,
           header: parsed.header || null,
-          checklist: parsed.checklist || null,
+          checklist: this.lastChecklist,
         });
       }
 
@@ -568,10 +646,18 @@ class VodkaSaveWatcher {
         format: parsed.format,
         headerOnly: Boolean(parsed.headerOnly),
         header: parsed.header || null,
-        checklist: parsed.checklist || null,
-        gangDetails: parsed.gangDetails || null,
-        exploredRegions: parsed.exploredRegions || null,
+        checklist: this.lastChecklist,
+        // Fresh validated raw summary (not the merged same-slot history).
+        freshChecklist: parsed.checklist || null,
+        hoopBoundary,
+        freshActivities,
+        activityBoundary: readStarted,
+        gangDetails: this.lastGangDetails,
+        exploredRegions: this.lastExploredRegions,
         extendedProgress: this.lastExtendedProgress,
+        // Complete parser snapshots already reconciled optional evidence with
+        // the current slot and source format. Do not retain it a second time.
+        encounterGroupStatesAuthoritative: true,
         savedContainers,
         encounterFamilies,
         newItemCount: newItems.length,
@@ -588,15 +674,111 @@ class VodkaSaveWatcher {
     }
   }
 
+  _updateRegions(next, flags) {
+    // A region may be revealed without being visited. Only remember actual
+    // visits across missing STATS rows, never carry forward revealed-only pins.
+    const visits = this.tableSnapshot.visits;
+    const visible = new Map(next.visited.map(row => [row.slug, row]));
+    for (const [slug, value] of Object.entries(flags)) {
+      if (value) visits.set(slug, visible.get(slug));
+      else visits.delete(slug);
+    }
+    for (const [slug, row] of visits) if (!visible.has(slug)) visible.set(slug, row);
+    this.lastExploredRegions = {...next, visited:[...visible.values()], visitedCount:visits.size};
+  }
+
+  _updateChecklist(next) {
+    if (!next) return this.lastChecklist;
+    if (!this.lastChecklist) return next;
+    const previous = new Map(this.lastChecklist.lines.map(line => [line.key, line]));
+    return {
+      ...next,
+      overall: next.overall?.stored == null ? this.lastChecklist.overall : next.overall,
+      lines: next.lines.map(line => line.value == null ? previous.get(line.key) ?? line : line),
+    };
+  }
+
+  _applyTables({format, tables, groups, sources, readers}, items, progress) {
+    // Keep only the most recent report from each independently published table.
+    // Empty lists replace earlier positives. Never revive data across slot changes.
+    const previous = this.tableSnapshot?.format === format ? this.lastExtendedProgress : null;
+    if (!previous) this.tableSnapshot = {format, rows:new Map(), sources:{}, visits:new Map()};
+    const snapshot = this.tableSnapshot;
+    const byHash = new Map(items.map(item => [item.hash, item]));
+    for (const [table, hashes] of Object.entries(tables)) {
+      snapshot.rows.set(table, hashes.map(hash => byHash.get(hash)).filter(Boolean));
+    }
+    if (previous?.collection) {
+      progress.collection ??= {};
+      for (const [group, rows] of Object.entries(previous.collection)) {
+        if (groups.includes(group)) continue;
+        progress.collection[group] = rows;
+        if (group === 'animals') progress.animals = previous.animals;
+      }
+      if (!groups.includes('vehicles')) progress.standouts = previous.standouts;
+    }
+    if (format === 'indexed') {
+      // A missing/malformed optional group reader does not erase the last
+      // exact observation in this active slot. Never carry it across a slot
+      // or source format change, and never treat absence as not-found.
+      const groupStates = Object.create(null);
+      for (const observed of [previous?.encounterGroupStates,progress.encounterGroupStates]) {
+        if (!observed || typeof observed!=='object' || Array.isArray(observed)) continue;
+        for (const [id,status] of Object.entries(observed)) if (encounterGroupIds.has(id) && (status===1||status===2)) groupStates[id]=status;
+      }
+      if (Object.keys(groupStates).length) progress.encounterGroupStates=groupStates;
+      else delete progress.encounterGroupStates;
+      // Each playlist verdict was evaluated from all required keys in one
+      // indexed snapshot; never union loose flags, other formats or slots.
+      const playlists=Object.create(null);
+      for(const report of [previous?.playlistCompletion,progress.playlistCompletion]) {
+        if(!report||typeof report!=='object'||Array.isArray(report))continue;
+        for(const key of ['sniper','vault']) if(report[key]===0||report[key]===1)playlists[key]=report[key];
+      }
+      if(Object.keys(playlists).length)progress.playlistCompletion=playlists;
+      else delete progress.playlistCompletion;
+      const cardSets = [progress.cardSetsCompleted, previous?.cardSetsCompleted].find(
+        n=>Number.isInteger(n)&&n>=0&&n<=18);
+      if(cardSets===undefined)delete progress.cardSetsCompleted;
+      else progress.cardSetsCompleted=cardSets;
+      const flamingos=[progress.flamingosCompleted,previous?.flamingosCompleted].find(
+        n=>Number.isInteger(n)&&n>=0&&n<=125);
+      if(flamingos===undefined)delete progress.flamingosCompleted;
+      else progress.flamingosCompleted=flamingos;
+      const hoopVector=[progress.scoredHoops,previous?.scoredHoops].find(validHoopVector);
+      if(hoopVector===undefined)delete progress.scoredHoops;
+      else progress.scoredHoops=hoopVector;
+      // These totals have independent sources. Replace each source
+      // before deduplication so an explicit clear can actually remove an item.
+      Object.assign(snapshot.sources, sources);
+      const {garage=[], presets=[], inventory_jason=[], inventory_lucia=[], weapons=[]} = snapshot.sources;
+      progress.standouts = [...new Set([...garage, ...presets])].sort();
+      progress.weapons = [...new Set([...weapons, ...inventory_jason, ...inventory_lucia])];
+      if (previous && !Object.hasOwn(tables, 'vehicles')) progress.vehicles = previous.vehicles;
+      if (previous && !Object.hasOwn(tables, 'collectible')) progress.unnamedCollectibles = previous.unnamedCollectibles;
+      if (previous?.story && progress.storyUnavailable) progress.story = previous.story;
+      if (previous && !readers.includes('sideMissions')) {
+        progress.sideMissions = previous.sideMissions;
+        progress.skunkApeCompleted = previous.skunkApeCompleted;
+      }
+    } else {delete progress.encounterGroupStates;delete progress.playlistCompletion;delete progress.cardSetsCompleted;delete progress.flamingosCompleted;}
+    return [...snapshot.rows.values()].flat();
+  }
+
   resetSlot(slotId) {
+    const previousSlot = this.slotId;
     this.slotId = slotId;
+    this.lastSelectedMtime = -Infinity;
+    this.lastSelectedVersion = null;
+    this.hasCompleteSnapshot = false;
     this.fileFingerprints.clear();
+    this.tableSnapshot = null;
     if (this.manifestCache) this.manifestCache.clear();
     this.knownHashes.clear();
     this.lastSaveHeader = this.lastChecklist = this.lastExploredRegions = this.lastExtendedProgress = null;
     this.lastGangDetails = {};
     this.importStatus = 'waiting';
-    this.onSlotChanged();
+    this.onSlotChanged(previousSlot);
   }
 
   async setDirectory(dir) {
@@ -614,8 +796,9 @@ class VodkaSaveWatcher {
   }
 
   async scanNow() {
+    if (this.stopped) return [];
     if (this.activeScan) return this.activeScan;
-    this.activeScan = this._scanTargets();
+    this.activeScan = this._scanTargets(this.lifecycle);
     try {
       return await this.activeScan;
     } finally {
@@ -623,7 +806,7 @@ class VodkaSaveWatcher {
     }
   }
 
-  async _scanTargets() {
+  async _scanTargets(generation = this.lifecycle) {
     const processed = [];
     const targets = [];
     for (const dir of this.saveDirs) {
@@ -634,26 +817,41 @@ class VodkaSaveWatcher {
     // Slot numbers are not chronological. Never merge a completed run into a new game.
     const story = targets.filter(t => t.kind === 'vodka_container' &&
       /^SARC[0-9]+(?:~|$)/i.test(path.basename(t.containerDir)));
-    const candidates = targets.some(t => t.kind === 'vodka_container') ? story : targets;
+    const candidates = story.length ? story : targets.filter(t => t.kind !== 'incomplete_story' && t.kind !== 'vodka_container');
+    const slotKey = file => file && crypto.createHash('sha256').update(path.resolve(file)).digest('hex');
     let latest = null;
+    let nextSlot = null;
     let newest = -Infinity;
     for (const target of candidates) {
       const file = target.manifestPath || target.filePath;
       const time = file ? fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs : 0;
-      if (time > newest) {
+      if (time === undefined) continue;
+      const slot = slotKey(target.containerDir || target.filePath);
+      if (this.slotId) {
+        // A commit can temporarily remove the data, version, or entire slot.
+        // Older files and ties cannot prove another playthrough was written.
+        if (slot !== this.slotId && time <= this.lastSelectedMtime) continue;
+        if (slot === this.slotId && this.lastSelectedVersion !== null &&
+            target.version < this.lastSelectedVersion) continue;
+      }
+      if (time > newest || (time === newest && this.slotId && slot === this.slotId)) {
         latest = target;
+        nextSlot = slot;
         newest = time;
       }
     }
     if (latest) {
-      const key = latest.containerDir || latest.filePath;
-      const slot = key && crypto.createHash('sha256').update(path.resolve(key)).digest('hex');
-      if (this.slotId !== slot) this.resetSlot(slot);
-      const result = await this._processTarget(latest);
+      // Commit slot changes only when the new snapshot is actually usable.
+      const result = await this._processTarget(latest, (parsed) => {
+        if (parsed?.headerOnly && this.hasCompleteSnapshot && this.slotId !== nextSlot) return false;
+        if (this.slotId !== nextSlot) this.resetSlot(nextSlot);
+        this.lastSelectedMtime = Math.max(this.lastSelectedMtime, newest);
+        this.lastSelectedVersion = latest.version ?? null;
+      },generation);
       if (result) processed.push(result);
-    } else if (this.slotId) {
-      this.resetSlot(null);
     }
+    // No eligible candidate is a publication gap, not an explicit reset.
+    // setDirectory/resetSlot clear the selection when requested.
     this.lastScanAt = new Date().toISOString();
     return processed;
   }
@@ -661,6 +859,7 @@ class VodkaSaveWatcher {
 
 module.exports = {
   TITLE_ID,
+  validHoopVector,
   defaultPython,
   parseVodkaManifest,
   discoverVodkaSaveDirs,

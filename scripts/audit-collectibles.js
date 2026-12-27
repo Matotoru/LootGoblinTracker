@@ -8,7 +8,7 @@ const assert=require('node:assert/strict');
 const {loadOverlayPinsCatalog,loadLiveActionPins}=require('../server/live_action_matcher');
 const {review}=require('./audit-map-positions');
 const {coordinates,buildCoordinates}=require('../server/coordinate_feed');
-const {linkedPosition,millportWatch,reynoldsPart,bottles}=require('../server/place_positions');
+const {linkedPosition,millportWatch,reynoldsPart,bottles,reviewedManualAnchor}=require('../server/place_positions');
 const precision=require('../server/place_precision.json');
 const placements=require('../server/world_placements.json');
 const details=require('../server/collection_details.json');
@@ -55,7 +55,7 @@ function audit(root) {
       const reviewed=p.id==='har1no' ? millportWatch : p.id==='wyman-car-013' ? reynoldsPart :
         cat==='bottles' ? bottles[p.id]?.slice(2) : null;
       const world=placements[p.id];
-      const xyz=(world?.[0]===cat && world.slice(3,6)) || reviewed || direct || linkedPosition(link);
+      const xyz=reviewedManualAnchor(p.id,cat,p.name) || (world?.[0]===cat && world.slice(3,6)) || reviewed || direct || linkedPosition(link);
       const matched=xyz && p.wx===xyz[0] && p.wy===xyz[1];
       if (scenario.has(p.id) || matched || (cat==='yellow-loot-boxes' && !unresolved.has(p.id)) ||
           (cat==='scoops' && (coordinates.scoops[p.id]||coordinates.observedScoops[p.id])) ||

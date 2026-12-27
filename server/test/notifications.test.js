@@ -222,6 +222,7 @@ test('Live notifications HTTP + WebSocket routes and UDP pickup broadcast work e
         type: 'progress_update',
         source: 'collectible_pickup',
         category: 'collectibles',
+        native_id: '0xB2C37E9607C2C225', // exact reviewed per-item native, not an untyped observation
         item_hash: '0xf5c1978a',
         item_name: 'Cocaine Flamingo #2',
         pos: { x: 100, y: 200, z: 10 },
@@ -438,7 +439,13 @@ test('server serves uncompressed map endpoints and auto-probes WebSocket port wh
     httpPort: 0,
     udpPort: 0,
     configPath: cfgPath,
+    calibrationPath: path.join(tmpDir, 'calibration.json'),
     statePath,
+    // These are protocol/UI tests, not save or deployment tests. Never let
+    // automatic discovery import a real slot between an HTTP mark and read.
+    saveDirs: [],
+    enableSaveWatcher: false,
+    enableAutoPluginSync: false,
   });
 
   try {
@@ -491,7 +498,13 @@ test('Native mode dispatches real in-game blip UDP commands (<= 48) and clears o
     udpPort: 0,
     commandUdpPort: cmdPort,
     configPath: cfgPath,
+    calibrationPath: path.join(tmpDir, 'calibration.json'),
     statePath,
+    // These are protocol/UI tests, not save or deployment tests. Never let
+    // automatic discovery import a real slot between an HTTP mark and read.
+    saveDirs: [],
+    enableSaveWatcher: false,
+    enableAutoPluginSync: false,
   });
 
   const nextCmd = (pred, timeoutMs = 3000) => new Promise((resolve, reject) => {

@@ -23,7 +23,7 @@ test('Little Cuba cash and bedroom box remain separate across refreshes and save
   assert.equal(rows.find(p=>p.id===cash.id).desc,'bathroom');
   for(const action of ['object_looted','object_already_looted','saved_container']) {
     assert.equal(matcher.matchLiveActionPickup({action,x:-1255.5,y:14.2,z:2.3,
-      subcats:[crate.subcat,cash.subcat]})?.id,crate.id);
+      ...(action==='saved_container'?{}:{model:0x5b973470}),subcats:[crate.subcat,cash.subcat]})?.id,crate.id);
   }
   assert.equal(matcher.getPins().find(p=>p.id===cash.id).wzVerified,false);
   for(const original of [cash,crate]) {

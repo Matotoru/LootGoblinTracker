@@ -582,6 +582,7 @@ static constexpr uint32_t kStuntHashes[397] = {
     0xFC00ABCEu, 0xFCCF9242u, 0xFE2BD295u, 0xFEEF3372u, 0xFFA456E0u,
 };
 static constexpr size_t kStuntHashCount = 397;
+static constexpr size_t kGroundStuntHashCount = 155;
 
 static constexpr uint32_t kMeditationHashes[18] = {
     0x2EEB9DDDu, 0x4E7CB866u, 0x555FEAC5u, 0x64A7F37Au, 0x67C08F86u, 0x7C6A1448u,

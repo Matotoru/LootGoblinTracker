@@ -6,10 +6,10 @@
   const photoShoot = ['Награда за «Photo/Shoot» в главе 4.', 'Reward for “Photo/Shoot” in Chapter 4.', 'Ricompensa per “Photo/Shoot” nel capitolo 4.'];
   const unlocks = {
     vehicles: {
-      '002eb6cd':['В задании Энди «Peach!» после посвящения в Cellerica вы сядете за руль гольфкара.', 'Drive the cart after the Cellerica initiation in Andy’s “Peach!” quest.', 'Guida il golf cart dopo il rito di iniziazione di Cellerica nella missione “Peach!” di Andy.'],
-      '0f7cea84':['После цепочки заданий Яго заберите машину там, где закончилось последнее задание.', 'Finish Yago’s questline and pick up the car where the final mission ends.', 'Completa le missioni di Yago e ritira l’auto dove finisce l’ultima missione.'],
-      '99a7c190':['Четвёртое задание Папы Аудасити «AudaCity Stunts».', 'Papa Audacity’s fourth quest, “AudaCity Stunts”.', 'Quarta missione di Papa Audacity, “AudaCity Stunts”.'],
-      'e4071965':['Третье задание Папы Аудасити «Quit Your Job, Sell Your House».', 'Papa Audacity’s third quest, “Quit Your Job, Sell Your House”.', 'Terza missione di Papa Audacity, “Quit Your Job, Sell Your House”.']
+      '002eb6cd':['Глава 3, за Люсию: задание Энди «Peach!» в Белвилле. После посвящения Cellerica поездка с Энди на гольфкаре добавляет этот вариант в коллекцию.', 'Chapter 3, Lucia: Andy’s “Peach!” in Belville. After the Cellerica initiation, driving the cart with Andy adds this variant to the collection.', 'Capitolo 3, con Lucia: missione “Peach!” di Andy a Belville. Dopo l’iniziazione Cellerica, guida il golf cart con Andy per aggiungere questa variante alla collezione.'],
+      '0f7cea84':['Глава 3, за Джейсона: финал цепочки Яго «Brother to Brother». Заберите Elegy после задания, если хотите сохранить машину. Предшествующая гонка «Race Against Yago» ограничена по времени; пройдите её сразу, как появится.', 'Chapter 3, Jason: finish Yago’s “Brother to Brother”. Take the Elegy afterwards if you want to keep it. The earlier “Race Against Yago” is time-limited, so play it as soon as it appears.', 'Capitolo 3, con Jason: concludi “Brother to Brother” di Yago. Ritira l’Elegy alla fine se vuoi conservarla. La precedente “Race Against Yago” ha un limite di tempo: affrontala appena compare.'],
+      '99a7c190':['Глава 3: четвёртое задание Папы Аудасити «AudaCity Stunts». Используйте предоставленный для трюков мотоцикл Sanchez.', 'Chapter 3: Papa Audacity’s fourth quest, “AudaCity Stunts”. Ride the Sanchez that is provided for the stunts.', 'Capitolo 3: quarta missione di Papa Audacity, “AudaCity Stunts”. Usa la Sanchez fornita per le acrobazie.'],
+      'e4071965':['Глава 3: третье задание Папы Аудасити «Quit Your Job, Sell Your House». В конце задания грузовик можно оставить себе.', 'Chapter 3: Papa Audacity’s third quest, “Quit Your Job, Sell Your House”. You can keep the truck after the mission.', 'Capitolo 3: terza missione di Papa Audacity, “Quit Your Job, Sell Your House”. Al termine puoi tenere il pick-up.']
     },
     weapons: {
       '65761b58':['Награда за «Cooties» в главе 3.', 'Reward for “Cooties” in Chapter 3.', 'Ricompensa per “Cooties” nel capitolo 3.'],
@@ -89,6 +89,7 @@
     ['books','Книгообмен','Book swaps','book_swap',/book swap/i],
     ['magazines','Журналы и книги','Magazines & books','magazine',/magazine|reading/i],
     ['scans','Объекты сканирования','Scan targets','underwater',/scan targets/i],
+    ['playlists','Плакаты плейлистов','Playlist posters','playlist',/unique playlist|playlist poster/i],
     ['unknown','Без названия','Unidentified','waink_curiosity']
   ];
 
@@ -198,19 +199,27 @@
       const site = learned && details?.places?.[learned] && !claimedPlace(details,learned) && details.places[learned];
       const entry = verifiedEntry(details,item.hash,catalog.pickupPoints?.[item.hash]) || (site?.shared ? undefined : site);
       const row = {...item};
-      if (key==='magazines' && entry?.title) row.name = entry.title;
+      if (['magazines','playlists','scans'].includes(key) && entry?.title) {
+        const lang = typeof window !== 'undefined' ? window.LootI18n?.getLang?.() || 'en' : 'en';
+        row.name = entry.titleI18n?.[lang==='ru' ? 0 : lang==='it' ? 2 : 1] || entry.title;
+      }
       // These legacy pins were assigned by array order, not by item ID.
       if (['style','wyman','magazines'].includes(key)) row.locations = [];
       if (entry) {
         row.entry = entry;
         row.image = entry.image || row.image;
         if (entry.grade) row.sub = entry.grade === 'Rare animal' ? 'Rare Animals' : 'Unique Animals';
-        if (!entry.worldGroup && !entry.markerId && item.albumLocations?.length &&
+        const reviewedId = entry.reviewedMarkerId || (key==='playlists' && entry.markerId);
+        const reviewedSite = reviewedId && !item.approximate && item.albumLocations?.find(pin=>pin.id===reviewedId);
+        if (reviewedSite) row.locations = [reviewedSite];
+        else if (!entry.worldGroup && !entry.markerId && item.albumLocations?.length &&
             !item.approximate && item.albumLocations.every(p=>p.gameHash===item.hash)) {
           row.locations = item.albumLocations;
-        } else if (entry.worldGroup && item.locations?.length===entry.pins.length &&
-            item.locations.every((m,i)=>m.gameHash===item.hash && m.id===entry.pins[i][4])) {
-          row.locations = item.locations;
+        } else if (entry.worldGroup && (item.albumLocations || item.locations)?.length===entry.pins.length &&
+            (item.albumLocations || item.locations).every((m,i)=>m.gameHash===item.hash && m.id===entry.pins[i][4])) {
+          // Reviewed exact physical identities are kept in albumLocations so
+          // their map-side manual state cannot become a logical acquisition.
+          row.locations = item.albumLocations || item.locations;
         } else if (entry.markerId && item.markerRef?.id===entry.markerId && item.markerRef.gameHash===item.hash) {
           row.locations = [item.markerRef];
         } else if (entry.pins?.length && !(key==='weapons' && item.locations?.length)) row.locations = destinations(entry,row,group);
@@ -284,7 +293,7 @@
     const app = document.getElementById('app');
     const map = document.getElementById('screen-map');
     const gallery = document.getElementById('screen-gallery');
-    const t = (ru,en) => window.LootI18n.getLang() === 'ru' ? ru : window.LootI18n.ui(en);
+    const t = (ru,en,it) => window.LootI18n.getLang() === 'ru' ? ru : window.LootI18n.getLang() === 'it' && it ? it : window.LootI18n.ui(en);
     const typesRu = {
       Bicycle:'Велосипед', Chopper:'Чоппер', Coupe:'Купе', 'Dirt Bike':'Кроссовый мотоцикл',
       Helicopter:'Вертолёт', Jet:'Реактивный самолёт', Muscle:'Маслкар', 'Off-Road':'Вездеход',
@@ -293,7 +302,7 @@
       Sedan:'Седан', Sport:'Спорткар', 'Sports Bike':'Спортбайк', Super:'Суперкар',
       Superbike:'Супербайк', Truck:'Грузовик', Utility:'Спецтехника', Van:'Фургон', Yacht:'Яхта'
     };
-    const label = group => t(group.ru,group.en);
+    const label = group => t(group.ru,group.en,group.key==='playlists' ? 'Poster delle playlist' : undefined);
     const count = list => list.filter(done).length + ' / ' + list.length;
     let active = '', position = 0, filter = '', query = '', focusHash = '';
     let refreshContent, lastProgress, showPlaces = false;
@@ -359,7 +368,7 @@
     function art(group, row) {
       const frame = element('div','album-art art-' + group.key);
       const icon = () => { frame.innerHTML = window.GTA6Icons.getIconSvg(group.icon); };
-      if (!row && group.key !== 'unknown' && !['vehicles','weapons','animals'].includes(group.key)) {
+      if (!row && group.key !== 'unknown' && !['vehicles','weapons','animals','playlists'].includes(group.key)) {
         frame.classList.add('item-cover');
         frame.style.backgroundImage = 'url(/covers/' + group.key + '.webp)';
         return frame;
@@ -469,7 +478,8 @@
         records.sort((a,b)=>Number(!!b.image)-Number(!!a.image));
       }
       const titleFor = row => {
-        const name = row.entry?.markerId || (showPlaces && row.entry?.title) ? row.entry.title : row.name;
+        const name = row.entry?.titleI18n ? row.name : row.entry?.markerId || (showPlaces && row.entry?.title) ? row.entry.title : row.name;
+        if (window.LootI18n.getLang() === 'zh') return window.LootI18n.pinLabel(name);
         if ((!showPlaces && !row.entry?.markerId) || window.LootI18n.getLang() !== 'ru') return name;
         if (row.entry?.titleRu) return row.entry.titleRu;
         return name.replace(/^Cocaine Flamingo:/,'Фламинго ·').replace(/^Meteorite:/,'Метеорит ·')
@@ -552,7 +562,8 @@
       function go(row,pin) {
         if (!pin || !Number.isFinite(pin.wx) || !Number.isFinite(pin.wy)) return;
         if (!standalone) switchPage(false);
-        navigate(pin.albumPin ? {...pin,catName:label(group)} : pin,row.name);
+        // Keep the conditional scope in the route itself, not just the album.
+        navigate(pin.albumPin ? {...pin,catName:label(group)} : pin,pin.missionOnly ? pin.name : row.name);
       }
       let selected, current=[];
       const status = row => row.guideOnly ? t('Место на карте','Map location') : done(row) ? t('✓ Найдено','✓ Found') : t('Не найдено','Not found');
@@ -704,7 +715,7 @@
         const pins = targets(row);
         info.append(element('h2','',titleFor(row)),
           element('p','album-status',status(row)));
-        if (row.entry?.title && !row.entry.markerId && !showPlaces && row.name!==row.entry.title) info.append(element('p','',row.entry.title));
+        if (row.entry?.title && !row.entry.titleI18n && !row.entry.markerId && !showPlaces && row.name!==row.entry.title) info.append(element('p','',row.entry.title));
         if (row.entry?.inferred) info.append(element('p','album-note',t(
           'Предварительное сопоставление издания с игровым ID. Требуется проверка при подборе.',
           'Provisional title for this game ID. Pickup verification is pending.')));
@@ -713,6 +724,7 @@
           'Recorded pickup. The pin shows the player position when the game reported the pickup.')));
         const hint = acquisition(row,pins);
         if (hint) info.append(element('p','album-acquisition',hint));
+        if (row.details?.missionPin?.hint) info.append(element('p','album-note',t(...row.details.missionPin.hint)));
         if (row.entry?.textureSha256) info.append(element('small','',t('Из игрового справочника','In-game compendium')));
         if (row.entry?.scene) info.append(element('small','',t('Снимок места находки','Location screenshot')));
         if (row.image?.startsWith('vehicles/') ||
@@ -724,7 +736,10 @@
         if (pins.length) {
           if (pins.length > 1) info.append(element('p','',t('Выберите место','Choose a location')));
           pins.forEach((pin,i)=>{
-            const action = local ? t('Поставить GPS','Set GPS') : t('На карте','Show on map');
+            const action = pin.missionOnly
+              ? (local ? t('GPS только для миссии','Mission-only GPS','GPS solo per missione')
+                       : t('Место в миссии','Mission-only location','Posizione in missione'))
+              : (local ? t('Поставить GPS','Set GPS') : t('На карте','Show on map'));
             const region = row.details?.areas?.[pin.id] || pin.region || pin.subtitle;
             const coordinates = Math.round(pin.wx)+', '+Math.round(pin.wy);
             const parts = pins.length > 1 ? [action,i+1,region,coordinates] : [action,region,coordinates];

@@ -2652,3 +2652,15 @@ body {
   .preset-row button:first-child {grid-column:1/-1}
   #preset-dialog {padding:12px}
 }
+
+/* Random encounters: an amber intermediate state is not a collected mark. */
+.gta6-encounter-status {display:grid;gap:6px;margin:12px 0;color:var(--text-secondary,#cbd5e1)}
+.gta6-encounter-status > span {font-size:12px;font-weight:600}
+.gta6-encounter-status-select {width:100%;min-height:36px;border:1px solid #59616f;border-radius:6px;background:#1a2130;color:#e5e7eb;padding:6px 10px;font:inherit}
+.gta6-encounter-status[data-status="1"] .gta6-encounter-status-select {border-color:#fbbf24;color:#fbbf24}
+.gta6-encounter-status[data-status="2"] .gta6-encounter-status-select {border-color:#10b981;color:#6ee7b7}
+.gta6-encounter-status-select option {color:#e5e7eb;background:#1a2130}
+.gta6-encounter-status small {font-size:11px;line-height:1.35}
+.g6-encounter-started,.map-search-found.is-started {color:#fbbf24;font-weight:700;font-size:11px}
+
+.gta6-encounter-group {font-size:12px;color:#c4b5fd}

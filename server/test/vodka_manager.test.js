@@ -169,8 +169,9 @@ test('runUninstall removes LootGoblin plugin files and restores .lootgoblin.bak 
       configPath: cfgPath,
     });
     assert.equal(res2.ok, true);
-    assert.equal(fs.existsSync(bakPath), false);
-    assert.equal(fs.readFileSync(proxyPath, 'utf8'), 'restored-original-proxy');
+    // No new deploy after teardown: preserve externally restored files and their old backups.
+    assert.equal(fs.readFileSync(bakPath,'utf8'), 'restored-original-proxy');
+    assert.deepEqual(fs.readFileSync(proxyPath),fs.readFileSync(path.resolve(__dirname,'../../runtime/scripthook-vi/runner/runner/xinput1_4.dll')));
 
     // Verify runUninstall resolves saved config dir automatically when vodkaDir is omitted
     await runDeploy({ vodkaDir: larpRoot, runtimeMode: 'larpcity', configPath: cfgPath });
@@ -471,4 +472,47 @@ test('Adding and removing a second ASI reconciles only tracker-owned compatibili
   assert.equal(autoSyncInstalledPlugin({configPath}).status,'updated');
   assert.ok(fs.existsSync(minimal));
   assert.equal(fs.readFileSync(own,'utf8'),'manual');
+});
+
+test('uninstall preserves a shared loader, its native table and other plugin; restores backed-up user pickup config', async t => {
+  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'lgt-shared-uninstall-'));
+  t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
+  for (const suffix of ['.asi','.asi.disabled']) {
+    const bin=path.join(temp,suffix), cfg=path.join(bin,'config.json');
+    fs.mkdirSync(bin); fs.writeFileSync(path.join(bin,'larp.exe'),'legacy');
+    const req={runtimeMode:'larpcity',vodkaDir:bin,configPath:cfg};
+    assert.equal((await runDeploy(req)).ok,true);
+    const shvi=path.join(bin,'shvi'), plugins=path.join(shvi,'plugins');
+    const ini=path.join(plugins,'pickup_natives.ini'), json=path.join(plugins,'pickup_natives.json');
+    fs.writeFileSync(ini+'.lootgoblin.bak','previous user settings');
+    fs.writeFileSync(json,'locally edited settings');
+    fs.writeFileSync(json+'.lootgoblin.bak','previous JSON');
+    const other=path.join(plugins,'AnotherPlugin'+suffix); fs.writeFileSync(other,'other plugin');
+    const protectedFiles=[other,path.join(bin,'xinput1_4.dll'),path.join(shvi,'ScriptHookVI.dll'),
+      path.join(shvi,'shvi_crash.exe'),path.join(shvi,'natives','1794606036.json')];
+    const before=protectedFiles.map(f=>fs.readFileSync(f));
+    const result=await runUninstall(req);
+    assert.equal(result.ok,true); assert.match(result.output,/Shared ScriptHook/);
+    protectedFiles.forEach((f,i)=>assert.deepEqual(fs.readFileSync(f),before[i]));
+    assert.equal(fs.readFileSync(ini,'utf8'),'previous user settings');
+    assert.equal(fs.readFileSync(json,'utf8'),'locally edited settings');
+    assert.equal(fs.readFileSync(json+'.lootgoblin.bak','utf8'),'previous JSON');
+    assert.equal(fs.existsSync(path.join(plugins,'auto_tracker.asi')),false);
+  }
+});
+
+test('uninstall does not claim an identical pre-existing loader; a clean tracked install removes its own core', async t=>{
+  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'lgt-runtime-owner-'));
+  t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
+  const bin=path.join(temp,'bin'),cfg=path.join(temp,'config.json');
+  fs.mkdirSync(bin); fs.writeFileSync(path.join(bin,'larp.exe'),'legacy');
+  const src=path.resolve(__dirname,'../../runtime/scripthook-vi/runner/runner/xinput1_4.dll');
+  const proxy=path.join(bin,'xinput1_4.dll'); fs.copyFileSync(src,proxy);
+  const req={runtimeMode:'larpcity',vodkaDir:bin,configPath:cfg};
+  for(let i=0;i<2;i++) assert.equal((await runDeploy(req)).ok,true);
+  const res=await runUninstall(req);
+  assert.equal(res.ok,true); assert.match(res.output,/No matching tracker install receipt/);
+  assert.deepEqual(fs.readFileSync(proxy),fs.readFileSync(src));
+  assert.equal(fs.existsSync(path.join(bin,'shvi','ScriptHookVI.dll')),false);
+  assert.equal(fs.existsSync(path.join(bin,'shvi','plugins','auto_tracker.asi')),false);
 });

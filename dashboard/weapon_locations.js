@@ -11,6 +11,20 @@
     return {...w, wx:row[4], wy:row[5], wz:row[6]};
   }
 
+  // Upstream mission rewards are points of acquisition in the story, not physical pickups.
+  // Match exact identity and reward narrative; the gallery already has the mission hints.
+  const missionRewards = {
+    'unique-weapon-100': ['65761b58', "Bae-Luxe's Bat", 'Cooties (Chapter 3)'],
+    'unique-weapon-101': ['9b775a81', "Bae-Luxe's W-10", 'Photo/Shoot (Chapter 4)'],
+    'unique-weapon-102': ['71500633', "Roxy's W-10", 'Photo/Shoot (Chapter 4)']
+  };
+  function missionReward(w,hash) {
+    const r=missionRewards[w.id];
+    return !!r && hash===r[0] && w.name===r[1] &&
+      String(w.description||'').includes('reward for the main mission '+r[2]) &&
+      /automatically at the end of the mission/i.test(w.description||'');
+  }
+
   function weaponLocations(weapons, variants, details, normalize) {
     const byHash = new Map();
     for (const variant of variants) {
@@ -23,6 +37,7 @@
       const hash = normalize(w.kitHash);
       if (!hash) continue;
       if (!variants.length) byHash.set(hash, {name:w.name});
+      if (missionReward(w,hash)) continue;
       if (!kits.has(hash)) kits.set(hash, []);
       kits.get(hash).push(w);
     }

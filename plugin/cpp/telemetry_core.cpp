@@ -1,5 +1,6 @@
 #include "telemetry_core.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -11,6 +12,8 @@
 #  endif
 #  include <winsock2.h>
 #  include <ws2tcpip.h>
+#  include <objbase.h>
+#  pragma comment(lib, "ole32.lib")
 #  pragma comment(lib, "ws2_32.lib")
 #endif
 
@@ -80,7 +83,13 @@ std::string serialize_telemetry_json(const TelemetrySample& sample) {
         sample.in_vehicle ? "true" : "false",
         sample.map_open ? "true" : "false",
         sample.zone_hash);
-    return std::string(buf);
+    std::string json(buf);
+    if (sample.runtime_profile == RuntimeProfile::LmbNative && !json.empty() && json.back()=='}') {
+        json.pop_back();
+        json += ",\"runtime_profile\":\"lmb_native\",\"runtime_capabilities\":" +
+            std::to_string(sample.runtime_capabilities & kRuntimeCapabilityMask) + "}";
+    }
+    return json;
 }
 
 std::string serialize_progress_update_json(const ProgressUpdateEvent& ev) {
@@ -106,7 +115,12 @@ std::string serialize_progress_update_json(const ProgressUpdateEvent& ev) {
         static_cast<double>(y),
         static_cast<double>(z),
         ev.zone_hash);
-    return std::string(buf);
+    std::string json(buf);
+    if (ev.completion_state >= 0 && ev.category == "stunts" && !json.empty() && json.back()=='}') {
+        json.pop_back();
+        json += ",\"completion_state\":" + std::to_string(ev.completion_state) + "}";
+    }
+    return json;
 }
 
 uint64_t now_epoch_ms() noexcept {
@@ -219,8 +233,34 @@ bool UdpTelemetrySender::is_open() const noexcept {
     return sock_ != ~static_cast<uintptr_t>(0);
 }
 
-bool UdpTelemetrySender::send(const std::string& payload) {
+bool UdpTelemetrySender::begin_stream() {
+    stream_prefix_.clear();
+    stream_sequence_ = 0;
+#if defined(_WIN32)
+    GUID id{};
+    if (FAILED(CoCreateGuid(&id))) return false;
+    constexpr char digits[] = "0123456789abcdef";
+    stream_prefix_ = ",\"sender_id\":\"";
+    const auto* bytes = reinterpret_cast<const unsigned char*>(&id);
+    for (size_t i = 0; i < sizeof(id); ++i) {
+        stream_prefix_ += digits[bytes[i] >> 4];
+        stream_prefix_ += digits[bytes[i] & 15];
+    }
+    stream_prefix_ += "\",\"sender_seq\":";
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool UdpTelemetrySender::send(std::string payload) {
     if (payload.empty()) return false;
+    if (!stream_prefix_.empty() && payload.starts_with("{\"type\":") && payload.back() == '}') {
+        payload.pop_back();
+        payload += stream_prefix_;
+        payload += std::to_string(++stream_sequence_);
+        payload += '}';
+    }
     if (sink_) {
         return sink_(payload);
     }
@@ -266,11 +306,8 @@ void LootContainerTracker::reset() noexcept {
     active_lo_ = 0;
     active_hi_ = 0;
     active_pos_ = {};
-    active_since_ms_ = 0;
+    active_model_ = 0;
     active_emitted_ = false;
-    last_emit_ms_ = 0;
-    last_emit_pos_ = {};
-    has_last_emit_ = false;
     emitted_cursor_ = 0;
     emitted_count_ = 0;
 }
@@ -301,17 +338,20 @@ bool LootContainerTracker::try_emit(
     LootCompletionEvent& out_ev) noexcept {
     if ((lo == 0ULL && hi == 0ULL) || !valid_world_pos(pos)) return false;
     if (was_entity_emitted(lo, hi)) return false;
-    if (has_last_emit_ && now_ms >= last_emit_ms_ && (now_ms - last_emit_ms_) < 5000ULL &&
-        hypot2d(pos, last_emit_pos_) < 2.5f) {
-        return false;
-    }
-
+    // Distinct containers can be adjacent or stacked. Deduplicate by entity, not XY.
     remember_entity(lo, hi);
-    has_last_emit_ = true;
-    last_emit_ms_ = now_ms;
-    last_emit_pos_ = pos;
+    out_ev.lo = lo;
+    out_ev.hi = hi;
+    out_ev.confirmed = true;
     out_ev.pos = Vec3{sanitize_float(pos.x), sanitize_float(pos.y), sanitize_float(pos.z), 0.0f};
     out_ev.ts_ms = now_ms;
+    return true;
+}
+
+bool LootContainerTracker::revalidate_active_identity(const Vec3& pos, uint32_t model) noexcept {
+    if (!has_active_ || !model || model != active_model_ || !valid_world_pos(pos) ||
+        std::hypot(pos.x-active_pos_.x,pos.y-active_pos_.y,pos.z-active_pos_.z) > 1.0f) return false;
+    active_pos_ = pos; // publish the fresh coordinates, not the last tick's location
     return true;
 }
 
@@ -325,47 +365,55 @@ bool LootContainerTracker::update(
     bool has_fully_looted_native,
     bool is_fully_looted,
     LootCompletionEvent& out_ev,
-    bool prev_is_fully_looted) noexcept {
+    bool prev_is_fully_looted,
+    uint32_t target_model) noexcept {
     const bool target_valid = has_target && (target_lo != 0ULL || target_hi != 0ULL) &&
                               valid_world_pos(target_pos) &&
                               (!valid_world_pos(player_pos) || hypot2d(target_pos, player_pos) <= 12.0f);
 
     if (!target_valid) {
         bool emitted = false;
-        if (has_active_ && !active_emitted_ &&
-            (prev_is_fully_looted ||
-             (now_ms >= active_since_ms_ && (now_ms - active_since_ms_) >= 400ULL &&
-              (!valid_world_pos(player_pos) || hypot2d(active_pos_, player_pos) <= 8.0f)))) {
+        if (has_active_ && !active_emitted_ && has_fully_looted_native && prev_is_fully_looted) {
             emitted = try_emit(now_ms, active_lo_, active_hi_, active_pos_, out_ev);
         }
         has_active_ = false;
         active_lo_ = 0;
         active_hi_ = 0;
+        active_model_ = 0;
         active_emitted_ = false;
         return emitted;
     }
 
     if (!has_active_ || active_lo_ != target_lo || active_hi_ != target_hi) {
         bool handoff_emitted = false;
-        if (has_active_ && !active_emitted_ &&
-            (prev_is_fully_looted ||
-             (now_ms >= active_since_ms_ && (now_ms - active_since_ms_) >= 400ULL &&
-              (!valid_world_pos(player_pos) || hypot2d(active_pos_, player_pos) <= 8.0f)))) {
+        if (has_active_ && !active_emitted_ && has_fully_looted_native && prev_is_fully_looted) {
             handoff_emitted = try_emit(now_ms, active_lo_, active_hi_, active_pos_, out_ev);
         }
         has_active_ = true;
         active_lo_ = target_lo;
         active_hi_ = target_hi;
         active_pos_ = target_pos;
-        active_since_ms_ = now_ms;
+        active_model_ = target_model;
         active_emitted_ = false;
         if (handoff_emitted) {
             return true;
         }
     } else {
         active_pos_ = target_pos;
+        active_model_ = target_model;
     }
 
+    if (has_fully_looted_native && target_model && !is_fully_looted) {
+        // A fresh negative from this identified target re-arms only its own ref.
+        // Missing reads, a lost target or a missing model must not clear dedup.
+        active_emitted_ = false;
+        for (size_t i = 0; i < emitted_count_; ++i) {
+            if (emitted_lo_[i] == target_lo && emitted_hi_[i] == target_hi) {
+                emitted_lo_[i] = emitted_hi_[i] = 0;
+                break;
+            }
+        }
+    }
     if (has_fully_looted_native && is_fully_looted && !active_emitted_) {
         active_emitted_ = true;
         return try_emit(now_ms, active_lo_, active_hi_, active_pos_, out_ev);
@@ -375,9 +423,6 @@ bool LootContainerTracker::update(
 
 void NearbyLootObjectTracker::clear() noexcept {
     entries_.clear();
-    last_emit_ms_ = 0;
-    last_emit_pos_ = {};
-    has_last_emit_ = false;
 }
 
 void NearbyLootObjectTracker::prune(uint64_t now_ms) noexcept {
@@ -388,14 +433,14 @@ void NearbyLootObjectTracker::prune(uint64_t now_ms) noexcept {
             ++it;
         }
     }
-    while (entries_.size() > kMaxTracked) {
-        auto oldest = entries_.begin();
-        for (auto it = entries_.begin(); it != entries_.end(); ++it) {
-            if (it->second.last_seen_ms < oldest->second.last_seen_ms) {
-                oldest = it;
-            }
-        }
-        entries_.erase(oldest);
+    if (entries_.size() > kMaxTracked) {
+        // Select overflow once instead of rescanning the entire table per eviction.
+        std::vector<std::pair<uint64_t,uint64_t>> age;
+        age.reserve(entries_.size());
+        for (const auto& [key,entry] : entries_) age.emplace_back(entry.last_seen_ms,key);
+        const auto keep = age.end() - kMaxTracked;
+        std::nth_element(age.begin(),keep,age.end());
+        for (auto it=age.begin(); it!=keep; ++it) entries_.erase(it->second);
     }
 }
 
@@ -404,55 +449,67 @@ LootObserveKind NearbyLootObjectTracker::observe_ex(
     uint64_t entity_key,
     const Vec3& obj_pos,
     bool is_looted,
-    LootCompletionEvent& out_ev) noexcept {
+    LootCompletionEvent& out_ev,
+    uint32_t model,
+    uint64_t ref_hi,
+    const std::vector<Vec3>& negatives,
+    double negative_axis_gap) noexcept {
     if (entity_key == 0ULL || !valid_world_pos(obj_pos)) return LootObserveKind::None;
 
     auto it = entries_.find(entity_key);
+    Vec3 previous_closed{};
+    bool displaced_closed = false;
+    if (it != entries_.end()) {
+        // The mixed key alone neither proves a stable handle nor a stable
+        // placement. Never promote another object's first sighting to a transition.
+        const auto& old = it->second;
+        const bool expired = now_ms < old.last_seen_ms || now_ms - old.last_seen_ms > kStaleMs;
+        if (old.ref_hi != ref_hi || old.model != model || expired ||
+            std::hypot(obj_pos.x-old.anchor.x, obj_pos.y-old.anchor.y, obj_pos.z-old.anchor.z) > 1.0f) {
+            // A replacement may still be inside the 4 m pre-looted radius.
+            displaced_closed = !expired && is_looted && !old.emitted && old.seen_unlooted &&
+                old.model == model && std::hypot(obj_pos.x-old.anchor.x,obj_pos.y-old.anchor.y) <= 8.5f;
+            previous_closed = old.anchor;
+            entries_.erase(it);
+            it = entries_.end();
+        }
+    }
     if (it == entries_.end()) {
-        if (!is_looted) {
-            entries_.emplace(entity_key, Entry{true, false, now_ms});
-            return LootObserveKind::None;
-        }
-        entries_.emplace(entity_key, Entry{false, true, now_ms, now_ms});
-        out_ev.ts_ms = now_ms;
-        out_ev.pos = obj_pos;
-        return LootObserveKind::PreLooted;
+        it = entries_.emplace(entity_key, Entry{false, false, now_ms, 0, obj_pos, model, ref_hi, {}}).first;
     }
-
-    it->second.last_seen_ms = now_ms;
-    if (is_looted && it->second.emitted && it->second.last_report_ms && now_ms >= it->second.last_report_ms &&
-        now_ms - it->second.last_report_ms >= 10000ULL) {
-        it->second.last_report_ms = now_ms;
-        out_ev.ts_ms = now_ms;
-        out_ev.pos = obj_pos;
-        return it->second.seen_unlooted ? LootObserveKind::TransitionRetry : LootObserveKind::PreLooted;
-    }
-    if (!it->second.seen_unlooted) {
-        if (!is_looted) {
-            it->second.seen_unlooted = true;
-            it->second.emitted = false;
-        }
+    auto& entry = it->second;
+    if (displaced_closed) entry.not_looted.push_back(previous_closed);
+    entry.last_seen_ms = now_ms;
+    if (!is_looted) {
+        entry.seen_unlooted = true;
+        entry.emitted = false;
+        entry.last_report_ms = 0;
+        entry.not_looted.clear();
         return LootObserveKind::None;
     }
-
-    if (it->second.emitted || !is_looted) {
-        return LootObserveKind::None;
+    // Keep competing evidence for this observation's retries. A neighbour
+    // streaming out of the scan is not evidence that it has been looted.
+    const double limit = entry.seen_unlooted ? 24.5 : 8.5; // 2 * matching radius + tie margin
+    // The nearest edge is a lower bound only. Inside it, still test each exact site.
+    if (negative_axis_gap <= limit) for (const auto& pos : negatives) {
+        if (entry.not_looted.size() > 8) break;
+        const double dx = pos.x-obj_pos.x, dy = pos.y-obj_pos.y;
+        if (dx*dx + dy*dy > limit*limit) continue;
+        bool duplicate = false;
+        for (const auto& p : entry.not_looted)
+            if (p.x==pos.x && p.y==pos.y && p.z==pos.z) { duplicate=true; break; }
+        if (!duplicate) entry.not_looted.push_back(pos);
     }
-
-    it->second.emitted = true;
-    it->second.last_report_ms = 0;
-    if (has_last_emit_ && now_ms >= last_emit_ms_ && (now_ms - last_emit_ms_) < kRepeatCooldownMs &&
-        hypot2d(obj_pos, last_emit_pos_) < kRepeatRadiusM) {
-        return LootObserveKind::None;
-    }
-
-    it->second.last_report_ms = now_ms;
-    has_last_emit_ = true;
-    last_emit_ms_ = now_ms;
-    last_emit_pos_ = obj_pos;
+    if (entry.not_looted.size() > 8) return LootObserveKind::None; // never truncate competing evidence
+    if (entry.emitted && now_ms - entry.last_report_ms < 10000ULL) return LootObserveKind::None;
+    const auto kind = !entry.seen_unlooted ? LootObserveKind::PreLooted :
+        entry.emitted ? LootObserveKind::TransitionRetry : LootObserveKind::TransitionLooted;
+    entry.emitted = true;
+    entry.last_report_ms = now_ms;
     out_ev.ts_ms = now_ms;
     out_ev.pos = obj_pos;
-    return LootObserveKind::TransitionLooted;
+    out_ev.not_looted = entry.not_looted;
+    return kind;
 }
 
 bool NearbyLootObjectTracker::observe(

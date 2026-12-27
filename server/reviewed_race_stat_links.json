@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "sources": {
+    "natural": "https://github.com/NotHGM/save-garage/issues/779",
+    "nativeCatalog": "https://jeanropke.github.io/GTAVIMap/",
+    "locale": "https://jeanropke.github.io/GTAVIMap/locales/en.json",
+    "localCompiledProgram": "ACTHUB 26aea22e / hash_e942e945c6a54e84",
+    "localArchive": "story000_script.rpf / hash_6f50e302767e8a04",
+    "report": "race-last-result-authored-identity-2026-12-27.md"
+  },
+  "section": "c5c89169",
+  "wrapper": "45a134ec",
+  "list": "0924889d",
+  "typedKey": "6098a50e",
+  "typedValue": "f4e53011",
+  "purpose": "Exact ordinary race positive stat and signed positive time, both in same save; time alone never wins.",
+  "rows": [
+    {
+      "id": "race-038",
+      "title": "Gellhorn Raceway - Basic Loop CCW",
+      "category": "races",
+      "legacyXY": [
+        -6851.2,
+        2204.8
+      ],
+      "authoredCourseId": "b4b70e3f",
+      "resultKey": "e1ecbfe3",
+      "status": "verified",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-positive-stat-and-time",
+      "requiredStat": {
+        "base": "2984a514",
+        "qualifier": "968b33a9",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "evidence": "Independent VEHICLERACING exact authored branch; natural time recorded in #779 after fifth, not win; exact positive raceswon required. No direct natural win transition yet."
+    }
+  ]
+}

@@ -24,8 +24,11 @@ const measuredPositions = new Map([
 // Box pairs are mutual nearest neighbours within 20 m with a separation
 // margin of max(3 m, 50%); egg pairs were reviewed by name and location.
 const {coordinates} = require('./coordinate_feed');
+const {applyContainerWorldRows,configs:containerWorldConfigs} = require('./container_world_proofs');
+const {applyPhonePositions,isReservedPhone}=require('./phone_world_positions');
+const {applyHoopSupplement}=require('./hoop_supplement');
 const weaponLocations = require('../dashboard/weapon_locations');
-const {precisePlaces, preciseExtra, includeSurveyedCards} = require('./place_positions');
+const {precisePlaces, preciseExtra, includeSurveyedCards,isManualLocationId,isReviewedSourceDuplicateId,reviewedSourceDuplicate} = require('./place_positions');
 function withScoopCoordinates(places, includePhotos = false) {
   places = precisePlaces(places);
   const bucket = places?.pts?.scoops;
@@ -42,6 +45,13 @@ function withScoopCoordinates(places, includePhotos = false) {
     p[index*3+1] = y;
     p[index*3+2] = z;
   }
+  // Bind the exact authored Scoop locations before any optional display-photo/title joins.
+  const scoopTitle=places.cats?.find(c=>c.id==='scoops')?.name || 'scoops';
+  const scoopRows=id.map((key,i)=>({id:key,subcat:'scoops',
+    name:String(bucket.t?.[i]||bucket.s?.[i]||`${scoopTitle} #${i+1}`),
+    wx:p[i*3],wy:p[i*3+1],wz:p[i*3+2]}));
+  const exactRows=applyContainerWorldRows(scoopRows,[],coordinates,{descriptors:[containerWorldConfigs.scoops.descriptor]});
+  exactRows.forEach((row,i)=>{p[i*3]=row.wx;p[i*3+1]=row.wy;p[i*3+2]=row.wz;});
   const pictures = {}, descriptions = {}, titles = {...bucket.t};
   if (includePhotos) {
     const source = readJsonSafe(path.join(REPO_ROOT,'vendor','gta6-weapons-data','locations.json'));
@@ -77,7 +87,7 @@ function mapExtras(points) {
   // Reserve the exact placement before proximity matching any new pins.
   const cards = new Map();
   const result = includeSurveyedCards(withVerifiedContainers(points)).map(preciseExtra).filter(pin => {
-    const id = canonical(pin?.id);
+    const id = reviewedSourceDuplicate(pin,coordinates) || canonical(pin?.id);
     if (id === pin?.id) return true;
     if (!cards.has(id)) cards.set(id,[]);
     cards.get(id).push(pin);
@@ -90,7 +100,7 @@ function mapExtras(points) {
     ['yellow-loot-boxes',coordinates.boxes,coordinates.additional,'Yellow Loot Box','COLLECTIBLES'],
     ['easter-eggs',coordinates.eggs,coordinates.extraEggs,'Easter Egg','MISSIONS']
   ]) {
-    const candidates = result.filter(p=>p?.subcat===subcat && !Object.hasOwn(table,p.id) && !Object.hasOwn(additional,p.id));
+    const candidates = result.filter(p=>p?.subcat===subcat && !isReviewedSourceDuplicateId(p.id) && !Object.hasOwn(table,p.id) && !Object.hasOwn(additional,p.id));
     const pending = new Map(Object.entries(additional));
     for (const [id,[,x,y,z]] of Object.entries(table)) {
       if (!ids.has(id)) pending.set(id,[x,y,z]);
@@ -135,7 +145,8 @@ function mapExtras(points) {
     if (index >= 0) result[index] = merged;
     else result.push(merged);
   }
-  return result;
+  return applyContainerWorldRows(applyPhonePositions(applyHoopSupplement(result),points,coordinates),points,coordinates,
+    {descriptors:[containerWorldConfigs['yellow-loot-boxes'].descriptor]});
 }
 
 function withVerifiedContainers(points) {
@@ -204,7 +215,7 @@ function readJsonSafe(filePath) {
 function loadLiveActionPins(options = {}) {
   if (Array.isArray(options.pins)) {
     return options.pins
-      .filter((p) => p && p.id && ALLOWED_LIVE_ACTION_SUBCATS.has(String(p.subcat)) &&
+      .filter((p) => p && p.id && !p.manualLocationOnly && !isManualLocationId(p.id) && !isReviewedSourceDuplicateId(p.id) && ALLOWED_LIVE_ACTION_SUBCATS.has(String(p.subcat)) &&
                      Number.isFinite(Number(p.wx)) && Number.isFinite(Number(p.wy)))
       .map((p) => ({
         id: String(p.id),
@@ -221,7 +232,8 @@ function loadLiveActionPins(options = {}) {
   }
 
   const placesData = options.placesData || withScoopCoordinates(readJsonSafe(options.placesPath || DEFAULT_PLACES_PATH));
-  const extraPoisData = options.extraPoisData ? withVerifiedContainers(options.extraPoisData).map(preciseExtra) : mapExtras(readJsonSafe(options.extrasPath || DEFAULT_EXTRAS_PATH));
+  const extraPoisSource = options.extraPoisData || readJsonSafe(options.extrasPath || DEFAULT_EXTRAS_PATH);
+  const extraPoisData = options.extraPoisData ? applyPhonePositions(withVerifiedContainers(options.extraPoisData).map(preciseExtra),extraPoisSource,coordinates) : mapExtras(extraPoisSource);
   const detailsData = options.detailsData || readJsonSafe(options.detailsPath || DEFAULT_DETAILS_PATH);
 
   const replacedByExtras = new Set(['standouts', 'jewelry']);
@@ -290,6 +302,10 @@ function loadLiveActionPins(options = {}) {
       verified.wy === pin.wy && verified.wz === pin.wz) ||
       (measured && Number.isFinite(pin.wz) &&
         Math.hypot(pin.wx-measured[0],pin.wy-measured[1],pin.wz-measured[2]) < 0.01));
+    // These exact source IDs are phoneboxes, not the standard crate model.
+    // The existing rules-file encoding needsId+unverified+no model denotes a
+    // reserved location with no reviewed completion path, in both Full/Lite.
+    if(isReservedPhone(pin))Object.assign(pin,{requiresSiteId:true,wzVerified:false,model:0,secondary:undefined});
     if (pin.subcat === 'scoops' && pin.wzVerified) pin.model = 0x75b22870;
     pins.push(pin);
   };
@@ -328,7 +344,7 @@ function loadLiveActionPins(options = {}) {
   if (Array.isArray(extraPoisData)) {
     for (let i = 0; i < extraPoisData.length; i += 1) {
       const ep = extraPoisData[i];
-      if (!ep || !Number.isFinite(ep.wx) || !Number.isFinite(ep.wy)) continue;
+      if (!ep || ep.manualLocationOnly || isManualLocationId(ep.id) || isReviewedSourceDuplicateId(ep.id) || !Number.isFinite(ep.wx) || !Number.isFinite(ep.wy)) continue;
       let subcat = String(ep.subcat || '');
       if (subcat === 'kenton' && hasFullKenton && !exactKentonIds.has(String(ep.id || ''))) {
         subcat = 'treasures';
@@ -346,7 +362,10 @@ function loadLiveActionPins(options = {}) {
     }
   }
 
-  return pins;
+  // Existing measured positions keep their rules; new exact GUID-backed
+  // container sites receive standard model and strict <=1m true XYZ checks.
+  // The checked descriptor still does not provide opened/looted state.
+  return applyContainerWorldRows(pins,Array.isArray(extraPoisSource)?extraPoisSource:[],coordinates,{measured:true});
 }
 
 /**
@@ -371,6 +390,10 @@ function createLiveActionMatcher(options = {}) {
     if (allowedSubcats.size === 0) return null;
 
     const objectScan = input.action === 'object_already_looted' || input.action === 'object_looted';
+    if (!objectScan && input.action !== 'saved_container') return null;
+    // Live object proof requires a positive model, not an anonymous looted prop.
+    // A verified saved record follows its separately authenticated site path.
+    if (objectScan && (!Number.isInteger(input.model) || input.model <= 0 || input.model > 0xffffffff)) return null;
     const rawRadius = input.action === 'object_already_looted' ? 4 : Number(input.radius);
     const radius = input.action === 'saved_container' ? 1 : Number.isFinite(rawRadius) ? Math.min(25, Math.max(4, rawRadius)) : 12;
 
@@ -392,7 +415,7 @@ function createLiveActionMatcher(options = {}) {
       // Object scans and persisted object records both carry object coordinates.
       const dz = (objectScan || input.action === 'saved_container') && pin.wzVerified && Number.isFinite(input.z) && Number.isFinite(pin.wz) ? pin.wz - input.z : 0;
       if (Math.abs(dz) > 4) continue;
-      const d = Math.hypot(dx,dy,objectScan ? dz : 0);
+      const d = Math.hypot(dx,dy,dz);
       if (!(d<=searchRadius)) continue;
       if (!best || d<best.d) {
         second=best;
@@ -401,13 +424,52 @@ function createLiveActionMatcher(options = {}) {
     }
 
     if (!best || best.d>radius) return null;
+    // Keep the reservation in spatial selection: rejecting it here cannot
+    // redirect another object's generic evidence to a neighbouring pin.
+    if (isReservedPhone(best.pin)) return null;
+    // A reviewed XYZ is an exact placement: a different floor or object
+    // several metres away cannot claim this pin even with the same model.
+    // Reject the chosen candidate rather than redirecting to its neighbour.
+    if (best.pin.wzVerified && (!Number.isFinite(input.z) || best.d > 1)) return null;
+    if (objectScan && input.not_looted !== undefined) {
+      // Same-model negatives from this sweep can only veto the selected site.
+      // An unmeasured floor cannot break a tie between stacked objects.
+      if (!Array.isArray(input.not_looted) || input.not_looted.length > 8) return null;
+      const {wx,wy,wz,wzVerified} = best.pin;
+      for (const pos of input.not_looted) {
+        if (!Array.isArray(pos) || pos.length !== 3 || !pos.every(Number.isFinite)) return null;
+        if (Math.hypot(wx-pos[0],wy-pos[1],wzVerified ? wz-pos[2] : 0) <= best.d+tieMargin) return null;
+      }
+    }
+    // Reviewed wrong-floor candidates may have been excluded by the 3D scan.
+    // An unmeasured same-family pin cannot disambiguate their overlapping XY.
+    const overlap = objectScan ? best.d + tieMargin : radius;
+    if (!best.pin.wzVerified && pins.some(p =>
+      p.wzVerified && p.subcat === best.pin.subcat &&
+      Math.hypot(p.wx-x,p.wy-y) <= overlap)) return null;
+    if (objectScan) {
+      // A generic looted prop near a map pin is not evidence that the game
+      // credited that pin. The standard crate models identify their family;
+      // every other scan needs a reviewed placement, not a guess from XY.
+      const pin = best.pin, model = input.model;
+      const familyMatch = (model === 0xc0323ac3 && pin.subcat === 'yellow-loot-boxes') ||
+        (model === 0x75b22870 && pin.subcat === 'scoops');
+      if (!familyMatch && !(pin.wzVerified && Number.isFinite(pin.wz) &&
+          Number.isFinite(input.z) && best.d <= 1 &&
+          pin.model === model)) return null;
+    }
+    // Never use a generic loot animation, counter delta or XY alone for a stash.
+    // Reject the candidate here so a nearby unrelated pin cannot take its place.
+    if (best.pin.subcat==='hidden-packages' && input.action!=='saved_container' &&
+        (!objectScan || !best.pin.wzVerified || !best.pin.model || best.pin.model!==input.model ||
+         !Number.isFinite(input.z) || !Number.isFinite(best.pin.wz) || best.d>1)) return null;
     // A second Scoop model sits 2.82 m above the lower port container.
     // Object records without a floor cannot disambiguate this stack.
     if (best.pin.id === 'scoop-port-center' && best.pin.wzVerified &&
         (objectScan || input.action === 'saved_container') &&
         (!Number.isFinite(input.z) || Math.abs(input.z-best.pin.wz)>1)) return null;
     // Reject a mismatched object rather than awarding the next closest pin.
-    // Older senders and hosts without GET_ENTITY_MODEL send no model or zero.
+    // Saved records may omit a 32-bit model after full save-model validation.
     if ((objectScan || input.action === 'saved_container') && best.pin.model &&
         input.model && input.model !== best.pin.model) return null;
     if (input.action === 'saved_container' && ((input.fromSaveParser && best.pin.requiresSiteId) || input.siteId) &&
@@ -450,6 +512,30 @@ function joaat32Hex(str) {
   h = (h ^ (h >>> 11)) >>> 0;
   h = (h + (h << 15)) >>> 0;
   return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+// The Open-map label/ordinal is NOT the game's basketballhoopN. Reuse
+// only reviewed place-ID links and Save Garage's explicitly keyed hoop rows.
+// Coordinates verify that the reviewed card still exists; never choose a nearby pin.
+function scoredHoopLinks(pins, bucket = require('../vendor/save-garage/ui/map/places.json').pts.hoops,
+    precision = require('./place_precision.json')) {
+  const count = rows => { const m=new Map(); for (const x of rows) m.set(x,1+(m.get(x)||0)); return m; };
+  if (!Array.isArray(bucket?.id)||!bucket.k) return [];
+  const indexed=bucket.id.map((id,i)=>({id,n:bucket.k[i]}))
+    .filter(x=>Number.isInteger(x.n)&&x.n>=0&&x.n<100);
+  const numberCounts=count(indexed.map(x=>x.n)), placeCounts=count(bucket.id);
+  const byPlace=new Map(indexed.filter(x=>numberCounts.get(x.n)===1&&placeCounts.get(x.id)===1).map(x=>[x.id,x.n]));
+  const links=Object.entries(precision.links).filter(([,v])=>Array.isArray(v)&&v[0]==='hoops');
+  const linkCounts=count(links.map(([,v])=>v[1])), pinCounts=count(pins.map(p=>p.id));
+  const pinById=new Map(pins.filter(p=>p.c==='hoops').map(p=>[p.id,p]));
+  const out=[];
+  for(const [id,[,placeId]] of links) {
+    const n=byPlace.get(placeId), pin=pinById.get(id), xyz=precision.places.hoops?.[placeId];
+    if(n===undefined||!pin||pinCounts.get(id)!==1||linkCounts.get(placeId)!==1||!Array.isArray(xyz)) continue;
+    if(![pin.wx,pin.wy,pin.wz].every((v,i)=>Number.isFinite(v)&&Number.isFinite(xyz[i])&&Math.abs(v-xyz[i])<0.01)) continue;
+    out.push({id,n,name:pin.name,qualifier:joaat32Hex('basketballhoop'+n)});
+  }
+  return out;
 }
 
 function normHexSimple(v) {
@@ -676,6 +762,7 @@ function loadOverlayPinsCatalog(extendedCatalog = null, fallbackMarkers = [], ex
       c: subcat,
       ...(ep.previousCategory==='collectibles' ? {reviewDiscovery:true} : {}),
       ...(subcat==='standouts' ? {filterKey:gh ? 'standout:'+String(ep.vehicleClass || 'Other Standouts').toLowerCase() : 'unassigned-vehicle-pins'} : {}),
+      ...(subcat==='standouts' && ep.missionOnly===true ? {missionOnly:true,mission:String(ep.mission||'')} : {}),
       gh,
     });
   }
@@ -762,6 +849,8 @@ function bindCollectionPins(pins, details, observations) {
 }
 
 module.exports = {
+  scoredHoopLinks,
+  joaat32Hex,
   bindCollectionPins,
   mapExtras,
   withScoopCoordinates,

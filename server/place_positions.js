@@ -3,6 +3,27 @@
 // Reviewed CMapData placements: category, original XY, world XYZ, model64, archetype.
 const placements = require('./world_placements.json');
 const precision = require('./place_precision.json');
+const manualPositions = require('./reviewed_manual_positions.json');
+
+// Independent world/scene anchors only; these rows never establish completion.
+function descriptorMatches(pin,row) {
+  return !!pin && !!row && pin.subcat===row.category && pin.name===row.title &&
+    pin.desc===row.description && Math.hypot(pin.wx-row.original[0],pin.wy-row.original[1])<0.01;
+}
+function reviewedManualAnchor(id,category,title) {
+  const row=manualPositions.positions[id];
+  return row && row.category===category && row.title===title ? row.xyz : undefined;
+}
+function isManualLocationId(id) { return Object.hasOwn(manualPositions.positions,id); }
+function isReviewedSourceDuplicateId(id) { return Object.hasOwn(manualPositions.sourceDuplicates,id); }
+function reviewedSourceDuplicate(pin,coordinates) {
+  const row=manualPositions.sourceDuplicates[pin?.id];
+  if (!descriptorMatches(pin,row)) return undefined;
+  const targets=row.category==='yellow-loot-boxes' ? coordinates?.additional :
+    row.category==='easter-eggs' ? coordinates?.extraEggs : undefined;
+  const xyz=targets?.[row.targetId];
+  return Array.isArray(xyz) && xyz.length===3 && xyz.every((v,i)=>v===row.xyz[i]) ? row.targetId : undefined;
+}
 
 // Reviewed exceptions beyond the rounding tolerance. The watch and Wyman
 // part are inside Scoop containers 5uazsh and 1hmtzy7 respectively.
@@ -84,6 +105,8 @@ function preciseExtra(pin) {
     const [wx,wy,wz] = reynoldsPart;
     return {...pin,wx,wy,wz};
   }
+  const manual = manualPositions.positions[id];
+  if (descriptorMatches(pin,manual)) return {...pin,wx:manual.xyz[0],wy:manual.xyz[1],wz:manual.xyz[2],manualLocationOnly:true};
   const placement = placements[id];
   if (Array.isArray(placement) && placement[0] === subcat &&
       Math.hypot(wx-placement[1],wy-placement[2]) < 0.01) {
@@ -115,4 +138,4 @@ function includeSurveyedCards(points) {
   return [...points,{...bathroom}];
 }
 
-module.exports={linkedPosition,discoveryCategory,precisePlaces,preciseExtra,includeSurveyedCards,millportWatch,reynoldsPart,bottles};
+module.exports={linkedPosition,discoveryCategory,precisePlaces,preciseExtra,includeSurveyedCards,millportWatch,reynoldsPart,bottles,reviewedManualAnchor,isManualLocationId,isReviewedSourceDuplicateId,reviewedSourceDuplicate};

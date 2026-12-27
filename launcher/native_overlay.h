@@ -38,7 +38,11 @@
 #include <vector>
 
 #include "overlay_json.h"
+#include "overlay_fetch_gate.h"
 #include "minimap_candidates.h"
+#include "pausemap_candidates.h"
+#include "native_visibility.h"
+#include "sony_input.h"
 
 namespace lootgoblin_overlay {
 
@@ -103,6 +107,10 @@ public:
         for (int i = 0; i < 60 && activeWorkers_.load() > 0; ++i) {
             Sleep(25);
         }
+        // The grace period is not a lifetime boundary: a detached HTTP worker
+        // still holds this. Non-streaming requests use bounded operation
+        // timeouts; wait for every one before destroying the host's state.
+        while (activeWorkers_.load() > 0) Sleep(25);
         if (toastHwnd_ && IsWindow(toastHwnd_)) {
             DestroyWindow(toastHwnd_);
             toastHwnd_ = nullptr;
@@ -150,6 +158,7 @@ public:
     }
 
 private:
+    friend struct NativeOverlayTransportFixture; // isolated loopback QA, no UI
     static constexpr UINT_PTR kTimerAnim = 3001;
     static constexpr wchar_t kToastClass[] = L"LootGoblinNativeToastWnd";
     static constexpr wchar_t kDrawerClass[] = L"LootGoblinNativeDrawerWnd";
@@ -180,7 +189,9 @@ private:
     std::atomic<bool> running_{false};
     std::atomic<bool> isRu_{false};
     std::atomic<int> activeWorkers_{0};
-    std::atomic<bool> pinsFetchQueued_{false};
+    PinFetchGate pinsFetchState_; // guarded by mu_
+    OverlayPinScope pinsScope_; // authoritative GET scope; guarded by mu_
+    bool manualPostPending_=false; // one scoped status write at a time; guarded by mu_
     std::atomic<DWORD> mapThreadId_{0};
     std::thread sseThread_;
     std::thread mapThread_;
@@ -192,8 +203,10 @@ private:
     std::deque<ToastItem> toasts_;
     std::shared_ptr<const std::vector<OverlayPin>> pinsSnapshot_;
     bool drawerOpen_ = false;
+    uint64_t drawerGeneration_ = 0; // guarded by mu_, invalidates in-flight pad taps
     std::vector<ButtonRect> drawerButtons_;
     int gamepadFocusIdx_ = -1;
+    std::atomic<bool> sonyPadHint_{false};
     float lastDrawerDpiScale_ = 1.0f;
     Gdiplus::RectF tabRect_{0.0f, kBaseTabY, kBaseTabW, kBaseTabH};
     Gdiplus::RectF panelRect_{0.0f, 0.0f, kBasePanelW, kBasePanelH};
@@ -319,6 +332,8 @@ private:
             if (x >= tabRect_.X && x <= (tabRect_.X + tabRect_.Width) &&
                 y >= tabRect_.Y && y <= (tabRect_.Y + tabRect_.Height)) {
                 drawerOpen_ = !drawerOpen_;
+                ++drawerGeneration_;
+                if (!drawerOpen_) gamepadFocusIdx_ = -1;
                 nowOpen = drawerOpen_;
                 gameHwnd = lastGameHwnd_;
                 toggledTab = true;
@@ -690,11 +705,12 @@ private:
             OverlayState* st;
             bool drawerOpen;
             int gamepadFocusIdx;
+            bool sonyHint;
             float s;
             std::vector<ButtonRect>* btns;
             Gdiplus::RectF tabRect;
             Gdiplus::RectF panelRect;
-        } ctx{ &st, openCopy, focusCopy, s, &newBtns, newTab, newPanel };
+        } ctx{ &st, openCopy, focusCopy, sonyPadHint_.load(), s, &newBtns, newTab, newPanel };
 
         DrawPerPixelWindow(drawerHwnd_, drawOriginX, drawOriginY, winW, winH, &ctx,
                            [](Gdiplus::Graphics& g, int, int, const void* raw) {
@@ -836,9 +852,14 @@ private:
                 const auto shortcut = [](int key, const wchar_t* pad) {
                     return std::wstring(L"[") + (key ? NativeKeyLabel(key) + L"/" : L"") + pad + L"] ";
                 };
-                const auto controls = shortcut(st->gpsKey, L"RT+Y") + L"GPS • " +
-                    shortcut(st->markKey, L"Y") + (ru ? L"Отм. • " : L"Mark • ") +
-                    shortcut(st->menuKey, ru ? L"Удерж.Y" : L"Hold Y") + (ru ? L"Меню" : L"Menu");
+                const wchar_t* gpsPad = c->sonyHint ? L"R2+\u25b3" : L"RT+Y";
+                const wchar_t* markPad = c->sonyHint ? L"\u25b3" : L"Y";
+                const wchar_t* menuPad = c->sonyHint
+                    ? (ru ? L"Удерж. \u25b3" : L"Hold \u25b3")
+                    : (ru ? L"Удерж. Y" : L"Hold Y");
+                const auto controls = shortcut(st->gpsKey, gpsPad) + L"GPS • " +
+                    shortcut(st->markKey, markPad) + (ru ? L"Отм. • " : L"Mark • ") +
+                    shortcut(st->menuKey, menuPad) + (ru ? L"Меню" : L"Menu");
                 g.DrawString(controls.c_str(),
                              -1, &fontSub, Gdiplus::RectF(12.0f * s, py + 522.0f * s, 240.0f * s, 42.0f * s), nullptr, &txtMuted);
             }
@@ -871,8 +892,9 @@ private:
         }
     }
 
-    void PostHttpJsonAsync(const wchar_t* pathW, const std::string& json);
+    void PostHttpJsonAsync(const wchar_t* pathW, const std::string& json, bool refreshManualPins=false);
     void FetchPinsAsync();
+    void TogglePinFromSnapshot(const std::shared_ptr<const std::vector<OverlayPin>>& framePins,const OverlayPin& pin);
     void ApplyNotificationConfigJson(const std::string& json);
     void ApplyOverlayConfigJson(const std::string& json);
     void ApplyWaypointJson(const std::string& json);
@@ -1009,9 +1031,11 @@ private:
         mapThreadId_.store(GetCurrentThreadId());
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 
+        SonyMapInput sony;
         auto pumpMapMessages = [&]() {
             MSG msg{};
             while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+                sony.handle(msg);
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
@@ -1019,7 +1043,9 @@ private:
         auto waitMapSlice = [&](DWORD ms) {
             pumpMapMessages();
             if (!running_.load()) return;
-            MsgWaitForMultipleObjectsEx(0, nullptr, ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            // Keep the render cadence with high-rate HID input. Reports are
+            // drained on both sides of the wait and don't force extra frames.
+            MsgWaitForMultipleObjectsEx(0, nullptr, ms, QS_ALLINPUT & ~QS_RAWINPUT, MWMO_INPUTAVAILABLE);
             pumpMapMessages();
         };
 
@@ -1070,20 +1096,23 @@ private:
             LgXInputGamepad Gamepad;
         };
         using PFN_LgXInputGetState = DWORD(WINAPI*)(DWORD, LgXInputState*);
-        constexpr WORD kPadDpadUp     = 0x0001;
-        constexpr WORD kPadDpadDown   = 0x0002;
-        constexpr WORD kPadDpadLeft   = 0x0004;
-        constexpr WORD kPadDpadRight  = 0x0008;
-        constexpr WORD kPadY          = 0x8000;
         HMODULE hXInput = LoadLibraryW(L"xinput1_4.dll");
         if (!hXInput) hXInput = LoadLibraryW(L"xinput9_1_0.dll");
         auto pXInputGetState = hXInput ? reinterpret_cast<PFN_LgXInputGetState>(GetProcAddress(hXInput, "XInputGetState")) : nullptr;
-        WORD prevPadButtons = 0;
-        bool prevPadY = false;
-        ULONGLONG padYDownAt = 0;
-        bool padYHoldFired = false;
+        MapPadGestures padGestures;
+        MapKeyboardNeutralGate keyboardGate;
+        std::vector<MapPadSample> padSamples;
+        padSamples.reserve(8);
+        MapPadNeutralGate xboxGates[4];
+        const auto resetPad = [&]() {
+            sony.enable(false);
+            padGestures.reset();
+            keyboardGate.reset();
+            for (auto& gate : xboxGates) gate.reset();
+        };
         bool gamepadActive = false;
         bool lastDrawnGamepadActive = false;
+        bool lastDrawnSonyHint = false;
 
         // Load sprite atlas metadata from disk
         float atlasCellSize = 56.0f;
@@ -1129,6 +1158,7 @@ private:
         ComPtr<ID2D1SolidColorBrush> brMuted;
         ComPtr<ID2D1SolidColorBrush> brMint;
         ComPtr<ID2D1SolidColorBrush> brPink;
+        ComPtr<ID2D1SolidColorBrush> brAmber;
 
         int scW = 0;
         int scH = 0;
@@ -1149,6 +1179,7 @@ private:
         lootgoblin_map::WorldClusterGrid worldClusterGrid;
 
         MinimapCandidates minimapCandidates;
+        PauseMapCandidates pauseMapCandidates;
         // CachedPin holds pointers into this immutable snapshot.
         std::shared_ptr<const std::vector<OverlayPin>> cachedPinsSource;
         std::string cachedPreset;
@@ -1210,6 +1241,7 @@ private:
             brMuted.Reset();
             brMint.Reset();
             brPink.Reset();
+            brAmber.Reset();
             swapChain.Reset();
             dcompVisual.Reset();
             dcompTarget.Reset();
@@ -1339,6 +1371,7 @@ private:
                 d2dCtx->CreateSolidColorBrush(D2D1::ColorF(207.0f / 255.0f, 194.0f / 255.0f, 214.0f / 255.0f, 1.0f), &brMuted);
                 d2dCtx->CreateSolidColorBrush(D2D1::ColorF(46.0f / 255.0f, 242.0f / 255.0f, 165.0f / 255.0f, 1.0f), &brMint);
                 d2dCtx->CreateSolidColorBrush(D2D1::ColorF(1.0f, 121.0f / 255.0f, 174.0f / 255.0f, 1.0f), &brPink);
+                d2dCtx->CreateSolidColorBrush(D2D1::ColorF(1.0f, 0.75f, 0.24f, 1.0f), &brAmber);
             }
             return true;
         };
@@ -1384,6 +1417,7 @@ private:
             }
 
             if (!st.isNativeMode) {
+                resetPad();
                 hideMapWindow();
                 waitMapSlice(45);
                 continue;
@@ -1404,6 +1438,7 @@ private:
             }
 
             if (!shmPtr) {
+                resetPad();
                 if (st.shmConnected) {
                     std::lock_guard<std::mutex> lk(mu_);
                     state_.shmConnected = false;
@@ -1421,7 +1456,13 @@ private:
             const bool readOk = lootgoblin_map::read_shared_map_cam(shmPtr, rawSnap, gamePid, gameHwndU64, shmTsUs, &mmSnap);
             HWND gameHwnd = reinterpret_cast<HWND>(gameHwndU64);
 
-            const bool gameAlive = readOk && rawSnap.supportedBuild && gameHwnd && IsWindow(gameHwnd) &&
+            DWORD windowPid = 0;
+            if (gameHwnd) GetWindowThreadProcessId(gameHwnd, &windowPid);
+            const auto steadyUs = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+            const bool shmFresh = mapSnapshotFresh(shmTsUs, steadyUs);
+            const bool gameAlive = readOk && rawSnap.supportedBuild && mapWindowOwner(gamePid, windowPid) &&
+                                   gameHwnd && IsWindow(gameHwnd) &&
                                    IsWindowVisible(gameHwnd) && !IsIconic(gameHwnd);
             {
                 const bool shmConnNow = readOk && rawSnap.supportedBuild;
@@ -1432,13 +1473,10 @@ private:
             }
             const HWND fg = GetForegroundWindow();
             const bool gameInForeground = gameAlive && (fg == gameHwnd || fg == drawerHwnd_);
-            const bool mapShouldShow = gameInForeground && rawSnap.mapMgrOpen;
+            const bool mapShouldShow = gameInForeground && rawSnap.mapMgrOpen && shmFresh;
 
+            if (!mapShouldShow || fg != gameHwnd) resetPad();
             if (!mapShouldShow) {
-                const uint64_t nowSteadyUs = static_cast<uint64_t>(
-                    std::chrono::duration_cast<std::chrono::microseconds>(
-                        std::chrono::steady_clock::now().time_since_epoch()).count());
-                const bool shmFresh = (shmTsUs == 0) || (nowSteadyUs <= shmTsUs) || ((nowSteadyUs - shmTsUs) < 500000ULL);
                 const bool showMinimap = gameAlive && (fg == gameHwnd) && !rawSnap.mapMgrOpen && shmFresh &&
                                          st.isNativeMode && st.preset != "off" && st.showMinimapIcons && mmSnap.active;
                 if (showMinimap) {
@@ -1557,6 +1595,21 @@ private:
                                             d2dCtx->FillEllipse(el, it->pin->found ? brMint.Get() : brPink.Get());
                                             d2dCtx->DrawEllipse(el, brStroke.Get(), 1.0f);
                                         }
+                                        if (EncounterStarted(*it->pin) && brAmber) {
+                                            const float r=(std::max)(5.0f,halfSz);
+                                            d2dCtx->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(sx,sy),r,r),brAmber.Get(),1.5f);
+                                            const auto badge=D2D1::Ellipse(D2D1::Point2F(sx+r*0.7f,sy+r*0.7f),2.6f,2.6f);
+                                            d2dCtx->FillEllipse(badge,brAmber.Get());
+                                            d2dCtx->DrawEllipse(badge,brStroke.Get(),0.9f);
+                                        } else if (IsRandomEncounter(*it->pin) && it->pin->found &&
+                                                   (!(atlasBmp && it->spr) || !st.showCheckmarks)) {
+                                            const float r=(std::max)(5.0f,halfSz);
+                                            d2dCtx->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(sx,sy),r,r),brMint.Get(),1.5f);
+                                            if (st.showCheckmarks) {
+                                                d2dCtx->DrawLine(D2D1::Point2F(sx-3,sy),D2D1::Point2F(sx-1,sy+2),brStroke.Get(),1.2f);
+                                                d2dCtx->DrawLine(D2D1::Point2F(sx-1,sy+2),D2D1::Point2F(sx+3,sy-2),brStroke.Get(),1.2f);
+                                            }
+                                        }
                                     }
                                     d2dCtx->PopAxisAlignedClip();
                                 }
@@ -1597,6 +1650,7 @@ private:
             RECT crc{};
             POINT tl{0, 0};
             if (!GetClientRect(gameHwnd, &crc) || !ClientToScreen(gameHwnd, &tl)) {
+                resetPad();
                 hideMapWindow();
                 waitMapSlice(30);
                 continue;
@@ -1604,6 +1658,7 @@ private:
             const int cw = crc.right - crc.left;
             const int ch = crc.bottom - crc.top;
             if (cw < 320 || ch < 200) {
+                resetPad();
                 hideMapWindow();
                 waitMapSlice(30);
                 continue;
@@ -1613,6 +1668,7 @@ private:
             lootgoblin_map::NativeMapSnapshot snap{};
             if (!rawSnap.active) {
                 if (!syncBuf.holdLast(nowSec, st.effectiveSyncMs, snap)) {
+                    resetPad();
                     hideMapWindow();
                     waitMapSlice(16);
                     continue;
@@ -1636,6 +1692,7 @@ private:
             }
 
             if (snap.inInterior || snap.openingAnim) {
+                resetPad();
                 hideMapWindow();
                 waitMapSlice(16);
                 continue;
@@ -1646,6 +1703,7 @@ private:
             const bool usingDcomp = ensureGraphics(cw, ch);
             const bool usingFallback = !usingDcomp && ensureFallbackWindow(cw, ch);
             if (!usingDcomp && !usingFallback) {
+                resetPad();
                 hideMapWindow();
                 waitMapSlice(50);
                 continue;
@@ -1686,16 +1744,19 @@ private:
                 cachedSyncFilters = st.syncFilters;
                 cachedActiveCats = st.syncFilters ? st.activeCategories : std::unordered_set<std::string>{};
                 cachedPins.clear();
+                pauseMapCandidates.reset();
                 cachedFoundInFilter = 0;
                 cachedTotalInFilter = 0;
                 if (framePins) {
                     cachedPins.reserve(framePins->size());
                     OverlayState catOnlySt = st;
                     catOnlySt.hideFound = false;
+                    OverlayProgressCounter progress;
                     for (const auto& p : *framePins) {
                         if (!MatchesOverlayFilters(p, catOnlySt)) continue;
-                        ++cachedTotalInFilter;
-                        if (p.found) ++cachedFoundInFilter;
+                        progress.add(p);
+                        // Category progress counts one logical event. Rendering,
+                        // clipping, clustering and GPS retain every physical pin.
                         if (st.hideFound && p.found) continue;
                         const AtlasSpriteRect* spr = fallbackSprite;
                         if (auto it = atlasIcons.find(p.iconKey); it != atlasIcons.end()) {
@@ -1703,6 +1764,8 @@ private:
                         }
                         cachedPins.push_back({ &p, spr });
                     }
+                    cachedTotalInFilter=progress.total();
+                    cachedFoundInFilter=progress.found();
                 }
             }
 
@@ -1715,9 +1778,9 @@ private:
             screenProjected.reserve(256);
 
             size_t onScreenCount = 0;
-            for (const auto& cp : cachedPins) {
+            auto projectCandidate = [&](const CachedPin& cp) {
                 const auto* p = cp.pin;
-                if (hasBounds && (p->wx < minWx || p->wx > maxWx || p->wy < minWy || p->wy > maxWy)) continue;
+                if (hasBounds && (p->wx < minWx || p->wx > maxWx || p->wy < minWy || p->wy > maxWy)) return;
                 expandedPins.push_back(cp);
                 float sx = 0.0f, sy = 0.0f;
                 if (snap.projectWorldToDipZ(p->wx, p->wy, p->wz, viewW, viewH, sx, sy) &&
@@ -1725,6 +1788,13 @@ private:
                     ++onScreenCount;
                     screenProjected.push_back({ p, cp.sprite, sx, sy });
                 }
+            };
+            if (hasBounds && std::isfinite(minWx) && std::isfinite(minWy) &&
+                std::isfinite(maxWx) && std::isfinite(maxWy) && minWx <= maxWx && minWy <= maxWy) {
+                const auto& candidates = pauseMapCandidates.nearby(cachedPins, minWx, minWy, maxWx, maxWy);
+                for (auto index : candidates) projectCandidate(cachedPins[index]);
+            } else {
+                for (const auto& cp : cachedPins) projectCandidate(cp);
             }
 
             std::vector<ProjectedPin> drawSingles;
@@ -1792,9 +1862,12 @@ private:
             }
 
             // Find hovered singleton pin OR hovered cluster under cursor
+            const auto safeRect = mapHudRect(viewW, viewH, dpiScale);
+            const bool cursorInMap = safeRect.contains(curX, curY);
             const ProjectedPin* hovered = nullptr;
             float bestDist = 22.0f * dpiScale * static_cast<float>(st.pinSize);
             for (const auto& sp : drawSingles) {
+                if (!cursorInMap || !safeRect.contains(sp.sx, sp.sy)) continue;
                 const float d = std::hypot(sp.sx - curX, sp.sy - curY);
                 if (d < bestDist) {
                     bestDist = d;
@@ -1803,9 +1876,10 @@ private:
             }
             const float clR = 14.0f * dpiScale * lootgoblin_map::clamp_val(static_cast<float>(st.pinSize), 0.85f, 1.25f);
             int hoveredClusterIdx = -1;
-            if (!hovered) {
+            if (!hovered && cursorInMap) {
                 float bestClDist = clR + 6.0f * dpiScale;
                 for (size_t i = 0; i < drawClusters.size(); ++i) {
+                    if (!safeRect.contains(drawClusters[i].sx, drawClusters[i].sy)) continue;
                     const float d = std::hypot(drawClusters[i].sx - curX, drawClusters[i].sy - curY);
                     if (d < bestClDist) {
                         bestClDist = d;
@@ -1814,86 +1888,89 @@ private:
                 }
             }
 
-            // Edge-triggered hotkeys & XInput gamepad controls ONLY when game has focus and Pause Map is active
-            if (fg == gameHwnd) {
+            // Edge-triggered hotkeys & native gamepad controls ONLY when game has focus and Pause Map is active
+            if (GetForegroundWindow() == gameHwnd) {
                 const auto down = [](int vk) { return vk && (GetAsyncKeyState(vk) & 0x8000) != 0; };
                 const bool kMenu = down(st.menuKey);
                 const bool kGps = down(st.gpsKey);
                 const bool kMark = down(st.markKey);
                 const bool kLess = down(st.delayLessKey);
                 const bool kMore = down(st.delayMoreKey);
+                if (!keyboardGate.update(kMenu || kGps || kMark || kLess || kMore)) {
+                    prevKeyMenu = kMenu; prevKeyGps = kGps; prevKeyMark = kMark;
+                    prevKeyLess = kLess; prevKeyMore = kMore;
+                }
 
-                WORD curPadButtons = 0;
-                BYTE curPadRT = 0;
-                bool padStickMoved = false;
+                sony.enable(true);
+                padSamples.clear();
+                const auto padNow = GetTickCount64();
+                std::uint64_t padEventTime = padNow;
+                if (sony.collect(padSamples, padNow, padEventTime)) {
+                    padGestures.reset();
+                    for (auto& gate : xboxGates) gate.reset();
+                }
                 if (pXInputGetState) {
-                    for (DWORD pi = 0; pi < 4; ++pi) {
+                    for (DWORD slot = 0; slot < 4; ++slot) {
                         LgXInputState xs{};
-                        if (pXInputGetState(pi, &xs) == ERROR_SUCCESS) {
-                            curPadButtons = xs.Gamepad.wButtons;
-                            curPadRT = xs.Gamepad.bRightTrigger;
-                            padStickMoved = (std::abs(static_cast<int>(xs.Gamepad.sThumbLX)) > 6000) ||
-                                            (std::abs(static_cast<int>(xs.Gamepad.sThumbLY)) > 6000);
-                            break;
+                        if (pXInputGetState(slot, &xs) != ERROR_SUCCESS) {
+                            xboxGates[slot].reset();
+                            continue;
                         }
+                        const auto& g = xs.Gamepad;
+                        const bool moved = std::abs(int(g.sThumbLX)) > 6000 ||
+                                           std::abs(int(g.sThumbLY)) > 6000;
+                        padSamples.push_back({{slot + 1ULL, false}, g.wButtons,
+                                              g.bRightTrigger, moved, xboxGates[slot].update(g.wButtons)});
                     }
                 }
-                const WORD padPressed = static_cast<WORD>(curPadButtons & ~prevPadButtons);
-                const bool padYNow = (curPadButtons & kPadY) != 0;
-                const bool padYPressed = padYNow && !prevPadY;
-                const bool padYReleased = !padYNow && prevPadY;
-                if (padStickMoved || curPadButtons != 0 || curPadRT > 60) {
+                // Top face tap = mark/confirm, hold = drawer, RT/R2 + top face = GPS.
+                bool inputDrawerOpen = false;
+                uint64_t inputDrawerGeneration = 0;
+                {
+                    std::lock_guard<std::mutex> lk(mu_);
+                    inputDrawerOpen = drawerOpen_;
+                    inputDrawerGeneration = drawerGeneration_;
+                }
+                const auto pad = padGestures.update(padSamples.data(), padSamples.size(),
+                                                    padEventTime, inputDrawerOpen, inputDrawerGeneration);
+                const auto padPressed = pad.pressed;
+                const bool padSetGps = pad.setGps;
+                const bool padToggleFound = pad.toggleFound;
+                const bool padHoldToggleDrawer = pad.toggleDrawer;
+                const bool padDrawerConfirm = pad.drawerConfirm;
+                if (pad.active) {
                     gamepadActive = true;
                     lastMouseMoveMs = 0;
+                    if (sonyPadHint_.exchange(pad.sony) != pad.sony && trayHwnd_)
+                        PostMessageW(trayHwnd_, WM_OVERLAY_WAKE, 0, 0);
                 } else if (lastMouseMoveMs != 0 && (nowMs - lastMouseMoveMs) < 3500ULL) {
                     gamepadActive = false;
                 }
 
-                // Non-conflicting Pause Map gamepad bindings:
-                //   Short Y       -> Toggle Found on hovered pin (or activate focused drawer button)
-                //   Hold Y >=420ms -> Toggle filter drawer
-                //   RT + Y        -> Set Tracker GPS waypoint on hovered pin (A already sets native game GPS!)
-                bool padSetGps = false;
-                bool padToggleFound = false;
-                bool padHoldToggleDrawer = false;
-                bool padDrawerConfirm = false;
-
-                if (padYPressed) {
-                    padYDownAt = nowMs;
-                    padYHoldFired = false;
-                    if (!drawerOpenSnapshot && curPadRT > 120) {
-                        padSetGps = true;
-                        padYHoldFired = true;
-                    }
-                } else if (padYNow && !padYHoldFired && (nowMs - padYDownAt) >= 420ULL) {
-                    padHoldToggleDrawer = true;
-                    padYHoldFired = true;
-                } else if (padYReleased) {
-                    if (!padYHoldFired) {
-                        if (drawerOpenSnapshot) {
-                            padDrawerConfirm = true;
-                        } else {
-                            padToggleFound = true;
-                        }
-                    }
-                    padYHoldFired = false;
-                }
-
-                if ((kMenu && !prevKeyMenu) || padHoldToggleDrawer) {
+                const bool keyboardToggleDrawer = kMenu && !prevKeyMenu;
+                bool drawerToggled = false;
+                if (keyboardToggleDrawer || padHoldToggleDrawer) {
                     {
                         std::lock_guard<std::mutex> lk(mu_);
-                        drawerOpen_ = !drawerOpen_;
-                        gamepadFocusIdx_ = drawerOpen_ ? (gamepadActive ? 0 : -1) : -1;
+                        // Mouse could have already changed this context since
+                        // we sampled the pad. A fresh keyboard edge wins.
+                        if (keyboardToggleDrawer || drawerGeneration_ == inputDrawerGeneration) {
+                            drawerOpen_ = !drawerOpen_;
+                            ++drawerGeneration_;
+                            drawerToggled = true;
+                            gamepadFocusIdx_ = drawerOpen_ ? (gamepadActive ? 0 : -1) : -1;
+                        }
                     }
-                    if (trayHwnd_) PostMessageW(trayHwnd_, WM_OVERLAY_WAKE, 0, 0);
+                    if (drawerToggled && trayHwnd_) PostMessageW(trayHwnd_, WM_OVERLAY_WAKE, 0, 0);
                 }
 
-                if (drawerOpenSnapshot && (padPressed != 0 || padDrawerConfirm)) {
+                if (!drawerToggled && inputDrawerOpen && (padPressed != 0 || padDrawerConfirm)) {
                     int navAction = 0;
                     bool wakePad = false;
                     {
                         std::lock_guard<std::mutex> lk(mu_);
-                        const int cnt = static_cast<int>(drawerButtons_.size());
+                        const int cnt = drawerOpen_ && drawerGeneration_ == inputDrawerGeneration ?
+                            static_cast<int>(drawerButtons_.size()) : 0;
                         if ((padPressed & (kPadDpadDown | kPadDpadRight)) != 0 && cnt > 0) {
                             gamepadFocusIdx_ = (gamepadFocusIdx_ < 0) ? 0 : (gamepadFocusIdx_ + 1) % cnt;
                             wakePad = true;
@@ -1911,7 +1988,12 @@ private:
                     if (wakePad && trayHwnd_) PostMessageW(trayHwnd_, WM_OVERLAY_WAKE, 0, 0);
                 }
 
-                if (((kGps && !prevKeyGps) || padSetGps) && hovered && hovered->pin) {
+                bool padMapContext = false;
+                if (!drawerToggled && !inputDrawerOpen && (padSetGps || padToggleFound)) {
+                    std::lock_guard<std::mutex> lk(mu_);
+                    padMapContext = !drawerOpen_ && drawerGeneration_ == inputDrawerGeneration;
+                }
+                if (((kGps && !prevKeyGps) || (padSetGps && padMapContext)) && hovered && hovered->pin) {
                     const std::string lbl = JsonEscape(WideToUtf8(hovered->pin->nameW));
                     const auto& pin = *hovered->pin;
                     const std::string wpJson = "{\"x\":" + std::to_string(pin.wx)
@@ -1919,24 +2001,8 @@ private:
                         + ",\"name\":\"" + lbl + "\"}";
                     PostHttpJsonAsync(L"/api/game/waypoint", wpJson);
                 }
-                if (((kMark && !prevKeyMark) || padToggleFound) && hovered && hovered->pin) {
-                    const bool nextFound = !hovered->pin->found;
-                    const std::string pid = hovered->pin->id;
-                    {
-                        std::lock_guard<std::mutex> lk(mu_);
-                        if (pinsSnapshot_) {
-                            auto copy = std::make_shared<std::vector<OverlayPin>>(*pinsSnapshot_);
-                            for (auto& p : *copy) {
-                                if (p.id == pid) p.found = nextFound;
-                            }
-                            pinsSnapshot_ = std::move(copy);
-                        }
-                    }
-                    char tJson[384];
-                    std::snprintf(tJson, sizeof(tJson),
-                        "{\"id\":\"%s\",\"found\":%s}",
-                        JsonEscape(pid).c_str(), nextFound ? "true" : "false");
-                    PostHttpJsonAsync(L"/api/overlay/pin-toggle", tJson);
+                if (((kMark && !prevKeyMark) || (padToggleFound && padMapContext)) && hovered && hovered->pin) {
+                    TogglePinFromSnapshot(framePins,*hovered->pin);
                 }
                 if ((kLess && !prevKeyLess) || (kMore && !prevKeyMore)) {
                     const int delta = (kLess && !prevKeyLess) ? -5 : 5;
@@ -1956,13 +2022,9 @@ private:
                 prevKeyMark = kMark;
                 prevKeyLess = kLess;
                 prevKeyMore = kMore;
-                prevPadButtons = curPadButtons;
-                prevPadY = padYNow;
             } else {
+                resetPad();
                 prevKeyMenu = prevKeyGps = prevKeyMark = prevKeyLess = prevKeyMore = false;
-                prevPadButtons = 0;
-                prevPadY = false;
-                padYHoldFired = false;
             }
 
             // Wake drawer once when map opens, OR at most 3x/sec when open drawer needs live count
@@ -1991,6 +2053,7 @@ private:
             const float hClSy = (hoveredClusterIdx >= 0) ? drawClusters[static_cast<size_t>(hoveredClusterIdx)].sy : 0.0f;
             const int hClCnt = (hoveredClusterIdx >= 0) ? drawClusters[static_cast<size_t>(hoveredClusterIdx)].count : 0;
 
+            const bool sonyHint = sonyPadHint_.load();
             const bool frameDirty = !hasPresented || lastDrawnMode != 1 ||
                 !lastDrawnComposite.equals(snap.fullComposite) ||
                 lastDrawCw != cw || lastDrawCh != ch ||
@@ -2009,7 +2072,7 @@ private:
                 (st.syncFilters && lastDrawnActiveCats != st.activeCategories) ||
                 std::fabs(lastDrawnPinSize - st.pinSize) > 1e-3 ||
                 lastDrawnLang != st.lang ||
-                lastDrawnGamepadActive != gamepadActive ||
+                lastDrawnGamepadActive != gamepadActive || lastDrawnSonyHint != sonyHint ||
                 lastDrawnHasWp != st.hasWaypoint ||
                 (st.hasWaypoint && (std::fabs(lastDrawnWpX - st.wpX) > 0.1 || std::fabs(lastDrawnWpY - st.wpY) > 0.1 || std::fabs(lastDrawnWpZ - st.wpZ) > 0.1 || lastDrawnWpName != st.wpNameW));
 
@@ -2030,10 +2093,7 @@ private:
 
                 // Clip pins/clusters outside the Pause Map top tabs & bottom legend bars
                 const D2D1_RECT_F hudSafeRect = D2D1::RectF(
-                    0.0f,
-                    68.0f * dpiScale,
-                    viewW,
-                    (std::max)(80.0f * dpiScale, viewH - 56.0f * dpiScale));
+                    safeRect.left, safeRect.top, safeRect.right, safeRect.bottom);
                 d2dCtx->PushAxisAlignedClip(hudSafeRect, D2D1_ANTIALIAS_MODE_ALIASED);
 
                 const float iconDrawPx = 28.0f * dpiScale * static_cast<float>(st.pinSize);
@@ -2054,6 +2114,21 @@ private:
                         const D2D1_ELLIPSE el = D2D1::Ellipse(D2D1::Point2F(sp.sx, sp.sy), 6.0f * dpiScale, 6.0f * dpiScale);
                         d2dCtx->FillEllipse(el, p->found ? brMint.Get() : brPink.Get());
                         d2dCtx->DrawEllipse(el, brStroke.Get(), 1.6f * dpiScale);
+                    }
+                    if (EncounterStarted(*p) && brAmber) {
+                        const float r=(std::max)(8.0f*dpiScale,halfIcon);
+                        d2dCtx->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(sp.sx,sp.sy),r,r),brAmber.Get(),2.0f*dpiScale);
+                        const float dotR=4.0f*dpiScale;
+                        const auto badge=D2D1::Ellipse(D2D1::Point2F(sp.sx+r*0.7f,sp.sy+r*0.7f),dotR,dotR);
+                        d2dCtx->FillEllipse(badge,brAmber.Get());
+                        d2dCtx->DrawEllipse(badge,brStroke.Get(),1.0f*dpiScale);
+                    } else if (IsRandomEncounter(*p) && p->found && (!(atlasBmp && sp.sprite) || !st.showCheckmarks)) {
+                        const float r=(std::max)(8.0f*dpiScale,halfIcon);
+                        d2dCtx->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(sp.sx,sp.sy),r,r),brMint.Get(),2.0f*dpiScale);
+                        if (st.showCheckmarks) {
+                            d2dCtx->DrawLine(D2D1::Point2F(sp.sx-4*dpiScale,sp.sy),D2D1::Point2F(sp.sx-1*dpiScale,sp.sy+3*dpiScale),brStroke.Get(),1.6f*dpiScale);
+                            d2dCtx->DrawLine(D2D1::Point2F(sp.sx-1*dpiScale,sp.sy+3*dpiScale),D2D1::Point2F(sp.sx+4*dpiScale,sp.sy-3*dpiScale),brStroke.Get(),1.6f*dpiScale);
+                        }
                     }
                 }
 
@@ -2097,8 +2172,9 @@ private:
                 if (hovered && hovered->pin && fmtCardTitle && fmtCardSub) {
                     const auto* hp = hovered->pin;
                     const bool ru = (st.lang == "ru");
+                    const bool linked=IsLinkedEncounter(*hp);
                     const float cardW = 248.0f * dpiScale;
-                    const float cardH = 74.0f * dpiScale;
+                    const float cardH = (linked?92.0f:74.0f)*dpiScale;
                     float cx = hovered->sx + 18.0f * dpiScale;
                     float cy = hovered->sy - cardH * 0.5f;
                     if (cx + cardW > viewW - 12.0f) cx = hovered->sx - cardW - 18.0f * dpiScale;
@@ -2107,22 +2183,33 @@ private:
 
                     const D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(D2D1::RectF(cx, cy, cx + cardW, cy + cardH), 9.0f * dpiScale, 9.0f * dpiScale);
                     d2dCtx->FillRoundedRectangle(rr, brFill.Get());
-                    d2dCtx->DrawRoundedRectangle(rr, hp->found ? brMint.Get() : brPink.Get(), 1.5f * dpiScale);
+                    auto* statusBrush=hp->found?brMint.Get():brPink.Get();
+                    if (EncounterStarted(*hp) && brAmber) statusBrush=brAmber.Get();
+                    d2dCtx->DrawRoundedRectangle(rr,statusBrush,1.5f*dpiScale);
 
                     const D2D1_RECT_F rTitle = D2D1::RectF(cx + 10.0f * dpiScale, cy + 8.0f * dpiScale, cx + cardW - 10.0f * dpiScale, cy + 28.0f * dpiScale);
-                    d2dCtx->DrawText(hp->nameW.c_str(), static_cast<UINT32>(hp->nameW.size()), fmtCardTitle.Get(), rTitle, brText.Get());
+                    const auto& title=EncounterDisplayName(*hp);
+                    d2dCtx->DrawText(title.c_str(),static_cast<UINT32>(title.size()),fmtCardTitle.Get(),rTitle,brText.Get());
 
-                    std::wstring statusLine = hp->catW + L"  •  " + (hp->found ? (ru ? L"✓ Найдено" : L"✓ Found") : (ru ? L"☐ Не собрано" : L"☐ Uncollected"));
+                    std::wstring statusLine = IsRandomEncounter(*hp) ? EncounterStatusLabel(hp->encounterStatus,ru) :
+                        hp->catW + L"  •  " + (hp->found ? (ru ? L"✓ Найдено" : L"✓ Found") : (ru ? L"☐ Не собрано" : L"☐ Uncollected"));
                     if (st.hasPlayerPos) {
                         const double dist = std::hypot(hp->wx - st.playerX, hp->wy - st.playerY);
                         statusLine += L"  •  " + FormatDistanceText(dist, ru);
                     }
                     const D2D1_RECT_F rSub = D2D1::RectF(cx + 10.0f * dpiScale, cy + 30.0f * dpiScale, cx + cardW - 10.0f * dpiScale, cy + 48.0f * dpiScale);
-                    d2dCtx->DrawText(statusLine.c_str(), static_cast<UINT32>(statusLine.size()), fmtCardSub.Get(), rSub, hp->found ? brMint.Get() : brPink.Get());
+                    d2dCtx->DrawText(statusLine.c_str(), static_cast<UINT32>(statusLine.size()), fmtCardSub.Get(), rSub,statusBrush);
+                    if (linked) {
+                        const auto linkedLine=EncounterLinkedLabel(*hp,ru);
+                        const auto rLinked=D2D1::RectF(cx+10.0f*dpiScale,cy+48.0f*dpiScale,cx+cardW-10.0f*dpiScale,cy+67.0f*dpiScale);
+                        d2dCtx->DrawText(linkedLine.c_str(),static_cast<UINT32>(linkedLine.size()),fmtCardSub.Get(),rLinked,brMuted.Get());
+                    }
 
                     std::wstring hint;
                     if (gamepadActive || (!st.gpsKey && !st.markKey)) {
-                        hint = ru ? L"[RT+Y] GPS   •   [Y] Отметка" : L"[RT+Y] GPS   •   [Y] Mark";
+                        hint = sonyHint
+                            ? (ru ? L"[R2+\u25b3] GPS   •   [\u25b3] Отметка" : L"[R2+\u25b3] GPS   •   [\u25b3] Mark")
+                            : (ru ? L"[RT+Y] GPS   •   [Y] Отметка" : L"[RT+Y] GPS   •   [Y] Mark");
                     } else {
                         if (st.gpsKey) hint = L"[" + NativeKeyLabel(st.gpsKey) + L"] GPS";
                         if (st.markKey) {
@@ -2130,7 +2217,20 @@ private:
                             hint += L"[" + NativeKeyLabel(st.markKey) + (ru ? L"] Отметка" : L"] Toggle Found");
                         }
                     }
-                    const D2D1_RECT_F rHint = D2D1::RectF(cx + 10.0f * dpiScale, cy + 49.0f * dpiScale, cx + cardW - 10.0f * dpiScale, cy + 67.0f * dpiScale);
+                    if (IsRandomEncounter(*hp)) {
+                        const std::wstring action=ru?L" Статус":L" Next status";
+                        if (gamepadActive || (!st.gpsKey && !st.markKey))
+                            hint=sonyHint?L"[R2+\u25b3] GPS  •  [\u25b3]"+action:L"[RT+Y] GPS  •  [Y]"+action;
+                        else {
+                            hint=st.gpsKey?L"["+NativeKeyLabel(st.gpsKey)+L"] GPS":L"";
+                            if (st.markKey) {
+                                if (!hint.empty()) hint+=L"  •  ";
+                                hint+=L"["+NativeKeyLabel(st.markKey)+L"]"+action;
+                            }
+                        }
+                    }
+                    const float linkedShift=linked?18.0f:0.0f;
+                    const D2D1_RECT_F rHint = D2D1::RectF(cx + 10.0f * dpiScale, cy + (49.0f+linkedShift)*dpiScale, cx + cardW - 10.0f * dpiScale, cy + (67.0f+linkedShift)*dpiScale);
                     d2dCtx->DrawText(hint.c_str(), static_cast<UINT32>(hint.size()), fmtCardSub.Get(), rHint, brMuted.Get());
                 } else if (hoveredClusterIdx >= 0 && fmtCardTitle && fmtCardSub) {
                     const auto& cl = drawClusters[static_cast<size_t>(hoveredClusterIdx)];
@@ -2191,6 +2291,7 @@ private:
                         lastDrawnPinSize = st.pinSize;
                         lastDrawnLang = st.lang;
                         lastDrawnGamepadActive = gamepadActive;
+                        lastDrawnSonyHint = sonyHint;
                         lastDrawnHasWp = st.hasWaypoint;
                         lastDrawnWpX = st.wpX;
                         lastDrawnWpY = st.wpY;
@@ -2227,13 +2328,16 @@ private:
 
                     Gdiplus::SolidBrush brMintG(Gdiplus::Color(255, 46, 242, 165));
                     Gdiplus::SolidBrush brPinkG(Gdiplus::Color(255, 255, 121, 174));
+                    Gdiplus::SolidBrush brAmberG(Gdiplus::Color(255,255,191,61));
+                    Gdiplus::Pen penAmber(Gdiplus::Color(255,255,191,61),2.0f*ds);
                     Gdiplus::SolidBrush brFillG(Gdiplus::Color(235, 49, 30, 59));
                     Gdiplus::SolidBrush brTxtG(Gdiplus::Color(255, 242, 245, 255));
                     Gdiplus::Pen penStroke(Gdiplus::Color(242, 255, 229, 242), 1.6f * ds);
                     Gdiplus::Pen penPink(Gdiplus::Color(255, 255, 121, 174), 2.2f * ds);
                     Gdiplus::Pen penMint(Gdiplus::Color(255, 46, 242, 165), 1.8f * ds);
 
-                    g.SetClip(Gdiplus::RectF(0.0f, 68.0f * ds, c->viewW, (std::max)(80.0f * ds, c->viewH - 124.0f * ds)));
+                    const auto clip = mapHudRect(c->viewW, c->viewH, ds);
+                    g.SetClip(Gdiplus::RectF(clip.left, clip.top, clip.right-clip.left, clip.bottom-clip.top));
 
                     for (const auto& sp : *c->singles) {
                         const auto* p = sp.pin;
@@ -2247,6 +2351,19 @@ private:
                         } else {
                             g.FillEllipse(p->found ? &brMintG : &brPinkG, sp.sx - 6.0f * ds, sp.sy - 6.0f * ds, 12.0f * ds, 12.0f * ds);
                             g.DrawEllipse(&penStroke, sp.sx - 6.0f * ds, sp.sy - 6.0f * ds, 12.0f * ds, 12.0f * ds);
+                        }
+                        if (EncounterStarted(*p)) {
+                            const float r=(std::max)(8.0f*ds,half),dotR=4.0f*ds;
+                            g.DrawEllipse(&penAmber,sp.sx-r,sp.sy-r,r*2,r*2);
+                            g.FillEllipse(&brAmberG,sp.sx+r*.7f-dotR,sp.sy+r*.7f-dotR,dotR*2,dotR*2);
+                            g.DrawEllipse(&penStroke,sp.sx+r*.7f-dotR,sp.sy+r*.7f-dotR,dotR*2,dotR*2);
+                        } else if (IsRandomEncounter(*p) && p->found && (!(c->atlas && sp.sprite) || !c->st->showCheckmarks)) {
+                            const float r=(std::max)(8.0f*ds,half);
+                            g.DrawEllipse(&penMint,sp.sx-r,sp.sy-r,r*2,r*2);
+                            if (c->st->showCheckmarks) {
+                                g.DrawLine(&penStroke,sp.sx-4*ds,sp.sy,sp.sx-1*ds,sp.sy+3*ds);
+                                g.DrawLine(&penStroke,sp.sx-1*ds,sp.sy+3*ds,sp.sx+4*ds,sp.sy-3*ds);
+                            }
                         }
                     }
                     Gdiplus::FontFamily ff(L"Segoe UI");
@@ -2270,15 +2387,30 @@ private:
 
                     if (c->hovered && c->hovered->pin) {
                         const auto* hp = c->hovered->pin;
-                        const float cwBox = 236.0f * ds, chBox = 54.0f * ds;
+                        const bool linked=IsLinkedEncounter(*hp);
+                        const float cwBox = 236.0f * ds, chBox = (linked?90.0f:IsRandomEncounter(*hp)?72.0f:54.0f)*ds;
                         const float bx = lootgoblin_map::clamp_val(c->hovered->sx + 16.0f * ds, 10.0f, (std::max)(10.0f, c->viewW - cwBox - 10.0f));
                         const float by = lootgoblin_map::clamp_val(c->hovered->sy - chBox * 0.5f, 10.0f, (std::max)(10.0f, c->viewH - chBox - 10.0f));
                         auto* path = CreateRoundRectPath(bx, by, cwBox, chBox, 8.0f * ds);
                         g.FillPath(&brFillG, path);
                         g.DrawPath(&penStroke, path);
                         delete path;
-                        g.DrawString(hp->nameW.c_str(), -1, &fnt, Gdiplus::PointF(bx + 10.0f * ds, by + 10.0f * ds), &brTxtG);
-                        g.DrawString(hp->catW.c_str(), -1, &fnt, Gdiplus::PointF(bx + 10.0f * ds, by + 29.0f * ds), hp->found ? &brMintG : &brPinkG);
+                        g.DrawString(EncounterDisplayName(*hp).c_str(), -1, &fnt, Gdiplus::PointF(bx + 10.0f * ds, by + 10.0f * ds), &brTxtG);
+                        const std::wstring status=IsRandomEncounter(*hp)?
+                            EncounterStatusLabel(hp->encounterStatus,c->st->lang=="ru"):hp->catW;
+                        g.DrawString(status.c_str(), -1, &fnt, Gdiplus::PointF(bx+10.0f*ds,by+29.0f*ds),
+                            EncounterStarted(*hp)?&brAmberG:hp->found?&brMintG:&brPinkG);
+                        if (IsRandomEncounter(*hp)) {
+                            const bool ru=c->st->lang=="ru";
+                            if (linked) {
+                                const auto linkedLine=EncounterLinkedLabel(*hp,ru);
+                                g.DrawString(linkedLine.c_str(),-1,&fnt,Gdiplus::PointF(bx+10.0f*ds,by+47.0f*ds),&brTxtG);
+                            }
+                            std::wstring hint=L"[Y/\u25b3]";
+                            if (c->st->markKey) hint+=L" / ["+NativeKeyLabel(c->st->markKey)+L"]";
+                            hint+=ru?L" Статус":L" Next status";
+                            g.DrawString(hint.c_str(),-1,&fnt,Gdiplus::PointF(bx+10.0f*ds,by+(linked?66.0f:48.0f)*ds),&brTxtG);
+                        }
                     } else if (c->hoveredClusterIdx >= 0) {
                         const auto& cl = (*c->clusters)[static_cast<size_t>(c->hoveredClusterIdx)];
                         const float cwBox = 236.0f * ds, chBox = 54.0f * ds;

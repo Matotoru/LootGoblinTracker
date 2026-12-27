@@ -10,6 +10,7 @@
 #include <string>
 #include <cctype>
 #include <unordered_set>
+#include <unordered_map>
 
 namespace lootgoblin_overlay {
 
@@ -35,6 +36,74 @@ struct OverlayPin {
     double wz = 12.0;
     double gpsZ = 20.0;
     bool found = false;
+    int encounterStatus = 0; // 0 not found, 1 found/started, 2 completed
+    std::string encounterGroupId; // verified alternative locations of one logical event
+    std::wstring encounterGroupNameW;
+    int encounterGroupSize=0; // optional full member count
+};
+
+inline bool IsRandomEncounter(const OverlayPin& pin) { return pin.cat == "encounters"; }
+inline bool IsLinkedEncounter(const OverlayPin& pin) {
+    return IsRandomEncounter(pin) && !pin.encounterGroupId.empty();
+}
+inline std::string EncounterProgressKey(const OverlayPin& pin) {
+    // Namespaced keys avoid a group token colliding with an independent pin.
+    return IsLinkedEncounter(pin) ? "group:"+pin.encounterGroupId : "pin:"+pin.id;
+}
+inline const std::wstring& EncounterDisplayName(const OverlayPin& pin) {
+    return IsLinkedEncounter(pin) && !pin.encounterGroupNameW.empty() ? pin.encounterGroupNameW : pin.nameW;
+}
+inline std::wstring EncounterLinkedLabel(const OverlayPin& pin,bool ru) {
+    std::wstring label=ru?L"\u2194 Общий статус":L"\u2194 Linked locations";
+    if (pin.encounterGroupSize>=2) label+=L"  •  "+std::to_wstring(pin.encounterGroupSize)+(ru?L" точек":L" pins");
+    return label;
+}
+class OverlayProgressCounter {
+    // Normal collectible rows have existing semantics. Encounters alone use
+    // authoritative logical identities; incomplete/inconsistent group data
+    // cannot count as completed just because one alternative was marked.
+    int ordinaryTotal_=0,ordinaryFound_=0;
+    std::unordered_map<std::string,bool> eventCompleted_;
+public:
+    void add(const OverlayPin& pin) {
+        if (!IsRandomEncounter(pin)) {
+            ++ordinaryTotal_;
+            if (pin.found) ++ordinaryFound_;
+            return;
+        }
+        const bool completed=pin.encounterStatus==2 && pin.found;
+        const auto result=eventCompleted_.emplace(EncounterProgressKey(pin),completed);
+        if (!result.second) result.first->second=result.first->second&&completed;
+    }
+    int total() const { return ordinaryTotal_+static_cast<int>(eventCompleted_.size()); }
+    int found() const {
+        int n=ordinaryFound_;
+        for (const auto& event:eventCompleted_) if(event.second) ++n;
+        return n;
+    }
+};
+inline bool SetEncounterStatus(OverlayPin& pin, int status) {
+    if (!IsRandomEncounter(pin) || status < 0 || status > 2) return false;
+    pin.encounterStatus = status;
+    pin.found = status == 2;
+    return true;
+}
+inline int NextEncounterStatus(const OverlayPin& pin) {
+    return pin.encounterStatus >= 0 && pin.encounterStatus < 2 ? pin.encounterStatus + 1 : 0;
+}
+inline bool EncounterStarted(const OverlayPin& pin) {
+    return IsRandomEncounter(pin) && pin.encounterStatus == 1;
+}
+inline std::wstring EncounterStatusLabel(int status, bool ru) {
+    if (status == 1) return ru ? L"\u25d0 Найдено / начато" : L"\u25d0 Found / started";
+    if (status == 2) return ru ? L"\u2713 Завершено" : L"\u2713 Completed";
+    return ru ? L"\u25cb Не найдено" : L"\u25cb Not found";
+}
+struct OverlayPinScope {
+    std::string profile, slot, scopeVersion;
+    bool slotIsNull = true;
+    bool gameSync = true;
+    bool valid = false;
 };
 
 inline std::string NormalizePinMatchKey(const std::string& raw) {

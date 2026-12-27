@@ -168,6 +168,7 @@ for i in range(0, len(stunts), 8):
 lines += [
     "};",
     f"static constexpr size_t kStuntHashCount = {len(stunts)};",
+    f"static constexpr size_t kGroundStuntHashCount = {len(completiondata.STUNT_JUMPS) + len(completiondata.BASE_JUMPS)};",
     "",
     f"static constexpr uint32_t kMeditationHashes[{len(meditations)}] = {{",
 ]

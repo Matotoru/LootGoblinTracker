@@ -2,6 +2,7 @@
 
 const dgram = require('dgram');
 const {diagnosticSummary} = require('./diagnostics');
+const {CAP,createRuntimeCapabilityTracker} = require('./runtime_capabilities');
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
@@ -21,7 +22,7 @@ const {
 const { loadDataCatalog } = require('./catalog');
 const {canonical} = require('../dashboard/pin_aliases');
 const { pickupPoint, verifiedEntry } = require('../dashboard/collection');
-const { VodkaSaveWatcher, defaultPython } = require('./save_watcher');
+const { VodkaSaveWatcher, defaultPython, validHoopVector } = require('./save_watcher');
 const { startMockPlayer } = require('./mock_player');
 const {
   loadConfig,
@@ -48,8 +49,10 @@ const {
   withScoopCoordinates,
   mapExtras,
   loadOverlayPinsCatalog,
-  OVERLAY_COLLECTIBLE_SUBCATS,
+  OVERLAY_COLLECTIBLE_SUBCATS, ALLOWED_LIVE_ACTION_SUBCATS,
 } = require('./live_action_matcher');
+const {bindReviewed,acceptsProgress,hoopScoreIndex,isReviewedHash,isReviewedRangeKey,isReviewedOrdinaryRaceKey} = require('./completion_links');
+const {readEncounterGroups,bindEncounterGroups}=require('./encounter_groups');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const DEFAULT_HOST = '127.0.0.1';
@@ -58,7 +61,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.7.1-beta.1';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -231,6 +234,7 @@ function createServer(options = {}) {
   let calibration = loadCalibration(calibrationPath);
 
   const startedAt = Date.now();
+  const runtimeCaps = createRuntimeCapabilityTracker();
   let lastTelemetry = null;
   let lastTelemetryAt = 0;
   let lastGamePacket = 0;
@@ -341,7 +345,7 @@ function createServer(options = {}) {
       syncFilters: typeof src.syncFilters === 'boolean' ? src.syncFilters : DEFAULT_OVERLAY_CONFIG.syncFilters,
       activeCategories,
       lowGpuMode: typeof src.lowGpuMode === 'boolean' ? src.lowGpuMode : DEFAULT_OVERLAY_CONFIG.lowGpuMode,
-      lang: src.lang === 'ru' ? 'ru' : (src.lang === 'en' ? 'en' : DEFAULT_OVERLAY_CONFIG.lang),
+      lang: ['ru','en','zh'].includes(src.lang) ? src.lang : DEFAULT_OVERLAY_CONFIG.lang,
     };
   }
   const bootCfg = loadConfig(options.configPath);
@@ -454,6 +458,21 @@ function createServer(options = {}) {
   }
   const liveGangDetails = {};
   const liveChecklistCounts = {};
+  // Keys emitted by the exact (base, qualifier, owner) native stat specs.
+  // Raw category counts and old playlist/cardset aggregates are not objective proof.
+  const checklistNativeKeys = new Set(['optionaltasks','gangs','bankjobs','paydayloans','smashngrabs','stickups',
+    'narcotics','jewelry','markedbills','vaults','vehiclesfenced','kenton','meditation','races','racechallenges',
+    'shootingranges','videogames','pool','minigolf','drones','stunts','bret','vehicles','weapons','animals']);
+  // The old native key layout could read the same aggregate for all eight
+  // challenge categories. Do not accept either old or UI aliases, or total,
+  // until the individual live row type/identity is proven. Save evidence stays authoritative.
+  const blockedLiveChallengeKeys = new Set(['challenges', ...['combat','criminal','exploration','fitness','shopping','sports','survival','vehicle'].flatMap(k=>['challenge_'+k,'ch_'+k])]);
+  const checklistFixedMax = Object.freeze({meditation:18,racechallenges:13,shootingranges:42,videogames:4,pool:7,minigolf:2,drones:42,challenges:80,bret:15});
+  const validChecklistCount = (key,n) => Number.isSafeInteger(n) && n >= 0 &&
+    (!Object.hasOwn(checklistFixedMax,key) || n <= checklistFixedMax[key]);
+  const checklistSavedBoundary = Object.create(null);
+  const checklistNativeTime = Object.create(null);
+
   const liveExploredRegionsMap = new Map();
 
   function normHex8(h) {
@@ -490,19 +509,22 @@ function createServer(options = {}) {
   }
 
   function getMergedChecklist() {
-    const counts = { ...liveChecklistCounts };
+    const counts = { ...liveChecklistCounts }, countSources = {};
+    for (const key of Object.keys(counts)) countSources[key] = checklistNativeKeys.has(key)?'native':'unverified';
     const swCl = saveWatcher.lastChecklist;
     if (swCl && Array.isArray(swCl.lines)) {
       for (const ln of swCl.lines) {
-        if (ln && ln.key && typeof ln.count === 'number') {
-          counts[ln.key] = Math.max(counts[ln.key] || 0, ln.count);
+        if (ln && typeof ln.key==='string' && validChecklistCount(ln.key,ln.count) &&
+            (ln.source==='counter'||ln.source==='percent') && !Object.hasOwn(counts,ln.key)) {
+          counts[ln.key] = ln.count;
+          countSources[ln.key] = ln.source==='counter'?'save_counter':'save_percent';
         }
       }
     }
-    delete counts.hoops;
+    delete counts.hoops; delete countSources.hoops;
     const checklist = Array.isArray(swCl?.lines)
       ? {...swCl, lines:swCl.lines.filter(line=>line?.key!=='hoops')} : swCl;
-    return { counts, checklist: checklist || null };
+    return { counts, countSources, checklist: checklist || null };
   }
 
   function getMergedExploredRegions() {
@@ -527,6 +549,16 @@ function createServer(options = {}) {
 
   // Progress store keyed by normalized hash (or fallback item id)
   const progressByHash = new Map();
+  // Exact indexed activity flags and native receipts, scoped to this save.
+  // Collections, manual marks and other runtime sources are not changed here.
+  const activityBoundaries = new Map(), activityLive = new Map();
+  const activityCategories = new Set(['stunts','raceTrials','meditations']);
+  function activityAfter(ts, boundary) {
+    // At equal wall-clock milliseconds a delayed pre-copy packet is ambiguous.
+    // Wait for a later native sample instead of reviving a saved negative.
+    return Number.isSafeInteger(ts) && ts >= 1e12 && ts !== boundary.wall &&
+      ts <= Date.now()+5000 && afterBoundary(ts,boundary);
+  }
 
   const notificationEngine = createNotificationEngine({
     catalog: dataCatalog,
@@ -583,6 +615,23 @@ function createServer(options = {}) {
   // The watcher skips unchanged files. Keep only the active slot's object
   // evidence so a catalog update can resolve previous misses immediately.
   let savedContainers = [];
+  let scoredHoops = new Set();
+  let hoopBoundary = null;
+  const liveHoops = new Map();
+  let reviewed;
+  const generateScopeVersion = require('node:crypto').randomUUID;
+  let scopeVersion = generateScopeVersion();
+  // Only vetted one-off group identities and indexed-save parser summaries.
+  let encounterGroups, encounterAutoStates = Object.create(null);
+  function restoreScoredHoops() {
+    for (const [hash, entry] of progressByHash)
+      if(entry.source==='save_parser'&&entry.itemType==='scored_hoop')progressByHash.delete(hash);
+    if (!scoredHoops.size) return;
+    getOverlayPinsCatalog();
+    const entries = reviewed.hoops.filter(p=>scoredHoops.has(p.n))
+      .map(p=>({id:p.id,pinId:p.id,category:'hoops',subcat:'hoops',itemType:'scored_hoop',name:p.name,source:'save_parser'}));
+    if(entries.length) recordProgressItems(entries,'save_parser',{verifiedScoredHoop:true});
+  }
   resetCalibration();
   function restoreSavedContainers() {
     for (const [hash, entry] of progressByHash) {
@@ -610,7 +659,8 @@ function createServer(options = {}) {
     extraPoiCache = null;
     placesCache = null;
     invalidateOverlayPinsCache();
-    if (savedContainers.length) {
+    if (savedContainers.length || scoredHoops.size) {
+      restoreScoredHoops();
       restoreSavedContainers();
       broadcast({type:'state_snapshot', progress:clientProgress()});
       broadcastSse('overlay_pins_refresh', {ts:Date.now()});
@@ -618,6 +668,22 @@ function createServer(options = {}) {
     }
   }
   let overlayCatalogWithExt = false;
+  let wirePinDomains = new Map(), wirePhysicalHashes = new Set();
+  // Exact generated canonical/alias identity set protects even before the
+  // optional extended catalog has been loaded. The current catalog augments it.
+  const bundledStandoutWireKeys = new Set(require('./standout_wire_keys.json').keys);
+  let wireStandoutHashes = new Set(bundledStandoutWireKeys);
+  function pinProgressDomain(pin) {
+    const cat = String(pin.c || '').toLowerCase();
+    if (cat==='unique-weapons') return 'weapons';
+    if (cat==='standouts') return 'standouts';
+    if (cat==='hunting') return 'animals';
+    if (['stunt-jumps','under-bridges','knife-flights','base-jumps'].includes(cat)) return 'stunts';
+    if (cat==='meditations') return 'meditations';
+    if (cat==='operations') return 'gang_operations';
+    if (cat.startsWith('cardset:') || OVERLAY_COLLECTIBLE_SUBCATS.has(cat)) return 'collectibles';
+    return null;
+  }
   function getOverlayPinsCatalog() {
     if (!overlayCatalogCache || (!overlayCatalogWithExt && extendedCatalogCache)) {
       const extFile = path.join(__dirname, 'extended_catalog.json');
@@ -633,13 +699,45 @@ function createServer(options = {}) {
         ? dataCatalog.markers
         : (dataCatalog.markers && Array.isArray(dataCatalog.markers.markers) ? dataCatalog.markers.markers : []);
       overlayCatalogCache = boxCalibration.apply(loadOverlayPinsCatalog(extData, rawMarkers, undefined, observations));
+      reviewed = bindReviewed(overlayCatalogCache);
+      const nextGroups=bindEncounterGroups(readEncounterGroups(),overlayCatalogCache);
+      if(encounterGroups&&encounterGroups.signature!==nextGroups.signature)scopeVersion=generateScopeVersion();
+      encounterGroups=nextGroups;
+      encounterAutoStates=encounterGroups.mergeAuto(encounterAutoStates,null);
+      for (const p of overlayCatalogCache) if(Object.hasOwn(reviewed.bindings,p.id))p.gh=reviewed.bindings[p.id];
+      wirePinDomains = new Map();
+      wirePhysicalHashes = new Set();
+      wireStandoutHashes = new Set(bundledStandoutWireKeys);
+      for(const preset of extData?.standouts||[])for(const value of [preset.id,...(preset.aliases||[])]){
+        const h=dataCatalog.normalizeHash(value);
+        if(h)wireStandoutHashes.add(h);
+      }
+      for (const p of overlayCatalogCache) {
+        const h = dataCatalog.normalizeHash(p.gh);
+        const domain = pinProgressDomain(p);
+        if(h && domain) {
+          if(!wirePinDomains.has(h)) wirePinDomains.set(h,new Set());
+          wirePinDomains.get(h).add(domain);
+        }
+        // Some base-36 map identities consist entirely of hex digits. They
+        // are still physical IDs, not game hashes and must never suppress a
+        // real matched action. Keep that namespace out of generic UDP reports.
+        if (ALLOWED_LIVE_ACTION_SUBCATS.has(p.c)) {
+          const physicalHash=dataCatalog.normalizeHash(p.id);
+          if(physicalHash && physicalHash!==h)wirePhysicalHashes.add(physicalHash);
+        }
+      }
       overlayCatalogWithExt = Boolean(extData);
     }
     return overlayCatalogCache;
   }
   const manual = require('./manual_progress').createManualProgress(
     options.configPath ? path.dirname(options.configPath) : __dirname);
-  const pinKey = pin => normHex8(pin.gh || pin.id);
+  // A new token for every scope transition/reset, including A -> B -> A and
+  // a fresh server process. A delayed typed command cannot target a new scope
+  // merely because its profile/slot/sync labels happen to match again.
+  const pinKey = pin => normHex8(pin.c === 'encounters' || (reviewed && Object.hasOwn(reviewed.bindings,pin.id)) ? pin.id : pin.gh || pin.id);
+  const oldReviewedPinKey = pin => reviewed && Object.hasOwn(reviewed.legacyBindings,pin.id) ? normHex8(reviewed.legacyBindings[pin.id]) : '';
   const liveActionPath = options.liveActionProgressPath ||
     path.join(options.configPath ? path.dirname(options.configPath) : __dirname, 'live-action-progress.json');
   function loadLiveActionStore() {
@@ -718,7 +816,7 @@ function createServer(options = {}) {
   const observations = new Map();
   function observePickup(entry) {
     if (entry.category !== 'collectibles' || !/^[0-9a-f]{8}$/.test(entry.hash) ||
-        dataCatalog.ignoredHoops?.has(entry.hash)) return;
+        (dataCatalog.ignoredHoops?.has(entry.hash) || isReviewedHash(entry.hash))) return;
     const point = pickupPoint(entry,entry);
     if (!point || (!observations.has(entry.hash) && observations.size >= 1508)) return;
     const reading = require('./collection_details.json').magazines;
@@ -836,10 +934,12 @@ function createServer(options = {}) {
   }
 
   function broadcast(payload) {
-    const encoded = JSON.stringify(payload);
+    // Native-only mode or a suspended companion may have no WS recipient.
+    // Serialize only after finding a client that can consume this packet.
+    let encoded;
     if (wss) {
       for (const client of wss.clients) {
-        if (payload.type === 'overlay_manual_toggle' && !localSockets.has(client)) continue;
+        if (['overlay_manual_toggle','overlay_manual_context'].includes(payload.type) && !localSockets.has(client)) continue;
         if (client.readyState === WebSocket.OPEN) {
           try {
             if (client.bufferedAmount >= maxClientQueue) {
@@ -847,11 +947,12 @@ function createServer(options = {}) {
               continue;
             }
             if (payload.type === 'telemetry') {
-              sendPosition(client, payload, encoded);
+              if (stalledTelemetry.has(client)) continue;
+              sendPosition(client, payload, encoded ??= JSON.stringify(payload));
               continue;
             }
             client.send(payload.type==='overlay_config' && !localSockets.has(client)
-              ? JSON.stringify({...payload,config:overlayConfig}) : encoded);
+              ? JSON.stringify({...payload,config:overlayConfig}) : (encoded ??= JSON.stringify(payload)));
           } catch {
             // ignore closing client
           }
@@ -867,6 +968,7 @@ function createServer(options = {}) {
         payload.type === 'overlay_blips_ack' ||
         payload.type === 'overlay_pins_delta' ||
         payload.type === 'waypoint_updated' ||
+        payload.type === 'runtime_capabilities' ||
         payload.type === 'map_open'
       ) {
         broadcastSse(payload.type, payload);
@@ -906,9 +1008,23 @@ function createServer(options = {}) {
     for (const raw of itemsArray) {
       if (!raw || typeof raw !== 'object' || raw.category === 'encounters' || raw.source === 'random_event') continue;
       const normalizedHash =
+        (meta.parserEvidence===true && raw.category==='ordinaryRaces' && typeof raw.hash==='string' && isReviewedOrdinaryRaceKey(raw.hash)?raw.hash:null) ||
+        (meta.parserEvidence===true && raw.category==='shootingRanges' && typeof raw.hash==='string' && isReviewedRangeKey(raw.hash)?raw.hash:null) ||
+        (meta.parserEvidence===true&&raw.category==='droneTrials'&&typeof raw.hash==='string'&&/^drone-race-\d{3}$/.test(raw.hash)?raw.hash:null) ||
         dataCatalog.normalizeHash(raw.item_hash || raw.hash || raw.key_hash || raw.id) ||
         (typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim().toLowerCase() : null);
       if (!normalizedHash || dataCatalog.ignoredHoops?.has(normalizedHash)) continue;
+      if (isReviewedHash(normalizedHash) && meta.parserEvidence!==true && meta.localPlugin!==true) continue;
+      if (!acceptsProgress(normalizedHash,raw,raw.source || defaultSource,meta.parserEvidence===true)) continue;
+      if ((raw.category==='hoops' || raw.subcat==='hoops' || raw.itemType==='scored_hoop' ||
+          [normalizedHash,raw.id,raw.pinId].some(v=>typeof v==='string'&&/^basketball-\d+$/i.test(v))) && !meta.verifiedScoredHoop) continue;
+
+      const exactLiveActivity = meta.localPlugin===true && activityCategories.has(raw.category) &&
+        isReviewedHash(normalizedHash) && (raw.source || defaultSource)==='runtime_hook';
+      if (exactLiveActivity) {
+        const boundary = activityBoundaries.get(normalizedHash);
+        if (boundary && !activityAfter(raw.ts,boundary)) continue;
+      }
 
       const resolved = dataCatalog.lookupHash(normalizedHash);
       // Pre-ownership plugin builds reported shop visibility as a pickup.
@@ -936,8 +1052,9 @@ function createServer(options = {}) {
       };
 
       const isNew = !existing;
+      if (exactLiveActivity) activityLive.set(normalizedHash,{entry,wall:raw.ts,tick:performance.now()});
       progressByHash.set(normalizedHash, entry);
-      if (isNew || existing.collected !== entry.collected || raw.forceBroadcast || entry.source === 'collectible_pickup') {
+      if (isNew || existing.collected !== entry.collected || existing.category !== entry.category || raw.forceBroadcast || entry.source === 'collectible_pickup') {
         addedOrUpdated.push(entry);
       }
     }
@@ -956,8 +1073,10 @@ function createServer(options = {}) {
           }
         }
       }
+      getOverlayPinsCatalog();
       const event = {
         type: 'progress_update',
+        reviewedChanges: reviewed.updates(progressByHash,addedOrUpdated),
         source: defaultSource,
         items: addedOrUpdated,
         // Convenience top-level fields matching unified Master Spec + legacy listeners
@@ -994,6 +1113,7 @@ function createServer(options = {}) {
   }
 
   function sendCommandToPlugin(payload) {
+    if (!runtimeCaps.allowsCommand(payload?.cmd)) return Promise.resolve(false);
     return new Promise((resolve) => {
       if (!commandUdpPort || commandUdpPort <= 0) {
         resolve(false);
@@ -1085,25 +1205,24 @@ function createServer(options = {}) {
     activeCategories = overlayConfig.activeCategories,
   } = {}) {
     const extProg = saveWatcher.lastExtendedProgress || null;
-    const extCollectedHashes = new Set();
+    const extCollectedByDomain = new Map();
     const extCollectedIds = new Set();
     if (extProg && typeof extProg === 'object') {
-      for (const arr of [extProg.weapons, extProg.standouts, extProg.vehicles, extProg.animals]) {
+      for (const domain of ['weapons','standouts','animals']) {
+        const arr = extProg[domain];
         if (!Array.isArray(arr)) continue;
-        for (const id of arr) {
-          const nh = normHex8(id);
-          if (nh) extCollectedHashes.add(nh);
-        }
+        extCollectedByDomain.set(domain,new Set(arr.map(id=>dataCatalog.normalizeHash(id)).filter(Boolean)));
       }
       if (Array.isArray(extProg.matchedClothingPins)) {
         for (const pid of extProg.matchedClothingPins) extCollectedIds.add(String(pid).toLowerCase());
       }
     }
-    const skunkDone = Boolean(extProg?.skunkApeCompleted);
     const muralsDone = Boolean(extProg?.murals1010Completed);
 
     const corrections = manual.current(saveWatcher.slotId);
+    const eventStatuses = manual.currentEncounters(saveWatcher.slotId);
     const pinsList = getOverlayPinsCatalog();
+    const reviewedFound = new Set(reviewed.snapshot(progressByHash,scoredHoops).found);
     const out = [];
     const activeSet = !isFull && syncFilters && Array.isArray(activeCategories) ? new Set(activeCategories) : null;
     for (const m of pinsList) {
@@ -1112,13 +1231,33 @@ function createServer(options = {}) {
       const gh = normHex8(m.gh || '');
       const mh = normHex8(m.id || '');
       const rawIdLower = m.id ? String(m.id).trim().toLowerCase() : '';
-      const found = corrections[pinKey(m)] ?? corrections[mh] ?? (manual.gameSync && Boolean(
-        (gh && (progressByHash.get(gh)?.collected || extCollectedHashes.has(gh))) ||
-        (mh && (progressByHash.get(mh)?.collected || extCollectedHashes.has(mh))) ||
-        (rawIdLower && (progressByHash.get(rawIdLower)?.collected || extCollectedIds.has(rawIdLower))) ||
-        (skunkDone && cat === 'effigies') ||
+      // A family count, cooldown, proximity, generic item hash or attempted event
+      // does not prove a specific encounter was discovered or completed.
+      const encounterGroup = cat === 'encounters' ? encounterGroups.byPin.get(m.id) : null;
+      const encounterStatus = cat === 'encounters'
+        ? encounterGroups.effectiveStatus(m.id,corrections,eventStatuses,encounterAutoStates,manual.gameSync) : null;
+      const domain=pinProgressDomain(m);
+      const logical=gh && progressByHash.get(gh);
+      // Exact physical actions have an internal provenance and matched pin
+      // identity; arbitrary game hashes cannot resolve a map ID namespace.
+      const physical = [rawIdLower,mh].some(id=>{
+        const rec=progressByHash.get(id);
+        return ALLOWED_LIVE_ACTION_SUBCATS.has(cat) && rec?.collected &&
+          rec.pinId===m.id && rec.category==='collectibles' &&
+          (!rec.subcat || rec.subcat===cat) &&
+          ((rec.source==='live_action_pickup'&&rec.itemType==='live_action') ||
+           (rec.source==='save_parser'&&rec.itemType==='saved_container'));
+      });
+      const typedLogical = domain && domain!=='standouts' && logical?.collected &&
+        !logical.pinId && logical.category===domain &&
+        (domain!=='weapons' || ['weapon_owned','save_parser'].includes(logical.source));
+      const found = encounterStatus !== null ? encounterStatus === 2 : corrections[pinKey(m)] ?? corrections[mh] ?? corrections[oldReviewedPinKey(m)] ?? (manual.gameSync &&
+        (Object.hasOwn(reviewed.bindings,m.id) ? reviewedFound.has(m.id) : Boolean(
+        (gh && domain && (typedLogical || extCollectedByDomain.get(domain)?.has(gh))) ||
+        physical ||
+        (cat==='clothing-pickups' && extCollectedIds.has(rawIdLower)) ||
         (muralsDone && cat === 'murals')
-      ));
+      )));
       if (!isFull && hideFound && found) continue;
       if (isFull) {
         out.push({
@@ -1130,10 +1269,14 @@ function createServer(options = {}) {
           gpsZ: m.gpsZ,
           c: cat,
           ...(m.filterKey ? {filterKey:m.filterKey} : {}),
+          ...(m.missionOnly === true ? {missionOnly:true,mission:m.mission} : {}),
           ic: classifyOverlayIconKey(cat),
           catId: cat,
           gameHash: m.gh || '',
           f: found ? 1 : 0,
+          ...(encounterStatus !== null ? {encounterStatus} : {}),
+          ...(encounterGroup ? {encounterGroupId:encounterGroup.id,encounterGroupName:encounterGroup.name,
+            encounterGroupSize:encounterGroup.pins.length} : {}),
         });
       } else {
         out.push({
@@ -1148,6 +1291,7 @@ function createServer(options = {}) {
   }
 
   async function syncNativeInGameBlips(force = false) {
+    if (!runtimeCaps.allows(CAP.BLIPS)) return;
     if (overlayMode !== 'native' || overlayConfig.preset === 'off' || overlayConfig.minimapBlips !== true) {
       if (force || lastNativeBlipSyncKey !== '' || nativeBlipsActive > 0) {
         lastNativeBlipSyncKey = '';
@@ -1239,6 +1383,7 @@ function createServer(options = {}) {
   }
 
   function getProgressSnapshot() {
+    getOverlayPinsCatalog();
     const items = Array.from(progressByHash.values());
     const byCategory = {};
     const bySource = {};
@@ -1248,6 +1393,9 @@ function createServer(options = {}) {
     }
     return {
       appVersion: APP_VERSION,
+      reviewedCompletion: reviewed.snapshot(progressByHash,scoredHoops),
+      encounterGroups:encounterGroups.publicGroups,
+      encounterGroupStates:encounterAutoStates,
       slotId: saveWatcher.slotId,
       mapChanges,
       totalTracked: items.length,
@@ -1256,6 +1404,7 @@ function createServer(options = {}) {
       items,
       lastTelemetry,
       lastTelemetryAt,
+      runtimeCapabilities: runtimeCaps.snapshot(),
       activeWaypoint,
       gangDetails: getMergedGangDetails(),
       checklist: getMergedChecklist(),
@@ -1305,6 +1454,79 @@ function createServer(options = {}) {
   // UDP Receiver for telemetry & progress_update datagrams from game plugin (1 MB SO_RCVBUF)
   const udpSocket = dgram.createSocket({ type: 'udp4', recvBufferSize: 1024 * 1024 });
 
+  // The plugin stamps progress with now_epoch_ms(), not the scan cadence clock.
+  // Fence delayed packets only after a handover. Initial pending pickups belong
+  // to the first detected slot. Legacy packets without a timestamp remain usable.
+  let progressBoundary = null;
+  const progressTypes = new Set(['progress_update','live_action_pickup','gang_slot_update','region_update','checklist_update','hoop_score_update']);
+  // The ASI serializes telemetry and progress on one locked UDP sender.
+  // Freeze its high-water mark only on handover. Later packets within the
+  // same slot may arrive out of order and still describe different pickups.
+  const senderStreams = new Map();
+  function currentSenderPacket(msg, address) {
+    if (!Object.hasOwn(msg,'sender_id') && !Object.hasOwn(msg,'sender_seq')) return true;
+    const {sender_id:id, sender_seq:seq} = msg;
+    if (address !== '127.0.0.1' || typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id) ||
+        !Number.isSafeInteger(seq) || seq < 1 || !Number.isSafeInteger(msg.ts) || msg.ts < 1e12) return false;
+    const stream = senderStreams.get(id) || {highest:0, cutoff:0};
+    if (seq <= stream.cutoff) return false;
+    stream.highest = Math.max(stream.highest,seq);
+    senderStreams.delete(id);
+    senderStreams.set(id,stream);
+    if (senderStreams.size > 16) senderStreams.delete(senderStreams.keys().next().value);
+    return true;
+  }
+  function currentProgressEvent(event) {
+    if ('slotId' in event && event.slotId !== saveWatcher.slotId) return false;
+    if (!progressBoundary || !('ts' in event)) return true;
+    if (!Number.isFinite(event.ts) || event.ts < 0) return false;
+    // VISE reports uptime_ms (or os.clock), which cannot be ordered against UTC.
+    if (event.ts < 1e12) return true;
+    return afterBoundary(event.ts, progressBoundary);
+  }
+  function afterBoundary(ts, boundary) {
+    const now = Date.now();
+    if (now >= boundary.wall) return ts >= boundary.wall;
+    // The local system clock moved backwards. Bound packet age by the time
+    // actually elapsed in this slot, without accepting the old clock's future.
+    const elapsed = Math.ceil(performance.now() - boundary.tick);
+    return ts <= now && now - ts <= elapsed;
+  }
+
+  // At the plugin wire boundary, an omitted progress flag is a legacy positive
+  // report; an explicitly malformed flag is not evidence of acquisition.
+  const optionalWireText = (v) => v == null || typeof v === 'string';
+  const safeWireKey = (v) => optionalWireText(v) &&
+    (v == null || !Object.prototype.hasOwnProperty.call(Object.prototype, v));
+  const optionalWireHash = (v) => v == null || typeof v === 'string' ||
+    (Number.isSafeInteger(v) && v >= -2147483648 && v <= 4294967295);
+  const wireProgressSources = new Set(['runtime_hook','collectible_pickup','weapon_owned']);
+  function validWireProgressItem(item, defaultSource) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+    if ('collected' in item && typeof item.collected !== 'boolean') return null;
+    if (!safeWireKey(item.category) || !safeWireKey(item.source) || 'pinId' in item) return null;
+    if (!['item_name','name','subcat','itemType','item_type','saveLabel']
+      .every(k => optionalWireText(item[k]))) return null;
+    const source=item.source || defaultSource;
+    if (!wireProgressSources.has(source)) return null;
+    const keys=['item_hash','hash','key_hash','id'].filter(k=>Object.hasOwn(item,k));
+    if(!keys.length || keys.some(k=>item[k]==null || !optionalWireHash(item[k]))) return null;
+    const hashes=keys.map(k=>dataCatalog.normalizeHash(item[k]));
+    const hash=hashes[0];
+    if(!hash || /^0+$/.test(hash) || hashes.some(h=>h!==hash))return null;
+    const category=({collectible:'collectibles',vehicle:'vehicles',gang_operation:'gang_operations',robbery_location:'robberies'})[item.category]
+      || item.category || (source==='weapon_owned'?'weapons':'collectibles');
+    if ((source==='weapon_owned'&&category!=='weapons') ||
+        (source==='collectible_pickup'&&category!=='collectibles') ||
+        category==='standouts' || category==='encounters' ||
+        ['saved_container','scored_hoop','live_action'].includes(item.itemType || item.item_type))return null;
+    getOverlayPinsCatalog();
+    const domains=wirePinDomains.get(hash);
+    if(wirePhysicalHashes.has(hash) || wireStandoutHashes.has(hash) || (domains && !domains.has(category)))return null;
+    // Use the canonical value, not truthy alias selection, downstream.
+    return {...item,item_hash:hash,category,source};
+  }
+
   udpSocket.on('message', (buf, sender) => {
     let msg;
     try {
@@ -1313,22 +1535,58 @@ function createServer(options = {}) {
       return;
     }
     if (!msg || typeof msg !== 'object') return;
+    if (progressTypes.has(msg.type) && !currentProgressEvent(msg)) return;
+    if ((msg.type === 'telemetry' || progressTypes.has(msg.type)) &&
+        !currentSenderPacket(msg,sender.address)) return;
+    const senderId=msg.sender_id, senderSeq=msg.sender_seq;
+    if (progressTypes.has(msg.type) && !runtimeCaps.allowsProgress(senderId,sender.address)) return;
+    // Keep transport metadata local to the receiving socket.
+    delete msg.sender_id;
+    delete msg.sender_seq;
 
     if (msg.type === 'telemetry') {
-      const x = typeof msg.x === 'number' ? msg.x : msg.pos && typeof msg.pos.x === 'number' ? msg.pos.x : null;
-      const y = typeof msg.y === 'number' ? msg.y : msg.pos && typeof msg.pos.y === 'number' ? msg.pos.y : null;
-      const measuredZ = Number.isFinite(msg.z) ? msg.z : msg.pos?.z;
+      // Keep the last confirmed sample during loading/native query failure.
+      // Choose a complete finite coordinate pair, never mix different samples.
+      const hasXY = Number.isFinite(msg.x) && Number.isFinite(msg.y);
+      const hasNestedXY = Number.isFinite(msg.pos?.x) && Number.isFinite(msg.pos?.y);
+      if (!hasXY && !hasNestedXY) return;
+      const decision = runtimeCaps.observe(msg,senderId,senderSeq,sender.address);
+      if (decision.changed) {
+        const capabilities=runtimeCaps.snapshot();
+        if (!runtimeCaps.allows(CAP.GPS) && activeWaypoint) forgetWaypoint('runtime_unsupported');
+        if (!runtimeCaps.allows(CAP.BLIPS)) {
+          nativeBlipsActive=0;
+          lastNativeBlipSyncKey='';
+          lastNativeBlipSyncPos=null;
+        }
+        if (!runtimeCaps.allows(CAP.MAP) && overlayMode==='native') {
+          // Effective session mode only; do not overwrite the user's saved preference.
+          overlayMode='companion';
+          broadcast({type:'overlay_mode',mode:overlayMode,ts:Date.now()});
+        }
+        broadcast({type:'runtime_capabilities',capabilities,ts:Date.now()});
+      }
+      if (!decision.valid) return;
+      const x = hasXY ? msg.x : msg.pos.x;
+      const y = hasXY ? msg.y : msg.pos.y;
+      // Accept nested Z for the same top-level sample (legacy encoding), but
+      // never combine altitude from conflicting coordinates.
+      const nestedAgrees = (!Number.isFinite(msg.pos?.x) || msg.pos.x === x) &&
+        (!Number.isFinite(msg.pos?.y) || msg.pos.y === y);
+      const measuredZ = hasXY
+        ? (Number.isFinite(msg.z) ? msg.z : nestedAgrees ? msg.pos?.z : undefined)
+        : msg.pos.z;
       const hasElevation = Number.isFinite(measuredZ);
       const z = hasElevation ? measuredZ : 0;
 
       const headingRad =
-        typeof msg.heading_rad === 'number'
+        Number.isFinite(msg.heading_rad)
           ? msg.heading_rad
-          : typeof msg.heading === 'number'
-            ? (msg.heading * Math.PI) / 180
+          : Number.isFinite(msg.heading)
+            ? msg.heading * (Math.PI / 180)
             : 0;
 
-      const nextMapOpen = Boolean(msg.map_open);
+      const nextMapOpen = runtimeCaps.allows(CAP.MAP) && (typeof msg.map_open === 'boolean' ? msg.map_open : ('map_open' in msg ? gameMapOpen : false));
       const mapOpenChanged = nextMapOpen !== gameMapOpen;
       gameMapOpen = nextMapOpen;
 
@@ -1341,10 +1599,10 @@ function createServer(options = {}) {
         hasElevation,
         pos: { x: x !== null ? x : 0, y: y !== null ? y : 0, z },
         heading_rad: headingRad,
-        in_vehicle: Boolean(msg.in_vehicle),
+        in_vehicle: msg.in_vehicle === true,
         map_open: nextMapOpen,
         zone_hash: msg.zone_hash || '0x00000000',
-        ts: msg.ts || Date.now(),
+        ts: Number.isFinite(msg.ts) && msg.ts > 0 ? msg.ts : Date.now(),
       };
 
       if (x !== null && y !== null && calibration && calibration.calibrated) {
@@ -1378,20 +1636,45 @@ function createServer(options = {}) {
         void sendCommandToPlugin({ cmd: 'clear_waypoint', x: target.x, y: target.y });
       }
     } else if (msg.type === 'waypoint_removed') {
+      if (!runtimeCaps.allows(CAP.GPS)) return;
       if (activeWaypoint && Number.isFinite(msg.x) && Number.isFinite(msg.y) &&
           Math.hypot(activeWaypoint.x - msg.x, activeWaypoint.y - msg.y) <= 1) {
         forgetWaypoint();
       }
     } else if (msg.type === 'progress_update') {
+      if (!safeWireKey(msg.source) || !safeWireKey(msg.category) ||
+          ('items' in msg && !Array.isArray(msg.items))) return;
       const source = msg.source || 'runtime_hook';
-      if (source === 'random_event' || msg.category === 'encounters') {
+      if (!wireProgressSources.has(source) || msg.category === 'encounters') {
         // Proximity-based encounter auto-marking disabled per user request
         return;
       }
-      recordProgressItems(Array.isArray(msg.items) ? msg.items : [msg], source, {
+      const items = (Array.isArray(msg.items) ? msg.items : [msg])
+        .map(item => validWireProgressItem(item,source))
+        .filter(item => item && currentProgressEvent(item));
+      if (!items.length) return;
+      recordProgressItems(items, source, {
         localPlugin: sender.address === '127.0.0.1'
       });
+    } else if (msg.type === 'hoop_score_update') {
+      // Owner-qualified STAT_ID_GET_BOOL only. Never accept a raw collected or visit packet.
+      if (sender.address !== '127.0.0.1' || !Number.isSafeInteger(msg.ts) || msg.ts < 1e12 || !currentProgressEvent(msg)) return;
+      const n = hoopScoreIndex(msg);
+      if (n === undefined || msg.ts > Date.now()+5000 || (hoopBoundary && !afterBoundary(msg.ts, hoopBoundary))) return;
+      const previous = liveHoops.get(n);
+      if (previous && !afterBoundary(msg.ts, previous)) return;
+      // Remember even a repeated state: a delayed opposite value is older.
+      liveHoops.set(n,{wall:msg.ts,tick:performance.now(),scored:msg.scored});
+      if (scoredHoops.has(n) === msg.scored) return;
+      if (msg.scored) scoredHoops.add(n); else scoredHoops.delete(n);
+      restoreScoredHoops();
+      invalidateOverlayPinsCache();
+      broadcastSse('progress_update',{ts:Date.now()});
+      broadcast({type:'state_snapshot',progress:clientProgress()});
+      if (overlayMode === 'native') void syncNativeInGameBlips(false);
     } else if (msg.type === 'gang_slot_update') {
+      if (typeof msg.taken !== 'boolean' ||
+          !['owner_hash','owner','slot','item_hash'].every(k => optionalWireHash(msg[k]))) return;
       const ownerHash = normHex8(msg.owner_hash || msg.owner);
       const slotHash = normHex8(msg.slot);
       const itemHash = normHex8(msg.item_hash);
@@ -1406,13 +1689,22 @@ function createServer(options = {}) {
       if (idx >= 0) list[idx] = nextSlot;
       else list.push(nextSlot);
       broadcast({ type: 'gang_details', gangDetails: getMergedGangDetails(), ts: Date.now() });
-    } else if (msg.type === 'checklist_update' && msg.counts && typeof msg.counts === 'object') {
+    } else if (msg.type === 'checklist_update' && msg.counts && typeof msg.counts === 'object' && !Array.isArray(msg.counts)) {
+      if (sender.address !== '127.0.0.1') return;
       let changed = false;
-      for (const [k, v] of Object.entries(msg.counts)) {
-        if (k === 'hoops') continue;
-        const num = Number(v);
-        if (!Number.isFinite(num) || num < 0) continue;
-        if ((liveChecklistCounts[k] || -1) < num) {
+      const timed = Number.isSafeInteger(msg.ts) && msg.ts >= 1e12;
+      if (Object.hasOwn(msg,'ts') && (!Number.isSafeInteger(msg.ts)||msg.ts<0||(timed&&msg.ts>Date.now()+5000))) return;
+      for (const [k, num] of Object.entries(msg.counts)) {
+        if (k === 'hoops' || blockedLiveChallengeKeys.has(k) || !safeWireKey(k) || !validChecklistCount(k,num)) continue;
+        if (checklistNativeKeys.has(k)) {
+          const saveAt=checklistSavedBoundary[k], nativeAt=checklistNativeTime[k];
+          // Legacy untimed packets remain usable before a fresh exact save.
+          // Afterwards they cannot prove that the value is newer than that save.
+          if (saveAt!==undefined && (!timed || msg.ts<saveAt)) continue;
+          if (nativeAt!==undefined && (!timed || msg.ts<nativeAt)) continue;
+          if (timed) checklistNativeTime[k]=msg.ts;
+          if (liveChecklistCounts[k]!==num) {liveChecklistCounts[k]=num;changed=true;}
+        } else if ((liveChecklistCounts[k] ?? -1) < num) {
           liveChecklistCounts[k] = num;
           changed = true;
         }
@@ -1420,13 +1712,16 @@ function createServer(options = {}) {
       if (changed) {
         broadcast({ type: 'checklist_update', checklist: getMergedChecklist(), ts: Date.now() });
       }
-    } else if (msg.type === 'region_update' && msg.slug) {
-      const slug = String(msg.slug).trim().toLowerCase();
+    } else if (msg.type === 'region_update' && typeof msg.slug === 'string' && optionalWireText(msg.name)) {
+      const slug = msg.slug.trim().toLowerCase();
       if (slug && !liveExploredRegionsMap.has(slug)) {
         liveExploredRegionsMap.set(slug, { slug, name: msg.name || slug });
         broadcast({ type: 'regions_update', exploredRegions: getMergedExploredRegions(), ts: Date.now() });
       }
     } else if (msg.type === 'waypoint_ack') {
+      if (!runtimeCaps.allows(CAP.GPS)) return;
+      if (!['set','clear'].includes(msg.action) || typeof msg.ok !== 'boolean' ||
+          ('waypoint_active' in msg && typeof msg.waypoint_active !== 'boolean')) return;
       if (msg.action === 'set') {
         // ASI echoes requested coordinates rounded to two decimals. Legacy replies omit them.
         if (!activeWaypoint) return;
@@ -1435,7 +1730,9 @@ function createServer(options = {}) {
       }
       broadcast({ type: 'waypoint_ack', ...msg, ts: Date.now() });
     } else if (msg.type === 'overlay_blips_ack') {
-      nativeBlipsActive = Math.max(0, Number(msg.active) || 0);
+      if (!runtimeCaps.allows(CAP.BLIPS)) return;
+      if (!Number.isSafeInteger(msg.active) || msg.active < 0 || ('bound' in msg && typeof msg.bound !== 'boolean')) return;
+      nativeBlipsActive = msg.active;
       broadcast({
         type: 'overlay_blips_ack',
         active: nativeBlipsActive,
@@ -1443,9 +1740,14 @@ function createServer(options = {}) {
         ts: Date.now(),
       });
     } else if (msg.type === 'live_action_pickup') {
-      if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y) || !Array.isArray(msg.subcats)) return;
-      if (['object_looted','object_already_looted'].includes(msg.action) && sender.address !== '127.0.0.1') return;
-      if (manual.gameSync && boxCalibration.observe(msg)) {
+      if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y) || !Array.isArray(msg.subcats) ||
+          !msg.subcats.every(v => typeof v === 'string') || !optionalWireHash(msg.model) ||
+          (msg.radius != null && (!Number.isFinite(msg.radius) || msg.radius < 0))) return;
+      // saved_container is an internal save-reader path, never a live packet.
+      if (!['object_looted','object_already_looted'].includes(msg.action) || sender.address !== '127.0.0.1') return;
+      // A sweep containing competing objects must not move the site before
+      // the matcher can veto the observation against the original placement.
+      if (manual.gameSync && msg.not_looted === undefined && boxCalibration.observe(msg)) {
         scheduleLocationReport();
         boxCalibration.confirm(savedContainers);
         if (applyCalibration()) {
@@ -1462,7 +1764,8 @@ function createServer(options = {}) {
         if (rec.pinId) alreadyCollected.add(String(rec.pinId).toLowerCase());
       }
       const hit = liveActionMatcher.matchLiveActionPickup(
-        { x: msg.x, y: msg.y, z: msg.z, action: msg.action, subcats: msg.subcats, radius: msg.radius, model: msg.model },
+        { x: msg.x, y: msg.y, z: msg.z, action: msg.action, subcats: msg.subcats, radius: msg.radius,
+          model: msg.model, not_looted: msg.not_looted },
         alreadyCollected
       );
       if (hit && !boxCalibration.blocksScan(hit,msg)) {
@@ -1503,13 +1806,24 @@ function createServer(options = {}) {
     pollIntervalMs: options.savePollIntervalMs || 5000,
     keysPath: options.keysPath,
     catalog: dataCatalog,
-    onSlotChanged: () => {
+    onSlotChanged: (previousSlot) => {
+      scopeVersion = generateScopeVersion();
+      if (previousSlot || !saveWatcher.slotId) {
+        progressBoundary = {wall:Date.now(),tick:performance.now()};
+        for (const stream of senderStreams.values()) stream.cutoff = stream.highest;
+      }
+      scoredHoops.clear();
+      liveHoops.clear();
+      activityBoundaries.clear();
+      activityLive.clear();
+      hoopBoundary = null;
       savedContainers = [];
       encounterFamilies=[];
+      encounterAutoStates=Object.create(null);
       scheduleLocationReport();
       progressByHash.clear();
       liveExploredRegionsMap.clear();
-      for (const obj of [liveGangDetails, liveChecklistCounts]) {
+      for (const obj of [liveGangDetails, liveChecklistCounts, checklistSavedBoundary, checklistNativeTime]) {
         for (const key of Object.keys(obj)) delete obj[key];
       }
       hasParsedFirstSave = false;
@@ -1522,10 +1836,11 @@ function createServer(options = {}) {
       if (!waitingForSlot()) restoreLiveActionSlot(saveWatcher.slotId || 'default');
       broadcastSse('progress_update', { ts: Date.now() });
       broadcast({type: 'state_snapshot', progress: clientProgress()});
+      broadcast({type:'overlay_manual_context',profile:manual.profile,slot:saveWatcher.slotId,gameSync:manual.gameSync,scopeVersion});
       if (overlayMode === 'native') void syncNativeInGameBlips(false);
     },
     onProgress: (newItems, meta) => {
-      recordProgressItems(newItems, 'save_parser', meta);
+      recordProgressItems(newItems, 'save_parser', {...meta,parserEvidence:true});
       const notifEvents = notificationEngine.evaluateNewItems(newItems, {
         source: 'save_parser',
         isInitialSave: !hasParsedFirstSave,
@@ -1533,9 +1848,34 @@ function createServer(options = {}) {
       for (const nev of notifEvents) broadcast(nev);
     },
     onSaveParsed: (summary) => {
+      // A fresh exact lower (including zero) saved value supersedes stale
+      // native estimates. Missing rows must not clear current native evidence.
+      if (Array.isArray(summary?.freshChecklist?.lines)) {
+        for (const line of summary.freshChecklist.lines) {
+          const key=line?.key;
+          if (!checklistNativeKeys.has(key) || line.source!=='counter' || !validChecklistCount(key,line.count)) continue;
+          checklistSavedBoundary[key]=Date.now();
+          delete liveChecklistCounts[key]; delete checklistNativeTime[key];
+        }
+      }
       for (const [hash, entry] of progressByHash) {
         if (entry.source === 'save_parser' && !saveWatcher.knownHashes.has(hash)) progressByHash.delete(hash);
       }
+      if (summary?.activityBoundary && Array.isArray(summary.freshActivities)) {
+        const boundary=summary.activityBoundary;
+        for (const {hash,category,complete} of summary.freshActivities) {
+          if (!isReviewedHash(hash) || !activityCategories.has(category) || typeof complete!=='boolean') continue;
+          activityBoundaries.set(hash,boundary);
+          const live=activityLive.get(hash);
+          if (live && (live.tick < boundary.tick || !activityAfter(live.wall,boundary))) activityLive.delete(hash);
+          const entry=progressByHash.get(hash);
+          if (!complete && entry?.category===category && entry.source==='runtime_hook') progressByHash.delete(hash);
+        }
+      }
+      // Save parsing may have overwritten an observation received while the
+      // blob was being parsed, or coalesced a stale prior row from a partial
+      // section. Restore only receipts not superseded by exact fresh proof.
+      for (const [hash,live] of activityLive) progressByHash.set(hash,live.entry);
       // An unavailable section is not proof of an empty save.
       if (Array.isArray(summary?.encounterFamilies)) {
         encounterFamilies=summary.encounterFamilies;
@@ -1548,6 +1888,30 @@ function createServer(options = {}) {
       }
       restoreSavedContainers();
       const extProg = summary && summary.extendedProgress;
+      getOverlayPinsCatalog();
+      // This callback is the validated save-parser path, not UDP telemetry.
+      // The watcher already retains exact optional proof within a same-slot,
+      // same-format snapshot. Never revive its discarded evidence after a
+      // source-format switch. Bare callback fixtures may supply partial deltas.
+      encounterAutoStates=encounterGroups.mergeAuto(
+        summary?.encounterGroupStatesAuthoritative===true ? null : encounterAutoStates,extProg?.encounterGroupStates);
+      const scores = extProg?.scoredHoops;
+      // A null boundary means the watcher only reused historical evidence.
+      // Direct parser callbacks without a boundary still supply complete vectors.
+      if (summary?.hoopBoundary) {
+        hoopBoundary = summary.hoopBoundary;
+        scoredHoops = new Set(validHoopVector(scores) ? scores : []);
+        for (const [n,live] of liveHoops) {
+          // A pre-copy receipt is older even when both wall timestamps are equal.
+          if (live.tick < hoopBoundary.tick || !afterBoundary(live.wall,hoopBoundary)) liveHoops.delete(n);
+          else if (live.scored) scoredHoops.add(n);
+          else scoredHoops.delete(n);
+        }
+      } else if (summary?.hoopBoundary === undefined && validHoopVector(scores)) {
+        scoredHoops = new Set(scores);
+        liveHoops.clear();
+      }
+      restoreScoredHoops();
       if (extProg) {
         const extEntries = [
           ...(extProg.weapons || []).map((id) => ({ id, category: 'weapons' })),
@@ -1663,7 +2027,8 @@ function createServer(options = {}) {
           udp: udpAddr ? udpAddr.port : udpPort,
         },
         wsClients: wss ? wss.clients.size : 0,
-        gameCommandsEnabled: commandUdpPort > 0,
+        gameCommandsEnabled: commandUdpPort > 0 && (runtimeCaps.allows(CAP.GPS) || runtimeCaps.allows(CAP.BLIPS)),
+        runtimeCapabilities: runtimeCaps.snapshot(),
         calibrated: Boolean(calibration && calibration.calibrated),
         telemetryCount,
         trackedCount: progressByHash.size,
@@ -2098,6 +2463,7 @@ function createServer(options = {}) {
           sendJson(res, 400, { ok: false, error: 'Numeric x and y coordinates are required' });
           return;
         }
+        if (!runtimeCaps.allows(CAP.GPS)) return sendJson(res,409,{ok:false,error:'GPS is not supported by this experimental LMB Native runtime.'});
         const waypoint = {
           x: wx,
           y: wy,
@@ -2120,6 +2486,7 @@ function createServer(options = {}) {
     }
 
     if (req.method === 'DELETE' && pathname === '/api/game/waypoint') {
+      if (!runtimeCaps.allows(CAP.GPS)) return sendJson(res,409,{ok:false,error:'GPS is not supported by this experimental LMB Native runtime.'});
       forgetWaypoint();
       await sendCommandToPlugin({ cmd: 'clear_waypoint' });
       sendJson(res, 200, { ok: true, waypoint: null });
@@ -2191,7 +2558,7 @@ function createServer(options = {}) {
           downloadUrl,
           downloadSize: (bestRel && bestRel.downloadSize) || 0,
           checksumUrl: (bestRel && bestRel.checksumUrl) || null,
-          canSelfUpdate: Boolean(downloadUrl),
+          canSelfUpdate: Boolean(downloadUrl && bestRel?.checksumUrl),
           requiresCleanReinstall: relMeta.requiresCleanReinstall,
           requiresPluginReinstall: relMeta.requiresPluginReinstall,
           reinstallNoteEn: relMeta.reinstallNoteEn,
@@ -2286,10 +2653,20 @@ function createServer(options = {}) {
         let targetVersion = body.targetVersion || '';
         const dryRun = Boolean(body.dryRun);
 
-        if (!downloadUrl) {
+        if (!dryRun || !downloadUrl) {
+          // Recheck the currently selected channel before any actual apply. A modal
+          // opened before switching channels must never silently install its old beta.
           const cfg = loadConfig(options.configPath);
           const betaChannel = Boolean(cfg.betaChannel);
           const meta = await fetchUpdateMetadata({ betaChannel, force: true });
+          if (!dryRun && (!meta.updateAvailable || !meta.canSelfUpdate ||
+              (!betaChannel && meta.isPrerelease) ||
+              (downloadUrl && downloadUrl !== meta.downloadUrl) ||
+              (checksumUrl && checksumUrl !== meta.checksumUrl) ||
+              (targetVersion && targetVersion.replace(/^v/i, '') !== meta.latestVersion))) {
+            sendJson(res, 409, { ok: false, error: 'Update no longer matches the selected channel or has no checksum. Check for updates again.' });
+            return;
+          }
           downloadUrl = meta.downloadUrl || '';
           checksumUrl = checksumUrl || meta.checksumUrl || '';
           targetVersion = targetVersion || meta.latestVersion || '';
@@ -2364,6 +2741,7 @@ function createServer(options = {}) {
         mode: overlayMode,
         mapOpen: gameMapOpen,
         nativeBlipsActive,
+        runtimeCapabilities: runtimeCaps.snapshot(),
         config: remote ? overlayConfig : drawerConfig(),
         keyboard: {defaults:defaultKeys, options:keyOptions},
         notifications: notificationEngine.getConfig(),
@@ -2375,6 +2753,7 @@ function createServer(options = {}) {
       try {
         const body = await readJsonBody(req);
         const nextMode = body && body.mode === 'native' ? 'native' : 'companion';
+        if (nextMode==='native' && !runtimeCaps.allows(CAP.MAP)) return sendJson(res,409,{ok:false,error:'Native overlay is not supported by this experimental LMB runtime.'});
         overlayMode = nextMode;
         try {
           saveConfig({ overlayMode }, options.configPath);
@@ -2401,6 +2780,7 @@ function createServer(options = {}) {
           updateFilterLibrary(body.filterLibrary);
           return sendJson(res,200,{ok:true,config:drawerConfig()});
         }
+        if (body.minimapBlips===true && !runtimeCaps.allows(CAP.BLIPS)) return sendJson(res,409,{ok:false,error:'Native blips are not supported by this experimental LMB runtime.'});
         let nextIndex=filterIndex;
         let patch=body;
         if (Object.hasOwn(body,'presetStep')) {
@@ -2439,7 +2819,7 @@ function createServer(options = {}) {
       if (isFull) {
         if (!cachedFullOverlayPinsPayload) {
           const out = buildOverlayPinsList({ isFull: true });
-          cachedFullOverlayPinsPayload = JSON.stringify({ ok: true, count: out.length, pins: out });
+          cachedFullOverlayPinsPayload = JSON.stringify({ ok: true, count: out.length, profile:manual.profile, slot:saveWatcher.slotId, gameSync:manual.gameSync, scopeVersion, pins: out });
         }
         res.writeHead(200, {
           'Content-Type': 'application/json; charset=utf-8',
@@ -2459,7 +2839,7 @@ function createServer(options = {}) {
         const context = pathname.endsWith('/manual');
         if (!body || typeof body !== 'object') return sendJson(res,400,{error:'Invalid request'});
         await loadExtendedCatalog();
-        const previousProfile=manual.profile;
+        const previousProfile=manual.profile, previousSync=manual.gameSync;
         const profile = body.profile ?? manual.profile;
         const slot = saveWatcher.slotId;
         if (!manual.validProfile(profile)) return sendJson(res, 400, {error:'Invalid profile'});
@@ -2468,8 +2848,25 @@ function createServer(options = {}) {
         }
         const sync = context && typeof body.gameSync === 'boolean' ? body.gameSync : manual.gameSync;
         const catalog = getOverlayPinsCatalog();
-        let result;
+        let result, encounterContextChanged=false;
+        if(!context && (body.legacyHoopReview===true || body.legacyHoopClear===true)){
+          const {legacyHoopRows,legacyHoopIds,hoopSupplementById}=require('./hoop_supplement');
+          if(body.profile!==manual.profile||body.slot!==slot||body.gameSync!==sync||body.scopeVersion!==scopeVersion)
+            return sendJson(res,409,{error:'Profile or save changed'});
+          if(![...hoopSupplementById.keys()].every(id=>catalog.some(p=>p.id===id)))
+            return sendJson(res,409,{error:'Exact hoop supplement not active'});
+          const legacyMarks=Object.assign(Object.create(null),manual.read(profile,slot,sync));
+          if(body.legacyHoopClear===true){
+            if(!legacyHoopIds.has(body.id))return sendJson(res,400,{error:'Not a legacy hoop'});
+            delete legacyMarks[body.id];
+            manual.save(profile,slot,sync,legacyMarks,false,manual.readEncounters(profile,slot,sync));
+          }
+          return sendJson(res,200,{profile,slot,gameSync:sync,scopeVersion,rows:legacyHoopRows.map(r=>({
+            id:r.id,name:r.name,wx:r.wx,wy:r.wy,found:legacyMarks[r.id]??null
+          }))});
+        }
         const marks = Object.assign(Object.create(null), manual.read(profile, slot, sync));
+        const statuses = Object.assign(Object.create(null), manual.readEncounters(profile,slot,sync));
         if (context) {
           if (body.reset === true) {
             manual.save(profile, slot, sync, {}, true);
@@ -2482,14 +2879,26 @@ function createServer(options = {}) {
                 const value = body.seed[seedId];
                 const resetAt = manual.resetAt(profile);
                 if (resetAt && !(body.seedTimes?.[seedId] > resetAt)) continue;
-                if (typeof value === 'boolean' && !Object.hasOwn(marks,pinKey(pin))) {
+                if (pin.c === 'encounters' && !Object.hasOwn(marks,pinKey(pin)) && !Object.hasOwn(statuses,pinKey(pin))) {
+                  const status = body.seedEncounterStatuses?.[seedId];
+                  if (manual.validStatus(status) && typeof value === 'boolean' && value === (status === 2)) {
+                    statuses[pinKey(pin)] = status;
+                    marks[pinKey(pin)] = value;
+                    imported = encounterContextChanged = true;
+                  } else if (status === undefined && typeof value === 'boolean') {
+                    // Legacy boolean browser record: only an explicit manual checkmark.
+                    marks[pinKey(pin)] = value;
+                    imported = encounterContextChanged = true;
+                  }
+                } else if (pin.c !== 'encounters' && typeof value === 'boolean' && !Object.hasOwn(marks,pinKey(pin))) {
                   marks[pinKey(pin)] = value;
                   imported = true;
                 }
               }
             }
+            if (encounterGroups.reconcile(marks,statuses)) imported=encounterContextChanged=true;
             if (imported || manual.profile !== profile || sync !== manual.gameSync || !manual.has(profile,slot,sync)) {
-              manual.save(profile, slot, sync, marks);
+              manual.save(profile, slot, sync, marks, false, statuses);
             }
           }
         } else {
@@ -2500,11 +2909,47 @@ function createServer(options = {}) {
           const pin = catalog.find(p => normHex8(p.id) === id) || catalog.find(p => pinKey(p) === id);
           if (!pin) return sendJson(res,404,{error:'Unknown pin'});
           const key = pinKey(pin);
-          const found = body.found ?? !buildOverlayPinsList({isFull:true}).find(p=>p.id === pin.id)?.f;
-          marks[key] = found;
-          result = {ok:true,id:pin.id,found};
-          manual.save(profile, slot, sync, marks);
-          broadcast({type:'overlay_manual_toggle', profile, slot, id:pin.id, key, found, ts:Date.now()});
+          const isEncounter = pin.c === 'encounters';
+          const typed = Object.hasOwn(body,'encounterStatus');
+          if (typed && (!isEncounter || !manual.validStatus(body.encounterStatus) ||
+              (body.found !== undefined && body.found !== (body.encounterStatus === 2)))) {
+            return sendJson(res,400,{error:'Invalid encounter status'});
+          }
+          // Present-day Native and Dashboard writes carry the exact snapshot
+          // generation; matching profile+slot alone does not survive reset/ABA.
+          // Original Native identifies itself on the wire. If an old Full
+          // executable is paired with this server, refuse its unscoped edit
+          // rather than leaking it into the current slot/profile. Unversioned
+          // boolean HTTP remains for legacy non-Native callers.
+          const nativeWriter=/^LootGoblinOverlay(?:\/|$)/i.test(req.headers['user-agent'] || '');
+          const scoped=typed || nativeWriter || Object.hasOwn(body,'scopeVersion');
+          if (scoped && (!manual.validProfile(body.profile) || !Object.hasOwn(body,'slot') ||
+              typeof body.gameSync !== 'boolean' || typeof body.scopeVersion !== 'string' ||
+              !body.scopeVersion || body.scopeVersion.length>256)) {
+            return sendJson(res,400,{error:'Manual mark requires active profile and save scope'});
+          }
+          if (scoped && body.scopeVersion !== scopeVersion) {
+            return sendJson(res,409,{error:'Manual scope changed'});
+          }
+          const encounterGroup = isEncounter ? encounterGroups.byPin.get(pin.id) : null;
+          const affectedIds = isEncounter ? encounterGroups.affected(pin.id) : null;
+          const existing = isEncounter ? encounterGroups.effectiveStatus(pin.id,marks,statuses,encounterAutoStates,sync) : null;
+          const encounterStatus = isEncounter ? (typed ? body.encounterStatus :
+            typeof body.found === 'boolean' ? (body.found ? 2 : 0) : (existing === 2 ? 0 : 2)) : null;
+          const found = isEncounter ? encounterStatus === 2 :
+            body.found ?? !buildOverlayPinsList({isFull:true}).find(p=>p.id === pin.id)?.f;
+          if (isEncounter) encounterGroups.setStatus(pin.id,encounterStatus,marks,statuses);
+          else marks[key]=found;
+          const eventFields=isEncounter?{encounterStatus,affectedIds,
+            ...(encounterGroup?{encounterGroupId:encounterGroup.id}: {})}: {};
+          result = {ok:true,id:pin.id,found,scopeVersion,...eventFields};
+          manual.save(profile, slot, sync, marks, false, statuses);
+          broadcast({type:'overlay_manual_toggle', profile, slot, gameSync:sync, id:pin.id, key, found,
+            scopeVersion, ...eventFields, ts:Date.now()});
+        }
+        if (context && (body.reset === true || encounterContextChanged || previousProfile !== profile || previousSync !== sync)) {
+          scopeVersion = generateScopeVersion();
+          broadcast({type:'overlay_manual_context', profile, slot, gameSync:sync, scopeVersion});
         }
         invalidateOverlayPinsCache();
         broadcastSse('overlay_pins_refresh', {ts:Date.now()});
@@ -2520,7 +2965,8 @@ function createServer(options = {}) {
             }
             updateFilterLibrary([]);
           }
-          sendJson(res,200,{ok:true,profile,slot,marks:manual.current(slot)});
+          sendJson(res,200,{ok:true,profile,slot,gameSync:sync,scopeVersion,marks:manual.current(slot),encounterStatuses:manual.currentEncounters(slot),
+            encounterGroups:encounterGroups.publicGroups,encounterGroupStates:encounterAutoStates});
         } else {
           sendJson(res,200,result);
         }
@@ -2542,6 +2988,7 @@ function createServer(options = {}) {
           mode: overlayMode,
           mapOpen: gameMapOpen,
           nativeBlipsActive,
+          runtimeCapabilities: runtimeCaps.snapshot(),
           config: remote ? overlayConfig : drawerConfig(),
           notifications: notificationEngine.getConfig(),
           waypoint: activeWaypoint || null,

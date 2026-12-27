@@ -2,6 +2,31 @@
 
 const RELEASES = [
   {
+    version: '1.7.1-beta.1',
+    date: '2026-12-27',
+    channel: 'beta',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: true,
+    reinstallNoteEn: 'Back up tracker progress, close the game and update the plugin. Run only one edition at a time.',
+    reinstallNoteRu: 'Сделайте копию прогресса трекера, закройте игру и обновите плагин. Запускайте только одну редакцию.',
+    titleEn: 'Tracking accuracy and reliability beta',
+    titleRu: 'Бета точности и стабильности трекинга',
+    highlightsEn: [
+      'Stricter individual completion evidence and corrected story statistics; ambiguous records stay unmarked.',
+      'Safer save switching, plugin updates, and progress handling. DualSense support awaits physical testing.',
+      'Full Chinese interface (partial game-content translation). Native Lite and Native remain English/Russian.',
+      'Experimental Full browser position telemetry for LMB 0.9.1 Native Setup with VISE 1.1.0; live pickups, GPS, native overlay and Lite are not supported there yet.',
+      'Offline QA passed; real gameplay and controller testing still pending. Keep the stable 1.7.0 as a fallback.',
+    ],
+    highlightsRu: [
+      'Более строгие доказательства выполнения и исправленный формат сюжетной статистики; неоднозначные записи не засчитываются.',
+      'Безопаснее переключение сохранений, обновление плагина и работа с прогрессом. DualSense ожидает проверки на реальном контроллере.',
+      'Китайский интерфейс Full (частичный перевод игрового контента). Native и Lite остаются EN/RU.',
+      'Экспериментальная позиция игрока в браузере Full для LMB 0.9.1 Native Setup с VISE 1.1.0; автотрекинг действий, GPS, Native и Lite там пока не поддерживаются.',
+      'Офлайн-проверки пройдены; реальная игра и контроллер ещё не проверены. Сохраните стабильную 1.7.0 для отката.',
+    ],
+  },
+  {
     version: '1.7.0',
     date: '2026-12-22',
     channel: 'stable',

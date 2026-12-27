@@ -1,0 +1,98 @@
+// Separate opt-in artifact. DO NOT link this entrypoint into regular
+// auto_tracker.asi: native VISE export takes priority over SHVI compatibility.
+#include "native_lmb_capabilities.h"
+#include "native_lmb_guard.h"
+#include <atomic>
+#include <mutex>
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
+namespace {
+using namespace lootgoblin;
+std::mutex runtimeMutex;
+std::atomic<bool> active{false};
+native_vise::PositionReader reader;
+UdpTelemetrySender sender;
+TelemetryCadence cadence(100);
+const vise_host_api_v1* boundHost=nullptr;
+vise_handle_t tickHandle{};
+
+// Bounded image header only. No raw gameplay memory touched.
+uint64_t native_main_base() noexcept {
+#if defined(_WIN32)
+    const auto base=GetModuleHandleW(nullptr);
+    if(!base)return 0;
+    std::array<uint8_t,65536> bytes{};
+    SIZE_T got=0;
+    if(!ReadProcessMemory(GetCurrentProcess(),base,bytes.data(),bytes.size(),&got) && got<4096) {
+        got=0;
+        if(!ReadProcessMemory(GetCurrentProcess(),base,bytes.data(),4096,&got))return 0;
+    }
+    if(!is_native_lmb_pe(bytes.data(),static_cast<size_t>(got)))return 0;
+    return reinterpret_cast<uint64_t>(base);
+#else
+    return 0;
+#endif
+}
+uint64_t monotonic_ms() noexcept {
+#if defined(_WIN32)
+    return GetTickCount64();
+#else
+    return now_epoch_ms();
+#endif
+}
+void VISE_CALL on_tick(void*,double) noexcept {
+    if(!active.load(std::memory_order_acquire))return;
+    std::lock_guard<std::mutex> lock(runtimeMutex);
+    if(!active.load(std::memory_order_relaxed)||!cadence.should_emit(monotonic_ms()))return;
+    try {
+        TelemetrySample sample{};
+        if(reader.capture(now_epoch_ms(),sample)) (void)sender.send_telemetry(sample);
+    } catch(...) {
+        // Do not allow host callback exception escapes, or fallback to legacy.
+        active.store(false,std::memory_order_release);
+    }
+}
+} // namespace
+
+VISE_PLUGIN_ENTRY(const vise_host_api_v1* host,vise_plugin_info_v1* info) {
+    if(!info||info->size<sizeof(*info)||!host)return VISE_ERR_INVALID_ARG;
+    const auto base=native_main_base();
+    if(!base)return VISE_ERR_NOT_SUPPORTED;
+    std::lock_guard<std::mutex> lock(runtimeMutex);
+    if(boundHost)return VISE_ERR_ALREADY_REGISTERED;
+    if(!reader.bind(host,base))return VISE_ERR_NOT_SUPPORTED;
+    try {
+        // No anonymous legacy telemetry fallback for an opt-in runtime.
+        if(!sender.begin_stream()||!sender.open(UdpTelemetrySender::kDefaultHost,UdpTelemetrySender::kDefaultPort)) {
+            reader.reset();sender.close();return VISE_ERR_UNAVAILABLE;
+        }
+        vise_handle_t handle{};
+        const auto status=host->register_tick(host->ctx,on_tick,nullptr,&handle);
+        if(status!=VISE_OK || !vise_handle_valid(handle)) {
+            reader.reset();sender.close();return status==VISE_OK?VISE_ERR_INTERNAL:status;
+        }
+        boundHost=host;tickHandle=handle;cadence=TelemetryCadence(100);
+        info->size=sizeof(*info);info->abi_major=VISE_ABI_MAJOR;info->abi_minor=VISE_ABI_MINOR;
+        info->name=native_vise::view("LootGoblin NativeDirect Position");
+        info->version=native_vise::view("1.7-experimental");info->author=native_vise::view("Matotoru");
+        active.store(true,std::memory_order_release);
+        return VISE_OK;
+    } catch(...) {
+        reader.reset();sender.close();return VISE_ERR_INTERNAL;
+    }
+}
+VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host) {
+    active.store(false,std::memory_order_release);
+    vise_handle_t handle{};
+    {
+        std::lock_guard<std::mutex> lock(runtimeMutex);
+        if(!boundHost||host!=boundHost)return;
+        handle=tickHandle;tickHandle={};
+        reader.reset();sender.close();boundHost=nullptr;
+    }
+    // Official host may already have removed plugin callbacks before shutdown.
+    if(vise_handle_valid(handle)) (void)host->unregister_tick(host->ctx,handle);
+}
+

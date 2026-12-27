@@ -57,6 +57,16 @@
   const targets = new Set(aliases.values());
   const canonical = id => aliases.get(id) || id;
 
+  // Source #293 retired duplicate treasure-062 in favor of treasure-009.
+  // Never add this to canonical: old automatic/live evidence is not transferable.
+  const retiredFrom='treasure-062', retiredTo='treasure-009';
+  const retiredKey='collectibles:'+retiredFrom, successorKey='collectibles:'+retiredTo;
+  function mergeRetiredManualMarks(marks) {
+    if (typeof marks[retiredFrom]==='boolean' && !Object.hasOwn(marks,retiredTo))
+      marks[retiredTo]=marks[retiredFrom];
+    return marks; // historical source correction remains intact
+  }
+
   function mergeMarks(marks) {
     for (const [from,to] of aliases) {
       if (!Object.hasOwn(marks,from)) continue;
@@ -64,7 +74,7 @@
       marks[to] = marks[from] || marks[to] === true;
       delete marks[from];
     }
-    return marks;
+    return mergeRetiredManualMarks(marks);
   }
 
   function mergeRecords(rows) {
@@ -89,6 +99,16 @@
       const newer = (Number(record.updatedAt)||0) - (Number(prev.updatedAt)||0);
       if (manual !== (prev.source === 'manual') ? manual :
           newer > 0 || (newer === 0 && record.collected)) result[index] = record;
+    }
+    const source=result.find(r=>r?.itemKey===retiredKey && r.item_hash===retiredFrom &&
+      r.category==='collectibles' && r.source==='manual' && typeof r.collected==='boolean');
+    if (source && !result.some(r=>r?.itemKey===successorKey && r.source==='manual')) {
+      // Do not delete the retired record. A manual successor, including an explicit
+      // false, wins. The clone is tagged so an imported backup cannot override an
+      // already stored successor correction in a different payload.
+      const clone={...source,itemKey:successorKey,item_hash:retiredTo,retiredManualFrom:retiredFrom};
+      const index=result.findIndex(r=>r?.itemKey===successorKey);
+      if(index===-1) result.push(clone); else result[index]=clone;
     }
     return result;
   }

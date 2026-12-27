@@ -1,0 +1,764 @@
+{
+  "version": 1,
+  "provenance": {
+    "nativeSaveIndex": "https://jeanropke.github.io/GTAVIMap/assets/gtavi-save-index-C02WuaVC.js",
+    "nativeSaveIndexSha256Utf8": "5f32a3f7b4ce4cc50a427700b5a449f256c448b72820791ac5db880cac6beddb",
+    "nativeWorldMarkersSha256": "50ac4bb9dcdcf614c1d8648903f13faaead26facd103861ad5e5fa48dc459f2a",
+    "nativeCatalogMarkersSha256": "ac2236148d26a7a204d4b895b6eea9006d24c66495103131899ab2433cc73bc9",
+    "saveGarageSource": "https://github.com/NotHGM/save-garage/blob/7bd60a4a7d355358bbd26c405b02e1c278445ad9/ui/map/places.json",
+    "saveGarageLocalFileSha256": "f76cc67a495a02e6b1af6cab7dba0c3e838d7a761e0d0e5947ef55f1d9e04dd1",
+    "localArchive": "levels.rpf",
+    "localArchiveSize": 76155065056,
+    "localArchiveMtimeUtc": "2026-12-05T20:22:27.333539+00:00",
+    "localArchiveHeader64KiBSha256": "de4b9869e181048d335c2fefdf17f8d6f711ff0e3340889aad10beb41a778d5e",
+    "localArchiveScope": "header plus each selected inflated body and exact 144-byte CEntityDef record; full archive not hashed",
+    "verifiedWorldEntityJoins": 54,
+    "verifiedCatalogJoins": 46,
+    "physicalGuidsDistinct": 100,
+    "unusedProps": [
+      {
+        "guid": "253d6c3571a8a002",
+        "bodyOffset": "0x752365010",
+        "recordOffset": 20112,
+        "model64": "9adcd802678a712c",
+        "archetype": "dd294000",
+        "exactXYZ": [
+          1708.9249267578125,
+          -7025.36376953125,
+          53.57450485229492
+        ],
+        "inflatedBodyBytes": 98528,
+        "inflatedBodySha256": "f92e40998cff666aebac323454918b8c51761d85ec8db4cc77d3055f80a93cd6",
+        "entityRecordSha256": "f05f11abd90753eb774fe7d544cbc3ac322b03445423fe7dffbc0cdcc43de5d1"
+      },
+      {
+        "guid": "bd9e185d23612557",
+        "bodyOffset": "0x752430010",
+        "recordOffset": 17520,
+        "model64": "9adcd802678a712c",
+        "archetype": "dd294000",
+        "exactXYZ": [
+          1431.5098876953125,
+          -7074.7041015625,
+          52.51968002319336
+        ],
+        "inflatedBodyBytes": 187248,
+        "inflatedBodySha256": "864caeb5506d6c332a319fc33400c25f7acecbedd75d5ea059d5cc6d0e9cb964",
+        "entityRecordSha256": "29d2bac009007d776e19aab1cfbdb904c4d1758825a4b4f64e82b646a516ec2b"
+      },
+      {
+        "guid": "1586896f0ca5e803",
+        "bodyOffset": "0x752430010",
+        "recordOffset": 17664,
+        "model64": "9adcd802678a712c",
+        "archetype": "dd294000",
+        "exactXYZ": [
+          1407.7491455078125,
+          -7125.34716796875,
+          52.598140716552734
+        ],
+        "inflatedBodyBytes": 187248,
+        "inflatedBodySha256": "864caeb5506d6c332a319fc33400c25f7acecbedd75d5ea059d5cc6d0e9cb964",
+        "entityRecordSha256": "3277e952fd0b7627c62860d2e783ee52799d880754ddf8bb96486aaba265c1df"
+      }
+    ]
+  },
+  "legacyPolicy": "legacy keys remain distinct from exact physical IDs; neither manual nor auto progress migrates automatically",
+  "legacyRows": [
+    {
+      "id": "basketball-034",
+      "name": "Hoop 67 - Vice-Dale County",
+      "subcat": "hoops",
+      "section": "ACTIVITIES",
+      "catName": "Basketball hoops",
+      "desc": "",
+      "region": "Vice Beach",
+      "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-basketball-034.webp",
+      "replacesPlaces": true,
+      "wx": 860.8,
+      "wy": 2400
+    },
+    {
+      "id": "basketball-035",
+      "name": "Hoop 66 - Vice-Dale County",
+      "subcat": "hoops",
+      "section": "ACTIVITIES",
+      "catName": "Basketball hoops",
+      "desc": "",
+      "region": "Vice Beach",
+      "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-basketball-035.webp",
+      "replacesPlaces": true,
+      "wx": 876.8,
+      "wy": 2393.6
+    },
+    {
+      "id": "basketball-038",
+      "name": "Hoop 63 - Vice-Dale County",
+      "subcat": "hoops",
+      "section": "ACTIVITIES",
+      "catName": "Basketball hoops",
+      "desc": "",
+      "region": "Vice Beach",
+      "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-basketball-038.webp",
+      "replacesPlaces": true,
+      "wx": 1929.6,
+      "wy": 1619.2
+    },
+    {
+      "id": "basketball-039",
+      "name": "Hoop 64 - Vice-Dale County",
+      "subcat": "hoops",
+      "section": "ACTIVITIES",
+      "catName": "Basketball hoops",
+      "desc": "A member reports you need a helicopter to reach it if the Y hotel is no longer your safehouse.",
+      "region": "Vice Beach",
+      "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-basketball-039.webp",
+      "replacesPlaces": true,
+      "wx": 1952,
+      "wy": 1616
+    },
+    {
+      "id": "basketball-043",
+      "name": "Hoop 56 - Vice-Dale County",
+      "subcat": "hoops",
+      "section": "ACTIVITIES",
+      "catName": "Basketball hoops",
+      "desc": "",
+      "region": "Vice Beach",
+      "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-basketball-043.webp",
+      "replacesPlaces": true,
+      "wx": 1257.6,
+      "wy": 1062.4
+    },
+    {
+      "id": "basketball-044",
+      "name": "Hoop 57 - Vice-Dale County",
+      "subcat": "hoops",
+      "section": "ACTIVITIES",
+      "catName": "Basketball hoops",
+      "desc": "",
+      "region": "Vice Beach",
+      "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-basketball-044.webp",
+      "replacesPlaces": true,
+      "wx": 1283.2,
+      "wy": 1062.4
+    },
+    {
+      "id": "basketball-045",
+      "name": "Hoop 58 - Vice-Dale County",
+      "subcat": "hoops",
+      "section": "ACTIVITIES",
+      "catName": "Basketball hoops",
+      "desc": "",
+      "region": "Vice Beach",
+      "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-basketball-045.webp",
+      "replacesPlaces": true,
+      "wx": 1299.2,
+      "wy": 1062.4
+    },
+    {
+      "id": "basketball-047",
+      "name": "Hoop 46 - Vice-Dale County",
+      "subcat": "hoops",
+      "section": "ACTIVITIES",
+      "catName": "Basketball hoops",
+      "desc": "On top of the building, on the second floor.",
+      "region": "Vice City",
+      "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-basketball-047.webp",
+      "replacesPlaces": true,
+      "wx": -2000,
+      "wy": 800
+    },
+    {
+      "id": "basketball-052",
+      "name": "Hoop 42 - Vice-Dale County",
+      "subcat": "hoops",
+      "section": "ACTIVITIES",
+      "catName": "Basketball hoops",
+      "desc": "",
+      "region": "Vice City",
+      "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-basketball-052.webp",
+      "replacesPlaces": true,
+      "wx": -1296,
+      "wy": 492.8
+    },
+    {
+      "id": "basketball-072",
+      "name": "Hoop 27 - Vice-Dale County",
+      "subcat": "hoops",
+      "section": "ACTIVITIES",
+      "catName": "Basketball hoops",
+      "desc": "",
+      "region": "Vice City",
+      "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-basketball-072.webp",
+      "replacesPlaces": true,
+      "wx": -1145.6,
+      "wy": -774.4
+    },
+    {
+      "id": "basketball-092",
+      "name": "Hoop 6 - Mariana County",
+      "subcat": "hoops",
+      "section": "ACTIVITIES",
+      "catName": "Basketball hoops",
+      "desc": "",
+      "region": "Key Lento",
+      "screenshotUrl": "https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/screenshots/gta6-basketball-092.webp",
+      "replacesPlaces": true,
+      "wx": -2342.4,
+      "wy": -5529.6
+    }
+  ],
+  "rows": [
+    {
+      "id": "pp3t",
+      "category": "hoops",
+      "kind": "hoop",
+      "hashes": [
+        "4c5d472a"
+      ],
+      "nativeKey": "native_world_entity_8c88c6140ad2e3e2",
+      "xyz": [
+        -1306.868,
+        493.602,
+        1.952
+      ],
+      "sourceXYZ": [
+        -1306.86767578125,
+        493.6017150878906,
+        1.9518849849700928
+      ],
+      "status": "verified",
+      "rule": "story000-hoopscored-true",
+      "join": "local-entity-guid-and-save-index",
+      "title": "Basketball hoop (game index 20)",
+      "gameIndex": 20,
+      "baseHash": "41f14d28",
+      "ownerHash": "5b5eeffe",
+      "saveGaragePlace": {
+        "id": "pp3t",
+        "xyz": [
+          -1307,
+          494,
+          2
+        ],
+        "gameIndex": null
+      },
+      "localEntity": {
+        "guid": "8c88c6140ad2e3e2",
+        "bodyOffset": "0x41853F010",
+        "recordOffset": 10608,
+        "model64": "3f1710aa9d9de23a",
+        "archetype": "5f7dcfcf",
+        "exactXYZ": [
+          -1306.86767578125,
+          493.6017150878906,
+          1.9518849849700928
+        ],
+        "inflatedBodyBytes": 79664,
+        "inflatedBodySha256": "2b7c81c90f71c2e22421d4aed2f5c7be6114c52f2a345d7b30dbf92edd027425",
+        "entityRecordSha256": "2a2528d9e6c5708605b85f4e54ef7c4d10ea73c7968117087be1731bc12ad5b1"
+      }
+    },
+    {
+      "id": "r82id1",
+      "category": "hoops",
+      "kind": "hoop",
+      "hashes": [
+        "e434f483"
+      ],
+      "nativeKey": "native_world_entity_a568e3cfd476c6d2",
+      "xyz": [
+        1944.017,
+        1616.866,
+        24.771
+      ],
+      "sourceXYZ": [
+        1944.0174560546875,
+        1616.86572265625,
+        24.77105712890625
+      ],
+      "status": "verified",
+      "rule": "story000-hoopscored-true",
+      "join": "local-entity-guid-and-save-index",
+      "title": "Basketball hoop (game index 42)",
+      "gameIndex": 42,
+      "baseHash": "41f14d28",
+      "ownerHash": "5b5eeffe",
+      "saveGaragePlace": {
+        "id": "r82id1",
+        "xyz": [
+          1944,
+          1617,
+          25
+        ],
+        "gameIndex": null
+      },
+      "localEntity": {
+        "guid": "a568e3cfd476c6d2",
+        "bodyOffset": "0x34A53D010",
+        "recordOffset": 21264,
+        "model64": "63919e6fe2863b8e",
+        "archetype": "6d376b42",
+        "exactXYZ": [
+          1944.0174560546875,
+          1616.86572265625,
+          24.77105712890625
+        ],
+        "inflatedBodyBytes": 62288,
+        "inflatedBodySha256": "193fd8d27c7c2bec0fddfa2e1e542fe31c6a1f17d935f204a0ca7810f2fc25af",
+        "entityRecordSha256": "318c64e56df832c838ae33cf75581664bca5655a6454c1f04286547f7bc85ba2"
+      }
+    },
+    {
+      "id": "be1kvz",
+      "category": "hoops",
+      "kind": "hoop",
+      "hashes": [
+        "d8e3da7d"
+      ],
+      "nativeKey": "native_world_entity_722039203276dac8",
+      "xyz": [
+        -1157.2,
+        -779.037,
+        1.856
+      ],
+      "sourceXYZ": [
+        -1157.19970703125,
+        -779.0371704101562,
+        1.8561789989471436
+      ],
+      "status": "verified",
+      "rule": "story000-hoopscored-true",
+      "join": "local-entity-guid-and-save-index",
+      "title": "Basketball hoop (game index 55)",
+      "gameIndex": 55,
+      "baseHash": "41f14d28",
+      "ownerHash": "5b5eeffe",
+      "saveGaragePlace": {
+        "id": "be1kvz",
+        "xyz": [
+          -1157,
+          -779,
+          2
+        ],
+        "gameIndex": null
+      },
+      "localEntity": {
+        "guid": "722039203276dac8",
+        "bodyOffset": "0x27DA0D010",
+        "recordOffset": 1968,
+        "model64": "3f1710aa9d9de23a",
+        "archetype": "5f7dcfcf",
+        "exactXYZ": [
+          -1157.19970703125,
+          -779.0371704101562,
+          1.8561789989471436
+        ],
+        "inflatedBodyBytes": 22976,
+        "inflatedBodySha256": "49412c30d1c86536280f78e3e869784aee9d43fa2b18378d739094fe548f1384",
+        "entityRecordSha256": "a36f1a49514297e79780bf2b42fa1f88aaeff7b493a31b8f281405eee7ff9c7e"
+      }
+    },
+    {
+      "id": "15pyw1c",
+      "category": "hoops",
+      "kind": "hoop",
+      "hashes": [
+        "05ebb48c"
+      ],
+      "nativeKey": "native_world_entity_efb906ba915d431d",
+      "xyz": [
+        1918.364,
+        1616.865,
+        24.777
+      ],
+      "sourceXYZ": [
+        1918.3636474609375,
+        1616.865478515625,
+        24.77747917175293
+      ],
+      "status": "verified",
+      "rule": "story000-hoopscored-true",
+      "join": "local-entity-guid-and-save-index",
+      "title": "Basketball hoop (game index 59)",
+      "gameIndex": 59,
+      "baseHash": "41f14d28",
+      "ownerHash": "5b5eeffe",
+      "saveGaragePlace": {
+        "id": "15pyw1c",
+        "xyz": [
+          1918,
+          1617,
+          25
+        ],
+        "gameIndex": null
+      },
+      "localEntity": {
+        "guid": "efb906ba915d431d",
+        "bodyOffset": "0x34A51A010",
+        "recordOffset": 3120,
+        "model64": "63919e6fe2863b8e",
+        "archetype": "6d376b42",
+        "exactXYZ": [
+          1918.3636474609375,
+          1616.865478515625,
+          24.77747917175293
+        ],
+        "inflatedBodyBytes": 33744,
+        "inflatedBodySha256": "5f6308fa10a898b0013f8a7012c6213761871b0976500303beab70470216832a",
+        "entityRecordSha256": "d87e34c57546fffcb34c498c3512b685f7a0c00b2157112dde1cfe9138b3e5a3"
+      }
+    },
+    {
+      "id": "1e5aa55",
+      "category": "hoops",
+      "kind": "hoop",
+      "hashes": [
+        "37211822"
+      ],
+      "nativeKey": "native_catalog_37211822",
+      "xyz": [
+        -2025.473,
+        782.991,
+        6.355
+      ],
+      "sourceXYZ": [
+        -2025.4727783203125,
+        782.9913940429688,
+        6.354622840881348
+      ],
+      "status": "verified",
+      "rule": "story000-hoopscored-true",
+      "join": "local-placement-exact-catalog-save-key",
+      "title": "Basketball hoop (game index 69)",
+      "gameIndex": 69,
+      "baseHash": "41f14d28",
+      "ownerHash": "5b5eeffe",
+      "saveGaragePlace": {
+        "id": "1e5aa55",
+        "xyz": [
+          -2025,
+          783,
+          6
+        ],
+        "gameIndex": 69
+      },
+      "localEntity": {
+        "guid": "348e0ee3a1bb0f90",
+        "bodyOffset": "0x2C8167010",
+        "recordOffset": 13056,
+        "model64": "9adcd802678a712c",
+        "archetype": "dd294000",
+        "exactXYZ": [
+          -2025.4727783203125,
+          782.9913940429688,
+          6.354622840881348
+        ],
+        "inflatedBodyBytes": 71984,
+        "inflatedBodySha256": "67b82cb9865a6c23bf0b1d399bff5226e2fc0cb5cc29c074131ce3ef55cd4646",
+        "entityRecordSha256": "68c9c21fea80031f9cc131143c897806755dfc5305485b176047024f8e32399f"
+      }
+    },
+    {
+      "id": "jzqb3b",
+      "category": "hoops",
+      "kind": "hoop",
+      "hashes": [
+        "360f93b7"
+      ],
+      "nativeKey": "native_catalog_360f93b7",
+      "xyz": [
+        852.224,
+        2405.369,
+        3.113
+      ],
+      "sourceXYZ": [
+        852.2244262695312,
+        2405.368896484375,
+        3.113049030303955
+      ],
+      "status": "verified",
+      "rule": "story000-hoopscored-true",
+      "join": "local-placement-exact-catalog-save-key",
+      "title": "Basketball hoop (game index 82)",
+      "gameIndex": 82,
+      "baseHash": "41f14d28",
+      "ownerHash": "5b5eeffe",
+      "saveGaragePlace": {
+        "id": "jzqb3b",
+        "xyz": [
+          852,
+          2405,
+          3
+        ],
+        "gameIndex": 82
+      },
+      "localEntity": {
+        "guid": "b5f39375c4e3c47a",
+        "bodyOffset": "0x34B86A010",
+        "recordOffset": 76480,
+        "model64": "9adcd802678a712c",
+        "archetype": "dd294000",
+        "exactXYZ": [
+          852.2244262695312,
+          2405.368896484375,
+          3.113049030303955
+        ],
+        "inflatedBodyBytes": 107392,
+        "inflatedBodySha256": "7493f54f287a85e5dd5ae01af5d382c07af930f09e814e682d05c55856870f47",
+        "entityRecordSha256": "95da6887bceadf3317d7158e744c1bda996bb44b1121f32c79155a805158bb7d"
+      }
+    },
+    {
+      "id": "1c2ufcg",
+      "category": "hoops",
+      "kind": "hoop",
+      "hashes": [
+        "4ba1bedb"
+      ],
+      "nativeKey": "native_catalog_4ba1bedb",
+      "xyz": [
+        868.437,
+        2395.729,
+        3.431
+      ],
+      "sourceXYZ": [
+        868.4371337890625,
+        2395.72900390625,
+        3.431428909301758
+      ],
+      "status": "verified",
+      "rule": "story000-hoopscored-true",
+      "join": "local-placement-exact-catalog-save-key",
+      "title": "Basketball hoop (game index 83)",
+      "gameIndex": 83,
+      "baseHash": "41f14d28",
+      "ownerHash": "5b5eeffe",
+      "saveGaragePlace": {
+        "id": "1c2ufcg",
+        "xyz": [
+          868,
+          2396,
+          3
+        ],
+        "gameIndex": 83
+      },
+      "localEntity": {
+        "guid": "063d7221ff4bdfa7",
+        "bodyOffset": "0x34B86A010",
+        "recordOffset": 76624,
+        "model64": "9adcd802678a712c",
+        "archetype": "dd294000",
+        "exactXYZ": [
+          868.4371337890625,
+          2395.72900390625,
+          3.431428909301758
+        ],
+        "inflatedBodyBytes": 107392,
+        "inflatedBodySha256": "7493f54f287a85e5dd5ae01af5d382c07af930f09e814e682d05c55856870f47",
+        "entityRecordSha256": "b7a91dbe89fbff0b41391703c97564d81f0d9b5b6f160844498b49e3838d0d8c"
+      }
+    },
+    {
+      "id": "rvefva",
+      "category": "hoops",
+      "kind": "hoop",
+      "hashes": [
+        "6865f877"
+      ],
+      "nativeKey": "native_world_entity_c3495377e66fdd1c",
+      "xyz": [
+        1246.04,
+        1063.47,
+        19.463
+      ],
+      "sourceXYZ": [
+        1246.0400390625,
+        1063.469970703125,
+        19.46299934387207
+      ],
+      "status": "verified",
+      "rule": "story000-hoopscored-true",
+      "join": "local-entity-guid-and-save-index",
+      "title": "Basketball hoop (game index 87)",
+      "gameIndex": 87,
+      "baseHash": "41f14d28",
+      "ownerHash": "5b5eeffe",
+      "saveGaragePlace": {
+        "id": "rvefva",
+        "xyz": [
+          1246,
+          1063,
+          19
+        ],
+        "gameIndex": null
+      },
+      "localEntity": {
+        "guid": "c3495377e66fdd1c",
+        "bodyOffset": "0x39681E010",
+        "recordOffset": 42432,
+        "model64": "aa130920fa1a0079",
+        "archetype": "043a744a",
+        "exactXYZ": [
+          1246.0400390625,
+          1063.469970703125,
+          19.46299934387207
+        ],
+        "inflatedBodyBytes": 75296,
+        "inflatedBodySha256": "d915da53ac29fcb2d1252edc8096d50b0de8d2b69f65eb2cdfc3b278def54309",
+        "entityRecordSha256": "90d8ac51bab1a2a1eaed461fbae23914081c3024636998c6b1b85c5e409f9933"
+      }
+    },
+    {
+      "id": "pw4wv7",
+      "category": "hoops",
+      "kind": "hoop",
+      "hashes": [
+        "ebbb7f0c"
+      ],
+      "nativeKey": "native_world_entity_468ae8ec037d1903",
+      "xyz": [
+        1288.6,
+        1063.47,
+        19.472
+      ],
+      "sourceXYZ": [
+        1288.5999755859375,
+        1063.469970703125,
+        19.47170066833496
+      ],
+      "status": "verified",
+      "rule": "story000-hoopscored-true",
+      "join": "local-entity-guid-and-save-index",
+      "title": "Basketball hoop (game index 88)",
+      "gameIndex": 88,
+      "baseHash": "41f14d28",
+      "ownerHash": "5b5eeffe",
+      "saveGaragePlace": {
+        "id": "pw4wv7",
+        "xyz": [
+          1289,
+          1063,
+          19
+        ],
+        "gameIndex": null
+      },
+      "localEntity": {
+        "guid": "468ae8ec037d1903",
+        "bodyOffset": "0x396822010",
+        "recordOffset": 3984,
+        "model64": "aa130920fa1a0079",
+        "archetype": "043a744a",
+        "exactXYZ": [
+          1288.5999755859375,
+          1063.469970703125,
+          19.47170066833496
+        ],
+        "inflatedBodyBytes": 56480,
+        "inflatedBodySha256": "a555c57ada7f50b80f39d3f0fd98607eea349ca6eb0212c73e2a8f83ac0179b4",
+        "entityRecordSha256": "c3fb7b8427047bd6d5857ded7df26b8c52a8df9b1f13d962a1a3cd0da8809c9c"
+      }
+    },
+    {
+      "id": "yn861l",
+      "category": "hoops",
+      "kind": "hoop",
+      "hashes": [
+        "d5655260"
+      ],
+      "nativeKey": "native_world_entity_ecb4408eb949d9d5",
+      "xyz": [
+        1273.04,
+        1063.47,
+        19.457
+      ],
+      "sourceXYZ": [
+        1273.0400390625,
+        1063.469970703125,
+        19.456600189208984
+      ],
+      "status": "verified",
+      "rule": "story000-hoopscored-true",
+      "join": "local-entity-guid-and-save-index",
+      "title": "Basketball hoop (game index 89)",
+      "gameIndex": 89,
+      "baseHash": "41f14d28",
+      "ownerHash": "5b5eeffe",
+      "saveGaragePlace": {
+        "id": "yn861l",
+        "xyz": [
+          1273,
+          1063,
+          19
+        ],
+        "gameIndex": null
+      },
+      "localEntity": {
+        "guid": "ecb4408eb949d9d5",
+        "bodyOffset": "0x396822010",
+        "recordOffset": 3840,
+        "model64": "aa130920fa1a0079",
+        "archetype": "043a744a",
+        "exactXYZ": [
+          1273.0400390625,
+          1063.469970703125,
+          19.456600189208984
+        ],
+        "inflatedBodyBytes": 56480,
+        "inflatedBodySha256": "a555c57ada7f50b80f39d3f0fd98607eea349ca6eb0212c73e2a8f83ac0179b4",
+        "entityRecordSha256": "e5443567b22dc65c66c1b3f7e349d399a1ca020f2d213b3bb70f3c2b3b1c529c"
+      }
+    },
+    {
+      "id": "4uetww",
+      "category": "hoops",
+      "kind": "hoop",
+      "hashes": [
+        "3e112002"
+      ],
+      "nativeKey": "native_world_entity_963cd5d4b283572a",
+      "xyz": [
+        -2346.214,
+        -5527.261,
+        4.932
+      ],
+      "sourceXYZ": [
+        -2346.214111328125,
+        -5527.2607421875,
+        4.9323039054870605
+      ],
+      "status": "verified",
+      "rule": "story000-hoopscored-true",
+      "join": "local-entity-guid-and-save-index",
+      "title": "Basketball hoop (game index 96)",
+      "gameIndex": 96,
+      "baseHash": "41f14d28",
+      "ownerHash": "5b5eeffe",
+      "saveGaragePlace": {
+        "id": "4uetww",
+        "xyz": [
+          -2346,
+          -5527,
+          5
+        ],
+        "gameIndex": null
+      },
+      "localEntity": {
+        "guid": "963cd5d4b283572a",
+        "bodyOffset": "0x716465010",
+        "recordOffset": 18096,
+        "model64": "a97d4d99eae38478",
+        "archetype": "7d2b0b29",
+        "exactXYZ": [
+          -2346.214111328125,
+          -5527.2607421875,
+          4.9323039054870605
+        ],
+        "inflatedBodyBytes": 55744,
+        "inflatedBodySha256": "b8c727f69218ffb57d64db272665d064da0cd6d5dce0848c7cd20be8ff7b7519",
+        "entityRecordSha256": "46e10bdd78eb8e3a066debd3dcd685fc2e3f523113f25e04b82e77531b746bbc"
+      }
+    }
+  ]
+}

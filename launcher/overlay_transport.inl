@@ -7,12 +7,16 @@
 #pragma once
 
 // Included after NativeOverlayHost inside lootgoblin_overlay.
-inline void NativeOverlayHost::PostHttpJsonAsync(const wchar_t* pathW, const std::string& json) {
+inline void NativeOverlayHost::PostHttpJsonAsync(const wchar_t* pathW, const std::string& json, bool refreshManualPins) {
+    if (!running_.load()) return;
     const unsigned short p = port_;
     const std::wstring endpoint = pathW;
     activeWorkers_.fetch_add(1);
-    std::thread([this, p, endpoint, json]() {
+    std::thread([this, p, endpoint, json, refreshManualPins]() {
         HINTERNET sess = WinHttpOpen(L"LootGoblinOverlay/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
+        if (sess && !WinHttpSetTimeouts(sess,1000,1000,1500,1500)) {
+            WinHttpCloseHandle(sess); sess=nullptr;
+        }
         if (sess) {
             HINTERNET conn = WinHttpConnect(sess, L"127.0.0.1", p, 0);
             if (conn) {
@@ -30,49 +34,100 @@ inline void NativeOverlayHost::PostHttpJsonAsync(const wchar_t* pathW, const std
             }
             WinHttpCloseHandle(sess);
         }
+        // No optimistic pin edits. Success, stale-scope conflict and
+        // transport failure all trigger authoritative readback.
+        if (refreshManualPins) {
+            {
+                std::lock_guard<std::mutex> lk(mu_);
+                manualPostPending_=false;
+                pinsScope_.valid=false;
+            }
+            FetchPinsAsync();
+        }
         activeWorkers_.fetch_sub(1);
     }).detach();
 }
 
+inline void NativeOverlayHost::TogglePinFromSnapshot(const std::shared_ptr<const std::vector<OverlayPin>>& framePins,const OverlayPin& pin) {
+    std::string body;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        if (!running_.load() || !framePins || framePins!=pinsSnapshot_ || !pinsScope_.valid || manualPostPending_)
+            return;
+        // Only a stable, exact id from the current immutable pin snapshot.
+        const auto actual=std::find_if(framePins->begin(),framePins->end(),[&](const OverlayPin& p){return p.id==pin.id;});
+        if (actual==framePins->end()) return;
+        body=IsRandomEncounter(*actual) ? EncounterToggleJson(*actual,pinsScope_,NextEncounterStatus(*actual))
+            : PinToggleJson(*actual,pinsScope_);
+        manualPostPending_=!body.empty();
+    }
+    if (!body.empty()) PostHttpJsonAsync(L"/api/overlay/pin-toggle",body,true);
+}
+
 inline void NativeOverlayHost::FetchPinsAsync() {
-    if (pinsFetchQueued_.exchange(true)) return;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        if (!running_.load()) return;
+        pinsScope_.valid=false;
+        if (!pinsFetchState_.request()) return;
+    }
     const unsigned short p = port_;
     activeWorkers_.fetch_add(1);
     std::thread([this, p]() {
-        std::string body;
-        HINTERNET sess = WinHttpOpen(L"LootGoblinPins/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
-        if (sess) {
-            HINTERNET conn = WinHttpConnect(sess, L"127.0.0.1", p, 0);
-            if (conn) {
-                HINTERNET req = WinHttpOpenRequest(conn, L"GET", L"/api/overlay/pins?full=1", nullptr, nullptr, nullptr, 0);
-                if (req) {
-                    if (WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, nullptr, 0, 0, 0) &&
-                        WinHttpReceiveResponse(req, nullptr)) {
-                        char chunk[16384];
-                        DWORD avail = 0;
-                        while (running_.load() && WinHttpQueryDataAvailable(req, &avail) && avail > 0) {
-                            DWORD toRead = (avail > sizeof(chunk)) ? static_cast<DWORD>(sizeof(chunk)) : avail;
-                            DWORD read = 0;
-                            if (!WinHttpReadData(req, chunk, toRead, &read) || read == 0) break;
-                            body.append(chunk, read);
-                        }
-                    }
-                    WinHttpCloseHandle(req);
-                }
-                WinHttpCloseHandle(conn);
-            }
-            WinHttpCloseHandle(sess);
-        }
-        if (!body.empty() && running_.load()) {
-            std::vector<OverlayPin> parsed;
-            ParsePinsJson(body, parsed);
-            if (!parsed.empty()) {
-                auto nextSnap = std::make_shared<const std::vector<OverlayPin>>(std::move(parsed));
+        for (;;) {
+            if (!running_.load()) {
                 std::lock_guard<std::mutex> lk(mu_);
-                pinsSnapshot_ = std::move(nextSnap);
+                pinsFetchState_.finish(false,false);
+                break;
             }
+            std::string body;
+            bool completeResponse = false;
+            HINTERNET sess = WinHttpOpen(L"LootGoblinPins/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
+            if (sess && !WinHttpSetTimeouts(sess,1000,1000,1500,1500)) {
+                WinHttpCloseHandle(sess); sess=nullptr;
+            }
+            if (sess) {
+                HINTERNET conn = WinHttpConnect(sess, L"127.0.0.1", p, 0);
+                if (conn) {
+                    HINTERNET req = WinHttpOpenRequest(conn, L"GET", L"/api/overlay/pins?full=1", nullptr, nullptr, nullptr, 0);
+                    if (req) {
+                        DWORD status = 0, bytes = sizeof(status);
+                        if (WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, nullptr, 0, 0, 0) &&
+                            WinHttpReceiveResponse(req, nullptr) &&
+                            WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                                WINHTTP_HEADER_NAME_BY_INDEX, &status, &bytes, WINHTTP_NO_HEADER_INDEX) &&
+                            status == 200) {
+                            char chunk[16384];
+                            DWORD avail = 0;
+                            while (running_.load() && WinHttpQueryDataAvailable(req, &avail)) {
+                                if (!avail) { completeResponse = true; break; }
+                                DWORD toRead = (avail > sizeof(chunk)) ? static_cast<DWORD>(sizeof(chunk)) : avail;
+                                DWORD read = 0;
+                                if (!WinHttpReadData(req, chunk, toRead, &read) || read == 0) break;
+                                body.append(chunk, read);
+                            }
+                        }
+                        WinHttpCloseHandle(req);
+                    }
+                    WinHttpCloseHandle(conn);
+                }
+                WinHttpCloseHandle(sess);
+            }
+            std::vector<OverlayPin> parsed;
+            OverlayPinScope parsedScope;
+            const bool usable = completeResponse && running_.load() && ParseFullPinsSnapshot(body,parsed,&parsedScope);
+            bool retry = false;
+            {
+                std::lock_guard<std::mutex> lk(mu_);
+                const auto finish = pinsFetchState_.finish(running_.load(), usable);
+                if (finish.publish) {
+                    pinsSnapshot_ = std::make_shared<const std::vector<OverlayPin>>(std::move(parsed));
+                    pinsScope_=std::move(parsedScope);
+                }
+                retry = finish.retry;
+            }
+            if (!retry) break;
         }
-        pinsFetchQueued_.store(false);
         activeWorkers_.fetch_sub(1);
     }).detach();
 }
@@ -200,6 +255,8 @@ inline bool NativeOverlayHost::ApplyPinsDeltaJson(const std::string& json) {
         }
         std::string pid = JsonExtractString(json, "id", objStart, pos);
         if (!pid.empty()) {
+            std::string encounterToken;
+            if (ReadDirectScalar(json,"encounterStatus",objStart,pos,encounterToken)!=ScalarField::Missing) continue;
             const bool found = JsonExtractBool(json, "found", true, objStart, pos);
             updates.emplace_back(std::move(pid), found);
         }
@@ -211,7 +268,8 @@ inline bool NativeOverlayHost::ApplyPinsDeltaJson(const std::string& json) {
     for (const auto& upd : updates) {
         const std::string normUpd = NormalizePinMatchKey(upd.first);
         for (auto& p : *copy) {
-            if (PinMatchesKey(p, normUpd) && p.found != upd.second) {
+            // The old boolean delta has no occurrence state or manual scope.
+            if (!IsRandomEncounter(p) && PinMatchesKey(p, normUpd) && p.found != upd.second) {
                 p.found = upd.second;
                 changed = true;
             }
@@ -233,6 +291,7 @@ inline void NativeOverlayHost::HandleSseEvent(const std::string& evName, const s
         const bool prevDrawer = state_.isNativeMode && (!state_.autoOnGameMap || prevMapShowing || state_.forceShow);
 
         if (evName == "init") {
+            pinsScope_.valid=false;
             state_.isNativeMode = (JsonExtractString(data, "mode") == "native");
             state_.gameMapOpen = JsonExtractBool(data, "mapOpen", false);
             state_.blipsActive = static_cast<int>(JsonExtractNumber(data, "nativeBlipsActive", state_.blipsActive));
@@ -253,19 +312,41 @@ inline void NativeOverlayHost::HandleSseEvent(const std::string& evName, const s
         } else if (evName == "waypoint_updated") {
             ApplyWaypointJson(data);
         } else if (evName == "overlay_pins_delta") {
+            pinsFetchState_.invalidate();
             if (ApplyPinsDeltaJson(data)) wake = true;
+            if (!pinsSnapshot_ || data.find("\"encounterStatus\"")!=std::string::npos) {
+                pinsScope_.valid=false;
+                needPinsRefresh = true;
+            }
         } else if (evName == "notification_config") {
             ApplyNotificationConfigJson(data);
             wake = true;
         } else if (evName == "progress_update" || evName == "overlay_pins_refresh") {
+            // Marking from a rendered snapshot while profile/slot refresh is
+            // pending must not apply to a different manual scope.
+            pinsScope_.valid=false;
             needPinsRefresh = true;
         } else if (evName == "overlay_manual_toggle") {
+            pinsFetchState_.invalidate();
+            if (!pinsSnapshot_) needPinsRefresh = true;
             const std::string normTid = NormalizePinMatchKey(JsonExtractString(data, "id"));
             const bool found = JsonExtractBool(data, "found", false);
-            if (!normTid.empty() && pinsSnapshot_) {
+            const bool encounterPayload=data.find("\"encounterStatus\"")!=std::string::npos;
+            if (encounterPayload || !pinsScope_.valid ||
+                JsonExtractString(data,"scopeVersion")!=pinsScope_.scopeVersion) {
+                pinsScope_.valid=false;
+                needPinsRefresh=true;
+            } else if (!normTid.empty() && pinsSnapshot_) {
                 auto copy = std::make_shared<std::vector<OverlayPin>>(*pinsSnapshot_);
                 bool changed = false;
                 for (auto& p : *copy) {
+                    if (IsRandomEncounter(p)) {
+                        if (NormalizePinMatchKey(p.id)==normTid) {
+                            pinsScope_.valid=false;
+                            needPinsRefresh=true;
+                        }
+                        continue;
+                    }
                     if (PinMatchesKey(p, normTid) && p.found != found) {
                         p.found = found;
                         changed = true;

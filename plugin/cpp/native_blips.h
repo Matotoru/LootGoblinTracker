@@ -1,6 +1,7 @@
 #pragma once
 
 #include "telemetry_core.h"
+#include "command_protocol.h"
 #include <shvi/shvi.h>
 
 #include <algorithm>
@@ -11,106 +12,6 @@
 #include <vector>
 
 namespace lootgoblin {
-
-struct OverlayBlipSpec {
-    int32_t x = 0;
-    int32_t y = 0;
-    int32_t z = 20;
-    uint32_t style_hash = 0;
-
-    bool operator==(const OverlayBlipSpec& o) const noexcept {
-        return x == o.x && y == o.y && style_hash == o.style_hash;
-    }
-};
-
-inline uint32_t overlay_style_for_kind(int kind) noexcept {
-    // Verified GTA VI 1.0.2.1 openrage BLIP_STYLE hashes
-    switch (kind) {
-        case 1: return 0xFAAB68A9u;  // standout vehicle (blip_style_friendly)
-        case 2: return 0x63351D54u;  // unique weapon (blip_style_pickup_weapon)
-        case 3: return 0x7D199FA6u;  // other / street art (blip_style_pickup_object)
-        case 0:
-        default:
-            return 0x3EE98B8Eu;     // collectibles (blip_style_loot_objective)
-    }
-}
-
-inline bool parse_overlay_blips_command(
-    const std::string& json,
-    bool& out_clear,
-    float& out_scale,
-    std::vector<OverlayBlipSpec>& out_blips,
-    size_t max_blips = 48) {
-    out_clear = false;
-    out_scale = 1.0f;
-    out_blips.clear();
-
-    if (json.find("\"clear_overlay_blips\"") != std::string::npos) {
-        out_clear = true;
-        return true;
-    }
-    if (json.find("\"set_overlay_blips\"") == std::string::npos) {
-        return false;
-    }
-
-    const size_t scale_pos = json.find("\"scale\"");
-    if (scale_pos != std::string::npos) {
-        const size_t colon = json.find(':', scale_pos + 7);
-        if (colon != std::string::npos) {
-            char* end = nullptr;
-            const float s = std::strtof(json.c_str() + colon + 1, &end);
-            if (end != json.c_str() + colon + 1 && std::isfinite(s)) {
-                out_scale = (std::max)(0.5f, (std::min)(1.8f, s));
-            }
-        }
-    }
-
-    const size_t arr_key = json.find("\"blips\"");
-    if (arr_key == std::string::npos) return true;
-    const size_t arr_start = json.find('[', arr_key + 7);
-    if (arr_start == std::string::npos) return true;
-
-    size_t i = arr_start + 1;
-    const size_t n = json.size();
-    while (i < n && out_blips.size() < max_blips) {
-        while (i < n && json[i] != '[' && json[i] != ']') ++i;
-        if (i >= n || json[i] == ']') break;
-        ++i;  // inside [x, y, kind]
-        const char* p = json.c_str() + i;
-        char* end1 = nullptr;
-        const long vx = std::strtol(p, &end1, 10);
-        if (end1 == p) {
-            while (i < n && json[i] != ']') ++i;
-            if (i < n) ++i;
-            continue;
-        }
-        while (*end1 == ' ' || *end1 == ',') ++end1;
-        char* end2 = nullptr;
-        const long vy = std::strtol(end1, &end2, 10);
-        if (end2 == end1) {
-            while (i < n && json[i] != ']') ++i;
-            if (i < n) ++i;
-            continue;
-        }
-        int kind = 0;
-        while (*end2 == ' ' || *end2 == ',') ++end2;
-        if (*end2 == '-' || (*end2 >= '0' && *end2 <= '9')) {
-            char* end3 = nullptr;
-            kind = static_cast<int>(std::strtol(end2, &end3, 10));
-            end2 = end3;
-        }
-        out_blips.push_back(OverlayBlipSpec{
-            static_cast<int32_t>(vx),
-            static_cast<int32_t>(vy),
-            20,
-            overlay_style_for_kind(kind),
-        });
-        i = static_cast<size_t>(end2 - json.c_str());
-        while (i < n && json[i] != ']') ++i;
-        if (i < n && json[i] == ']') ++i;
-    }
-    return true;
-}
 
 class NativeBlipManager {
 public:

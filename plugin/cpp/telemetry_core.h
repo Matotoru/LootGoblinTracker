@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace lootgoblin {
 
@@ -94,6 +95,16 @@ inline constexpr uint64_t kCollectableIncrementNumTurnedIn = 0x848A876352892F16U
 inline constexpr uint32_t kZoneTypeWorld = 0x9099ABE4u;  // joaat32("WORLD")
 }  // namespace natives1021
 
+// Runtime feature capabilities are a wire contract. Ordinary legacy hosts
+// omit these fields; explicitly scoped NativeDirect advertises only the
+// operations implemented by the current mode.
+enum class RuntimeProfile : uint32_t { Legacy = 0, LmbNative = 1 };
+enum RuntimeCapability : uint32_t {
+    RuntimePosition = 1u, RuntimeLiveProgress = 2u, RuntimeGps = 4u,
+    RuntimeNativeMap = 8u, RuntimeNativeBlips = 16u
+};
+inline constexpr uint32_t kRuntimeCapabilityMask = 31u;
+
 struct TelemetrySample {
     uint64_t ts_ms = 0;
     Vec3 pos{};
@@ -101,16 +112,21 @@ struct TelemetrySample {
     bool in_vehicle = false;
     bool map_open = false;
     uint32_t zone_hash = 0;
+    RuntimeProfile runtime_profile = RuntimeProfile::Legacy;
+    uint32_t runtime_capabilities = 0;
 };
 
 struct LootCompletionEvent {
+    uint64_t lo = 0, hi = 0;
+    bool confirmed = false;
     Vec3 pos{};
     uint64_t ts_ms = 0;
+    std::vector<Vec3> not_looted;
 };
 
 // State machine for live looting/opening of world containers & pickups.
 // Never emits from proximity alone: requires an active looting target entity
-// to finish via _IS_ENTITY_FULLY_LOOTED (or fallback target hold >= 400ms + clear).
+// to finish via _IS_ENTITY_FULLY_LOOTED; a target clearing can also mean cancellation.
 class LootContainerTracker {
 public:
     static constexpr size_t kMaxRememberedEntities = 128;
@@ -119,6 +135,8 @@ public:
     bool has_active() const noexcept { return has_active_; }
     uint64_t active_lo() const noexcept { return active_lo_; }
     uint64_t active_hi() const noexcept { return active_hi_; }
+    // Reconfirm the previous ref's same known model and current XYZ before a handoff.
+    bool revalidate_active_identity(const Vec3& pos, uint32_t model) noexcept;
     bool update(
         uint64_t now_ms,
         const Vec3& player_pos,
@@ -129,7 +147,8 @@ public:
         bool has_fully_looted_native,
         bool is_fully_looted,
         LootCompletionEvent& out_ev,
-        bool prev_is_fully_looted = false) noexcept;
+        bool prev_is_fully_looted = false,
+        uint32_t target_model = 0) noexcept;
 
 private:
     bool was_entity_emitted(uint64_t lo, uint64_t hi) const noexcept;
@@ -140,12 +159,9 @@ private:
     uint64_t active_lo_ = 0;
     uint64_t active_hi_ = 0;
     Vec3 active_pos_{};
-    uint64_t active_since_ms_ = 0;
+    uint32_t active_model_ = 0;
     bool active_emitted_ = false;
 
-    uint64_t last_emit_ms_ = 0;
-    Vec3 last_emit_pos_{};
-    bool has_last_emit_ = false;
 
     uint64_t emitted_lo_[kMaxRememberedEntities]{};
     uint64_t emitted_hi_[kMaxRememberedEntities]{};
@@ -175,9 +191,8 @@ enum class LootObserveKind {
 class NearbyLootObjectTracker {
 public:
     static constexpr uint64_t kStaleMs = 15000ULL;
-    static constexpr size_t kMaxTracked = 512;
-    static constexpr uint64_t kRepeatCooldownMs = 5000ULL;
-    static constexpr float kRepeatRadiusM = 2.5f;
+    // Keep at least one full SDK enumeration, including its negative evidence.
+    static constexpr size_t kMaxTracked = 4096;
 
     void clear() noexcept;
     void prune(uint64_t now_ms) noexcept;
@@ -186,7 +201,11 @@ public:
         uint64_t entity_key,
         const Vec3& obj_pos,
         bool is_looted,
-        LootCompletionEvent& out_ev) noexcept;
+        LootCompletionEvent& out_ev,
+        uint32_t model = 0,
+        uint64_t ref_hi = 0,
+        const std::vector<Vec3>& negatives = {},
+        double negative_axis_gap = 0) noexcept;
     bool observe(
         uint64_t now_ms,
         uint64_t entity_key,
@@ -201,12 +220,13 @@ private:
         bool emitted = false;
         uint64_t last_seen_ms = 0;
         uint64_t last_report_ms = 0;
+        Vec3 anchor{};
+        uint32_t model = 0;
+        uint64_t ref_hi = 0;
+        std::vector<Vec3> not_looted;
     };
 
     std::unordered_map<uint64_t, Entry> entries_;
-    uint64_t last_emit_ms_ = 0;
-    Vec3 last_emit_pos_{};
-    bool has_last_emit_ = false;
 };
 
 struct ProgressUpdateEvent {
@@ -217,6 +237,8 @@ struct ProgressUpdateEvent {
     Vec3 pos{};
     uint32_t zone_hash = 0;
     std::string source = "runtime_hook";
+    // Optional verified raw enum for individual stunt completion, never a guess.
+    int32_t completion_state = -1;
 };
 
 // Sanitize non-finite floats to 0.0f so emitted JSON is always RFC 8259 valid.
@@ -277,7 +299,10 @@ public:
     // Optional sink for deterministic unit testing (bypasses socket when set).
     void set_test_sink(SinkFn sink);
 
-    bool send(const std::string& payload);
+    // Called once at plugin load, under the same lock as all sends.
+    // A stream identifies a sender lifetime, never a game save.
+    bool begin_stream();
+    bool send(std::string payload);
     bool send_telemetry(const TelemetrySample& sample);
     bool send_progress_update(const ProgressUpdateEvent& ev);
 
@@ -285,6 +310,8 @@ public:
     uint16_t port() const noexcept { return port_; }
 
 private:
+    std::string stream_prefix_;
+    uint64_t stream_sequence_ = 0;
     std::string host_ = kDefaultHost;
     uint16_t port_ = kDefaultPort;
     uintptr_t sock_ = ~static_cast<uintptr_t>(0);

@@ -1,0 +1,480 @@
+{
+  "schema": 1,
+  "sourceCommit": "754e2987f6cec73b1ddcbf661d5c7b574eb237e3",
+  "source": "Open GTA 6 Map (CC BY 4.0); reviewed local authored-world factual coordinate metadata; GTAVIMap native marker data; cited independent scene verification. Coordinates adapted, no art included.",
+  "positions": {
+    "treasure-009": {
+      "category": "treasures",
+      "title": "Ancient Bracelet (under the sea base)",
+      "description": "Under the sea base, on the seabed next to a fire extinguisher by one of the supports of the underwater Burg facility.",
+      "original": [
+        907,
+        5556
+      ],
+      "xyz": [
+        837.04102,
+        5484.82129,
+        -36.30137
+      ],
+      "kind": "object-anchor",
+      "model64": "e26dfc73f93b57c0",
+      "model": "prop_am_excon_gold_bracelet_01a",
+      "placement": "0x0751FBE010",
+      "evidence": "Exact unique authored model, native kenton_relic_gold_bracelet_burg_facility_2 [837.041015625,5484.8212890625,-36.30137252807617], external identifies Ancient Bracelet beside northern Burg Facility 2; different from Belpoint Strait Kenton bracelet.",
+      "source": "https://leonidapedia.wiki/easter-eggs/new-five-underwater-research-labs-with-alien-glyphs-on-the-walls"
+    },
+    "easter-egg-291": {
+      "category": "easter-eggs",
+      "title": "Nude Beach",
+      "description": "The beach north of this sign is a nude beach, with plenty of nudists.",
+      "original": [
+        358,
+        4893
+      ],
+      "xyz": [
+        360.97894,
+        4898.99316,
+        1.60733
+      ],
+      "kind": "scene-anchor",
+      "model64": "dd52ce25d5937122",
+      "model": "prop_am_sign_nudebeach_01a",
+      "placement": "0x03495D2010",
+      "evidence": "Title and description explicitly sign south of nude beach; one sign in 18m; next same-model sign over 100m."
+    },
+    "easter-egg-305": {
+      "category": "easter-eggs",
+      "title": "Silo Pool Party",
+      "description": "A silo filled with water and inflatables.",
+      "original": [
+        -2243,
+        814
+      ],
+      "xyz": [
+        -2242.01001,
+        815.31598,
+        6.78173
+      ],
+      "kind": "scene-anchor",
+      "model64": "aa1cde7c95db9856",
+      "model": "id_08b_concretesilo_02",
+      "placement": "0x02C7F54010",
+      "evidence": "Source describes silo filled with inflatables; adjacent authored inflatable flamingo, alligator and turtle all from same scene within 4m. Use silo anchor, not an interaction point."
+    },
+    "easter-egg-292": {
+      "category": "easter-eggs",
+      "title": "Red Hot Hustler Clues",
+      "description": "A fumigated house that dazes you. The Hustler photos in the garage and the La Costa Hotel card in the bedroom lead to the Red Hot Hustler, behind the La Costa Capri Hotel.",
+      "original": [
+        -6631,
+        -83
+      ],
+      "xyz": [
+        -6635.30884,
+        -82.61224,
+        8.71347
+      ],
+      "kind": "scene-anchor",
+      "model64": "5135a91dcb42f541",
+      "model": "int_hse_5_gfa_grg_1_hustlerbranding_01",
+      "placement": "0x010BBF0010/0x0682815010/hash_E6C5660A",
+      "evidence": "Unique active interior garage Hustler branding matches source photos, with separately authored nearby fumigation tent2/fumigation flap. No claim about clues completion."
+    },
+    "easter-egg-303": {
+      "category": "easter-eggs",
+      "title": "Python Poachers' Camp",
+      "description": "Four python poachers, lots of python skins, and a python skin hat on the shed table.",
+      "original": [
+        -4384,
+        -4256
+      ],
+      "xyz": [
+        -4383.14502,
+        -4259.57617,
+        0.45712
+      ],
+      "kind": "scene-anchor",
+      "model64": "3b6b3e4f83f6cfc4",
+      "model": "ex_python_skins_ground_01",
+      "placement": "0x05ED85C010",
+      "evidence": "Source Python Poachers scene mentions skins and hat; authored python skins ground and nearby ex_python_skin_01; separate Snakeskin Bucket Hat pin is not merged."
+    },
+    "easter-egg-281": {
+      "category": "easter-eggs",
+      "title": "Toxic Waste Dump",
+      "description": "A toxic waste site with mutated crocodiles. The fumes blur your vision.",
+      "original": [
+        -3299,
+        -5041
+      ],
+      "xyz": [
+        -3298.83936,
+        -5047.83447,
+        1.1097
+      ],
+      "kind": "scene-anchor",
+      "model64": "5be25ff4e0879fdf",
+      "model": "ma_mar_03_ec_toxicbarrels_05",
+      "placement": "0x05ED891010",
+      "evidence": "Authored toxic barrel set and ma_mar_03_ec_toxicbarrels_pile_02; mutant croc hunting pin separately nearby. Use named non-LOD set anchor; no creature/collectible state inferred."
+    },
+    "easter-egg-294": {
+      "category": "easter-eggs",
+      "title": "Camp Hit by a Meteorite",
+      "description": "A camp half destroyed by a meteorite, with a crater and debris all over.",
+      "original": [
+        -3126,
+        6183
+      ],
+      "xyz": [
+        -3152.58911,
+        6296.98047,
+        315.11447
+      ],
+      "kind": "scene-anchor",
+      "model64": "72c6de5505e142ef",
+      "model": "fh_shl_03_ec_meteorshower",
+      "placement": "0x04AA217010",
+      "evidence": "Unique actual meteor-wrecked campsite model. Independent technical source confirms coordinate (-3152.6,6297.0,315.1), burnt tents and crater. Separate meteorite item remains separate.",
+      "source": "https://leonidapedia.wiki/easter-eggs/mount-kalaga-tower-bunker"
+    },
+    "easter-egg-309": {
+      "category": "easter-eggs",
+      "title": "Lovers' Spot",
+      "description": "A lovers' den with a log book.",
+      "original": [
+        -2707,
+        6529
+      ],
+      "xyz": [
+        -2680.80078,
+        6541.46143,
+        173.76546
+      ],
+      "kind": "scene-anchor",
+      "model64": "f1f19320d4ae81ee",
+      "model": "prop_am_excon_book_log_lovers_01a",
+      "placement": "0x06EAABE010",
+      "evidence": "Unique authored Camp Log Book in Lovers Spot; independent technical source reports model and matching scene. Kalisha Bronze and tattoo separate nearby evidence, not merged.",
+      "source": "https://leonidapedia.wiki/easter-eggs/new-the-mount-kalaga-hook-up-spot-and-its-camp-log-book"
+    },
+    "hidden-package-507": {
+      "category": "hidden-packages",
+      "title": "Weed (Pond)",
+      "description": "In the pond, on the overturned shopping cart.",
+      "original": [
+        -7622,
+        4856
+      ],
+      "xyz": [
+        -7621.33643,
+        4853.42773,
+        2.69458
+      ],
+      "kind": "object-anchor",
+      "model64": "6617d8869e9fb710",
+      "model": "prop_am_com_drugs_weed_bagged_01a",
+      "placement": "0x04E8F13010",
+      "evidence": "One matching weed prop in 18m; same authored block contains homeless cart at 1.28m, matching source pond/cart clue. Not proof object was looted."
+    },
+    "clothing-pickups-086": {
+      "category": "clothing-pickups",
+      "title": "Scuba Gear",
+      "description": "Inside the lifeguard stand.",
+      "original": [
+        2136,
+        205
+      ],
+      "xyz": [
+        2133.65161,
+        202.20183,
+        4.92468
+      ],
+      "kind": "object-anchor",
+      "model64": "816be8c645bb19ee",
+      "model": "prop_am_mask_diving_01a",
+      "placement": "0x03B5E3D010",
+      "evidence": "One mask/scuba prop inside lifeguard stand matched source; same block has lifevest, wetsuit rack and beach lifeguard float. Not an acquisition flag."
+    },
+    "hidden-package-528": {
+      "category": "hidden-packages",
+      "title": "Purple Drank (Cafeteria Counter)",
+      "description": "Behind the counter in Mariana's Cafeteria.",
+      "original": [
+        -2599,
+        -3180
+      ],
+      "xyz": [
+        -2598.30713,
+        -3180.50941,
+        8.72182
+      ],
+      "kind": "object-anchor",
+      "model64": "984f3de9f93ee2cd",
+      "model": "prop_am_com_drugs_lean_bagged_01a",
+      "placement": "0x00FFA8A010/0x0659691010/hash_329A42B8",
+      "evidence": "One matching active interior purple-drank prop within 18m, same deli kitchen instance contains food counter, kitchen table and till; Mariana Cafeteria existing independent guide pin 2.50m away. Not completion."
+    },
+    "easter-egg-079": {
+      "category": "easter-eggs",
+      "title": "Leviathan Graffiti",
+      "description": "Graffiti claiming the Leviathan is real and that it lives in Leonida.",
+      "original": [
+        -6377,
+        -6232
+      ],
+      "xyz": [
+        -6396.25977,
+        -6238.23535,
+        5.39641
+      ],
+      "kind": "scene-anchor",
+      "model64": "b9ce283e8c159447",
+      "model": "tr_abi_02_boatyard_warehouse",
+      "placement": "0x06F843C010",
+      "evidence": "Independent technical source confirms unique boatyard warehouse carries Leviathan lives-in-Leonida graffiti (texture hash eb2f4ba6035282f7) and same authored XYZ. Nearest corresponding source wall >285m; separate from Coastguard/Southwind texts.",
+      "source": "https://leonidapedia.wiki/easter-eggs/new-the-sea-monster-and-the-vice-city-monster-sculpture"
+    },
+    "easter-egg-150": {
+      "category": "easter-eggs",
+      "title": "The Monsters Are Real (graffiti)",
+      "description": "\"The monsters are real\" written on the wall of the National Coast Guard station, next to the entrance.",
+      "original": [
+        -6275,
+        -6840
+      ],
+      "xyz": [
+        -6276.2749,
+        -6841.88867,
+        5.09767
+      ],
+      "kind": "scene-anchor",
+      "model64": "b4394a76413c2f0f",
+      "model": "tr_abi_02_coastguard_04",
+      "placement": "0x06F8408010",
+      "evidence": "Exact Coastguard building named in source description; independent texture f6d1d45a16d03e16 carries Monsters Are Real text and placement matches local unique authored building.",
+      "source": "https://leonidapedia.wiki/easter-eggs/new-the-sea-monster-and-the-vice-city-monster-sculpture"
+    },
+    "easter-egg-284": {
+      "category": "easter-eggs",
+      "title": "The Monsters Are Real (graffiti)",
+      "description": "Written on a shipping container: \"Deep state = deep space, deep throat = deep sea, the monsters are real\".",
+      "original": [
+        -6282,
+        -6501
+      ],
+      "xyz": [
+        -6277.85303,
+        -6503.5498,
+        2.70827
+      ],
+      "kind": "scene-anchor",
+      "model64": "ccaeb85f447feeb1",
+      "model": "tr_abi_02_hint_sea_monster_01",
+      "placement": "0x06F847E010",
+      "evidence": "Exact quoted Deep State/Deep Sea/Monsters text in Open description and independent model/texture assignment f6d1d45a16d03e16; unique authored Southwind hint wall matches coordinates. Distinct from Coastguard 337m away.",
+      "source": "https://leonidapedia.wiki/easter-eggs/new-the-sea-monster-and-the-vice-city-monster-sculpture"
+    },
+    "easter-egg-293": {
+      "category": "easter-eggs",
+      "title": "The Simulation Is Real Graffiti",
+      "description": "\"Triste is just a prop. The simulation is real\" written on the wall.",
+      "original": [
+        -6915,
+        1002
+      ],
+      "xyz": [
+        -6903.08838,
+        992.87079,
+        5.38858
+      ],
+      "kind": "scene-anchor",
+      "model64": "afd05dfc5f309a3d",
+      "model": "ma_cfm_rail_bridge_01a",
+      "placement": "0x05C16A0010",
+      "evidence": "Open description says Simulation is Real; independent technical source maps exact texture d325b9633ab1bb8e to rail bridge, road bridge, military station. This uniquely matches rail bridge copy near Capri, authored model/XYZ confirmed; other two copies kilometers away. Scene anchor only.",
+      "source": "https://leonidapedia.wiki/easter-eggs/new-the-simulation-is-real-graffiti"
+    },
+    "easter-egg-316": {
+      "category": "easter-eggs",
+      "title": "Herbie Watches You Flush Graffiti",
+      "description": "\"Herbie watches you flush\" written on the side of the guardhouse.",
+      "original": [
+        -4353,
+        -7147
+      ],
+      "xyz": [
+        -4356.72168,
+        -7146.66943,
+        3.90777
+      ],
+      "kind": "scene-anchor",
+      "model64": "ce5acf7314d69a62",
+      "model": "tr_wky_02_security",
+      "placement": "0x073B7E0010",
+      "evidence": "Open source explicitly guardhouse wall Herbie Watches You Flush; independent texture association 0653e05d8052e03a includes tr_wky_02_security. Unique local authored guardhouse 3.74m away; nearby road hint sign separate model not substituted.",
+      "source": "https://leonidapedia.wiki/easter-eggs/new-thicc-herbie-the-blimp"
+    },
+    "easter-egg-127": {
+      "category": "easter-eggs",
+      "title": "Serial Killer's House (Waning Sands)",
+      "description": "Enter the garage by the side door and examine the notepad on the counter: a cutscene starts and Karen pepper-sprays you and tries to kill you.",
+      "original": [
+        -72,
+        3595
+      ],
+      "xyz": [
+        -73.8326,
+        3597.6377,
+        3.76083
+      ],
+      "kind": "scene-anchor",
+      "model64": "b92487e1b10ddc6d",
+      "model": "ec_killerkaren_confrontation_tape",
+      "placement": "0x06C60D4010",
+      "evidence": "Exact Waning Sands Killer Karen confrontation scenario. Independent PUZZKKP5 trigger site (-78.7,3595.9,3.3) and matching local unique authored confrontation tape at house; generic 23-copy interior bulletin board NOT treated as exact.",
+      "source": "https://leonidapedia.wiki/easter-eggs/new-the-killer-karen-storyline"
+    },
+    "easter-egg-045": {
+      "category": "easter-eggs",
+      "title": "Breaking Bad: Pest Control Front",
+      "description": "A nod to Breaking Bad S5E3 \"Hazard Pay\" and the Vamonos Pest front.",
+      "original": [
+        -6558,
+        -43
+      ],
+      "xyz": [
+        -6546.8662109375,
+        -41.898704528808594,
+        9.838683128356934
+      ],
+      "kind": "scene-anchor",
+      "model64": "73bedc505ba9576a",
+      "model": "tw4_31_ec_fumigation_tent",
+      "placement": "0x0682873010",
+      "evidence": "Primary guide names Vamonos Pest in Hazard Pay, site independently described as green/yellow tent one block NE of Capri Classic. Authored TW4_31 main tent 115m NE of shop; separate TW4_30 tent2 at [-6641.93457,-85.34911,9.66079], ~43m from shop, >100m from primary. Unique full model and GUID 2c3732b27e8525a6 in indexed world. Static scene anchor, not player approach point or quest state.",
+      "source": "https://gtaplaybook.com/gta6/answers/breaking-bad/"
+    },
+    "easter-egg-095": {
+      "category": "easter-eggs",
+      "title": "Teenage Mutant Ninja Turtles Reference",
+      "description": "",
+      "original": [
+        -1315,
+        6932
+      ],
+      "xyz": [
+        -1309.69384765625,
+        6921.35107421875,
+        9.172738075256348
+      ],
+      "kind": "scene-anchor",
+      "model64": "7c4bce442ad9d740",
+      "model": "nb_tpk_04_ec_green_slime01",
+      "placement": "0x06EA805010",
+      "evidence": "Guide locates turtles scene by green ooze at north Millport drainage channel. Unique non-LOD named slime model and GUID b8b1bd4437a107cf. Independent native waink_intriguing_substance at [-1298.65283,6926.86182,12.82] confirms same scene but is separate scan collectible 85b6e219; no linked progress or shared ID.",
+      "source": "https://www.vice.com/en/article/gta-6-tmnt-easter-egg-location/"
+    },
+    "easter-egg-049": {
+      "category": "easter-eggs",
+      "title": "Old Goliath Tree Carving",
+      "description": "If you are carrying a knife, you can check this tree and there will be an interaction where you will carve the initials \"J+L\" in a heart, doing this will give a big boost to the relationship stat Must have a knife to do this, if you don't have one you can buy one at the nearby Ammu-Nation",
+      "original": [
+        -3355,
+        4249
+      ],
+      "xyz": [
+        -3354.603515625,
+        4244.52392578125,
+        34.38670349121094
+      ],
+      "kind": "scene-anchor",
+      "model64": "5dd89744876041ec",
+      "model": "tw3_05_ec_jasonluciacarving_01",
+      "placement": "0x05A8465010",
+      "evidence": "Open title and description explicitly identify J+L tree carving. Named authored variant 01 GUID 26199ad1e3b1f72f; variant 02 at [-3354.6376953125,4244.462890625,34.394134521484375] within 0.071m; same scene, no state inference. Independently named native waink_old_goliath marker [-3365.13818,4243.55566,33.34841] is a distinct 92aeb6c1 scan. Guide verifies carving at Ambrosia beside Biff's. Anchor is the carved surface, not proof it is visible or performed.",
+      "source": "https://rarethief.com/how-to-carve-your-initials-in-the-ambrosia-tree-in-gta-vi/"
+    },
+    "easter-egg-262": {
+      "category": "easter-eggs",
+      "title": "Luchadora Picture",
+      "description": "Inside the trailer, a picture of a luchadora, a character from GTA Online.",
+      "original": [
+        -2828.3,
+        -3355
+      ],
+      "xyz": [
+        -2829.443265201825,
+        -3351.6177317858005,
+        5.637686125335693
+      ],
+      "kind": "scene-anchor",
+      "model64": "50ffedfd1e072396",
+      "model": "prop_am_excon_photo_wrestler_01a",
+      "placement": "0x011BBE6010/0x0659A21010/hash_26E34A1F",
+      "evidence": "Source identifies picture inside Gentrifier trailer, independently reported photo on table by sofa. Unique photo in local layout 10810284115047371385 entity set hash_26E34A1F; of five authored instances, only this active default layer has the photo. Recomputed 3D world position from interior scale/rotation/translation. Location-only; not event, mask, card or tattoo magazine completion.",
+      "source": "https://www.pcgames.de/GTA-6-Spiel-55239/Tipps/Wrestling-match-1561675/"
+    }
+  },
+  "sourceDuplicates": {
+    "yellow-loot-box-1144": {
+      "category": "yellow-loot-boxes",
+      "title": "Yellow Loot Box (Airport Phone Box)",
+      "description": "In the phone box on the wall, next to the electric meters.",
+      "original": [
+        -2890,
+        50
+      ],
+      "targetId": "yellow_phone_c2062f7b",
+      "xyz": [
+        -2887.427,
+        54.204,
+        5.599
+      ],
+      "model64": "f10697740c0407bd",
+      "model": "prop_am_phonebox_06c",
+      "placement": "0x01E0D6E010",
+      "evidence": "Native canonical exact position matches authored phonebox to <0.001m; same block electricbox_12a and electricbox_21a within 2.6m corroborate source wall next to electric meters. Next box at 191m. Source-only duplicate, never migration of progress."
+    },
+    "easter-egg-325": {
+      "category": "easter-eggs",
+      "title": "President Russo's Bunkers: Big Pine Bunker",
+      "description": "Step 4 of the secret questline. The keypad is on the tree next to the hatch. Code: 085355.",
+      "original": [
+        -5661,
+        -1612
+      ],
+      "targetId": "native_presidential_bunkers_big_pine",
+      "xyz": [
+        -5644.232,
+        -1604.478,
+        14.389
+      ],
+      "model64": "16e981b84d7f27b5",
+      "model": "ma_mar_05_cwp3_secrethatch_keypad01",
+      "placement": "0x05EDFD2010",
+      "evidence": "Exact Big Pine Presidential bunker name, tree keypad and 085355 code; independent technical hatch and keypad scene attribution. Authored keypad matches native XYZ <0.001m, unique location. Source-only duplicate, never migrate stored progress.",
+      "source": "https://leonidapedia.wiki/easter-eggs/new-the-excon-hatch-caches-map-onto-known-guide-entries"
+    },
+    "easter-egg-326": {
+      "category": "easter-eggs",
+      "title": "Watch Guard Logbook (Mount Kalaga)",
+      "description": "At the top of the fire tower, on the desk. Part of the fire watchtowers mystery.",
+      "original": [
+        -3063,
+        7109
+      ],
+      "targetId": "firewatch_kalaga",
+      "xyz": [
+        -3053.946,
+        7100.666,
+        180.264
+      ],
+      "model64": "b6400abfb64d5cf7",
+      "model": "fh_shl_04_firewatch_twr_int",
+      "placement": "0x04AA48E010",
+      "evidence": "Exact Mount Kalaga firewatch logbook title; native firewatch_logbooks group explicitly firewatch_kalaga, independent technical source identifies Kalaga tower and logbook at (-3054.3,7102.1), local unique authored tower interior at (-3054.27466,7102.67383,181.07895) confirms top level distinct from ground. Canonical native logbook retained, not actual pickup proof.",
+      "source": "https://leonidapedia.wiki/easter-eggs/mount-kalaga-tower-bunker"
+    }
+  }
+}

@@ -3,7 +3,10 @@
 // Snapshot of unresolved guide positions. No player, account or save data.
 const fs = require('node:fs');
 const {coordinates} = require('./coordinate_feed');
-const {linkedPosition}=require('./place_positions');
+const {bindPhonePositions}=require('./phone_world_positions');
+const {bindContainerWorldRows} = require('./container_world_proofs');
+const path = require('node:path');
+const {linkedPosition,reviewedManualAnchor}=require('./place_positions');
 const precision = require('./place_precision.json');
 const placements = require('./world_placements.json');
 const boxes = require('./verified_containers.json');
@@ -16,6 +19,14 @@ const scenario = new Set(Object.values(details).flatMap(group=>Object.values(gro
 
 function pendingLocations(pins, observations = new Map()) {
   const pending=[];
+  // New exact authored container positions deliberately differ from the
+  // public millimetre-rounded display source. Verify the same guarded
+  // identity again so improving precision does not mark them unresolved.
+  let rawExtras=[];
+  try { rawExtras=JSON.parse(fs.readFileSync(path.join(__dirname,'..','vendor','gta6-weapons-data','extra_pois.json'),'utf8')); } catch {}
+  const containerRows=bindContainerWorldRows({pins:pins.filter(p=>p.c==='yellow-loot-boxes'||p.c==='scoops')
+    .map(p=>({...p,subcat:p.c})),rawExtras,coordinateSource:coordinates});
+  const phones=bindPhonePositions(pins.filter(p=>p.c==='yellow-loot-boxes').map(p=>({...p,subcat:p.c})),rawExtras,coordinates);
   for (const p of pins) {
     const id=p.id, cat=p.c.startsWith('cardset:')?'cards':p.c;
     if (!groups.has(cat) && !p.reviewDiscovery) continue;
@@ -23,8 +34,12 @@ function pendingLocations(pins, observations = new Map()) {
     const link=precision.links[id];
     const site=placements[id];
     const direct=precision.places[cat]?.[id] || (cat==='treasures' && precision.places.kenton[id]);
-    let xyz=(site?.[0]===cat && site.slice(3,6)) || direct ||
+    let xyz=reviewedManualAnchor(id,cat,p.name) || (site?.[0]===cat && site.slice(3,6)) || direct ||
       (link?.[0]===cat && linkedPosition(link));
+    const phone=phones.get(id);
+    if(phone && [p.wx,p.wy,p.wz].every((v,i)=>v===phone.xyz[i]))continue;
+    const world=containerRows.get(id);
+    if (world && [p.wx,p.wy,p.wz].every((v,i)=>v===world.row.xyz[i])) continue;
     if (cat==='yellow-loot-boxes') {
       const known=boxes[id];
       xyz=xyz || (known && [known.wx,known.wy]) || coordinates.boxes[id]?.slice(1) || coordinates.additional[id];

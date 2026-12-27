@@ -1,0 +1,1103 @@
+{
+  "version": 1,
+  "sources": {
+    "natural": "https://github.com/NotHGM/save-garage/issues/779",
+    "nativeCatalog": "https://jeanropke.github.io/GTAVIMap/",
+    "locale": "https://jeanropke.github.io/GTAVIMap/locales/en.json",
+    "localCompiledProgram": "ACTHUB 26aea22e / hash_e942e945c6a54e84",
+    "localArchive": "story000_script.rpf / hash_6f50e302767e8a04",
+    "report": "race-last-result-authored-identity-2026-12-27.md",
+    "fallback": "logs/working/race-wins-authored-switch-candidates-2026-12-27.json; VEHICLERACING 3b87e6a5, function 02308C, 41 distinct qualifier branches and exact vendor registry match."
+  },
+  "requiredFirstPlace": "6d65fff1",
+  "section": "c5c89169",
+  "list": "0924889d",
+  "typedKey": "6098a50e",
+  "typedValue": "f4e53011",
+  "purpose": "Positive-only exact authored route first-place OR matching same-save recognized last result and exact positive cumulative per-course raceswon; no historical inference from result alone.",
+  "wrapper": "45a134ec",
+  "rows": [
+    {
+      "id": "race-042",
+      "title": "Hit 'N' Run VC - Rialto Run",
+      "category": "races",
+      "legacyXY": [
+        1427.2,
+        1324.8
+      ],
+      "authoredCourseId": "da4f7892",
+      "missionKey": "native_race_da4f7892",
+      "localeKey": "base.native_race_course_da4f7892",
+      "localeLabel": "Rialto Run",
+      "nativeVenueKey": "race_meet_ocean_beach",
+      "resultKey": "b4c441aa",
+      "acthubOffsets": [
+        "03DB5A"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "d88ca927",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "da4f7892",
+        "branchOffset": "0231D3",
+        "targetOffset": "029909",
+        "qualifier": "d88ca927",
+        "assignmentOffset": "029CE0"
+      }
+    },
+    {
+      "id": "race-046",
+      "title": "Hit 'N' Run VC - The Tunnel",
+      "category": "races",
+      "legacyXY": [
+        681.6,
+        -1836.8
+      ],
+      "authoredCourseId": "000f1bce",
+      "missionKey": "native_race_000f1bce",
+      "localeKey": "base.native_race_course_000f1bce",
+      "localeLabel": "The Tunnel",
+      "nativeVenueKey": "race_meet_gloriana_key",
+      "resultKey": "6fcc02f7",
+      "acthubOffsets": [
+        "03D168"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "45ed32eb",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "000f1bce",
+        "branchOffset": "02327F",
+        "targetOffset": "0293AE",
+        "qualifier": "45ed32eb",
+        "assignmentOffset": "029681"
+      }
+    },
+    {
+      "id": "race-044",
+      "title": "Hit 'N' Run VC - Freeway Run",
+      "category": "races",
+      "legacyXY": [
+        -1318.4,
+        -422.4
+      ],
+      "authoredCourseId": "2c20f3e9",
+      "missionKey": "native_race_2c20f3e9",
+      "localeKey": "base.native_race_course_2c20f3e9",
+      "localeLabel": "Freeway Run",
+      "nativeVenueKey": "race_meet_salton",
+      "resultKey": "19875667",
+      "acthubOffsets": [
+        "01DFA1"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "ba1e9b50",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "2c20f3e9",
+        "branchOffset": "02331D",
+        "targetOffset": "02806B",
+        "qualifier": "ba1e9b50",
+        "assignmentOffset": "0282DC"
+      }
+    },
+    {
+      "id": "race-043",
+      "title": "Hit 'N' Run VC - Airport Run",
+      "category": "races",
+      "legacyXY": [
+        -1315.2,
+        -422.4
+      ],
+      "authoredCourseId": "d98ecec6",
+      "missionKey": "native_race_d98ecec6",
+      "localeKey": "base.native_race_course_d98ecec6",
+      "localeLabel": "Airport Run",
+      "nativeVenueKey": "race_meet_salton",
+      "resultKey": "a798728b",
+      "acthubOffsets": [
+        "01E128"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "3cb1207f",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "d98ecec6",
+        "branchOffset": "0231C5",
+        "targetOffset": "0282EF",
+        "qualifier": "3cb1207f",
+        "assignmentOffset": "028758"
+      }
+    },
+    {
+      "id": "race-039",
+      "title": "Hit 'N' Run VC - Little Cuba Run",
+      "category": "races",
+      "legacyXY": [
+        -633.6,
+        1945.6
+      ],
+      "authoredCourseId": "84e42572",
+      "missionKey": "native_race_84e42572",
+      "localeKey": "base.native_race_course_84e42572",
+      "localeLabel": "Little Cuba Run",
+      "nativeVenueKey": "race_meet_la_perle",
+      "resultKey": "7a5097fc",
+      "acthubOffsets": [
+        "037AB5"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "62fc6d09",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "84e42572",
+        "branchOffset": "0230E3",
+        "targetOffset": "0289F5",
+        "qualifier": "62fc6d09",
+        "assignmentOffset": "028C60"
+      }
+    },
+    {
+      "id": "race-030",
+      "title": "Gellhorn Raceway - Basic Loop",
+      "category": "races",
+      "legacyXY": [
+        -6732.8,
+        2342.4
+      ],
+      "authoredCourseId": "6cd1fe6e",
+      "missionKey": "native_race_6cd1fe6e",
+      "localeKey": "base.native_race_course_6cd1fe6e",
+      "localeLabel": "Basic Loop",
+      "nativeVenueKey": "race_meet_keep_it_pg_races",
+      "resultKey": "998aaf1c",
+      "acthubOffsets": [
+        "026BE1"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "cd8a21a6",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "6cd1fe6e",
+        "branchOffset": "0233C9",
+        "targetOffset": "0256D9",
+        "qualifier": "cd8a21a6",
+        "assignmentOffset": "0258A9"
+      }
+    },
+    {
+      "id": "race-029",
+      "title": "Gellhorn Raceway - Short Loop",
+      "category": "races",
+      "legacyXY": [
+        -6729.6,
+        2345.6
+      ],
+      "authoredCourseId": "e0e6e696",
+      "missionKey": "native_race_e0e6e696",
+      "localeKey": "base.native_race_course_e0e6e696",
+      "localeLabel": "Short Loop",
+      "nativeVenueKey": "race_meet_keep_it_pg_races",
+      "resultKey": "857486f0",
+      "acthubOffsets": [
+        "026D7B"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "bf54853b",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "e0e6e696",
+        "branchOffset": "0231E1",
+        "targetOffset": "0258BC",
+        "qualifier": "bf54853b",
+        "assignmentOffset": "025A81"
+      }
+    },
+    {
+      "id": "race-027",
+      "title": "Gellhorn Raceway - Long Loop",
+      "category": "races",
+      "legacyXY": [
+        -6726.4,
+        2348.8
+      ],
+      "authoredCourseId": "3b901beb",
+      "missionKey": "native_race_3b901beb",
+      "localeKey": "base.native_race_course_3b901beb",
+      "localeLabel": "Long Loop",
+      "nativeVenueKey": "race_meet_keep_it_pg_races",
+      "resultKey": "6a5650b4",
+      "acthubOffsets": [
+        "027076"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "e2b74c00",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "3b901beb",
+        "branchOffset": "02334D",
+        "targetOffset": "025501",
+        "qualifier": "e2b74c00",
+        "assignmentOffset": "0256C6"
+      }
+    },
+    {
+      "id": "race-034",
+      "title": "Gellhorn Raceway - Short Loop CCW",
+      "category": "races",
+      "legacyXY": [
+        -6822.4,
+        2236.8
+      ],
+      "authoredCourseId": "d77653bd",
+      "missionKey": "native_race_d77653bd",
+      "localeKey": "base.native_race_course_d77653bd",
+      "localeLabel": "Short Loop CCW",
+      "nativeVenueKey": "race_meet_superbike_races",
+      "resultKey": "cfc91b9c",
+      "acthubOffsets": [
+        "018D10"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "39ef7a77",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "d77653bd",
+        "branchOffset": "0231B1",
+        "targetOffset": "026098",
+        "qualifier": "39ef7a77",
+        "assignmentOffset": "026208"
+      }
+    },
+    {
+      "id": "race-032",
+      "title": "Gellhorn Raceway - Full Loop CCW",
+      "category": "races",
+      "legacyXY": [
+        -6816,
+        2246.4
+      ],
+      "authoredCourseId": "7a0c18ea",
+      "missionKey": "native_race_7a0c18ea",
+      "localeKey": "base.native_race_course_7a0c18ea",
+      "localeLabel": "Full Loop CCW",
+      "nativeVenueKey": "race_meet_superbike_races",
+      "resultKey": "eb50d2ab",
+      "acthubOffsets": [
+        "01901E"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "1759b54c",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "7a0c18ea",
+        "branchOffset": "0233F9",
+        "targetOffset": "0263F1",
+        "qualifier": "1759b54c",
+        "assignmentOffset": "026561"
+      }
+    },
+    {
+      "id": "race-037",
+      "title": "Gellhorn Raceway - Intermediate Loop",
+      "category": "races",
+      "legacyXY": [
+        -6848,
+        2211.2
+      ],
+      "authoredCourseId": "d228c91a",
+      "missionKey": "native_race_d228c91a",
+      "localeKey": "base.native_race_course_d228c91a",
+      "localeLabel": "Intermediate Loop",
+      "nativeVenueKey": "race_meet_supercar_races",
+      "resultKey": "b3206247",
+      "acthubOffsets": [
+        "0358CE"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "40500734",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "d228c91a",
+        "branchOffset": "0231A3",
+        "targetOffset": "025A94",
+        "qualifier": "40500734",
+        "assignmentOffset": "025C04"
+      }
+    },
+    {
+      "id": "race-035",
+      "title": "Gellhorn Raceway - Full Loop",
+      "category": "races",
+      "legacyXY": [
+        -6844.8,
+        2214.4
+      ],
+      "authoredCourseId": "8497adf9",
+      "missionKey": "native_race_8497adf9",
+      "localeKey": "base.native_race_course_8497adf9",
+      "localeLabel": "Full Loop",
+      "nativeVenueKey": "race_meet_supercar_races",
+      "resultKey": "a2d1c1aa",
+      "acthubOffsets": [
+        "035A55"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "b9dffa52",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "8497adf9",
+        "branchOffset": "0230D5",
+        "targetOffset": "025C15",
+        "qualifier": "b9dffa52",
+        "assignmentOffset": "025D85"
+      }
+    },
+    {
+      "id": "race-021",
+      "title": "Thrillbilly Mud Club - Dirt Slam",
+      "category": "races",
+      "legacyXY": [
+        -4038.4,
+        4694.4
+      ],
+      "authoredCourseId": "f9a64e09",
+      "missionKey": "native_race_f9a64e09",
+      "localeKey": "base.native_race_course_f9a64e09",
+      "localeLabel": "Dirt Slam",
+      "nativeVenueKey": "race_meet_dirt_track_races",
+      "resultKey": "e19ad6f9",
+      "acthubOffsets": [
+        "022432"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "1545ad16",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "f9a64e09",
+        "branchOffset": "023233",
+        "targetOffset": "024C1A",
+        "qualifier": "1545ad16",
+        "assignmentOffset": "024D88"
+      }
+    },
+    {
+      "id": "race-020",
+      "title": "Thrillbilly Mud Club - Muck Scramble",
+      "category": "races",
+      "legacyXY": [
+        -4038.4,
+        4697.6
+      ],
+      "authoredCourseId": "2933ad1b",
+      "missionKey": "native_race_2933ad1b",
+      "localeKey": "base.native_race_course_2933ad1b",
+      "localeLabel": "Muck Scramble",
+      "nativeVenueKey": "race_meet_dirt_track_races",
+      "resultKey": "fd7c8ebc",
+      "acthubOffsets": [
+        "02262B"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "7a88f79b",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "2933ad1b",
+        "branchOffset": "023301",
+        "targetOffset": "024F9C",
+        "qualifier": "7a88f79b",
+        "assignmentOffset": "02510A"
+      }
+    },
+    {
+      "id": "race-019",
+      "title": "Thrillbilly Mud Club - Hog Hustle",
+      "category": "races",
+      "legacyXY": [
+        -4038.4,
+        4700.8
+      ],
+      "authoredCourseId": "16608775",
+      "missionKey": "native_race_16608775",
+      "localeKey": "base.native_race_course_16608775",
+      "localeLabel": "Hog Hustle",
+      "nativeVenueKey": "race_meet_dirt_track_races",
+      "resultKey": "2cc46d4b",
+      "acthubOffsets": [
+        "022824"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "4849131c",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "16608775",
+        "branchOffset": "0232BD",
+        "targetOffset": "02515D",
+        "qualifier": "4849131c",
+        "assignmentOffset": "0252CB"
+      }
+    },
+    {
+      "id": "race-018",
+      "title": "Thrillbilly Mud Club - Big Mud",
+      "category": "races",
+      "legacyXY": [
+        -4035.2,
+        4704
+      ],
+      "authoredCourseId": "ed3bb534",
+      "missionKey": "native_race_ed3bb534",
+      "localeKey": "base.native_race_course_ed3bb534",
+      "localeLabel": "Big Mud",
+      "nativeVenueKey": "race_meet_dirt_track_races",
+      "resultKey": "c5ef1fa2",
+      "acthubOffsets": [
+        "022A1D"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "3bc1fa0e",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "ed3bb534",
+        "branchOffset": "023203",
+        "targetOffset": "024651",
+        "qualifier": "3bc1fa0e",
+        "assignmentOffset": "0247BF"
+      }
+    },
+    {
+      "id": "race-011",
+      "title": "Thrillbilly Mud Club - Skid Loop",
+      "category": "races",
+      "legacyXY": [
+        -3926.4,
+        4995.2
+      ],
+      "authoredCourseId": "63411b5d",
+      "missionKey": "native_race_63411b5d",
+      "localeKey": "base.native_race_course_63411b5d",
+      "localeLabel": "Skid Loop",
+      "nativeVenueKey": "race_meet_oval_track_races",
+      "resultKey": "0e56e76a",
+      "acthubOffsets": [
+        "030FA0"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "e9bf7da0",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "63411b5d",
+        "branchOffset": "0233BB",
+        "targetOffset": "0243F0",
+        "qualifier": "e9bf7da0",
+        "assignmentOffset": "024563"
+      }
+    },
+    {
+      "id": "race-004",
+      "title": "Animal Crackers - Red Canyon Run",
+      "category": "races",
+      "legacyXY": [
+        -5766.4,
+        6601.6
+      ],
+      "authoredCourseId": "40269e2d",
+      "missionKey": "native_race_40269e2d",
+      "localeKey": "base.native_race_course_40269e2d",
+      "localeLabel": "Red Canyon Run",
+      "nativeVenueKey": "race_meet_grayson",
+      "resultKey": "76ead056",
+      "acthubOffsets": [
+        "02102B"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "3a97b294",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "40269e2d",
+        "branchOffset": "02335B",
+        "targetOffset": "026849",
+        "qualifier": "3a97b294",
+        "assignmentOffset": "026AC0"
+      }
+    },
+    {
+      "id": "race-005",
+      "title": "Animal Crackers - Farm Tour",
+      "category": "races",
+      "legacyXY": [
+        -5763.2,
+        6601.6
+      ],
+      "authoredCourseId": "f1d3963f",
+      "missionKey": "native_race_f1d3963f",
+      "localeKey": "base.native_race_course_f1d3963f",
+      "localeLabel": "Farm Tour",
+      "nativeVenueKey": "race_meet_grayson",
+      "resultKey": "553e0d01",
+      "acthubOffsets": [
+        "021188"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "520f3da1",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "f1d3963f",
+        "branchOffset": "023211",
+        "targetOffset": "026572",
+        "qualifier": "520f3da1",
+        "assignmentOffset": "026836"
+      }
+    },
+    {
+      "id": "race-003",
+      "title": "Animal Crackers - Strip Mine",
+      "category": "races",
+      "legacyXY": [
+        -3132.8,
+        6995.2
+      ],
+      "authoredCourseId": "43f75d30",
+      "missionKey": "native_race_43f75d30",
+      "localeKey": "base.native_race_course_43f75d30",
+      "localeLabel": "Strip Mine",
+      "nativeVenueKey": "race_meet_redshaws",
+      "resultKey": "e8c6312b",
+      "acthubOffsets": [
+        "030205"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "f2f6f630",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "43f75d30",
+        "branchOffset": "02336F",
+        "targetOffset": "0271D3",
+        "qualifier": "f2f6f630",
+        "assignmentOffset": "02755C"
+      }
+    },
+    {
+      "id": "race-002",
+      "title": "Animal Crackers - Mountainside",
+      "category": "races",
+      "legacyXY": [
+        -3126.4,
+        7001.6
+      ],
+      "authoredCourseId": "87f8c287",
+      "missionKey": "native_race_87f8c287",
+      "localeKey": "base.native_race_course_87f8c287",
+      "localeLabel": "Mountainside",
+      "nativeVenueKey": "race_meet_redshaws",
+      "resultKey": "a9118e7d",
+      "acthubOffsets": [
+        "03035E"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "959544ac",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "87f8c287",
+        "branchOffset": "0230F7",
+        "targetOffset": "02756F",
+        "qualifier": "959544ac",
+        "assignmentOffset": "0277B4"
+      }
+    },
+    {
+      "id": "race-007",
+      "title": "Animal Crackers - Golf Tour",
+      "category": "races",
+      "legacyXY": [
+        -1443.2,
+        6528
+      ],
+      "authoredCourseId": "5425fbec",
+      "missionKey": "native_race_5425fbec",
+      "localeKey": "base.native_race_course_5425fbec",
+      "localeLabel": "Golf Tour",
+      "nativeVenueKey": "race_meet_ranchers",
+      "resultKey": "e20aa69c",
+      "acthubOffsets": [
+        "0323A8"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "063f3aef",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "5425fbec",
+        "branchOffset": "02338B",
+        "targetOffset": "026FC4",
+        "qualifier": "063f3aef",
+        "assignmentOffset": "0271C0"
+      }
+    },
+    {
+      "id": "race-006",
+      "title": "Animal Crackers - Log Jam",
+      "category": "races",
+      "legacyXY": [
+        -1436.8,
+        6528
+      ],
+      "authoredCourseId": "5f0711b2",
+      "missionKey": "native_race_5f0711b2",
+      "localeKey": "base.native_race_course_5f0711b2",
+      "localeLabel": "Log Jam",
+      "nativeVenueKey": "race_meet_ranchers",
+      "resultKey": "8eb4ffea",
+      "acthubOffsets": [
+        "032501"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "a9710164",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "5f0711b2",
+        "branchOffset": "0233AD",
+        "targetOffset": "026AD3",
+        "qualifier": "a9710164",
+        "assignmentOffset": "026FB1"
+      }
+    },
+    {
+      "id": "race-048",
+      "title": "Animal Crackers - Wetlands Circuit",
+      "category": "races",
+      "legacyXY": [
+        -4700.8,
+        -2460.8
+      ],
+      "authoredCourseId": "4d136c41",
+      "missionKey": "native_race_4d136c41",
+      "localeKey": "base.native_race_course_4d136c41",
+      "localeLabel": "Wetlands Circuit",
+      "nativeVenueKey": "race_meet_big_pine",
+      "resultKey": "b560d7e6",
+      "acthubOffsets": [
+        "02E60C"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "2df90ee6",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "4d136c41",
+        "branchOffset": "02337D",
+        "targetOffset": "027AB3",
+        "qualifier": "2df90ee6",
+        "assignmentOffset": "027DF3"
+      }
+    },
+    {
+      "id": "race-049",
+      "title": "Animal Crackers - Landfill",
+      "category": "races",
+      "legacyXY": [
+        -4694.4,
+        -2464
+      ],
+      "authoredCourseId": "29ffa7a0",
+      "missionKey": "native_race_29ffa7a0",
+      "localeKey": "base.native_race_course_29ffa7a0",
+      "localeLabel": "Landfill",
+      "nativeVenueKey": "race_meet_big_pine",
+      "resultKey": "aff8c279",
+      "acthubOffsets": [
+        "02E765"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "dc4de70d",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "29ffa7a0",
+        "branchOffset": "02330F",
+        "targetOffset": "0277D2",
+        "qualifier": "dc4de70d",
+        "assignmentOffset": "027A95"
+      }
+    },
+    {
+      "id": "race-016",
+      "title": "Ambrosia Raceway - Oval",
+      "category": "races",
+      "legacyXY": [
+        -2896,
+        4828.8
+      ],
+      "authoredCourseId": "042f3891",
+      "missionKey": "native_race_042f3891",
+      "localeKey": "base.native_race_course_042f3891",
+      "localeLabel": "Oval",
+      "nativeVenueKey": "race_meet_demolition_races",
+      "resultKey": "af734146",
+      "acthubOffsets": [
+        "0201F3"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "ecd5c9f9",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "042f3891",
+        "branchOffset": "02328D",
+        "targetOffset": "023405",
+        "qualifier": "ecd5c9f9",
+        "assignmentOffset": "023B82"
+      }
+    },
+    {
+      "id": "race-017",
+      "title": "Ambrosia Raceway - Figure 8",
+      "category": "races",
+      "legacyXY": [
+        -2889.6,
+        4825.6
+      ],
+      "authoredCourseId": "90bb8f51",
+      "missionKey": "native_race_90bb8f51",
+      "localeKey": "base.native_race_course_90bb8f51",
+      "localeLabel": "Figure 8",
+      "nativeVenueKey": "race_meet_demolition_races",
+      "resultKey": "d72fc000",
+      "acthubOffsets": [
+        "02036B"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "same ACTHUB route descriptor and exact independent authored locale/venue key",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "fc237a04",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "90bb8f51",
+        "branchOffset": "023113",
+        "targetOffset": "023B95",
+        "qualifier": "fc237a04",
+        "assignmentOffset": "023DBA"
+      }
+    },
+    {
+      "id": "race-045",
+      "title": "Hit 'N' Run VC - Shoreline",
+      "category": "races",
+      "legacyXY": [
+        -1321.6,
+        -425.6
+      ],
+      "authoredCourseId": "1773e809",
+      "missionKey": "native_race_1773e809",
+      "localeKey": "base.native_race_course_1773e809",
+      "localeLabel": "Shoreline",
+      "nativeVenueKey": "race_meet_salton",
+      "resultKey": "4e240f35",
+      "acthubOffsets": [
+        "01DC80",
+        "01DE2E"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "Explicit reciprocal authored aliases, same canonical fields 0x14/0x18 and same full two-element result descriptor; one independent named map route. See race-last-result-alias-and-basicloop-2026-12-27.md.",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "c85c8052",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "a1b63459",
+        "branchOffset": "023135",
+        "targetOffset": "027E06",
+        "qualifier": "c85c8052",
+        "assignmentOffset": "028042"
+      }
+    },
+    {
+      "id": "race-023",
+      "title": "Thrillbilly Mud Club - Trash Dash",
+      "category": "races",
+      "legacyXY": [
+        -4041.6,
+        4691.2
+      ],
+      "authoredCourseId": "0853eb64",
+      "missionKey": "native_race_0853eb64",
+      "localeKey": "base.native_race_course_0853eb64",
+      "localeLabel": "Trash Dash",
+      "nativeVenueKey": "race_meet_dirt_track_races",
+      "resultKey": "f3b0fb25",
+      "acthubOffsets": [
+        "021EF6",
+        "0220D1"
+      ],
+      "existingCumulative": false,
+      "status": "verified",
+      "evidence": "Explicit reciprocal authored aliases, same canonical fields 0x14/0x18 and same full two-element result descriptor; one independent named map route. See race-last-result-alias-and-basicloop-2026-12-27.md.",
+      "identityScope": "race-title-series",
+      "gpsVerified": false,
+      "rule": "exact-race-last-result-first",
+      "fallbackStat": {
+        "base": "2984a514",
+        "qualifier": "ff7f818a",
+        "owner": "5b5eeffe",
+        "type": "u32"
+      },
+      "fallbackSwitchCase": {
+        "courseId": "0853eb64",
+        "branchOffset": "0232A1",
+        "targetOffset": "024863",
+        "qualifier": "ff7f818a",
+        "assignmentOffset": "024998"
+      }
+    }
+  ],
+  "fallbackResultEnums": [
+    "6d65fff1",
+    "7437b693",
+    "afe8c284",
+    "5bf7f75e",
+    "d56f86b2"
+  ]
+}

@@ -1,0 +1,1889 @@
+{
+  "version": 1,
+  "source": {
+    "url": "https://jeanropke.github.io/GTAVIMap/assets/gtavi-save-index-C02WuaVC.js",
+    "sha256Utf8": "5f32a3f7b4ce4cc50a427700b5a449f256c448b72820791ac5db880cac6beddb",
+    "observed": "2026-12-27",
+    "nativeArchive": "dist/qa162/coords/native-kenton-relics.json",
+    "nativeArchiveSha256": "495be355ea3babff796260c690e72f624e50e51038361894bfc3f8aeea1f2388",
+    "independent": "vendor/save-garage/engine/collectibles2.py, KENTON_TREASURES and _found; server/unnamed_collectibles.json historical UniqueCollectibles keys",
+    "priorCatalogCommit": "5b0671b6cd0a809558697d9a6464167767883258",
+    "preExistingCatalog": "server/collection_details.json.kenton.items exact equality HEAD and current, stable map ID explicitly linked by hash",
+    "terms": "Factual marker-to-game-hash data only, no source code or game assets copied; GTAVIMap terms as recorded in Save Garage CREDITS",
+    "sourceTuples": [
+      {
+        "nativeKey": "kenton_relic_ancient_knife",
+        "hash": "6dab17f2"
+      },
+      {
+        "nativeKey": "kenton_relic_belt_buckle",
+        "hash": "23fa401d"
+      },
+      {
+        "nativeKey": "kenton_relic_bowl",
+        "hash": "97b48f8b"
+      },
+      {
+        "nativeKey": "kenton_relic_candlestick",
+        "hash": "d6057100"
+      },
+      {
+        "nativeKey": "kenton_relic_ceramic_character",
+        "hash": "742f68c2"
+      },
+      {
+        "nativeKey": "kenton_relic_ceremonial_cup",
+        "hash": "52ca3266"
+      },
+      {
+        "nativeKey": "kenton_relic_compass",
+        "hash": "521b7e54"
+      },
+      {
+        "nativeKey": "kenton_relic_egg_timer",
+        "hash": "a437d1c4"
+      },
+      {
+        "nativeKey": "kenton_relic_gem",
+        "hash": "2b67b3f1"
+      },
+      {
+        "nativeKey": "kenton_relic_gold_bar",
+        "hash": "e2e7de31"
+      },
+      {
+        "nativeKey": "kenton_relic_gold_bracelet",
+        "hash": "7be487ae"
+      },
+      {
+        "nativeKey": "kenton_relic_gold_bracelet_burg_facility_2",
+        "hash": "7be487ae"
+      },
+      {
+        "nativeKey": "kenton_relic_gold_chalice",
+        "hash": "ee45df9f"
+      },
+      {
+        "nativeKey": "kenton_relic_gold_cup",
+        "hash": "3a2885ac"
+      },
+      {
+        "nativeKey": "kenton_relic_gold_fish",
+        "hash": "b2c303c7"
+      },
+      {
+        "nativeKey": "kenton_relic_gold_glove",
+        "hash": "4254a188"
+      },
+      {
+        "nativeKey": "kenton_relic_gold_mask",
+        "hash": "82c98b2b"
+      },
+      {
+        "nativeKey": "kenton_relic_gold_pendant",
+        "hash": "a2f04a0d"
+      },
+      {
+        "nativeKey": "kenton_relic_gold_plate",
+        "hash": "9d0dbea0"
+      },
+      {
+        "nativeKey": "kenton_relic_gold_snuff",
+        "hash": "74265e93"
+      },
+      {
+        "nativeKey": "kenton_relic_gold_spoon",
+        "hash": "a539f30a"
+      },
+      {
+        "nativeKey": "kenton_relic_ivory_figurine",
+        "hash": "ad2576d1"
+      },
+      {
+        "nativeKey": "kenton_relic_ivory_pipe",
+        "hash": "ab4a4eeb"
+      },
+      {
+        "nativeKey": "kenton_relic_llama_figurine",
+        "hash": "691fe532"
+      },
+      {
+        "nativeKey": "kenton_relic_male_figurine",
+        "hash": "cb19ec97"
+      },
+      {
+        "nativeKey": "kenton_relic_map_tool",
+        "hash": "68e510ef"
+      },
+      {
+        "nativeKey": "kenton_relic_medallion_dented",
+        "hash": "52b83662"
+      },
+      {
+        "nativeKey": "kenton_relic_medallion_dirty",
+        "hash": "5e98f6be"
+      },
+      {
+        "nativeKey": "kenton_relic_medallion_rusty",
+        "hash": "28b6d5cb"
+      },
+      {
+        "nativeKey": "kenton_relic_medallion_shiny",
+        "hash": "2e399177"
+      },
+      {
+        "nativeKey": "kenton_relic_medallion_worn",
+        "hash": "0f8ac5dd"
+      },
+      {
+        "nativeKey": "kenton_relic_necklace",
+        "hash": "eed658e3"
+      },
+      {
+        "nativeKey": "kenton_relic_ship_bell",
+        "hash": "2b02365a"
+      },
+      {
+        "nativeKey": "kenton_relic_silver_hand",
+        "hash": "6582624d"
+      },
+      {
+        "nativeKey": "kenton_relic_snake_figurine",
+        "hash": "df7ca845"
+      },
+      {
+        "nativeKey": "kenton_relic_spyglass",
+        "hash": "2708959b"
+      },
+      {
+        "nativeKey": "kenton_relic_star_chart",
+        "hash": "fbb85986"
+      },
+      {
+        "nativeKey": "kenton_relic_sun_disc",
+        "hash": "6c8870a3"
+      },
+      {
+        "nativeKey": "kenton_relic_sundial",
+        "hash": "4c26fa50"
+      },
+      {
+        "nativeKey": "kenton_relic_tea_caddy",
+        "hash": "c138c2c1"
+      },
+      {
+        "nativeKey": "kenton_relic_vessel",
+        "hash": "653a219b"
+      },
+      {
+        "nativeKey": "kenton_relic_whistle",
+        "hash": "ea7cbef6"
+      }
+    ]
+  },
+  "summary": {
+    "physicalPins": 41,
+    "uniqueHashes": 41,
+    "publicNativeAliases": 42,
+    "exactGameObservedKenton": 30,
+    "historicalUnidentified": 11,
+    "withinOneMeter": 38,
+    "coordinateDriftBlocked": 3,
+    "nativeAlternateUnmapped": "kenton_relic_gold_bracelet_burg_facility_2 maps to same 7be487ae as the one current bracelet pin; does not add another acquisition"
+  },
+  "rows": [
+    {
+      "id": "13he1jq",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_gold_bar",
+      "hashes": [
+        "e2e7de31"
+      ],
+      "xyz": [
+        -7623.07,
+        -866.67,
+        -32
+      ],
+      "title": "Ancient Ingot",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_gold_bar",
+          "xyz": [
+            -7623.07275390625,
+            -866.670166015625,
+            -31.947311401367188
+          ],
+          "distanceMeters": 0.05276
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "e2e7de31",
+        "detailPinId": "qyf8arfz",
+        "stableMapId": "13he1jq",
+        "image": "items/item-col_kenton_incan_gold_moche_headdress.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Historical independently observed unique collectible key, explicitly identified Kenton by public exact source index",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.05276,
+      "identityEvidence": "historical-unique-collectible-registry",
+      "terminalEvidence": "generic documented UniqueCollectibles positive stateFlags 5/7; specific returned observations for this key family unverified"
+    },
+    {
+      "id": "treasure-014",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_gold_fish",
+      "hashes": [
+        "b2c303c7"
+      ],
+      "xyz": [
+        -7620.71,
+        -878.11,
+        -32.15
+      ],
+      "title": "Golden Fish",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_gold_fish",
+          "xyz": [
+            -7620.9541015625,
+            -878.2525634765625,
+            -32.077301025390625
+          ],
+          "distanceMeters": 0.29188
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "b2c303c7",
+        "detailPinId": "fwgg89rn",
+        "stableMapId": "treasure-014",
+        "image": "items/item-col_kenton_incan_gold_fish.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Historical independently observed unique collectible key, explicitly identified Kenton by public exact source index",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.29188,
+      "identityEvidence": "historical-unique-collectible-registry",
+      "terminalEvidence": "generic documented UniqueCollectibles positive stateFlags 5/7; specific returned observations for this key family unverified"
+    },
+    {
+      "id": "treasure-011",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_gold_bracelet",
+      "hashes": [
+        "7be487ae"
+      ],
+      "xyz": [
+        -7658.93,
+        -854.65,
+        -25.32
+      ],
+      "title": "Ancient Bracelet",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_gold_bracelet",
+          "xyz": [
+            -7658.92626953125,
+            -854.645263671875,
+            -25.219480514526367
+          ],
+          "distanceMeters": 0.1007
+        },
+        {
+          "nativeKey": "kenton_relic_gold_bracelet_burg_facility_2",
+          "xyz": [
+            837.041015625,
+            5484.8212890625,
+            -36.30137252807617
+          ],
+          "distanceMeters": 10600.49717
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "7be487ae",
+        "detailPinId": "bavp1545",
+        "stableMapId": "treasure-011",
+        "image": "items/item-col_kenton_incan_gold_bracelet.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Historical independently observed unique collectible key, explicitly identified Kenton by public exact source index",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.1007,
+      "identityEvidence": "historical-unique-collectible-registry",
+      "terminalEvidence": "generic documented UniqueCollectibles positive stateFlags 5/7; specific returned observations for this key family unverified"
+    },
+    {
+      "id": "treasure-010",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_gold_cup",
+      "hashes": [
+        "3a2885ac"
+      ],
+      "xyz": [
+        -7638.91,
+        -846.82,
+        -27.54
+      ],
+      "title": "Lover's Grail",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_gold_cup",
+          "xyz": [
+            -7638.9072265625,
+            -846.8245849609375,
+            -27.53803062438965
+          ],
+          "distanceMeters": 0.00571
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "3a2885ac",
+        "detailPinId": "mvmwmx8f",
+        "stableMapId": "treasure-010",
+        "image": "items/item-col_kenton_incan_gold_cup.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Historical independently observed unique collectible key, explicitly identified Kenton by public exact source index",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00571,
+      "identityEvidence": "historical-unique-collectible-registry",
+      "terminalEvidence": "generic documented UniqueCollectibles positive stateFlags 5/7; specific returned observations for this key family unverified"
+    },
+    {
+      "id": "treasure-012",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_gold_plate",
+      "hashes": [
+        "9d0dbea0"
+      ],
+      "xyz": [
+        -7603.37,
+        -865.84,
+        -30.08
+      ],
+      "title": "Avian Plate",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_gold_plate",
+          "xyz": [
+            -7603.3671875,
+            -865.9732666015625,
+            -30.047306060791016
+          ],
+          "distanceMeters": 0.13725
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "9d0dbea0",
+        "detailPinId": "vsfajy20",
+        "stableMapId": "treasure-012",
+        "image": "items/item-col_kenton_incan_gold_plate.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Historical independently observed unique collectible key, explicitly identified Kenton by public exact source index",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.13725,
+      "identityEvidence": "historical-unique-collectible-registry",
+      "terminalEvidence": "generic documented UniqueCollectibles positive stateFlags 5/7; specific returned observations for this key family unverified"
+    },
+    {
+      "id": "treasure-017",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_whistle",
+      "hashes": [
+        "ea7cbef6"
+      ],
+      "xyz": [
+        -7048.08,
+        -2568.75,
+        -23.11
+      ],
+      "title": "Captain's Whistle",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_whistle",
+          "xyz": [
+            -7048.07568359375,
+            -2568.749267578125,
+            -23.110246658325195
+          ],
+          "distanceMeters": 0.00439
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "ea7cbef6",
+        "detailPinId": "sq6h06aw",
+        "stableMapId": "treasure-017",
+        "image": "items/item-col_kenton_relic_gold_whistle.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Historical independently observed unique collectible key, explicitly identified Kenton by public exact source index",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00439,
+      "identityEvidence": "historical-unique-collectible-registry",
+      "terminalEvidence": "generic documented UniqueCollectibles positive stateFlags 5/7; specific returned observations for this key family unverified"
+    },
+    {
+      "id": "treasure-016",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_star_chart",
+      "hashes": [
+        "fbb85986"
+      ],
+      "xyz": [
+        -7064.86,
+        -2545.21,
+        -21.22
+      ],
+      "title": "Astrolabe",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_star_chart",
+          "xyz": [
+            -7064.86376953125,
+            -2545.2099609375,
+            -21.215045928955078
+          ],
+          "distanceMeters": 0.00623
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "fbb85986",
+        "detailPinId": "rww9qhfe",
+        "stableMapId": "treasure-016",
+        "image": "items/item-col_kenton_maritime_astrolabe.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Historical independently observed unique collectible key, explicitly identified Kenton by public exact source index",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00623,
+      "identityEvidence": "historical-unique-collectible-registry",
+      "terminalEvidence": "generic documented UniqueCollectibles positive stateFlags 5/7; specific returned observations for this key family unverified"
+    },
+    {
+      "id": "treasure-018",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_egg_timer",
+      "hashes": [
+        "a437d1c4"
+      ],
+      "xyz": [
+        -7101.05,
+        -2574.64,
+        -17.62
+      ],
+      "title": "Naval Hourglass",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_egg_timer",
+          "xyz": [
+            -7100.77392578125,
+            -2574.638916015625,
+            -17.7390193939209
+          ],
+          "distanceMeters": 0.30064
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "a437d1c4",
+        "detailPinId": "kfhdjekv",
+        "stableMapId": "treasure-018",
+        "image": "items/item-col_kenton_maritime_egg_timer.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Historical independently observed unique collectible key, explicitly identified Kenton by public exact source index",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.30064,
+      "identityEvidence": "historical-unique-collectible-registry",
+      "terminalEvidence": "generic documented UniqueCollectibles positive stateFlags 5/7; specific returned observations for this key family unverified"
+    },
+    {
+      "id": "treasure-015",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_ceramic_character",
+      "hashes": [
+        "742f68c2"
+      ],
+      "xyz": [
+        -7089.99,
+        -2542.39,
+        -16.94
+      ],
+      "title": "Ceramic Pirate",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_ceramic_character",
+          "xyz": [
+            -7090.71435546875,
+            -2542.023193359375,
+            -16.8970947265625
+          ],
+          "distanceMeters": 0.81307
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "742f68c2",
+        "detailPinId": "cam3t1zx",
+        "stableMapId": "treasure-015",
+        "image": "items/item-col_kenton_maritime_ceramic_character.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Historical independently observed unique collectible key, explicitly identified Kenton by public exact source index",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.81307,
+      "identityEvidence": "historical-unique-collectible-registry",
+      "terminalEvidence": "generic documented UniqueCollectibles positive stateFlags 5/7; specific returned observations for this key family unverified"
+    },
+    {
+      "id": "xnv0el",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_sundial",
+      "hashes": [
+        "4c26fa50"
+      ],
+      "xyz": [
+        -7076.67,
+        -2578.77,
+        -20.54
+      ],
+      "title": "Ivory Sundial",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_sundial",
+          "xyz": [
+            -7076.66943359375,
+            -2578.723388671875,
+            -20.519166946411133
+          ],
+          "distanceMeters": 0.05106
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "4c26fa50",
+        "detailPinId": "s17364g2",
+        "stableMapId": "xnv0el",
+        "image": "items/item-col_kenton_maritime_diptych_dial.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Historical independently observed unique collectible key, explicitly identified Kenton by public exact source index",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.05106,
+      "identityEvidence": "historical-unique-collectible-registry",
+      "terminalEvidence": "generic documented UniqueCollectibles positive stateFlags 5/7; specific returned observations for this key family unverified"
+    },
+    {
+      "id": "treasure-020",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_belt_buckle",
+      "hashes": [
+        "23fa401d"
+      ],
+      "xyz": [
+        -7056.69,
+        -2581.69,
+        -21.91
+      ],
+      "title": "Pirate's Buckle",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_belt_buckle",
+          "xyz": [
+            -7056.68603515625,
+            -2581.687255859375,
+            -21.909975051879883
+          ],
+          "distanceMeters": 0.00482
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "23fa401d",
+        "detailPinId": "rykv8rxb",
+        "stableMapId": "treasure-020",
+        "image": "items/item-col_kenton_maritime_belt_buckle.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Historical independently observed unique collectible key, explicitly identified Kenton by public exact source index",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00482,
+      "identityEvidence": "historical-unique-collectible-registry",
+      "terminalEvidence": "generic documented UniqueCollectibles positive stateFlags 5/7; specific returned observations for this key family unverified"
+    },
+    {
+      "id": "treasure-027",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_ancient_knife",
+      "hashes": [
+        "6dab17f2"
+      ],
+      "xyz": [
+        -2795.33,
+        -6887.84,
+        -8.95
+      ],
+      "title": "Ceremonial Knife",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_ancient_knife",
+          "xyz": [
+            -2795.173583984375,
+            -6888.55908203125,
+            -9.005938529968262
+          ],
+          "distanceMeters": 0.73802
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "6dab17f2",
+        "detailPinId": "qsfxffqc",
+        "stableMapId": "treasure-027",
+        "image": "items/item-col_kenton_incan_gold_tumi_knife.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.73802,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-044",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_ivory_pipe",
+      "hashes": [
+        "ab4a4eeb"
+      ],
+      "xyz": [
+        -2625.56,
+        -7166.15,
+        -51.69
+      ],
+      "title": "Dragon Pipe",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_ivory_pipe",
+          "xyz": [
+            -2625.067138671875,
+            -7165.5224609375,
+            -51.736572265625
+          ],
+          "distanceMeters": 0.7993
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "ab4a4eeb",
+        "detailPinId": "qyaf416f",
+        "stableMapId": "treasure-044",
+        "image": "items/item-col_kenton_relic_ivory_pipe.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.7993,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-025",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_necklace",
+      "hashes": [
+        "eed658e3"
+      ],
+      "xyz": [
+        -2563.71,
+        -6815.77,
+        -7.12
+      ],
+      "title": "Sacred Necklace",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_necklace",
+          "xyz": [
+            -2563.708251953125,
+            -6815.7724609375,
+            -7.1188812255859375
+          ],
+          "distanceMeters": 0.00322
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "eed658e3",
+        "detailPinId": "f5csrhn3",
+        "stableMapId": "treasure-025",
+        "image": "items/item-col_kenton_incan_gold_ceremonial_necklace.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00322,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "story-74265e93-0",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "candidate",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_gold_snuff",
+      "hashes": [
+        "74265e93"
+      ],
+      "xyz": [
+        -3261.65,
+        -7499.36,
+        -9.72
+      ],
+      "title": "Golden Pendant",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_gold_snuff",
+          "xyz": [
+            -3251.557373046875,
+            -7489.97119140625,
+            -10.930463790893555
+          ],
+          "distanceMeters": 13.83749
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "74265e93",
+        "detailPinId": "eg18j6xq",
+        "stableMapId": "story-74265e93-0",
+        "image": "items/item-col_kenton_relic_aztec_pendant.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 13.83749,
+      "blockedReason": "Explicit matching native source hash, but coordinate drift exceeds 1m; retain manual-only until direct location evidence. No automatic remap or position correction.",
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-035",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_ship_bell",
+      "hashes": [
+        "2b02365a"
+      ],
+      "xyz": [
+        -1881.11,
+        -7013.38,
+        -15.75
+      ],
+      "title": "Santa Sierra Bell",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_ship_bell",
+          "xyz": [
+            -1880.924560546875,
+            -7013.3818359375,
+            -15.906311988830566
+          ],
+          "distanceMeters": 0.24254
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "2b02365a",
+        "detailPinId": "dgm0mpg1",
+        "stableMapId": "treasure-035",
+        "image": "items/item-col_kenton_maritime_ship_bell.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.24254,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-023",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_ceremonial_cup",
+      "hashes": [
+        "52ca3266"
+      ],
+      "xyz": [
+        -2587.54,
+        -6806.72,
+        -6.43
+      ],
+      "title": "Jade-Eye Cup",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_ceremonial_cup",
+          "xyz": [
+            -2587.54150390625,
+            -6806.716796875,
+            -6.434424877166748
+          ],
+          "distanceMeters": 0.00567
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "52ca3266",
+        "detailPinId": "zw7te55w",
+        "stableMapId": "treasure-023",
+        "image": "items/item-col_kenton_incan_gold_ceremonial_cup.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00567,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-047",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_gold_pendant",
+      "hashes": [
+        "a2f04a0d"
+      ],
+      "xyz": [
+        -3246.25,
+        -7498.4,
+        -11.04
+      ],
+      "title": "Golden Chalice",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_gold_pendant",
+          "xyz": [
+            -3246.254638671875,
+            -7498.40283203125,
+            -11.041376113891602
+          ],
+          "distanceMeters": 0.00561
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "a2f04a0d",
+        "detailPinId": "kn1xn1dx",
+        "stableMapId": "treasure-047",
+        "image": "items/item-col_kenton_relic_gold_chalice.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00561,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-032",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_bowl",
+      "hashes": [
+        "97b48f8b"
+      ],
+      "xyz": [
+        -2763.62,
+        -6920.15,
+        -11.37
+      ],
+      "title": "Ceremonial Bowl",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_bowl",
+          "xyz": [
+            -2763.62158203125,
+            -6920.15478515625,
+            -11.320533752441406
+          ],
+          "distanceMeters": 0.04972
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "97b48f8b",
+        "detailPinId": "z0ec2k87",
+        "stableMapId": "treasure-032",
+        "image": "items/item-col_kenton_incan_gold_decrotive_bowl.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.04972,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-049",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_gold_spoon",
+      "hashes": [
+        "a539f30a"
+      ],
+      "xyz": [
+        -3225.66,
+        -7506.45,
+        -11.1
+      ],
+      "title": "Ceremonial Spoon",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_gold_spoon",
+          "xyz": [
+            -3226.56201171875,
+            -7506.314453125,
+            -10.985513687133789
+          ],
+          "distanceMeters": 0.9193
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "a539f30a",
+        "detailPinId": "cp4dbw23",
+        "stableMapId": "treasure-049",
+        "image": "items/item-col_kenton_gold_spoon.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.9193,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-045",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_candlestick",
+      "hashes": [
+        "d6057100"
+      ],
+      "xyz": [
+        -2642.56,
+        -7166.95,
+        -48.23
+      ],
+      "title": "Antique Candlestick",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_candlestick",
+          "xyz": [
+            -2642.728759765625,
+            -7167.525390625,
+            -48.22722244262695
+          ],
+          "distanceMeters": 0.59963
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "d6057100",
+        "detailPinId": "pak42f4r",
+        "stableMapId": "treasure-045",
+        "image": "items/item-col_kenton_relic_silver_candle.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.59963,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-036",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_map_tool",
+      "hashes": [
+        "68e510ef"
+      ],
+      "xyz": [
+        -1882.47,
+        -7021.78,
+        -15.61
+      ],
+      "title": "Dividing Compass",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_map_tool",
+          "xyz": [
+            -1882.468017578125,
+            -7021.7763671875,
+            -15.614185333251953
+          ],
+          "distanceMeters": 0.00589
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "68e510ef",
+        "detailPinId": "fw7sx7m8",
+        "stableMapId": "treasure-036",
+        "image": "items/item-col_kenton_maritime_chart_divider.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00589,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "story-cb19ec97-0",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "candidate",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_male_figurine",
+      "hashes": [
+        "cb19ec97"
+      ],
+      "xyz": [
+        -2783.2,
+        -6897.04,
+        -9.75
+      ],
+      "title": "Golden Statuette",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_male_figurine",
+          "xyz": [
+            -2782.992431640625,
+            -6900.3388671875,
+            -10.135479927062988
+          ],
+          "distanceMeters": 3.32779
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "cb19ec97",
+        "detailPinId": "cz9ak3yf",
+        "stableMapId": "story-cb19ec97-0",
+        "image": "items/item-col_kenton_incan_gold_male_figurine.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 3.32779,
+      "blockedReason": "Explicit matching native source hash, but coordinate drift exceeds 1m; retain manual-only until direct location evidence. No automatic remap or position correction.",
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-034",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_compass",
+      "hashes": [
+        "521b7e54"
+      ],
+      "xyz": [
+        -1870.89,
+        -6998.4,
+        -15.8
+      ],
+      "title": "Ornate Pocket Watch",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_compass",
+          "xyz": [
+            -1870.833740234375,
+            -6998.30224609375,
+            -15.765254974365234
+          ],
+          "distanceMeters": 0.11802
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "521b7e54",
+        "detailPinId": "prh4gwtr",
+        "stableMapId": "treasure-034",
+        "image": "items/item-col_kenton_maritime_compass.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.11802,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-038",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_spyglass",
+      "hashes": [
+        "2708959b"
+      ],
+      "xyz": [
+        -1875.48,
+        -7034.81,
+        -16.45
+      ],
+      "title": "Brass Spyglass",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_spyglass",
+          "xyz": [
+            -1875.4779052734375,
+            -7034.8115234375,
+            -16.447954177856445
+          ],
+          "distanceMeters": 0.0033
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "2708959b",
+        "detailPinId": "n8cd4r40",
+        "stableMapId": "treasure-038",
+        "image": "items/item-col_kenton_maritime_spyglass.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.0033,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-046",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_gold_chalice",
+      "hashes": [
+        "ee45df9f"
+      ],
+      "xyz": [
+        -3250.5,
+        -7490.4,
+        -11.1
+      ],
+      "title": "Ancient Snuff Box",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_gold_chalice",
+          "xyz": [
+            -3250.492919921875,
+            -7490.62255859375,
+            -10.993748664855957
+          ],
+          "distanceMeters": 0.24672
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "ee45df9f",
+        "detailPinId": "yfqv8mpx",
+        "stableMapId": "treasure-046",
+        "image": "items/item-col_kenton_relic_gold_snuff.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.24672,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-022",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_gold_glove",
+      "hashes": [
+        "4254a188"
+      ],
+      "xyz": [
+        -2562.66,
+        -6805.2,
+        -6.38
+      ],
+      "title": "Golden Glove",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_gold_glove",
+          "xyz": [
+            -2562.65625,
+            -6805.19873046875,
+            -6.38264799118042
+          ],
+          "distanceMeters": 0.00476
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "4254a188",
+        "detailPinId": "g8br9g1k",
+        "stableMapId": "treasure-022",
+        "image": "items/item-col_kenton_incan_gold_burial_glove.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00476,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "story-6582624d-0",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_silver_hand",
+      "hashes": [
+        "6582624d"
+      ],
+      "xyz": [
+        -2641.51,
+        -7153.02,
+        -44.45
+      ],
+      "title": "Pewter Gauntlet",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_silver_hand",
+          "xyz": [
+            -2641.4970703125,
+            -7152.96826171875,
+            -44.43618392944336
+          ],
+          "distanceMeters": 0.05509
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "6582624d",
+        "detailPinId": "w6m71wzr",
+        "stableMapId": "story-6582624d-0",
+        "image": "items/item-col_kenton_glove.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.05509,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-042",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_snake_figurine",
+      "hashes": [
+        "df7ca845"
+      ],
+      "xyz": [
+        -2650.88,
+        -7159.93,
+        -44.28
+      ],
+      "title": "Serpentine Statue",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_snake_figurine",
+          "xyz": [
+            -2650.879638671875,
+            -7159.92822265625,
+            -44.172847747802734
+          ],
+          "distanceMeters": 0.10717
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "df7ca845",
+        "detailPinId": "f0x9ngef",
+        "stableMapId": "treasure-042",
+        "image": "items/item-col_kenton_relic_yotoco_figurine.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.10717,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-043",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_gem",
+      "hashes": [
+        "2b67b3f1"
+      ],
+      "xyz": [
+        -2614.01,
+        -7159.39,
+        -53.31
+      ],
+      "title": "Purple Gemstone",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_gem",
+          "xyz": [
+            -2614.237548828125,
+            -7159.77099609375,
+            -53.23601150512695
+          ],
+          "distanceMeters": 0.4499
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "2b67b3f1",
+        "detailPinId": "svzeqzz9",
+        "stableMapId": "treasure-043",
+        "image": "items/item-col_kenton_gem.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.4499,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-037",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_tea_caddy",
+      "hashes": [
+        "c138c2c1"
+      ],
+      "xyz": [
+        -1866.54,
+        -7026.83,
+        -17.52
+      ],
+      "title": "Silver Hip Flask",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_tea_caddy",
+          "xyz": [
+            -1866.5439453125,
+            -7026.82861328125,
+            -17.5167179107666
+          ],
+          "distanceMeters": 0.00532
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "c138c2c1",
+        "detailPinId": "vje8e08b",
+        "stableMapId": "treasure-037",
+        "image": "items/item-col_kenton_tea_caddy.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00532,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-031",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_llama_figurine",
+      "hashes": [
+        "691fe532"
+      ],
+      "xyz": [
+        -2771.6,
+        -6905.51,
+        -10.2
+      ],
+      "title": "Golden Llama",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_llama_figurine",
+          "xyz": [
+            -2771.595703125,
+            -6905.51025390625,
+            -10.196126937866211
+          ],
+          "distanceMeters": 0.00579
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "691fe532",
+        "detailPinId": "xzcxctx9",
+        "stableMapId": "treasure-031",
+        "image": "items/item-col_kenton_incan_gold_llama_figurine.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00579,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-021",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_sun_disc",
+      "hashes": [
+        "6c8870a3"
+      ],
+      "xyz": [
+        -2574.96,
+        -6796.57,
+        -5.79
+      ],
+      "title": "Ceremonial Plate",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_sun_disc",
+          "xyz": [
+            -2574.9619140625,
+            -6796.56884765625,
+            -5.792182922363281
+          ],
+          "distanceMeters": 0.00312
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "6c8870a3",
+        "detailPinId": "wnw18630",
+        "stableMapId": "treasure-021",
+        "image": "items/item-col_kenton_incan_gold_sun_disc.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00312,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-026",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_gold_mask",
+      "hashes": [
+        "82c98b2b"
+      ],
+      "xyz": [
+        -2574.64,
+        -6820.5,
+        -7.76
+      ],
+      "title": "Ancient Ceremonial Mask",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_gold_mask",
+          "xyz": [
+            -2574.642822265625,
+            -6820.5029296875,
+            -7.759399890899658
+          ],
+          "distanceMeters": 0.00411
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "82c98b2b",
+        "detailPinId": "t7vnte30",
+        "stableMapId": "treasure-026",
+        "image": "items/item-col_kenton_incan_gold_funeral_mask.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00411,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-040",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_ivory_figurine",
+      "hashes": [
+        "ad2576d1"
+      ],
+      "xyz": [
+        -2631.42,
+        -7153.31,
+        -47.8
+      ],
+      "title": "Ivory Saint",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_ivory_figurine",
+          "xyz": [
+            -2631.41748046875,
+            -7153.3134765625,
+            -47.79999923706055
+          ],
+          "distanceMeters": 0.00429
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "ad2576d1",
+        "detailPinId": "wf98sfm2",
+        "stableMapId": "treasure-040",
+        "image": "items/item-col_kenton_relic_ivory_figurine.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00429,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-030",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_vessel",
+      "hashes": [
+        "653a219b"
+      ],
+      "xyz": [
+        -2796.37,
+        -6904.84,
+        -10.25
+      ],
+      "title": "Jade-Lobe Tankard",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_vessel",
+          "xyz": [
+            -2796.33837890625,
+            -6904.0185546875,
+            -10.206244468688965
+          ],
+          "distanceMeters": 0.82322
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "653a219b",
+        "detailPinId": "k0y4e52p",
+        "stableMapId": "treasure-030",
+        "image": "items/item-col_kenton_incan_gold_vessel.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.82322,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-050",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_medallion_dented",
+      "hashes": [
+        "52b83662"
+      ],
+      "xyz": [
+        -3243.13,
+        -7519.74,
+        -9.85
+      ],
+      "title": "Battered Doubloon",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_medallion_dented",
+          "xyz": [
+            -3243.12744140625,
+            -7519.7421875,
+            -9.853968620300293
+          ],
+          "distanceMeters": 0.0052
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "52b83662",
+        "detailPinId": "fejepmfh",
+        "stableMapId": "treasure-050",
+        "image": "items/item-col_kenton_medallion_dented.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.0052,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-028",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "candidate",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_medallion_shiny",
+      "hashes": [
+        "2e399177"
+      ],
+      "xyz": [
+        -2815.7,
+        -6896.58,
+        -9.1
+      ],
+      "title": "Shiny Doubloon",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_medallion_shiny",
+          "xyz": [
+            -2816.724853515625,
+            -6897.82763671875,
+            -9.124226570129395
+          ],
+          "distanceMeters": 1.61478
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "2e399177",
+        "detailPinId": "k04d7hgy",
+        "stableMapId": "treasure-028",
+        "image": "items/item-col_kenton_medallion_shiny.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 1.61478,
+      "blockedReason": "Explicit matching native source hash, but coordinate drift exceeds 1m; retain manual-only until direct location evidence. No automatic remap or position correction.",
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-033",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_medallion_worn",
+      "hashes": [
+        "0f8ac5dd"
+      ],
+      "xyz": [
+        -1866.61,
+        -6984.04,
+        -15.48
+      ],
+      "title": "Worn Doubloon",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_medallion_worn",
+          "xyz": [
+            -1866.6090087890625,
+            -6984.04345703125,
+            -15.479999542236328
+          ],
+          "distanceMeters": 0.0036
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "0f8ac5dd",
+        "detailPinId": "by1zde2p",
+        "stableMapId": "treasure-033",
+        "image": "items/item-col_kenton_medallion_worn.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.0036,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-024",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_medallion_rusty",
+      "hashes": [
+        "28b6d5cb"
+      ],
+      "xyz": [
+        -2576.71,
+        -6810.65,
+        -6.98
+      ],
+      "title": "Rusty Doubloon",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_medallion_rusty",
+          "xyz": [
+            -2576.7099609375,
+            -6810.64599609375,
+            -6.976777076721191
+          ],
+          "distanceMeters": 0.00514
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "28b6d5cb",
+        "detailPinId": "zwy45d16",
+        "stableMapId": "treasure-024",
+        "image": "items/item-col_kenton_medallion_rusty.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00514,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    },
+    {
+      "id": "treasure-041",
+      "kind": "collection",
+      "category": "kenton",
+      "status": "verified",
+      "scope": "unique",
+      "nativeKey": "kenton_relic_medallion_dirty",
+      "hashes": [
+        "5e98f6be"
+      ],
+      "xyz": [
+        -2596.62,
+        -7158.15,
+        -55.25
+      ],
+      "title": "Stained Doubloon",
+      "sourceAliases": [
+        {
+          "nativeKey": "kenton_relic_medallion_dirty",
+          "xyz": [
+            -2596.6171875,
+            -7158.14990234375,
+            -55.24524688720703
+          ],
+          "distanceMeters": 0.00552
+        }
+      ],
+      "preExistingIdentity": {
+        "group": "kenton",
+        "hash": "5e98f6be",
+        "detailPinId": "yc44j55c",
+        "stableMapId": "treasure-041",
+        "image": "items/item-col_kenton_medallion_dirty.webp"
+      },
+      "rule": "unique-collectible-state-5-or-7",
+      "proof": "Save Garage independently observed exact Kenton family key (one dive state 5; returned state 7)",
+      "join": "explicit-collection-detail-hash-pin-and-native-save-index",
+      "coordinateDriftMeters": 0.00552,
+      "identityEvidence": "kenton-game-observed-family",
+      "terminalEvidence": "directly observed stateFlags 5 (found) and 7 (returned) in independent game saves for 30-item family"
+    }
+  ]
+}

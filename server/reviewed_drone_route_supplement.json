@@ -1,0 +1,862 @@
+{
+  "version": 1,
+  "source": {
+    "markersPath": "dist/qa162/coords/native-races.json",
+    "markersSha256": "bf9aaa69e323c639e9c4c4434cfe356c746ac954f16626e7194fcd40ed3801be",
+    "saveIndex": "https://jeanropke.github.io/GTAVIMap/assets/gtavi-save-index-C02WuaVC.js",
+    "saveIndexSha256Utf8": "5f32a3f7b4ce4cc50a427700b5a449f256c448b72820791ac5db880cac6beddb",
+    "locale": "https://jeanropke.github.io/GTAVIMap/locales/en.json",
+    "localeSha256Utf8": "8d8779f4f02586e894a6039d3d18b8d30d59b086adda2bfedb2d5b5a89689f50",
+    "gameplay": "https://www.powerpyx.com/gta-6-all-top-fun-drone-race-time-trial-locations",
+    "saveSemantics": "https://github.com/NotHGM/save-garage/blob/c363c6d6156289582c9a40691020e466f960ae3e/engine/activities2.py"
+  },
+  "notes": "Exact per-venue unique par time links the game-observed title and the native course mission+qualifier independently of erroneous source localization. Venue coordinates only corroborate independently verified venue identity. Every title/par fact is from the cited gameplay guide. This is identity evidence, not LGT gameplay execution.",
+  "observed": {
+    "top_fun_draper_island": [
+      [
+        "Draper Island Terminal",
+        109000
+      ],
+      [
+        "Draper Refinery East",
+        104000
+      ],
+      [
+        "Draper Refinery West",
+        111000
+      ]
+    ],
+    "top_fun_watson_bay": [
+      [
+        "Leonida RC Raceway",
+        87000
+      ],
+      [
+        "Watson Bay",
+        94000
+      ],
+      [
+        "Marshland Animal Park",
+        77000
+      ]
+    ],
+    "top_fun_vice_beach": [
+      [
+        "Leaf Links",
+        90000
+      ],
+      [
+        "Vice Regal Hotel",
+        101000
+      ],
+      [
+        "St. Vitus Medical Center",
+        120000
+      ]
+    ],
+    "top_fun_capri": [
+      [
+        "Capri Train Station",
+        110000
+      ],
+      [
+        "Ravella Drive",
+        111000
+      ],
+      [
+        "Capri Lake",
+        121000
+      ]
+    ],
+    "top_fun_ambrosia": [
+      [
+        "Captain O'Malley Marina",
+        123000
+      ],
+      [
+        "Allied Crystal",
+        122000
+      ],
+      [
+        "Waste Transfer Services",
+        115000
+      ]
+    ],
+    "top_fun_downtown": [
+      [
+        "Future Leonida Art Museum",
+        107000
+      ],
+      [
+        "Shoreline Market",
+        121000
+      ],
+      [
+        "Wildland Zoo",
+        90000
+      ]
+    ],
+    "top_fun_balsero": [
+      [
+        "Navitrak",
+        89000
+      ],
+      [
+        "Apollo Aggregates",
+        87000
+      ],
+      [
+        "Tisha-Wocka Flea Market",
+        68000
+      ]
+    ],
+    "top_fun_waning_sands": [
+      [
+        "Hot Skidz",
+        99000
+      ],
+      [
+        "Thundergolf",
+        117000
+      ],
+      [
+        "Evergreen Mall",
+        112000
+      ]
+    ],
+    "top_fun_moreau_sawmill": [
+      [
+        "Abandoned Mining Pit",
+        63000
+      ],
+      [
+        "Adler Creek",
+        81000
+      ],
+      [
+        "MacAlister Gold Mine",
+        59000
+      ]
+    ],
+    "top_fun_millport": [
+      [
+        "Millport",
+        91000
+      ],
+      [
+        "Rushwood Logging",
+        128000
+      ],
+      [
+        "Tallaloko Lakeside Resort",
+        125000
+      ]
+    ],
+    "top_fun_buckskin_swamp": [
+      [
+        "Kowaachobee Village",
+        84000
+      ],
+      [
+        "Swampy Sal's Safari Park",
+        100000
+      ],
+      [
+        "Camp Moonflower",
+        108000
+      ]
+    ],
+    "top_fun_port_gellhorn": [
+      [
+        "Manifest Canyon",
+        88000
+      ],
+      [
+        "Red Apple Orchard",
+        72000
+      ],
+      [
+        "Port Gellhorn",
+        99000
+      ]
+    ],
+    "top_fun_dalton_island": [
+      [
+        "Avarice Petroleum",
+        113000
+      ],
+      [
+        "The Jamaica",
+        76000
+      ],
+      [
+        "Ivory Towers",
+        102000
+      ]
+    ],
+    "top_fun_hamlet": [
+      [
+        "Deep Roots",
+        91000
+      ],
+      [
+        "Power Station South",
+        86000
+      ],
+      [
+        "Power Station North",
+        124000
+      ]
+    ]
+  },
+  "rows": [
+    {
+      "id": "drone-race-002",
+      "category": "drone-races",
+      "kind": "drone",
+      "hashes": [
+        "89ecee7e"
+      ],
+      "nativeKey": "native_race_684009249",
+      "ownerHash": "7ac3c89b",
+      "venueKey": "top_fun_moreau_sawmill",
+      "routeTitle": "Adler Creek",
+      "venueXYZ": [
+        -3519.766,
+        7559.702,
+        72.654
+      ],
+      "xyz": [
+        -3516.8,
+        7561.6,
+        72
+      ],
+      "status": "verified",
+      "rule": "owner-and-route-completionstate-exactly-1-or-3",
+      "join": "venue-native-mission-and-unique-exact-par-time-gameplay",
+      "observedTitle": "Adler Creek",
+      "sourceTitle": "Moreau",
+      "parTimeMs": 81000,
+      "level": 2,
+      "parKey": "drone_par_684009249",
+      "primaryEvidence": [
+        "https://www.powerpyx.com/gta-6-all-top-fun-drone-race-time-trial-locations",
+        "https://www.youtube.com/watch?v=rm4hMPrkiGQ"
+      ],
+      "corroboratingEvidence": [
+        "https://gtaafterdark.com/guides/drone-race-002/"
+      ]
+    },
+    {
+      "id": "drone-race-003",
+      "category": "drone-races",
+      "kind": "drone",
+      "hashes": [
+        "739ec1e2"
+      ],
+      "nativeKey": "native_race_3981685045",
+      "ownerHash": "7ac3c89b",
+      "venueKey": "top_fun_moreau_sawmill",
+      "routeTitle": "MacAlister Gold Mine",
+      "venueXYZ": [
+        -3519.766,
+        7559.702,
+        72.654
+      ],
+      "xyz": [
+        -3513.6,
+        7558.4,
+        72
+      ],
+      "status": "verified",
+      "rule": "owner-and-route-completionstate-exactly-1-or-3",
+      "join": "venue-native-mission-and-unique-exact-par-time-gameplay",
+      "observedTitle": "MacAlister Gold Mine",
+      "sourceTitle": "Dock Coal Company",
+      "parTimeMs": 59000,
+      "level": 3,
+      "parKey": "drone_par_3981685045",
+      "primaryEvidence": [
+        "https://www.powerpyx.com/gta-6-all-top-fun-drone-race-time-trial-locations",
+        "https://www.youtube.com/watch?v=rm4hMPrkiGQ"
+      ],
+      "corroboratingEvidence": [
+        "https://gtaafterdark.com/guides/drone-race-003/"
+      ]
+    },
+    {
+      "id": "drone-race-007",
+      "category": "drone-races",
+      "kind": "drone",
+      "hashes": [
+        "739ec1e2"
+      ],
+      "nativeKey": "native_race_1106040",
+      "ownerHash": "085bcaec",
+      "venueKey": "top_fun_draper_island",
+      "routeTitle": "Draper Refinery West",
+      "venueXYZ": [
+        -7412.694,
+        5068.447,
+        4.279
+      ],
+      "xyz": [
+        -7404.8,
+        5075.2,
+        7.3
+      ],
+      "status": "verified",
+      "rule": "owner-and-route-completionstate-exactly-1-or-3",
+      "join": "venue-native-mission-and-unique-exact-par-time-gameplay",
+      "observedTitle": "Draper Refinery West",
+      "sourceTitle": "Draper Island Terminal",
+      "parTimeMs": 111000,
+      "level": 3,
+      "parKey": "drone_par_1106040",
+      "primaryEvidence": [
+        "https://www.powerpyx.com/gta-6-all-top-fun-drone-race-time-trial-locations",
+        "https://www.youtube.com/watch?v=rm4hMPrkiGQ"
+      ],
+      "corroboratingEvidence": [
+        "https://gtaafterdark.com/guides/drone-race-007/"
+      ],
+      "previousMapping": {
+        "nativeKey": "native_race_1268692826",
+        "hashes": [
+          "89ecee7e"
+        ],
+        "ownerHash": "085bcaec",
+        "sourceTitle": "Draper Refinery West"
+      }
+    },
+    {
+      "id": "drone-race-008",
+      "category": "drone-races",
+      "kind": "drone",
+      "hashes": [
+        "89ecee7e"
+      ],
+      "nativeKey": "native_race_1268692826",
+      "ownerHash": "085bcaec",
+      "venueKey": "top_fun_draper_island",
+      "routeTitle": "Draper Refinery East",
+      "venueXYZ": [
+        -7412.694,
+        5068.447,
+        4.279
+      ],
+      "xyz": [
+        -7411.2,
+        5072,
+        7.3
+      ],
+      "status": "verified",
+      "rule": "owner-and-route-completionstate-exactly-1-or-3",
+      "join": "venue-native-mission-and-unique-exact-par-time-gameplay",
+      "observedTitle": "Draper Refinery East",
+      "sourceTitle": "Draper Refinery West",
+      "parTimeMs": 104000,
+      "level": 2,
+      "parKey": "drone_par_1268692826",
+      "primaryEvidence": [
+        "https://www.powerpyx.com/gta-6-all-top-fun-drone-race-time-trial-locations",
+        "https://www.youtube.com/watch?v=rm4hMPrkiGQ"
+      ],
+      "corroboratingEvidence": [
+        "https://gtaafterdark.com/guides/drone-race-008/"
+      ]
+    },
+    {
+      "id": "drone-race-009",
+      "category": "drone-races",
+      "kind": "drone",
+      "hashes": [
+        "1f0298ab"
+      ],
+      "nativeKey": "native_race_3450884604",
+      "ownerHash": "085bcaec",
+      "venueKey": "top_fun_draper_island",
+      "routeTitle": "Draper Island Terminal",
+      "venueXYZ": [
+        -7412.694,
+        5068.447,
+        4.279
+      ],
+      "xyz": [
+        -7417.6,
+        5068.8,
+        7.3
+      ],
+      "status": "verified",
+      "rule": "owner-and-route-completionstate-exactly-1-or-3",
+      "join": "venue-native-mission-and-unique-exact-par-time-gameplay",
+      "observedTitle": "Draper Island Terminal",
+      "sourceTitle": "Power Station South",
+      "parTimeMs": 109000,
+      "level": 1,
+      "parKey": "drone_par_3450884604",
+      "primaryEvidence": [
+        "https://www.powerpyx.com/gta-6-all-top-fun-drone-race-time-trial-locations",
+        "https://www.youtube.com/watch?v=rm4hMPrkiGQ"
+      ],
+      "corroboratingEvidence": [
+        "https://gtaafterdark.com/guides/drone-race-009/"
+      ],
+      "previousMapping": {
+        "nativeKey": "native_race_1106040",
+        "hashes": [
+          "739ec1e2"
+        ],
+        "ownerHash": "085bcaec",
+        "sourceTitle": "Draper Island Terminal"
+      }
+    },
+    {
+      "id": "drone-race-034",
+      "category": "drone-races",
+      "kind": "drone",
+      "hashes": [
+        "739ec1e2"
+      ],
+      "nativeKey": "native_race_3339122528",
+      "ownerHash": "bacbf749",
+      "venueKey": "top_fun_dalton_island",
+      "routeTitle": "Ivory Tower",
+      "venueXYZ": [
+        1771.757,
+        -887.473,
+        2.509
+      ],
+      "xyz": [
+        1788.8,
+        -886.4,
+        2
+      ],
+      "status": "verified",
+      "rule": "owner-and-route-completionstate-exactly-1-or-3",
+      "join": "venue-native-mission-and-unique-exact-par-time-gameplay",
+      "observedTitle": "Ivory Towers",
+      "sourceTitle": "Ivory Towers",
+      "parTimeMs": 102000,
+      "level": 3,
+      "parKey": "drone_par_3339122528",
+      "primaryEvidence": [
+        "https://www.powerpyx.com/gta-6-all-top-fun-drone-race-time-trial-locations",
+        "https://www.youtube.com/watch?v=rm4hMPrkiGQ"
+      ],
+      "corroboratingEvidence": [
+        "https://gtaafterdark.com/guides/drone-race-034/"
+      ]
+    },
+    {
+      "id": "drone-race-037",
+      "category": "drone-races",
+      "kind": "drone",
+      "hashes": [
+        "739ec1e2"
+      ],
+      "nativeKey": "native_race_3847448299",
+      "ownerHash": "787e4c22",
+      "venueKey": "top_fun_watson_bay",
+      "routeTitle": "Marshland Animal Park",
+      "venueXYZ": [
+        -4049.508,
+        -2920.314,
+        1.917
+      ],
+      "xyz": [
+        -4035.2,
+        -2921.6,
+        4
+      ],
+      "status": "verified",
+      "rule": "owner-and-route-completionstate-exactly-1-or-3",
+      "join": "venue-native-mission-and-unique-exact-par-time-gameplay",
+      "observedTitle": "Marshland Animal Park",
+      "sourceTitle": "Leonida RC Raceway",
+      "parTimeMs": 77000,
+      "level": 3,
+      "parKey": "drone_par_3847448299",
+      "primaryEvidence": [
+        "https://www.powerpyx.com/gta-6-all-top-fun-drone-race-time-trial-locations",
+        "https://www.youtube.com/watch?v=rm4hMPrkiGQ"
+      ],
+      "corroboratingEvidence": [
+        "https://gtaafterdark.com/guides/drone-race-037/"
+      ],
+      "menuEvidence": [
+        "https://static.allthings.how/wp-content/uploads/2026/12/06-van-menu-leonida-rc-raceway.webp",
+        "https://static.allthings.how/wp-content/uploads/2026/12/10-d204s-top-fun-watson-bay-card.webp"
+      ]
+    },
+    {
+      "id": "drone-race-039",
+      "category": "drone-races",
+      "kind": "drone",
+      "hashes": [
+        "1f0298ab"
+      ],
+      "nativeKey": "native_race_2016992935",
+      "ownerHash": "787e4c22",
+      "venueKey": "top_fun_watson_bay",
+      "routeTitle": "Leonida RC Raceway",
+      "venueXYZ": [
+        -4049.508,
+        -2920.314,
+        1.917
+      ],
+      "xyz": [
+        -4041.6,
+        -2924.8,
+        4
+      ],
+      "status": "verified",
+      "rule": "owner-and-route-completionstate-exactly-1-or-3",
+      "join": "venue-native-mission-and-unique-exact-par-time-gameplay",
+      "observedTitle": "Leonida RC Raceway",
+      "sourceTitle": "Leonida RC Raceway",
+      "parTimeMs": 87000,
+      "level": 1,
+      "parKey": "drone_par_2016992935",
+      "primaryEvidence": [
+        "https://www.powerpyx.com/gta-6-all-top-fun-drone-race-time-trial-locations",
+        "https://www.youtube.com/watch?v=rm4hMPrkiGQ"
+      ],
+      "corroboratingEvidence": [
+        "https://gtaafterdark.com/guides/drone-race-039/"
+      ],
+      "menuEvidence": [
+        "https://static.allthings.how/wp-content/uploads/2026/12/06-van-menu-leonida-rc-raceway.webp",
+        "https://static.allthings.how/wp-content/uploads/2026/12/10-d204s-top-fun-watson-bay-card.webp"
+      ]
+    }
+  ],
+  "manualFallbackIfParEvidenceNotAccepted": [
+    "drone-race-007",
+    "drone-race-009"
+  ],
+  "sourceIndexRows": {
+    "top_fun_draper_island": [
+      {
+        "ownerHash": "085bcaec",
+        "qualHash": "1f0298ab",
+        "nativeKey": "native_race_3450884604",
+        "parKey": "drone_par_3450884604",
+        "localeTitle": "Power Station South"
+      },
+      {
+        "ownerHash": "085bcaec",
+        "qualHash": "89ecee7e",
+        "nativeKey": "native_race_1268692826",
+        "parKey": "drone_par_1268692826",
+        "localeTitle": "Draper Refinery West"
+      },
+      {
+        "ownerHash": "085bcaec",
+        "qualHash": "739ec1e2",
+        "nativeKey": "native_race_1106040",
+        "parKey": "drone_par_1106040",
+        "localeTitle": "Draper Island Terminal"
+      }
+    ],
+    "top_fun_watson_bay": [
+      {
+        "ownerHash": "787e4c22",
+        "qualHash": "1f0298ab",
+        "nativeKey": "native_race_2016992935",
+        "parKey": "drone_par_2016992935",
+        "localeTitle": "Leonida RC Raceway"
+      },
+      {
+        "ownerHash": "787e4c22",
+        "qualHash": "89ecee7e",
+        "nativeKey": "native_race_156110285",
+        "parKey": "drone_par_156110285",
+        "localeTitle": "Watson Bay"
+      },
+      {
+        "ownerHash": "787e4c22",
+        "qualHash": "739ec1e2",
+        "nativeKey": "native_race_3847448299",
+        "parKey": "drone_par_3847448299",
+        "localeTitle": "Leonida RC Raceway"
+      }
+    ],
+    "top_fun_vice_beach": [
+      {
+        "ownerHash": "db188b8a",
+        "qualHash": "1f0298ab",
+        "nativeKey": "native_race_3974908664",
+        "parKey": "drone_par_3974908664",
+        "localeTitle": "Leaf Links"
+      },
+      {
+        "ownerHash": "db188b8a",
+        "qualHash": "89ecee7e",
+        "nativeKey": "native_race_2319812580",
+        "parKey": "drone_par_2319812580",
+        "localeTitle": "Vice Regal Hotel"
+      },
+      {
+        "ownerHash": "db188b8a",
+        "qualHash": "739ec1e2",
+        "nativeKey": "native_race_229942178",
+        "parKey": "drone_par_229942178",
+        "localeTitle": "St. Vitus Medical Center"
+      }
+    ],
+    "top_fun_capri": [
+      {
+        "ownerHash": "deb3e8b0",
+        "qualHash": "1f0298ab",
+        "nativeKey": "native_race_431482243",
+        "parKey": "drone_par_431482243",
+        "localeTitle": "Capri Train Station"
+      },
+      {
+        "ownerHash": "deb3e8b0",
+        "qualHash": "89ecee7e",
+        "nativeKey": "native_race_2205125567",
+        "parKey": "drone_par_2205125567",
+        "localeTitle": "Ravella Drive"
+      },
+      {
+        "ownerHash": "deb3e8b0",
+        "qualHash": "739ec1e2",
+        "nativeKey": "native_race_1078490330",
+        "parKey": "drone_par_1078490330",
+        "localeTitle": "Capri Lake"
+      }
+    ],
+    "top_fun_ambrosia": [
+      {
+        "ownerHash": "3cd82f9f",
+        "qualHash": "1f0298ab",
+        "nativeKey": "native_race_437216652",
+        "parKey": "drone_par_437216652",
+        "localeTitle": "Captain O'Malley Marina"
+      },
+      {
+        "ownerHash": "3cd82f9f",
+        "qualHash": "89ecee7e",
+        "nativeKey": "native_race_3779758794",
+        "parKey": "drone_par_3779758794",
+        "localeTitle": "Allied Crystal"
+      },
+      {
+        "ownerHash": "3cd82f9f",
+        "qualHash": "739ec1e2",
+        "nativeKey": "native_race_763759048",
+        "parKey": "drone_par_763759048",
+        "localeTitle": "Waste Transfer Services"
+      }
+    ],
+    "top_fun_downtown": [
+      {
+        "ownerHash": "1fc6d6c0",
+        "qualHash": "1f0298ab",
+        "nativeKey": "native_race_480937385",
+        "parKey": "drone_par_480937385",
+        "localeTitle": "Future Leonida Art Museum"
+      },
+      {
+        "ownerHash": "1fc6d6c0",
+        "qualHash": "89ecee7e",
+        "nativeKey": "native_race_2083283355",
+        "parKey": "drone_par_2083283355",
+        "localeTitle": "Shoreline Market"
+      },
+      {
+        "ownerHash": "1fc6d6c0",
+        "qualHash": "739ec1e2",
+        "nativeKey": "native_race_4107429859",
+        "parKey": "drone_par_4107429859",
+        "localeTitle": "Wildland Zoo"
+      }
+    ],
+    "top_fun_balsero": [
+      {
+        "ownerHash": "51c2e05b",
+        "qualHash": "1f0298ab",
+        "nativeKey": "native_race_2110968064",
+        "parKey": "drone_par_2110968064",
+        "localeTitle": "Navitrak"
+      },
+      {
+        "ownerHash": "51c2e05b",
+        "qualHash": "89ecee7e",
+        "nativeKey": "native_race_519859733",
+        "parKey": "drone_par_519859733",
+        "localeTitle": "Apollo Aggregates"
+      },
+      {
+        "ownerHash": "51c2e05b",
+        "qualHash": "739ec1e2",
+        "nativeKey": "native_race_1273228352",
+        "parKey": "drone_par_1273228352",
+        "localeTitle": "Tisha-Wocka Flea Market"
+      }
+    ],
+    "top_fun_waning_sands": [
+      {
+        "ownerHash": "928f6272",
+        "qualHash": "1f0298ab",
+        "nativeKey": "native_race_1954897459",
+        "parKey": "drone_par_1954897459",
+        "localeTitle": "Hot Skidz"
+      },
+      {
+        "ownerHash": "928f6272",
+        "qualHash": "89ecee7e",
+        "nativeKey": "native_race_634406376",
+        "parKey": "drone_par_634406376",
+        "localeTitle": "Thundergolf"
+      },
+      {
+        "ownerHash": "928f6272",
+        "qualHash": "739ec1e2",
+        "nativeKey": "native_race_2864622674",
+        "parKey": "drone_par_2864622674",
+        "localeTitle": "Evergreen Mall"
+      }
+    ],
+    "top_fun_moreau_sawmill": [
+      {
+        "ownerHash": "7ac3c89b",
+        "qualHash": "1f0298ab",
+        "nativeKey": "native_race_2069107050",
+        "parKey": "drone_par_2069107050",
+        "localeTitle": "Abandoned Mining Pit"
+      },
+      {
+        "ownerHash": "7ac3c89b",
+        "qualHash": "89ecee7e",
+        "nativeKey": "native_race_684009249",
+        "parKey": "drone_par_684009249",
+        "localeTitle": "Moreau"
+      },
+      {
+        "ownerHash": "7ac3c89b",
+        "qualHash": "739ec1e2",
+        "nativeKey": "native_race_3981685045",
+        "parKey": "drone_par_3981685045",
+        "localeTitle": "Dock Coal Company"
+      }
+    ],
+    "top_fun_millport": [
+      {
+        "ownerHash": "174fba75",
+        "qualHash": "1f0298ab",
+        "nativeKey": "native_race_4292268814",
+        "parKey": "drone_par_4292268814",
+        "localeTitle": "Millport"
+      },
+      {
+        "ownerHash": "174fba75",
+        "qualHash": "89ecee7e",
+        "nativeKey": "native_race_1237373510",
+        "parKey": "drone_par_1237373510",
+        "localeTitle": "Rushwood Logging"
+      },
+      {
+        "ownerHash": "174fba75",
+        "qualHash": "739ec1e2",
+        "nativeKey": "native_race_2405379335",
+        "parKey": "drone_par_2405379335",
+        "localeTitle": "Tallaloko Lakeside Resort"
+      }
+    ],
+    "top_fun_buckskin_swamp": [
+      {
+        "ownerHash": "b9685140",
+        "qualHash": "1f0298ab",
+        "nativeKey": "native_race_1840966666",
+        "parKey": "drone_par_1840966666",
+        "localeTitle": "Kowaachobee Village"
+      },
+      {
+        "ownerHash": "b9685140",
+        "qualHash": "89ecee7e",
+        "nativeKey": "native_race_3841800377",
+        "parKey": "drone_par_3841800377",
+        "localeTitle": "Swampy Sal's Safari Park"
+      },
+      {
+        "ownerHash": "b9685140",
+        "qualHash": "739ec1e2",
+        "nativeKey": "native_race_4021200851",
+        "parKey": "drone_par_4021200851",
+        "localeTitle": "Camp Moonflower"
+      }
+    ],
+    "top_fun_port_gellhorn": [
+      {
+        "ownerHash": "6f6a1339",
+        "qualHash": "1f0298ab",
+        "nativeKey": "native_race_2743433784",
+        "parKey": "drone_par_2743433784",
+        "localeTitle": "Manifest Canyon"
+      },
+      {
+        "ownerHash": "6f6a1339",
+        "qualHash": "89ecee7e",
+        "nativeKey": "native_race_2396158177",
+        "parKey": "drone_par_2396158177",
+        "localeTitle": "Red Apple Orchard"
+      },
+      {
+        "ownerHash": "6f6a1339",
+        "qualHash": "739ec1e2",
+        "nativeKey": "native_race_2737479796",
+        "parKey": "drone_par_2737479796",
+        "localeTitle": "Port Gellhorn"
+      }
+    ],
+    "top_fun_dalton_island": [
+      {
+        "ownerHash": "bacbf749",
+        "qualHash": "1f0298ab",
+        "nativeKey": "native_race_2451682485",
+        "parKey": "drone_par_2451682485",
+        "localeTitle": "Avarice Petroleum"
+      },
+      {
+        "ownerHash": "bacbf749",
+        "qualHash": "89ecee7e",
+        "nativeKey": "native_race_4102988405",
+        "parKey": "drone_par_4102988405",
+        "localeTitle": "The Jamaica"
+      },
+      {
+        "ownerHash": "bacbf749",
+        "qualHash": "739ec1e2",
+        "nativeKey": "native_race_3339122528",
+        "parKey": "drone_par_3339122528",
+        "localeTitle": "Ivory Towers"
+      }
+    ],
+    "top_fun_hamlet": [
+      {
+        "ownerHash": "46fd1bd8",
+        "qualHash": "1f0298ab",
+        "nativeKey": "native_race_3241871710",
+        "parKey": "drone_par_3241871710",
+        "localeTitle": "Deep Roots"
+      },
+      {
+        "ownerHash": "46fd1bd8",
+        "qualHash": "89ecee7e",
+        "nativeKey": "native_race_3727407836",
+        "parKey": "drone_par_3727407836",
+        "localeTitle": "Power Station South"
+      },
+      {
+        "ownerHash": "46fd1bd8",
+        "qualHash": "739ec1e2",
+        "nativeKey": "native_race_2581533118",
+        "parKey": "drone_par_2581533118",
+        "localeTitle": "Power Station North"
+      }
+    ]
+  }
+}

@@ -24,12 +24,72 @@ const ext=JSON.parse(require('node:child_process').execFileSync('runtime/python/
   ['-B','server/save_parser_bridge.py','--catalog-meta'],{maxBuffer:64*1024*1024}));
 assert.ok(ext.ok && ext.standouts.length && ext.animals.length && ext.weapons.unique.length);
 const full=loadOverlayPinsCatalog(ext);
+const reviewedCompletion=require('./completion_catalog').reviewedCatalog(full);
+const reviewedEncounterGroups=require('./encounter_catalog').encounterGroups(full);
+const {groups:reviewedEncounterSource}=require('../server/reviewed_encounter_groups.json');
+assert.equal(reviewedEncounterGroups.length,reviewedEncounterSource.length);
+write(build+'/encounter_groups.inc',reviewedEncounterGroups.map(g=>
+  '{'+JSON.stringify(g.id)+',{'+JSON.stringify(g.name)+',{'+g.pins.map(m=>
+    '{'+JSON.stringify(m.id)+','+JSON.stringify(m.name)+','+m.xyz.join(',')+'}').join(',')+'}}},').join('\n'));
+// Compile the separately reviewed owner's exact tier set; a manually
+// replaced catalog cannot switch two owners or omit a required tier.
+const ordinaryRaceRows=require('../server/reviewed_race_pool_links.json').rows;
+const ordinaryLastRaceRows=require('../server/reviewed_race_last_result_links.json').rows;
+const ordinaryStatRaceRows=require('../server/reviewed_race_stat_links.json').rows;
+const ordinaryRaceLinks=reviewedCompletion.links.filter(r=>r.kind==='ordinaryRace');
+assert.equal(ordinaryRaceLinks.filter(r=>r.pool).length,10);
+assert.equal(ordinaryRaceLinks.filter(r=>r.resultKey&&!r.requiredStat&&r.fallbackStat).length,29);
+assert.equal(ordinaryRaceLinks.filter(r=>r.resultKey&&r.requiredStat).length,1);
+assert.equal(ordinaryRaceLinks.length,40);
+write(build+'/ordinary_race_proofs.inc',[...ordinaryRaceRows,...ordinaryLastRaceRows,...ordinaryStatRaceRows].map(r=>
+  '{'+JSON.stringify(r.id)+','+JSON.stringify(r.title)+','+r.legacyXY.join(',')+','+
+    JSON.stringify(r.pool||'')+','+JSON.stringify(r.contentId||'')+','+JSON.stringify(r.resultKey||'')+','+JSON.stringify(r.fallbackStat?.qualifier||'')+','+(r.id==='race-033'?'true':'false')+','+(r.id==='race-038'?'true':'false')+'},').join('\n'));
+const reviewedRanges=reviewedCompletion.links.filter(r=>r.kind==='shootingRange');
+assert.equal(reviewedRanges.length,12);
+write(build+'/range_proofs.inc',reviewedRanges.map(r=>
+  '{'+JSON.stringify(r.id)+',{'+JSON.stringify(r.owner)+',{'+r.hashes.map(h=>JSON.stringify(h)).join(',')+'}}},').join('\n'));
+const {rows:droneSupplement}=require('../server/reviewed_drone_route_supplement.json');
+const supplementIds=new Set(droneSupplement.map(r=>r.id));
+const verifiedDroneSupplement=reviewedCompletion.links.filter(r=>r.kind==='drone'&&supplementIds.has(r.id));
+assert.equal(verifiedDroneSupplement.length,8);
+write(build+'/drone_proofs.inc',verifiedDroneSupplement.map(r=>
+  '{'+JSON.stringify(r.id)+',{'+JSON.stringify(r.owner)+','+JSON.stringify(r.hashes[0])+'}},').join('\n'));
+// Embed the exact family catalogues' positively reviewed bindings AND
+// manual-only reservations; an old pins.next cannot restore drift candidates.
+const {rows:kentonProof}=require('../server/reviewed_kenton_links.json');
+const {rows:flamingoMeteoriteProof}=require('../server/reviewed_flamingo_meteorite_links.json');
+const {rows:cardProof}=require('../server/reviewed_card_links.json');
+const {rows:bottleProof}=require('../server/reviewed_bottle_links.json');
+const {rows:watchProof}=require('../server/reviewed_watch_supplement.json');
+const {rows:stuntProof}=require('../server/reviewed_stunt_links.json');
+const familyProof=[...kentonProof,...flamingoMeteoriteProof,...cardProof,...bottleProof,...watchProof,...stuntProof];
+const familyIds=new Set(familyProof.map(r=>r.id));
+const familyLinks=reviewedCompletion.links.filter(r=>familyIds.has(r.id));
+assert.equal(familyLinks.length,1321);
+assert.equal(familyProof.length,1342);
+assert.ok(familyProof.every(r=>reviewedCompletion.reserved.includes(r.id)&&
+  familyLinks.some(link=>link.id===r.id)===(r.status==='verified')));
+write(build+'/strict_family_proofs.inc',familyProof.map(r=>
+  '{'+JSON.stringify(r.id)+','+JSON.stringify(r.category)+','+JSON.stringify(r.hashes[0])+','+
+    JSON.stringify(r.title)+','+r.xyz.join(',')+','+(r.status==='verified'?'true':'false')+'},').join('\n'));
+const hoopProof=require('../server/reviewed_hoop_supplement.json');
+assert.equal(reviewedCompletion.links.filter(r=>r.kind==='hoop').length,100);
+assert.ok(hoopProof.rows.every(r=>reviewedCompletion.links.some(x=>x.id===r.id&&x.hashes[0]===r.hashes[0])));
+write(build+'/hoop_supplement_proofs.inc',hoopProof.rows.map(r=>
+  '{'+JSON.stringify(r.id)+','+JSON.stringify(r.category)+','+JSON.stringify(r.hashes[0])+','+
+    JSON.stringify(r.title)+','+r.xyz.join(',')+',true},').join('\n'));
+write(build+'/legacy_hoop_rows.inc',hoopProof.legacyRows.map(r=>'{'+JSON.stringify(r.id)+','+JSON.stringify(r.name)+'},').join('\n'));
 const pins=full.map(p=>({
   id:p.id,c:p.c,ic:icons(p.c),gameHash:p.gh||'',name:p.name||p.id,
-  wx:p.wx,wy:p.wy,wz:p.wz??12,gpsZ:p.gpsZ??20
+  wx:p.wx,wy:p.wy,wz:p.wz??12,gpsZ:p.gpsZ??20,
+  ...(p.missionOnly === true ? {missionOnly:true,mission:p.mission} : {})
 }));
 assert.equal(new Set(pins.map(p=>p.id)).size,pins.length);
 assert.ok(pins.every(p=>atlas.icons[p.ic] && [p.wx,p.wy,p.wz,p.gpsZ].every(Number.isFinite)));
+const genericBindings=require('./generic_catalog').genericCatalog(pins,reviewedCompletion);
+write(build+'/generic_proofs.inc',genericBindings.map(r=>
+  '{'+JSON.stringify(r.id)+','+JSON.stringify(r.category)+','+JSON.stringify(r.hash)+','+
+    JSON.stringify(r.title)+','+JSON.stringify(r.domain)+','+r.xyz.join(',')+'},').join('\n'));
 const notes=new Map();
 const add=(id,s)=>{if(id&&typeof s==='string'&&s.trim())notes.set(id,s.replace(/\s+/g,' ').trim().slice(0,1200));};
 for(const p of require('../vendor/gta6-weapons-data/extra_pois.json'))add(p.id,p.desc);
@@ -38,10 +98,13 @@ for(const bucket of Object.values(require('../vendor/save-garage/ui/map/places.j
   for(const [i,id] of (bucket.id||[]).entries())add(id,bucket.h?.[i]);
 for(const group of Object.values(ext.collectionDetails))for(const item of [...Object.values(group.items||{}),...Object.values(group.places||{})])
   for(const [id] of item.pins||[])add(id,item.howToGet||item.description||item.desc||item.hint);
-const aliases={};
+const aliases={},missionNotes=new Map();
 for(const car of ext.standouts){
   for(const key of car.aliases||[])aliases[key]=car.id;
   for(const id of car.locations||[])add(id,car.details?.howToGet||car.details?.description);
+  const mission=car.details?.missionPin;
+  if(car.extraPin?.missionOnly===true&&mission?.id===car.extraPin.id&&Array.isArray(mission.hint))
+    missionNotes.set(mission.id,mission.hint);
 }
 const info=[];
 for(const p of pins){
@@ -49,11 +112,15 @@ for(const p of pins){
   const item=group&&ext.collectionDetails[group]?.items?.[p.gameHash];
   const hint=item?.hint;
   const sameSite=item?.pins?.some(([id,x,y])=>id===p.id||Math.hypot(x-p.wx,y-p.wy)<3);
-  if(sameSite&&Array.isArray(hint)&&hint[0]&&hint[1])info.push([p.id,hint[1],hint[0]]);
+  if(p.missionOnly&&missionNotes.has(p.id)){const h=missionNotes.get(p.id);info.push([p.id,h[1],h[0]]);}
+  else if(sameSite&&Array.isArray(hint)&&hint[0]&&hint[1])info.push([p.id,hint[1],hint[0]]);
   else if(notes.has(p.id))info.push([p.id,notes.get(p.id)]);
   else if(item?.near&&sameSite)info.push([p.id,'Nearby: '+item.near]);
 }
 console.log(info.length,'descriptions',Object.keys(aliases).length,'vehicle aliases');
+const phoneReservations=require('../server/reviewed_phone_positions.json').rows;
+assert.equal(phoneReservations.length,149);
+write(build+'/phone_reservations.inc',phoneReservations.map(r=>JSON.stringify(r.id)+',').join('\n'));
 const actions=loadLiveActionPins();
 const live=actions.filter(p=>p.wzVerified&&p.model);
 const rules=actions.map(p=>[p.id,p.subcat,p.wx,p.wy,p.wz??0,+!!p.wzVerified,p.model||0,+!!p.requiresSiteId].join(' '));
@@ -80,7 +147,7 @@ for(const p of actions){
   const hit=oracle.matchLiveActionPickup(input);
   examples.push([p.subcat,p.wx,p.wy,0,0,'category_counter',hit?.id||'-'].join(' '));
   for(const action of ['object_already_looted','object_looted','saved_container']){
-    const sample={...input,action,x:p.wx+0.6,y:p.wy+0.2,z:p.wz??0,model:p.model||0,fromSaveParser:true};
+    const sample={...input,action,x:p.wx+0.6,y:p.wy+0.2,z:p.wz??0,model:p.model||(action==='saved_container'?0:p.subcat==='scoops'?0x75b22870:p.subcat==='yellow-loot-boxes'?0xc0323ac3:0),fromSaveParser:true};
     const result=oracle.matchLiveActionPickup(sample);
     examples.push([p.subcat,sample.x,sample.y,sample.z,sample.model,action,
       result&&!guard.blocksScan(result,sample)?result.id:'-'].join(' '));
@@ -88,7 +155,9 @@ for(const p of actions){
 }
 write(build+'/action-tests.txt',examples.join('\n'));
 const objects=live.flatMap(p=>[p,...p.secondary||[]].map(q=>[p.id,q.model,q.wx,q.wy,q.wz].join(' ')));
-const catalog=JSON.stringify({pins,version:3,info,aliases,objects,rules,verified,guarded,stashModels:[...stashModels]});
+// Reviewed identities deliberately do not use generic hash matching.  The
+// runtime keeps typed completion evidence separate from locations and visits.
+const catalog=JSON.stringify({pins,version:3,info,aliases,reviewedCompletion,reviewedEncounterGroups,genericBindings,objects,rules,verified,guarded,stashModels:[...stashModels]});
 write(path.join(out,'pins.json'),catalog);
 const snapshot=JSON.parse(fs.readFileSync(path.join(out,'pins.json'),'utf8'));
 assert.deepEqual(snapshot.pins.map(p=>[p.id,p.c,p.gameHash,p.wx,p.wy,p.wz,p.gpsZ]),
@@ -143,8 +212,8 @@ range('                    const std::string lbl = JsonEscape(WideToUtf8(hovered
 '                    const auto& p=*hovered->pin;',
 '                    Gps(p.wx,p.wy,p.gpsZ,p.nameW);',
 '                }',
-'                if (((kMark && !prevKeyMark) || padToggleFound) && hovered && hovered->pin)',
-'                    SetFound(hovered->pin->id,!hovered->pin->found);',
+'                if (((kMark && !prevKeyMark) || (padToggleFound && padMapContext)) && hovered && hovered->pin)',
+'                    CycleMark(hovered->pin->id);',
 '                if ((kLess && !prevKeyLess) || (kMore && !prevKeyMore)) TriggerDrawerAction(kLess?22:23);',
 ''].join('\n'));
 replace('kBaseDrawerWinW = 296.0f','kBaseDrawerWinW = 392.0f');
@@ -170,10 +239,6 @@ replace('LoadLibraryW(L"xinput1_4.dll")','LoadLibraryExW(L"xinput1_4.dll",nullpt
 replace('LoadLibraryW(L"xinput9_1_0.dll")','LoadLibraryExW(L"xinput9_1_0.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32)');
 replace('        if (gdipStarted_) {','        sheet.reset();\n        if (gdipStarted_) {');
 replace('state_.shmConnected ? state_.shmMapActive : state_.gameMapOpen','state_.shmConnected && state_.shmMapActive');
-replace('const bool mapShouldShow = gameInForeground && rawSnap.mapMgrOpen;',[
-'const auto stamp=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();',
-'            const bool fresh=shmTsUs && (shmTsUs+500000ULL>=uint64_t(stamp));',
-'            const bool mapShouldShow = gameInForeground && rawSnap.mapMgrOpen && fresh;'].join('\n'));
 replace('hp->catW + L"  •  "','Label(hp->cat,ru) + L"  •  "');
 // An active interior camera still provides the standard world projection.
 replace('if (snap.inInterior || snap.openingAnim) {','if (!CanRenderMap(snap)) {');
@@ -195,7 +260,7 @@ replace('                ApplyDrawerClickThrough(isOpen);','                if(p
 replace('            ApplyDrawerClickThrough(nowOpen);','            ClearPointer();pointerOpen_=nowOpen;');
 replace('            showDrawer = state_.isNativeMode && (!state_.autoOnGameMap || mapShowing || state_.forceShow);',
 '            showDrawer = state_.isNativeMode && mapShowing;');
-replace('            const bool mapShouldShow = gameInForeground && rawSnap.mapMgrOpen && fresh;',
-'            const bool mapShouldShow = gameInForeground && rawSnap.mapMgrOpen && fresh;\n            if(!mapShouldShow && !rawSnap.mapMgrOpen){\n                std::lock_guard<std::mutex> lock(mu_);\n                if(drawerOpen_){drawerOpen_=false;gamepadFocusIdx_=-1;}\n            }');
+replace('            const bool mapShouldShow = gameInForeground && rawSnap.mapMgrOpen && shmFresh;',
+'            const bool mapShouldShow = gameInForeground && rawSnap.mapMgrOpen && shmFresh;\n            if(!mapShouldShow && !rawSnap.mapMgrOpen){\n                std::lock_guard<std::mutex> lock(mu_);\n                if(drawerOpen_){drawerOpen_=false;++drawerGeneration_;gamepadFocusIdx_=-1;}\n            }');
 write(build+'/native_lite.h',src);
 console.log(pins.length,'pins,',objects.length,'verified object positions');

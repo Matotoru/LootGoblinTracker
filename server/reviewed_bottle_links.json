@@ -1,0 +1,198 @@
+{
+  "version": 1,
+  "source": {
+    "pub": "https://leonidapedia.wiki/code/programs/discoverables",
+    "manifest": "https://leonidapedia.wiki/media/scriptx/m/discoverables-7c9122dd.json.gz",
+    "sha256": "9b0564d8fbbb22d5db66e7cea37c7b6781b4b63e2131447cc2d94848dffb4e85",
+    "program": "530a87aa",
+    "retrieved": "2026-12-27",
+    "chunks": {
+      "0-c7021987": "5c233a6ab3026eceef0954819afa380122ac861bf0c02ab5f460819d4b518810",
+      "1-e96bf820": "8148d1f91ac82f96233bace4164917beb63e89d9c4471d52f6ecf40b207f3006",
+      "2-3c51e707": "3fe76286de7ba9f1dcb286ebb06582c27540d48fb714ba101cbcb6e84d8bca8f",
+      "4-b44ec354": "f8a8c5378bde2f554a46973df1f3b9c1bc28f231ceb58818e79fb86dce3a09aa",
+      "6-662c3223": "4015ea9adae0270fd25cb1c27473a35f7332b7c637312f4a36be1cd62fe737af"
+    },
+    "map": "dist/qa162/coords/native-messages-in-bottles.json",
+    "mapSha256": "ed444e6fab488b958d9dcc1629e1f4432e89c5ca4048b5256410805d20639ed6",
+    "independentStatDatabase": "https://github.com/NotHGM/gta6-hash-database/tree/66a512b7943ac226c3d1a6764b65f2f2eeac1410/data/save",
+    "semanticEvidence": "Constructors create distinct numbered note model and exact object key f_B0; func_863DF checks rum model, maps f_B0 to unique qualifier f_B4. func_86660 checks event 14 and six exact note models, calls func_58709(f_B4). func_58709 reads and sets FOUND BoolData(owner story000, qualifier), skips already-true, separately updates aggregate count 61f97681. Qualifier existence and base Bool independently documented; physical pin joins via native marker keys and verified current display XYZ; no inference from aggregate or visits.",
+    "limits": "Primary script evidence and independent hash registry; no game run or actual save before/after by LGT. Offline save-only typed BoolData. Coordinates do not imply completion."
+  },
+  "rows": [
+    {
+      "id": "message-bottle-002",
+      "category": "bottles",
+      "kind": "bottle",
+      "hashes": [
+        "04845f87"
+      ],
+      "status": "verified",
+      "xyz": [
+        -3141.052,
+        -5948.25,
+        0.418
+      ],
+      "title": "Message in a Bottle 1",
+      "nativeKey": "bottle_message_01",
+      "model": "prop_am_excon_bottle_note_01a",
+      "objectKey": "83aa51fe",
+      "constructor": "23647",
+      "constructorChunk": "1-e96bf820",
+      "scriptXYZ": [
+        -3141.052246,
+        -5948.249512,
+        0.418024
+      ],
+      "ownerHash": "5b5eeffe",
+      "baseHash": "66593d26",
+      "rule": "story000-found-bool-exact-true",
+      "join": "exact-note-model-object-key-and-native-marker"
+    },
+    {
+      "id": "message-bottle-001",
+      "category": "bottles",
+      "kind": "bottle",
+      "hashes": [
+        "a506a081"
+      ],
+      "status": "verified",
+      "xyz": [
+        -3739.716,
+        -5873.161,
+        1.201
+      ],
+      "title": "Message in a Bottle 6",
+      "nativeKey": "bottle_message_02",
+      "model": "prop_am_excon_bottle_note_02a",
+      "objectKey": "97f47a92",
+      "constructor": "39ee8",
+      "constructorChunk": "2-3c51e707",
+      "scriptXYZ": [
+        -3738.613037,
+        -5878.049805,
+        1.306705
+      ],
+      "ownerHash": "5b5eeffe",
+      "baseHash": "66593d26",
+      "rule": "story000-found-bool-exact-true",
+      "join": "exact-note-model-object-key-and-native-marker"
+    },
+    {
+      "id": "message-bottle-004",
+      "category": "bottles",
+      "kind": "bottle",
+      "hashes": [
+        "b6c94406"
+      ],
+      "status": "verified",
+      "xyz": [
+        -2839.948,
+        -5462.921,
+        0.263
+      ],
+      "title": "Message in a Bottle 3",
+      "nativeKey": "bottle_message_03",
+      "model": "prop_am_excon_bottle_note_03a",
+      "objectKey": "252e94f4",
+      "constructor": "c90a",
+      "constructorChunk": "0-c7021987",
+      "scriptXYZ": [
+        -2839.948242,
+        -5462.921387,
+        0.262908
+      ],
+      "ownerHash": "5b5eeffe",
+      "baseHash": "66593d26",
+      "rule": "story000-found-bool-exact-true",
+      "join": "exact-note-model-object-key-and-native-marker"
+    },
+    {
+      "id": "message-bottle-005",
+      "category": "bottles",
+      "kind": "bottle",
+      "hashes": [
+        "61e99a44"
+      ],
+      "status": "verified",
+      "xyz": [
+        -2547.746,
+        -5092.007,
+        0.623
+      ],
+      "title": "Message in a Bottle 4",
+      "nativeKey": "bottle_message_04",
+      "model": "prop_am_excon_bottle_note_04a",
+      "objectKey": "32e13059",
+      "constructor": "1e171",
+      "constructorChunk": "1-e96bf820",
+      "scriptXYZ": [
+        -2551.244873,
+        -5090.779297,
+        0.790803
+      ],
+      "ownerHash": "5b5eeffe",
+      "baseHash": "66593d26",
+      "rule": "story000-found-bool-exact-true",
+      "join": "exact-note-model-object-key-and-native-marker"
+    },
+    {
+      "id": "message-bottle-006",
+      "category": "bottles",
+      "kind": "bottle",
+      "hashes": [
+        "74533f17"
+      ],
+      "status": "verified",
+      "xyz": [
+        -1976.985,
+        -4652.972,
+        1.929
+      ],
+      "title": "Message in a Bottle 5",
+      "nativeKey": "bottle_message_05",
+      "model": "prop_am_excon_bottle_note_05a",
+      "objectKey": "c28c4fc1",
+      "constructor": "1767c",
+      "constructorChunk": "1-e96bf820",
+      "scriptXYZ": [
+        -1977.088501,
+        -4652.811523,
+        0.912259
+      ],
+      "ownerHash": "5b5eeffe",
+      "baseHash": "66593d26",
+      "rule": "story000-found-bool-exact-true",
+      "join": "exact-note-model-object-key-and-native-marker"
+    },
+    {
+      "id": "message-bottle-003",
+      "category": "bottles",
+      "kind": "bottle",
+      "hashes": [
+        "8370dd52"
+      ],
+      "status": "verified",
+      "xyz": [
+        -2869.355,
+        -5641.655,
+        2.234
+      ],
+      "title": "Message in a Bottle 2",
+      "nativeKey": "bottle_message_06",
+      "model": "prop_am_excon_bottle_note_06a",
+      "objectKey": "cee9e87c",
+      "constructor": "413a2",
+      "constructorChunk": "2-3c51e707",
+      "scriptXYZ": [
+        -2872.772949,
+        -5641.731934,
+        0.66
+      ],
+      "ownerHash": "5b5eeffe",
+      "baseHash": "66593d26",
+      "rule": "story000-found-bool-exact-true",
+      "join": "exact-note-model-object-key-and-native-marker"
+    }
+  ]
+}

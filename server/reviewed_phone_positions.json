@@ -1,0 +1,2475 @@
+{
+ "version": 1,
+ "category": "yellow-loot-boxes",
+ "sourceCacheSHA256": "2a291b85cebd03fed420e2375ef50692ea89c98d52f52cce03e0551d908e4133",
+ "model64": "f10697740c0407bd",
+ "archetype32": "186855ac",
+ "rows": [
+  {
+   "id": "yellow_phone_002afccb",
+   "key": "yellow_phone_002afccb",
+   "anchor": [
+    -1508.376,
+    -3456.054,
+    20.277
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "65f5db36002afccb",
+   "xyz": [
+    -1508.375732421875,
+    -3456.05419921875,
+    20.276580810546875
+   ]
+  },
+  {
+   "id": "yellow-loot-box-494",
+   "key": "yellow_phone_00a482ba",
+   "anchor": [
+    -1633.005,
+    -1642.387,
+    40.031
+   ],
+   "title": "Yellow Loot Box (phone booth on the tower)",
+   "rawTitle": "Yellow Loot Box (phone booth on the tower)",
+   "guid": "d6b8005300a482ba",
+   "xyz": [
+    -1633.0048828125,
+    -1642.386962890625,
+    40.03081512451172
+   ]
+  },
+  {
+   "id": "yellow-loot-box-300",
+   "key": "yellow_phone_01691baf",
+   "anchor": [
+    -819.592,
+    1156.528,
+    36.129
+   ],
+   "title": "Yellow Loot Box (top of the tower)",
+   "rawTitle": "Yellow Loot Box (top of the tower)",
+   "guid": "498916bc01691baf",
+   "xyz": [
+    -819.5917358398438,
+    1156.5277099609375,
+    36.1287727355957
+   ]
+  },
+  {
+   "id": "yellow-loot-box-486",
+   "key": "yellow_phone_034554bb",
+   "anchor": [
+    1448.337,
+    1984.258,
+    28.133
+   ],
+   "title": "Yellow Loot Box (rooftop phone box)",
+   "rawTitle": "Yellow Loot Box (rooftop phone box)",
+   "guid": "49042628034554bb",
+   "xyz": [
+    1448.33740234375,
+    1984.25830078125,
+    28.13251495361328
+   ]
+  },
+  {
+   "id": "yellow-loot-box-879",
+   "key": "yellow_phone_0417c4e2",
+   "anchor": [
+    -1880.577,
+    770.527,
+    61.388
+   ],
+   "title": "Yellow Loot Box (silo wall)",
+   "rawTitle": "Yellow Loot Box (silo wall)",
+   "guid": "9e6e102a0417c4e2",
+   "xyz": [
+    -1880.5771484375,
+    770.5272827148438,
+    61.38838195800781
+   ]
+  },
+  {
+   "id": "yellow-loot-box-299",
+   "key": "yellow_phone_049d0e80",
+   "anchor": [
+    -6561.667,
+    3677.487,
+    6.29
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "rawTitle": "Yellow Loot Box (phone box)",
+   "guid": "bfb50a04049d0e80",
+   "xyz": [
+    -6561.66748046875,
+    3677.4873046875,
+    6.290287971496582
+   ]
+  },
+  {
+   "id": "yellow_phone_07399c0a",
+   "key": "yellow_phone_07399c0a",
+   "anchor": [
+    -959.284,
+    -834.238,
+    90.758
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "c9bb832a07399c0a",
+   "xyz": [
+    -959.2837524414062,
+    -834.23828125,
+    90.7582778930664
+   ]
+  },
+  {
+   "id": "yellow_phone_0a3d8617",
+   "key": "yellow_phone_0a3d8617",
+   "anchor": [
+    1277.819,
+    1874.53,
+    10.254
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "0618be010a3d8617",
+   "xyz": [
+    1277.8194580078125,
+    1874.5303955078125,
+    10.25398063659668
+   ]
+  },
+  {
+   "id": "yellow-loot-box-824",
+   "key": "yellow_phone_0cd36fd4",
+   "anchor": [
+    1263.718,
+    2704.569,
+    15.738
+   ],
+   "title": "Yellow Loot Box (phone box, top of the ladder)",
+   "rawTitle": "Yellow Loot Box (phone box, top of the ladder)",
+   "guid": "c808fe8a0cd36fd4",
+   "xyz": [
+    1263.7183837890625,
+    2704.568603515625,
+    15.73762035369873
+   ]
+  },
+  {
+   "id": "yellow_phone_19f8ef5b",
+   "key": "yellow_phone_19f8ef5b",
+   "anchor": [
+    1114.32,
+    2111.633,
+    45.475
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "4912f5e919f8ef5b",
+   "xyz": [
+    1114.31982421875,
+    2111.6328125,
+    45.475250244140625
+   ]
+  },
+  {
+   "id": "yellow_phone_22262316",
+   "key": "yellow_phone_22262316",
+   "anchor": [
+    1749.686,
+    -39.256,
+    14.597
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "3570c27c22262316",
+   "xyz": [
+    1749.6856689453125,
+    -39.256168365478516,
+    14.596844673156738
+   ]
+  },
+  {
+   "id": "yellow-loot-box-526",
+   "key": "yellow_phone_23856cc3",
+   "anchor": [
+    -3017.526,
+    -2031.221,
+    30.536
+   ],
+   "title": "Yellow Loot Box (radio tower phone box)",
+   "rawTitle": "Yellow Loot Box (radio tower phone box)",
+   "guid": "465d5c9f23856cc3",
+   "xyz": [
+    -3017.52587890625,
+    -2031.2213134765625,
+    30.535762786865234
+   ]
+  },
+  {
+   "id": "yellow-loot-box-583",
+   "key": "yellow_phone_25f5614d",
+   "anchor": [
+    -2789.181,
+    3922.28,
+    36.385
+   ],
+   "title": "Yellow Loot Box (sugar factory roof)",
+   "rawTitle": "Yellow Loot Box (sugar factory roof)",
+   "guid": "93600c4225f5614d",
+   "xyz": [
+    -2789.1806640625,
+    3922.2802734375,
+    36.3847770690918
+   ]
+  },
+  {
+   "id": "yellow_phone_26b0167e",
+   "key": "yellow_phone_26b0167e",
+   "anchor": [
+    -1598.561,
+    -1929.125,
+    5.562
+   ],
+   "title": "Yellow Loot Box (south wall phone box)",
+   "guid": "2b9c87e126b0167e",
+   "xyz": [
+    -1598.560791015625,
+    -1929.1253662109375,
+    5.562458038330078
+   ]
+  },
+  {
+   "id": "yellow-loot-box-607",
+   "key": "yellow_phone_26d2ae03",
+   "anchor": [
+    -1147.651,
+    2745.249,
+    11.867
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "rawTitle": "Mailbox",
+   "guid": "22ade22226d2ae03",
+   "xyz": [
+    -1147.6505126953125,
+    2745.249267578125,
+    11.86671257019043
+   ]
+  },
+  {
+   "id": "yellow_phone_270f945b",
+   "key": "yellow_phone_270f945b",
+   "anchor": [
+    -749.892,
+    -959.587,
+    162.909
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "90e5bd8c270f945b",
+   "xyz": [
+    -749.8920288085938,
+    -959.5872192382812,
+    162.90872192382812
+   ]
+  },
+  {
+   "id": "yellow-loot-box-201",
+   "key": "yellow_phone_2a1dd1aa",
+   "anchor": [
+    -6321.404,
+    -9.981,
+    9.911
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "c99171b42a1dd1aa",
+   "xyz": [
+    -6321.40380859375,
+    -9.980534553527832,
+    9.91081428527832
+   ]
+  },
+  {
+   "id": "yellow_phone_2b3671af",
+   "key": "yellow_phone_2b3671af",
+   "anchor": [
+    -2620.849,
+    4743.239,
+    28.757
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "a5ebeb252b3671af",
+   "xyz": [
+    -2620.848876953125,
+    4743.2392578125,
+    28.756580352783203
+   ]
+  },
+  {
+   "id": "yellow-loot-box-490",
+   "key": "yellow_phone_2ec6ef1a",
+   "anchor": [
+    -7006.271,
+    -5854.513,
+    5.859
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "f88fd1752ec6ef1a",
+   "xyz": [
+    -7006.2705078125,
+    -5854.5126953125,
+    5.859422206878662
+   ]
+  },
+  {
+   "id": "yellow_phone_3071be49",
+   "key": "yellow_phone_3071be49",
+   "anchor": [
+    -1587.447,
+    -3408.978,
+    20.325
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "9137b0f93071be49",
+   "xyz": [
+    -1587.447265625,
+    -3408.97802734375,
+    20.325294494628906
+   ]
+  },
+  {
+   "id": "yellow-loot-box-737",
+   "key": "yellow_phone_314a7f2c",
+   "anchor": [
+    -2274.455,
+    14.084,
+    3.902
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "rawTitle": "Yellow Loot Box (phone box)",
+   "guid": "e5784b33314a7f2c",
+   "xyz": [
+    -2274.45458984375,
+    14.083633422851562,
+    3.9022769927978516
+   ]
+  },
+  {
+   "id": "yellow_phone_3229087d",
+   "key": "yellow_phone_3229087d",
+   "anchor": [
+    -2651.295,
+    -6033.942,
+    39.144
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "3735f3573229087d",
+   "xyz": [
+    -2651.295166015625,
+    -6033.94189453125,
+    39.14433670043945
+   ]
+  },
+  {
+   "id": "yellow-loot-box-996",
+   "key": "yellow_phone_32fc2f59",
+   "anchor": [
+    -685.654,
+    795.972,
+    17.211
+   ],
+   "title": "Yellow Loot Box (courthouse roof, phone box)",
+   "rawTitle": "Yellow Loot Box (courthouse roof, phone box)",
+   "guid": "dfb9a29532fc2f59",
+   "xyz": [
+    -685.6538696289062,
+    795.9718627929688,
+    17.21107292175293
+   ]
+  },
+  {
+   "id": "yellow-loot-box-417",
+   "key": "yellow_phone_33850d31",
+   "anchor": [
+    109.836,
+    -1618.049,
+    10.987
+   ],
+   "title": "Yellow Loot Box (phone box, upstairs)",
+   "rawTitle": "Yellow Loot Box (phone box, upstairs)",
+   "guid": "cfc101ed33850d31",
+   "xyz": [
+    109.83576202392578,
+    -1618.049072265625,
+    10.986947059631348
+   ]
+  },
+  {
+   "id": "yellow-loot-box-993",
+   "key": "yellow_phone_34231083",
+   "anchor": [
+    -604.947,
+    658.537,
+    12.055
+   ],
+   "title": "Yellow Loot Box (rooftop phone box)",
+   "rawTitle": "Yellow Loot Box (rooftop phone box)",
+   "guid": "9010297534231083",
+   "xyz": [
+    -604.9473266601562,
+    658.5369262695312,
+    12.055429458618164
+   ]
+  },
+  {
+   "id": "yellow_phone_350e2cc4",
+   "key": "yellow_phone_350e2cc4",
+   "anchor": [
+    -7602.485,
+    4691.264,
+    6.489
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "c99136d6350e2cc4",
+   "xyz": [
+    -7602.48486328125,
+    4691.26416015625,
+    6.488877773284912
+   ]
+  },
+  {
+   "id": "yellow_phone_3544b90b",
+   "key": "yellow_phone_3544b90b",
+   "anchor": [
+    -229.073,
+    2316.957,
+    7.911
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "337c4ec23544b90b",
+   "xyz": [
+    -229.07286071777344,
+    2316.95703125,
+    7.911320209503174
+   ]
+  },
+  {
+   "id": "yellow-loot-box-775",
+   "key": "yellow_phone_37745bc4",
+   "anchor": [
+    -2084.306,
+    -2965.483,
+    3.772
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "rawTitle": "Yellow Loot Box (phone box)",
+   "guid": "324df6bd37745bc4",
+   "xyz": [
+    -2084.30615234375,
+    -2965.48291015625,
+    3.7715280055999756
+   ]
+  },
+  {
+   "id": "yellow-loot-box-614",
+   "key": "yellow_phone_380b32c7",
+   "anchor": [
+    -2552.379,
+    -2334.352,
+    220.999
+   ],
+   "title": "Yellow Loot Box (antenna mast, phone box)",
+   "rawTitle": "Yellow Loot Box (antenna mast, phone box)",
+   "guid": "201f283e380b32c7",
+   "xyz": [
+    -2552.378662109375,
+    -2334.352294921875,
+    220.998779296875
+   ]
+  },
+  {
+   "id": "yellow_phone_39d39c70",
+   "key": "yellow_phone_39d39c70",
+   "anchor": [
+    -436.598,
+    867.857,
+    191.182
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "6def8b5939d39c70",
+   "xyz": [
+    -436.5984191894531,
+    867.8569946289062,
+    191.18203735351562
+   ]
+  },
+  {
+   "id": "yellow-loot-box-980",
+   "key": "yellow_phone_3b048d49",
+   "anchor": [
+    -2700.139,
+    970.011,
+    12.134
+   ],
+   "title": "Yellow Loot Box (phone box, roof)",
+   "rawTitle": "Yellow Loot Box (phone box, roof)",
+   "guid": "66e34fff3b048d49",
+   "xyz": [
+    -2700.139404296875,
+    970.011474609375,
+    12.133692741394043
+   ]
+  },
+  {
+   "id": "yellow-loot-box-834",
+   "key": "yellow_phone_3b7a2543",
+   "anchor": [
+    -1045.8,
+    706.735,
+    36.996
+   ],
+   "title": "Yellow Loot Box (top of the tower)",
+   "rawTitle": "Yellow Loot Box (top of the tower)",
+   "guid": "14c5283f3b7a2543",
+   "xyz": [
+    -1045.799560546875,
+    706.7354736328125,
+    36.99608612060547
+   ]
+  },
+  {
+   "id": "yellow_phone_3e021897",
+   "key": "yellow_phone_3e021897",
+   "anchor": [
+    -6990.79,
+    216,
+    14.58
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "ccdcac993e021897",
+   "xyz": [
+    -6990.7900390625,
+    216.0,
+    14.579935073852539
+   ]
+  },
+  {
+   "id": "yellow_phone_3f1a60dd",
+   "key": "yellow_phone_3f1a60dd",
+   "anchor": [
+    -1118.213,
+    -105.858,
+    10.813
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "adaa59b03f1a60dd",
+   "xyz": [
+    -1118.21337890625,
+    -105.85760498046875,
+    10.812516212463379
+   ]
+  },
+  {
+   "id": "yellow_phone_40b0fc82",
+   "key": "yellow_phone_40b0fc82",
+   "anchor": [
+    -6653.579,
+    -123.143,
+    8.024
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "guid": "f11a828c40b0fc82",
+   "xyz": [
+    -6653.57861328125,
+    -123.14302825927734,
+    8.023823738098145
+   ]
+  },
+  {
+   "id": "yellow-loot-box-207",
+   "key": "yellow_phone_435ac97a",
+   "anchor": [
+    -1663.923,
+    -2066.474,
+    5.445
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "be1adc12435ac97a",
+   "xyz": [
+    -1663.922607421875,
+    -2066.47412109375,
+    5.4449920654296875
+   ]
+  },
+  {
+   "id": "yellow-loot-box-502",
+   "key": "yellow_phone_474d705c",
+   "anchor": [
+    -619.485,
+    710.566,
+    31.349
+   ],
+   "title": "Yellow Loot Box (rooftop)",
+   "rawTitle": "Yellow Loot Box (rooftop)",
+   "guid": "f5d5324b474d705c",
+   "xyz": [
+    -619.4851684570312,
+    710.5659790039062,
+    31.34904670715332
+   ]
+  },
+  {
+   "id": "yellow-loot-box-809",
+   "key": "yellow_phone_48737dc1",
+   "anchor": [
+    -1850.64,
+    -2445.929,
+    13.68
+   ],
+   "title": "Yellow Loot Box (roof phone box)",
+   "rawTitle": "Yellow Loot Box (roof phone box)",
+   "guid": "b0c80a2748737dc1",
+   "xyz": [
+    -1850.6395263671875,
+    -2445.9287109375,
+    13.680276870727539
+   ]
+  },
+  {
+   "id": "yellow-loot-box-474",
+   "key": "yellow_phone_49cf5fb5",
+   "anchor": [
+    -8550.729,
+    2260.038,
+    9.664
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "rawTitle": "Yellow Loot Box (phone box)",
+   "guid": "99318f8149cf5fb5",
+   "xyz": [
+    -8550.7294921875,
+    2260.0380859375,
+    9.664217948913574
+   ]
+  },
+  {
+   "id": "yellow_phone_4b9914c5",
+   "key": "yellow_phone_4b9914c5",
+   "anchor": [
+    -1530.447,
+    -3345.668,
+    20.651
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "8eae7fa24b9914c5",
+   "xyz": [
+    -1530.4473876953125,
+    -3345.668212890625,
+    20.651456832885742
+   ]
+  },
+  {
+   "id": "yellow-loot-box-400",
+   "key": "yellow_phone_5023fad6",
+   "anchor": [
+    -1260.687,
+    -735.719,
+    3.513
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "rawTitle": "Yellow Loot Box (phone box)",
+   "guid": "82c3edc85023fad6",
+   "xyz": [
+    -1260.687255859375,
+    -735.7192993164062,
+    3.5134871006011963
+   ]
+  },
+  {
+   "id": "yellow_phone_503e099d",
+   "key": "yellow_phone_503e099d",
+   "anchor": [
+    -1707.762,
+    -3529.571,
+    19.92
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "25d41654503e099d",
+   "xyz": [
+    -1707.7620849609375,
+    -3529.57080078125,
+    19.920148849487305
+   ]
+  },
+  {
+   "id": "yellow-loot-box-831",
+   "key": "yellow_phone_523f791e",
+   "anchor": [
+    -1650.122,
+    2999.526,
+    18.965
+   ],
+   "title": "Yellow Loot Box (powerplant shed)",
+   "rawTitle": "Yellow Loot Box (powerplant shed)",
+   "guid": "c0d52801523f791e",
+   "xyz": [
+    -1650.122314453125,
+    2999.52587890625,
+    18.9646053314209
+   ]
+  },
+  {
+   "id": "yellow-loot-box-846",
+   "key": "yellow_phone_547c9ad7",
+   "anchor": [
+    -3157.312,
+    7289.345,
+    54.226
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "rawTitle": "Yellow Loot Box (phone box)",
+   "guid": "026366aa547c9ad7",
+   "xyz": [
+    -3157.31201171875,
+    7289.3447265625,
+    54.22638702392578
+   ]
+  },
+  {
+   "id": "yellow_phone_54925f46",
+   "key": "yellow_phone_54925f46",
+   "anchor": [
+    -2316.468,
+    -717.161,
+    39.668
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "0b15cbb354925f46",
+   "xyz": [
+    -2316.467529296875,
+    -717.1608276367188,
+    39.66816711425781
+   ]
+  },
+  {
+   "id": "yellow_phone_5553d67d",
+   "key": "yellow_phone_5553d67d",
+   "anchor": [
+    -204.251,
+    2432.756,
+    14.494
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "cf8f70585553d67d",
+   "xyz": [
+    -204.25144958496094,
+    2432.75634765625,
+    14.494267463684082
+   ]
+  },
+  {
+   "id": "yellow_phone_56631e26",
+   "key": "yellow_phone_56631e26",
+   "anchor": [
+    -7146.11,
+    5340.434,
+    6.784
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "9746c83756631e26",
+   "xyz": [
+    -7146.1103515625,
+    5340.43408203125,
+    6.783897876739502
+   ]
+  },
+  {
+   "id": "yellow_phone_5666740f",
+   "key": "yellow_phone_5666740f",
+   "anchor": [
+    -4764.468,
+    -1408.333,
+    57.751
+   ],
+   "title": "Yellow Loot Box (phone box, north side of the building)",
+   "guid": "529baa5a5666740f",
+   "xyz": [
+    -4764.4677734375,
+    -1408.3331298828125,
+    57.75096893310547
+   ]
+  },
+  {
+   "id": "yellow_phone_585c464e",
+   "key": "yellow_phone_585c464e",
+   "anchor": [
+    -1797.34,
+    858.583,
+    38.67
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "d4ac6f48585c464e",
+   "xyz": [
+    -1797.3404541015625,
+    858.58349609375,
+    38.66958999633789
+   ]
+  },
+  {
+   "id": "yellow-loot-box-208",
+   "key": "yellow_phone_5991e0bb",
+   "anchor": [
+    -6666.848,
+    3895.61,
+    7.812
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "8135499b5991e0bb",
+   "xyz": [
+    -6666.84765625,
+    3895.609619140625,
+    7.812230110168457
+   ]
+  },
+  {
+   "id": "yellow-loot-box-577",
+   "key": "yellow_phone_59f38204",
+   "anchor": [
+    -1745.186,
+    797.929,
+    13.836
+   ],
+   "title": "Yellow Loot Box (roof)",
+   "rawTitle": "Yellow Loot Box (roof)",
+   "guid": "a1c788b259f38204",
+   "xyz": [
+    -1745.1856689453125,
+    797.9288940429688,
+    13.835653305053711
+   ]
+  },
+  {
+   "id": "yellow_phone_5a24c8b5",
+   "key": "yellow_phone_5a24c8b5",
+   "anchor": [
+    -1874.858,
+    841.204,
+    32.705
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "51cf49395a24c8b5",
+   "xyz": [
+    -1874.857666015625,
+    841.2044067382812,
+    32.70500564575195
+   ]
+  },
+  {
+   "id": "yellow-loot-box-121",
+   "key": "yellow_phone_5b994b72",
+   "anchor": [
+    -5306.998,
+    1077.824,
+    58.644
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "db9a00e55b994b72",
+   "xyz": [
+    -5306.99755859375,
+    1077.8240966796875,
+    58.64391326904297
+   ]
+  },
+  {
+   "id": "yellow_phone_64a1b2f4",
+   "key": "yellow_phone_64a1b2f4",
+   "anchor": [
+    -6377.842,
+    -6288.768,
+    78.278
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "40deef6664a1b2f4",
+   "xyz": [
+    -6377.841796875,
+    -6288.76806640625,
+    78.2777099609375
+   ]
+  },
+  {
+   "id": "yellow_phone_68eafc41",
+   "key": "yellow_phone_68eafc41",
+   "anchor": [
+    1827.886,
+    74.856,
+    30.981
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "404e83b968eafc41",
+   "xyz": [
+    1827.8861083984375,
+    74.8563003540039,
+    30.981367111206055
+   ]
+  },
+  {
+   "id": "yellow_phone_6a94c606",
+   "key": "yellow_phone_6a94c606",
+   "anchor": [
+    -1176.626,
+    82.549,
+    19.405
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "7d8051d06a94c606",
+   "xyz": [
+    -1176.62646484375,
+    82.54865264892578,
+    19.405134201049805
+   ]
+  },
+  {
+   "id": "yellow-loot-box-442",
+   "key": "yellow_phone_6c78a70a",
+   "anchor": [
+    -1036.445,
+    2967.125,
+    13.337
+   ],
+   "title": "Yellow Loot Box (Paper Boys factory)",
+   "rawTitle": "Yellow Loot Box (Paper Boys factory)",
+   "guid": "84974b306c78a70a",
+   "xyz": [
+    -1036.444580078125,
+    2967.124755859375,
+    13.336553573608398
+   ]
+  },
+  {
+   "id": "yellow-loot-box-422",
+   "key": "yellow_phone_71d84604",
+   "anchor": [
+    -4308.903,
+    -6841.871,
+    2.453
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "rawTitle": "Yellow Loot Box (phone box)",
+   "guid": "8d391acf71d84604",
+   "xyz": [
+    -4308.90283203125,
+    -6841.87060546875,
+    2.452575922012329
+   ]
+  },
+  {
+   "id": "yellow-loot-box-023",
+   "key": "yellow_phone_77064c99",
+   "anchor": [
+    -6332.062,
+    3071.299,
+    6.791
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "ff25df8477064c99",
+   "xyz": [
+    -6332.0615234375,
+    3071.29931640625,
+    6.790711879730225
+   ]
+  },
+  {
+   "id": "yellow-loot-box-676",
+   "key": "yellow_phone_79b9b818",
+   "anchor": [
+    -348.572,
+    2275.344,
+    18.289
+   ],
+   "title": "Yellow Loot Box (phone box, roof)",
+   "rawTitle": "Yellow Loot Box (phone box, roof)",
+   "guid": "61c3ddb079b9b818",
+   "xyz": [
+    -348.5716857910156,
+    2275.34423828125,
+    18.289045333862305
+   ]
+  },
+  {
+   "id": "yellow-loot-box-716",
+   "key": "yellow_phone_7d28d2d3",
+   "anchor": [
+    -4913.558,
+    -2491.235,
+    3.074
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "rawTitle": "Yellow Loot Box (phone box)",
+   "guid": "88560b1d7d28d2d3",
+   "xyz": [
+    -4913.55810546875,
+    -2491.2353515625,
+    3.074497938156128
+   ]
+  },
+  {
+   "id": "yellow_phone_7d476efd",
+   "key": "yellow_phone_7d476efd",
+   "anchor": [
+    -3936.817,
+    -1056.631,
+    7.207
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "929dbe197d476efd",
+   "xyz": [
+    -3936.8173828125,
+    -1056.630615234375,
+    7.206768989562988
+   ]
+  },
+  {
+   "id": "yellow-loot-box-536",
+   "key": "yellow_phone_7d9bfa4d",
+   "anchor": [
+    -3010.2,
+    -2698.069,
+    9.586
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "rawTitle": "Yellow Loot Box (phone box)",
+   "guid": "8993782c7d9bfa4d",
+   "xyz": [
+    -3010.200439453125,
+    -2698.0693359375,
+    9.585766792297363
+   ]
+  },
+  {
+   "id": "yellow-loot-box-949",
+   "key": "yellow_phone_7e1cf4e1",
+   "anchor": [
+    -1833.823,
+    -2038.836,
+    5.026
+   ],
+   "title": "Yellow Loot Box (Southside)",
+   "rawTitle": "Yellow Loot Box (Southside)",
+   "guid": "be0a92ae7e1cf4e1",
+   "xyz": [
+    -1833.8233642578125,
+    -2038.835693359375,
+    5.026291847229004
+   ]
+  },
+  {
+   "id": "yellow-loot-box-006",
+   "key": "yellow_phone_7e2285d2",
+   "anchor": [
+    -827.073,
+    -3601.653,
+    4.277
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "bb7c37a37e2285d2",
+   "xyz": [
+    -827.072509765625,
+    -3601.652587890625,
+    4.277144908905029
+   ]
+  },
+  {
+   "id": "yellow-loot-box-984",
+   "key": "yellow_phone_80015a47",
+   "anchor": [
+    1673.197,
+    1143.513,
+    17.611
+   ],
+   "title": "Yellow Loot Box (phone box on the Blue Hamlet roof)",
+   "rawTitle": "Yellow Loot Box (phone box on the Blue Hamlet roof)",
+   "guid": "3326fb7c80015a47",
+   "xyz": [
+    1673.1966552734375,
+    1143.5125732421875,
+    17.611417770385742
+   ]
+  },
+  {
+   "id": "yellow-loot-box-804",
+   "key": "yellow_phone_8059ab3a",
+   "anchor": [
+    1884.179,
+    1819.004,
+    31.635
+   ],
+   "title": "Yellow Loot Box (rooftop first aid box)",
+   "rawTitle": "Yellow Loot Box (rooftop first aid box)",
+   "guid": "15b35b018059ab3a",
+   "xyz": [
+    1884.1790771484375,
+    1819.0042724609375,
+    31.634748458862305
+   ]
+  },
+  {
+   "id": "yellow_phone_809e9763",
+   "key": "yellow_phone_809e9763",
+   "anchor": [
+    -1366.495,
+    4652.735,
+    28.452
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "ca92342e809e9763",
+   "xyz": [
+    -1366.4954833984375,
+    4652.73486328125,
+    28.45241355895996
+   ]
+  },
+  {
+   "id": "yellow-loot-box-578",
+   "key": "yellow_phone_817636fb",
+   "anchor": [
+    -1782.313,
+    831.966,
+    39.449
+   ],
+   "title": "Yellow Loot Box (top of the silo)",
+   "rawTitle": "Yellow Loot Box (top of the silo)",
+   "guid": "e024cf4d817636fb",
+   "xyz": [
+    -1782.3131103515625,
+    831.9664306640625,
+    39.448638916015625
+   ]
+  },
+  {
+   "id": "yellow_phone_838b7c61",
+   "key": "yellow_phone_838b7c61",
+   "anchor": [
+    1506.824,
+    2058.167,
+    12.883
+   ],
+   "title": "Yellow Loot Box (Bonita Court Garage roof)",
+   "guid": "009559d8838b7c61",
+   "xyz": [
+    1506.82421875,
+    2058.167236328125,
+    12.883443832397461
+   ]
+  },
+  {
+   "id": "yellow_phone_8a981537",
+   "key": "yellow_phone_8a981537",
+   "anchor": [
+    -8372.158,
+    2294.452,
+    3.034
+   ],
+   "title": "Yellow Loot Box (phone box, Crude Islands)",
+   "guid": "8ab780918a981537",
+   "xyz": [
+    -8372.158203125,
+    2294.4521484375,
+    3.0342180728912354
+   ]
+  },
+  {
+   "id": "yellow-loot-box-995",
+   "key": "yellow_phone_8b2e7a65",
+   "anchor": [
+    -1799.18,
+    -86.631,
+    3.934
+   ],
+   "title": "Yellow Loot Box (car wash phone box)",
+   "rawTitle": "Yellow Loot Box (car wash phone box)",
+   "guid": "8af28c788b2e7a65",
+   "xyz": [
+    -1799.180419921875,
+    -86.6309585571289,
+    3.934113025665283
+   ]
+  },
+  {
+   "id": "yellow-loot-box-230",
+   "key": "yellow_phone_8b630a90",
+   "anchor": [
+    -2835.06,
+    -3586.559,
+    8.073
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "81e38fe88b630a90",
+   "xyz": [
+    -2835.06005859375,
+    -3586.558837890625,
+    8.073325157165527
+   ]
+  },
+  {
+   "id": "yellow-loot-box-785",
+   "key": "yellow_phone_8eb4f5bf",
+   "anchor": [
+    -1117.161,
+    1181.585,
+    5.634
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "rawTitle": "Yellow Loot Box (phone box)",
+   "guid": "737b53238eb4f5bf",
+   "xyz": [
+    -1117.1611328125,
+    1181.58544921875,
+    5.634089946746826
+   ]
+  },
+  {
+   "id": "yellow_phone_90612c97",
+   "key": "yellow_phone_90612c97",
+   "anchor": [
+    -1991.39,
+    466.396,
+    14.633
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "fbf89b1490612c97",
+   "xyz": [
+    -1991.390380859375,
+    466.3963623046875,
+    14.63318157196045
+   ]
+  },
+  {
+   "id": "yellow-loot-box-433",
+   "key": "yellow_phone_943981af",
+   "anchor": [
+    1675.199,
+    1735.75,
+    11.485
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "rawTitle": "Yellow Loot Box (phone box)",
+   "guid": "1e765bf4943981af",
+   "xyz": [
+    1675.19921875,
+    1735.75,
+    11.484818458557129
+   ]
+  },
+  {
+   "id": "yellow-loot-box-019",
+   "key": "yellow_phone_95a6a5c1",
+   "anchor": [
+    -7247.62,
+    3417.244,
+    6.938
+   ],
+   "title": "Yellow Loot Box: Port Gellhorn #41",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "07e35fea95a6a5c1",
+   "xyz": [
+    -7247.6201171875,
+    3417.244384765625,
+    6.937544822692871
+   ]
+  },
+  {
+   "id": "yellow-loot-box-293",
+   "key": "yellow_phone_963b483b",
+   "anchor": [
+    -2604.273,
+    -3170.411,
+    9.145
+   ],
+   "title": "Yellow Loot Box: Hamlet #13",
+   "rawTitle": "Yellow Loot Box: Hamlet #13",
+   "guid": "23fc6f51963b483b",
+   "xyz": [
+    -2604.27294921875,
+    -3170.41064453125,
+    9.14508056640625
+   ]
+  },
+  {
+   "id": "yellow-loot-box-816",
+   "key": "yellow_phone_9695842d",
+   "anchor": [
+    -1102.398,
+    -1184.911,
+    93.723
+   ],
+   "title": "Yellow Loot Box (roof phone box by the helipad)",
+   "rawTitle": "Yellow Loot Box (roof phone box by the helipad)",
+   "guid": "a7c813ca9695842d",
+   "xyz": [
+    -1102.3975830078125,
+    -1184.9111328125,
+    93.7232894897461
+   ]
+  },
+  {
+   "id": "yellow-loot-box-122",
+   "key": "yellow_phone_972e609b",
+   "anchor": [
+    -716.942,
+    -141.569,
+    87.432
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "6170dfd5972e609b",
+   "xyz": [
+    -716.9420776367188,
+    -141.569091796875,
+    87.43238067626953
+   ]
+  },
+  {
+   "id": "yellow_phone_975b369e",
+   "key": "yellow_phone_975b369e",
+   "anchor": [
+    -498.845,
+    297.591,
+    45.135
+   ],
+   "title": "Yellow Loot Box (roof phone box)",
+   "guid": "e7e2e0a0975b369e",
+   "xyz": [
+    -498.8449401855469,
+    297.5912170410156,
+    45.13496780395508
+   ]
+  },
+  {
+   "id": "yellow-loot-box-655",
+   "key": "yellow_phone_9857f453",
+   "anchor": [
+    -36.226,
+    2027.039,
+    9.753
+   ],
+   "title": "Yellow Loot Box (emergency phone box)",
+   "rawTitle": "Yellow Loot Box (emergency phone box)",
+   "guid": "cf395d6f9857f453",
+   "xyz": [
+    -36.2259635925293,
+    2027.038818359375,
+    9.752537727355957
+   ]
+  },
+  {
+   "id": "yellow-loot-box-351",
+   "key": "yellow_phone_9c556981",
+   "anchor": [
+    576.714,
+    -1404.562,
+    5.098
+   ],
+   "title": "Yellow Loot Box (Sewage Treatment Plant phone box)",
+   "rawTitle": "Yellow Loot Box (Sewage Treatment Plant phone box)",
+   "guid": "1f759a709c556981",
+   "xyz": [
+    576.71435546875,
+    -1404.5623779296875,
+    5.098447799682617
+   ]
+  },
+  {
+   "id": "yellow_phone_9db94430",
+   "key": "yellow_phone_9db94430",
+   "anchor": [
+    -770.942,
+    789.785,
+    24.334
+   ],
+   "title": "Yellow Loot Box (roof phone box)",
+   "guid": "cb10fc1d9db94430",
+   "xyz": [
+    -770.9421997070312,
+    789.7853393554688,
+    24.33403968811035
+   ]
+  },
+  {
+   "id": "yellow-loot-box-096",
+   "key": "yellow_phone_a546426f",
+   "anchor": [
+    -1841.461,
+    7113.618,
+    48.606
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "65273567a546426f",
+   "xyz": [
+    -1841.460693359375,
+    7113.6181640625,
+    48.60609817504883
+   ]
+  },
+  {
+   "id": "card-los-santos-pounders-012",
+   "key": "yellow_phone_a599fd1e",
+   "anchor": [
+    -2152.978,
+    -5177.085,
+    37.399
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "bd809dfaa599fd1e",
+   "xyz": [
+    -2152.97802734375,
+    -5177.08544921875,
+    37.3989372253418
+   ]
+  },
+  {
+   "id": "yellow_phone_a66a56f1",
+   "key": "yellow_phone_a66a56f1",
+   "anchor": [
+    936.56,
+    2117.681,
+    40.699
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "cace7c37a66a56f1",
+   "xyz": [
+    936.5603637695312,
+    2117.680908203125,
+    40.69887161254883
+   ]
+  },
+  {
+   "id": "yellow_phone_a6907b74",
+   "key": "yellow_phone_a6907b74",
+   "anchor": [
+    -3921.048,
+    -1830.631,
+    8.255
+   ],
+   "title": "Yellow Loot Box (Quarry Phone Box)",
+   "guid": "0ae0c56ca6907b74",
+   "xyz": [
+    -3921.0478515625,
+    -1830.6307373046875,
+    8.254570007324219
+   ]
+  },
+  {
+   "id": "yellow-loot-box-929",
+   "key": "yellow_phone_a8122503",
+   "anchor": [
+    128.221,
+    -1573.446,
+    4.496
+   ],
+   "title": "Yellow Loot Box (phone box behind a fence)",
+   "rawTitle": "Yellow Loot Box (phone box behind a fence)",
+   "guid": "b4b96984a8122503",
+   "xyz": [
+    128.2208251953125,
+    -1573.445556640625,
+    4.495719909667969
+   ]
+  },
+  {
+   "id": "yellow_phone_a81bd646",
+   "key": "yellow_phone_a81bd646",
+   "anchor": [
+    1619.707,
+    422.814,
+    11.062
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "661ab90ea81bd646",
+   "xyz": [
+    1619.706787109375,
+    422.81396484375,
+    11.061934471130371
+   ]
+  },
+  {
+   "id": "yellow_phone_ad08260d",
+   "key": "yellow_phone_ad08260d",
+   "anchor": [
+    -2499.969,
+    760.442,
+    14.287
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "70cad93dad08260d",
+   "xyz": [
+    -2499.96923828125,
+    760.4418334960938,
+    14.287367820739746
+   ]
+  },
+  {
+   "id": "yellow-loot-box-477",
+   "key": "yellow_phone_ae110b6e",
+   "anchor": [
+    -3622.195,
+    728.948,
+    5.101
+   ],
+   "title": "Yellow Loot Box (phone box, gas station)",
+   "rawTitle": "Yellow Loot Box (phone box, gas station)",
+   "guid": "7e73bc7fae110b6e",
+   "xyz": [
+    -3622.1953125,
+    728.9483642578125,
+    5.101416110992432
+   ]
+  },
+  {
+   "id": "yellow_phone_b0185bab",
+   "key": "yellow_phone_b0185bab",
+   "anchor": [
+    -3086.466,
+    3497.091,
+    16.333
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "3ad26c9fb0185bab",
+   "xyz": [
+    -3086.465576171875,
+    3497.091064453125,
+    16.333045959472656
+   ]
+  },
+  {
+   "id": "yellow-loot-box-372",
+   "key": "yellow_phone_b11d87bb",
+   "anchor": [
+    -677.102,
+    1207.44,
+    7.081
+   ],
+   "title": "Yellow Loot Box (Jack of Hearts roof)",
+   "rawTitle": "Yellow Loot Box (Jack of Hearts roof)",
+   "guid": "f69c99d1b11d87bb",
+   "xyz": [
+    -677.1021118164062,
+    1207.43994140625,
+    7.080944061279297
+   ]
+  },
+  {
+   "id": "yellow_phone_b21e05cb",
+   "key": "yellow_phone_b21e05cb",
+   "anchor": [
+    -2521.357,
+    -3891.835,
+    2.523
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "d3186e68b21e05cb",
+   "xyz": [
+    -2521.356689453125,
+    -3891.8349609375,
+    2.523267984390259
+   ]
+  },
+  {
+   "id": "yellow_phone_b93a7550",
+   "key": "yellow_phone_b93a7550",
+   "anchor": [
+    -370.973,
+    1329.14,
+    40.639
+   ],
+   "title": "Yellow Loot Box (rooftop phone box)",
+   "guid": "1fcec908b93a7550",
+   "xyz": [
+    -370.9728698730469,
+    1329.1396484375,
+    40.63850784301758
+   ]
+  },
+  {
+   "id": "yellow-loot-box-049",
+   "key": "yellow_phone_b983ba17",
+   "anchor": [
+    -6397.769,
+    2773.493,
+    10.362
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "0bec98d4b983ba17",
+   "xyz": [
+    -6397.7685546875,
+    2773.492919921875,
+    10.362135887145996
+   ]
+  },
+  {
+   "id": "yellow-loot-box-893",
+   "key": "yellow_phone_bcd17e1d",
+   "anchor": [
+    -157.747,
+    2327.052,
+    14.653
+   ],
+   "title": "Yellow Loot Box (parking garage roof, NW corner)",
+   "rawTitle": "Yellow Loot Box (parking garage roof, NW corner)",
+   "guid": "bfd301bebcd17e1d",
+   "xyz": [
+    -157.74667358398438,
+    2327.052490234375,
+    14.653138160705566
+   ]
+  },
+  {
+   "id": "yellow-loot-box-463",
+   "key": "yellow_phone_c11c36c7",
+   "anchor": [
+    -1592.603,
+    -1807.808,
+    11.605
+   ],
+   "title": "Yellow Loot Box (rooftop phone box)",
+   "rawTitle": "Yellow Loot Box (rooftop phone box)",
+   "guid": "ada585bcc11c36c7",
+   "xyz": [
+    -1592.60302734375,
+    -1807.80810546875,
+    11.604848861694336
+   ]
+  },
+  {
+   "id": "yellow_phone_c2062f7b",
+   "key": "yellow_phone_c2062f7b",
+   "anchor": [
+    -2887.427,
+    54.204,
+    5.599
+   ],
+   "title": "Yellow Loot Box (Airport Phone Box)",
+   "guid": "f8c2fccac2062f7b",
+   "xyz": [
+    -2887.427001953125,
+    54.20408248901367,
+    5.598940849304199
+   ]
+  },
+  {
+   "id": "yellow-loot-box-157",
+   "key": "yellow_phone_c22fc857",
+   "anchor": [
+    -2588.416,
+    -4508.418,
+    3.477
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "7e6cee7bc22fc857",
+   "xyz": [
+    -2588.416259765625,
+    -4508.41796875,
+    3.4770679473876953
+   ]
+  },
+  {
+   "id": "yellow-loot-box-875",
+   "key": "yellow_phone_c31ba257",
+   "anchor": [
+    -4253.539,
+    -839.886,
+    16.02
+   ],
+   "title": "Yellow Loot Box (top of the stairs)",
+   "rawTitle": "Yellow Loot Box (top of the stairs)",
+   "guid": "eae3cd5ec31ba257",
+   "xyz": [
+    -4253.5390625,
+    -839.8859252929688,
+    16.019912719726562
+   ]
+  },
+  {
+   "id": "yellow_phone_c35cbe47",
+   "key": "yellow_phone_c35cbe47",
+   "anchor": [
+    1762.431,
+    129.398,
+    11.798
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "a3a68ec7c35cbe47",
+   "xyz": [
+    1762.43115234375,
+    129.39788818359375,
+    11.797788619995117
+   ]
+  },
+  {
+   "id": "yellow_phone_c3c06cfb",
+   "key": "yellow_phone_c3c06cfb",
+   "anchor": [
+    -6507.373,
+    3908.854,
+    35.885
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "1c617939c3c06cfb",
+   "xyz": [
+    -6507.373046875,
+    3908.85400390625,
+    35.884700775146484
+   ]
+  },
+  {
+   "id": "yellow-loot-box-643",
+   "key": "yellow_phone_c708329f",
+   "anchor": [
+    1928.111,
+    127.868,
+    38.539
+   ],
+   "title": "Yellow Loot Box (parking garage roof, phone box)",
+   "rawTitle": "Yellow Loot Box (parking garage roof, phone box)",
+   "guid": "f196c4d8c708329f",
+   "xyz": [
+    1928.1112060546875,
+    127.86832427978516,
+    38.538604736328125
+   ]
+  },
+  {
+   "id": "yellow-loot-box-051",
+   "key": "yellow_phone_c7cb33fa",
+   "anchor": [
+    1680.42,
+    2376.971,
+    61.162
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "fe81ca91c7cb33fa",
+   "xyz": [
+    1680.4197998046875,
+    2376.970703125,
+    61.161869049072266
+   ]
+  },
+  {
+   "id": "yellow-loot-box-054",
+   "key": "yellow_phone_c7cf6e05",
+   "anchor": [
+    -6282.745,
+    -6801.416,
+    45.978
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "a165210dc7cf6e05",
+   "xyz": [
+    -6282.7451171875,
+    -6801.41552734375,
+    45.977516174316406
+   ]
+  },
+  {
+   "id": "yellow-loot-box-067",
+   "key": "yellow_phone_c8273d2f",
+   "anchor": [
+    -401.609,
+    1104.169,
+    156.067
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "1ac0df7cc8273d2f",
+   "xyz": [
+    -401.60858154296875,
+    1104.168701171875,
+    156.0668182373047
+   ]
+  },
+  {
+   "id": "yellow-loot-box-172",
+   "key": "yellow_phone_c9518437",
+   "anchor": [
+    -6388.428,
+    4224.469,
+    12.729
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box"
+  },
+  {
+   "id": "yellow_phone_ca25478a",
+   "key": "yellow_phone_ca25478a",
+   "anchor": [
+    946.352,
+    -59.257,
+    5.402
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "daf31c4bca25478a",
+   "xyz": [
+    946.3519897460938,
+    -59.25670623779297,
+    5.402407169342041
+   ]
+  },
+  {
+   "id": "yellow-loot-box-800",
+   "key": "yellow_phone_cb4bf027",
+   "anchor": [
+    1427.587,
+    2080.804,
+    13.969
+   ],
+   "title": "Yellow Loot Box (roof phone box)",
+   "rawTitle": "Yellow Loot Box (roof phone box)",
+   "guid": "5ba0baf7cb4bf027",
+   "xyz": [
+    1427.5867919921875,
+    2080.8037109375,
+    13.968692779541016
+   ]
+  },
+  {
+   "id": "yellow_phone_cc1e5d48",
+   "key": "yellow_phone_cc1e5d48",
+   "anchor": [
+    -775.386,
+    -1137.22,
+    156.155
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "188309d5cc1e5d48",
+   "xyz": [
+    -775.3859252929688,
+    -1137.2197265625,
+    156.1549835205078
+   ]
+  },
+  {
+   "id": "yellow-loot-box-134",
+   "key": "yellow_phone_cc39be0b",
+   "anchor": [
+    -6547.615,
+    3365.359,
+    4.801
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "b6985696cc39be0b",
+   "xyz": [
+    -6547.615234375,
+    3365.358642578125,
+    4.801137924194336
+   ]
+  },
+  {
+   "id": "yellow-loot-box-633",
+   "key": "yellow_phone_cc57a4e4",
+   "anchor": [
+    -132.948,
+    2216.763,
+    7.836
+   ],
+   "title": "Yellow Loot Box (roof, by the stairs)",
+   "rawTitle": "Yellow Loot Box (roof, by the stairs)",
+   "guid": "3242c838cc57a4e4",
+   "xyz": [
+    -132.94764709472656,
+    2216.76318359375,
+    7.836260795593262
+   ]
+  },
+  {
+   "id": "yellow_phone_cc5c9dbc",
+   "key": "yellow_phone_cc5c9dbc",
+   "anchor": [
+    1475.119,
+    2517.448,
+    7.386
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "44f85155cc5c9dbc",
+   "xyz": [
+    1475.118896484375,
+    2517.4482421875,
+    7.3857741355896
+   ]
+  },
+  {
+   "id": "yellow-loot-box-871",
+   "key": "yellow_phone_ccc86fb7",
+   "anchor": [
+    -1306.463,
+    -882.949,
+    3.63
+   ],
+   "title": "Yellow Loot Box (phone box by the ladder)",
+   "rawTitle": "Yellow Loot Box (phone box by the ladder)",
+   "guid": "f50df62bccc86fb7",
+   "xyz": [
+    -1306.462646484375,
+    -882.9491577148438,
+    3.6297059059143066
+   ]
+  },
+  {
+   "id": "yellow-loot-box-388",
+   "key": "yellow_phone_cdf21cf7",
+   "anchor": [
+    -1388.635,
+    798.392,
+    4.299
+   ],
+   "title": "Yellow Loot Box (phone box, back)",
+   "rawTitle": "Yellow Loot Box (phone box, back)",
+   "guid": "036c3450cdf21cf7",
+   "xyz": [
+    -1388.63525390625,
+    798.3919067382812,
+    4.2991862297058105
+   ]
+  },
+  {
+   "id": "yellow-loot-box-588",
+   "key": "yellow_phone_cff69630",
+   "anchor": [
+    192.531,
+    -1685.364,
+    4.063
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "rawTitle": "Yellow Loot Box (phone box)",
+   "guid": "635c958dcff69630",
+   "xyz": [
+    192.53146362304688,
+    -1685.36376953125,
+    4.063025951385498
+   ]
+  },
+  {
+   "id": "yellow-loot-box-719",
+   "key": "yellow_phone_d002d55f",
+   "anchor": [
+    -2388.276,
+    363.645,
+    23.11
+   ],
+   "title": "Yellow Loot Box (rooftop phone box)",
+   "rawTitle": "Yellow Loot Box (rooftop phone box)",
+   "guid": "c6137b9ad002d55f",
+   "xyz": [
+    -2388.276123046875,
+    363.64544677734375,
+    23.109806060791016
+   ]
+  },
+  {
+   "id": "yellow_phone_d0965866",
+   "key": "yellow_phone_d0965866",
+   "anchor": [
+    1430.066,
+    1846.349,
+    10.46
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "828e3f0dd0965866",
+   "xyz": [
+    1430.066162109375,
+    1846.3487548828125,
+    10.459723472595215
+   ]
+  },
+  {
+   "id": "yellow-loot-box-158",
+   "key": "yellow_phone_d17879e1",
+   "anchor": [
+    -3822.907,
+    -2643.819,
+    14.248
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "e1449ddbd17879e1",
+   "xyz": [
+    -3822.907470703125,
+    -2643.81884765625,
+    14.24812126159668
+   ]
+  },
+  {
+   "id": "yellow-loot-box-318",
+   "key": "yellow_phone_d1d0937c",
+   "anchor": [
+    -5581.032,
+    -3008.363,
+    3.6
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "rawTitle": "Yellow Loot Box (phone box)",
+   "guid": "f057c124d1d0937c",
+   "xyz": [
+    -5581.03173828125,
+    -3008.363037109375,
+    3.5999600887298584
+   ]
+  },
+  {
+   "id": "yellow-loot-box-491",
+   "key": "yellow_phone_d30ea8dc",
+   "anchor": [
+    -63.0,
+    23.288,
+    3.844
+   ],
+   "title": "Yellow Loot Box (phone box on the wall)",
+   "rawTitle": "Yellow Loot Box (phone box on the wall)",
+   "guid": "41151692d30ea8dc",
+   "xyz": [
+    -63.00038146972656,
+    23.288063049316406,
+    3.843524932861328
+   ]
+  },
+  {
+   "id": "yellow-loot-box-503",
+   "key": "yellow_phone_d4774aa8",
+   "anchor": [
+    -409.832,
+    1882.354,
+    8.191
+   ],
+   "title": "Yellow Loot Box (phone box above the stairs)",
+   "rawTitle": "Yellow Loot Box (phone box above the stairs)",
+   "guid": "2a507f81d4774aa8",
+   "xyz": [
+    -409.8316345214844,
+    1882.353515625,
+    8.191449165344238
+   ]
+  },
+  {
+   "id": "yellow_phone_d4b30fbe",
+   "key": "yellow_phone_d4b30fbe",
+   "anchor": [
+    1859.758,
+    2147.962,
+    6.989
+   ],
+   "title": "Yellow Loot Box (phone box, rooftop)",
+   "guid": "f0a2aef2d4b30fbe",
+   "xyz": [
+    1859.7576904296875,
+    2147.96240234375,
+    6.9886932373046875
+   ]
+  },
+  {
+   "id": "yellow-loot-box-213",
+   "key": "yellow_phone_d8e3d9b8",
+   "anchor": [
+    -1212.544,
+    -195.755,
+    3.432
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "332176e4d8e3d9b8",
+   "xyz": [
+    -1212.54443359375,
+    -195.75469970703125,
+    3.4316959381103516
+   ]
+  },
+  {
+   "id": "yellow_phone_d94bfda6",
+   "key": "yellow_phone_d94bfda6",
+   "anchor": [
+    -1705.636,
+    -2165.304,
+    6.151
+   ],
+   "title": "Yellow Loot Box (Xero Car Wash)",
+   "guid": "8687d594d94bfda6",
+   "xyz": [
+    -1705.6361083984375,
+    -2165.3037109375,
+    6.151243209838867
+   ]
+  },
+  {
+   "id": "yellow-loot-box-791",
+   "key": "yellow_phone_da51ce4c",
+   "anchor": [
+    1324.3,
+    1323.941,
+    16.441
+   ],
+   "title": "Yellow Loot Box (rooftop phone box)",
+   "rawTitle": "Yellow Loot Box (rooftop phone box)",
+   "guid": "20f20f19da51ce4c",
+   "xyz": [
+    1324.2999267578125,
+    1323.94140625,
+    16.441194534301758
+   ]
+  },
+  {
+   "id": "yellow_phone_df356961",
+   "key": "yellow_phone_df356961",
+   "anchor": [
+    -2468.813,
+    399.707,
+    8.041
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "2452d1b2df356961",
+   "xyz": [
+    -2468.8134765625,
+    399.7071838378906,
+    8.040931701660156
+   ]
+  },
+  {
+   "id": "yellow_phone_dfb89e18",
+   "key": "yellow_phone_dfb89e18",
+   "anchor": [
+    -5174.7,
+    -1080.448,
+    39.89
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "69f32f67dfb89e18",
+   "xyz": [
+    -5174.7001953125,
+    -1080.4476318359375,
+    39.889591217041016
+   ]
+  },
+  {
+   "id": "yellow-loot-box-307",
+   "key": "yellow_phone_e0d24fb3",
+   "anchor": [
+    -3725.113,
+    -649.503,
+    20.647
+   ],
+   "title": "Yellow Loot Box (phone box, top floor)",
+   "rawTitle": "Yellow Loot Box (phone box, top floor)",
+   "guid": "99fa885ee0d24fb3",
+   "xyz": [
+    -3725.112548828125,
+    -649.5030517578125,
+    20.646791458129883
+   ]
+  },
+  {
+   "id": "yellow_phone_e1fe0b6d",
+   "key": "yellow_phone_e1fe0b6d",
+   "anchor": [
+    -1626.44,
+    -3567.38,
+    12.02
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "fd8e4702e1fe0b6d",
+   "xyz": [
+    -1626.440185546875,
+    -3567.3798828125,
+    12.020331382751465
+   ]
+  },
+  {
+   "id": "yellow-loot-box-487",
+   "key": "yellow_phone_e210f5ed",
+   "anchor": [
+    -2007.008,
+    7043.789,
+    41.019
+   ],
+   "title": "Yellow Loot Box (east side of the house)",
+   "rawTitle": "Yellow Loot Box (east side of the house)",
+   "guid": "125b1e29e210f5ed",
+   "xyz": [
+    -2007.0081787109375,
+    7043.78857421875,
+    41.01902770996094
+   ]
+  },
+  {
+   "id": "yellow-loot-box-641",
+   "key": "yellow_phone_e4a2a55c",
+   "anchor": [
+    -8458.827,
+    1992.365,
+    3.018
+   ],
+   "title": "Yellow Loot Box (phone box)",
+   "rawTitle": "Yellow Loot Box (phone box)",
+   "guid": "8e6a5ebce4a2a55c",
+   "xyz": [
+    -8458.8271484375,
+    1992.365234375,
+    3.01841402053833
+   ]
+  },
+  {
+   "id": "yellow-loot-box-153",
+   "key": "yellow_phone_e7a960cc",
+   "anchor": [
+    -5372.082,
+    6906.635,
+    16.77
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "a55d95e1e7a960cc",
+   "xyz": [
+    -5372.08203125,
+    6906.634765625,
+    16.77041244506836
+   ]
+  },
+  {
+   "id": "yellow-loot-box-279",
+   "key": "yellow_phone_e84bfdc5",
+   "anchor": [
+    -1560.927,
+    -327.526,
+    3.976
+   ],
+   "title": "Yellow Loot Box: Salton #5",
+   "rawTitle": "Yellow Loot Box: Salton #5",
+   "guid": "ad8f3c60e84bfdc5",
+   "xyz": [
+    -1560.927001953125,
+    -327.52618408203125,
+    3.9755260944366455
+   ]
+  },
+  {
+   "id": "yellow_phone_e981476c",
+   "key": "yellow_phone_e981476c",
+   "anchor": [
+    -1159.486,
+    -1570.844,
+    15.441
+   ],
+   "title": "Yellow Loot Box (roof phone box, north door)",
+   "guid": "66e562c6e981476c",
+   "xyz": [
+    -1159.485595703125,
+    -1570.84423828125,
+    15.441113471984863
+   ]
+  },
+  {
+   "id": "yellow-loot-box-459",
+   "key": "yellow_phone_ea6211ea",
+   "anchor": [
+    -1675.121,
+    124.099,
+    3.461
+   ],
+   "title": "Yellow Loot Box (phone box, behind Ride & Glide)",
+   "rawTitle": "Yellow Loot Box (phone box, behind Ride & Glide)",
+   "guid": "e5a0f15bea6211ea",
+   "xyz": [
+    -1675.1209716796875,
+    124.09915161132812,
+    3.46091890335083
+   ]
+  },
+  {
+   "id": "yellow_phone_eb80f9e5",
+   "key": "yellow_phone_eb80f9e5",
+   "anchor": [
+    -389.34,
+    1396.061,
+    69.08
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "f8bbaa2aeb80f9e5",
+   "xyz": [
+    -389.3404541015625,
+    1396.0614013671875,
+    69.07988739013672
+   ]
+  },
+  {
+   "id": "yellow_phone_ebed2c6e",
+   "key": "yellow_phone_ebed2c6e",
+   "anchor": [
+    -5248.393,
+    5574.477,
+    205.583
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "4c80d1bfebed2c6e",
+   "xyz": [
+    -5248.39306640625,
+    5574.4765625,
+    205.58323669433594
+   ]
+  },
+  {
+   "id": "yellow_phone_ec12f478",
+   "key": "yellow_phone_ec12f478",
+   "anchor": [
+    -1101.945,
+    -1587.082,
+    19.969
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "c5b3846dec12f478",
+   "xyz": [
+    -1101.9449462890625,
+    -1587.0821533203125,
+    19.96862030029297
+   ]
+  },
+  {
+   "id": "yellow_phone_ed463668",
+   "key": "yellow_phone_ed463668",
+   "anchor": [
+    -342.832,
+    825.794,
+    142.096
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "5e039ef8ed463668",
+   "xyz": [
+    -342.83245849609375,
+    825.79443359375,
+    142.09596252441406
+   ]
+  },
+  {
+   "id": "yellow-loot-box-763",
+   "key": "yellow_phone_f0d0f8bc",
+   "anchor": [
+    -1621.379,
+    350.451,
+    4.445
+   ],
+   "title": "Yellow Loot Box (phone box, loading bay)",
+   "rawTitle": "Yellow Loot Box (phone box, loading bay)",
+   "guid": "6cf3d542f0d0f8bc",
+   "xyz": [
+    -1621.3790283203125,
+    350.45111083984375,
+    4.444774150848389
+   ]
+  },
+  {
+   "id": "yellow-loot-box-077",
+   "key": "yellow_phone_f1d13f51",
+   "anchor": [
+    -90.105,
+    2290.483,
+    9.65
+   ],
+   "title": "Yellow Loot Box",
+   "rawTitle": "Yellow Loot Box",
+   "guid": "43d4dee9f1d13f51",
+   "xyz": [
+    -90.10540008544922,
+    2290.483154296875,
+    9.650190353393555
+   ]
+  },
+  {
+   "id": "yellow_phone_f20087f3",
+   "key": "yellow_phone_f20087f3",
+   "anchor": [
+    -2262.591,
+    745.661,
+    9.007
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "21a3ef9ef20087f3",
+   "xyz": [
+    -2262.591064453125,
+    745.6605834960938,
+    9.006949424743652
+   ]
+  },
+  {
+   "id": "yellow_phone_f4988b9d",
+   "key": "yellow_phone_f4988b9d",
+   "anchor": [
+    -1004.375,
+    1207.038,
+    38.102
+   ],
+   "title": "Yellow Loot Box (Rockridge communication tower)",
+   "guid": "ee8d8ec5f4988b9d",
+   "xyz": [
+    -1004.3746337890625,
+    1207.0377197265625,
+    38.10222244262695
+   ]
+  },
+  {
+   "id": "yellow-loot-box-798",
+   "key": "yellow_phone_f587d8d1",
+   "anchor": [
+    -2718.448,
+    -3662.517,
+    8.636
+   ],
+   "title": "Yellow Loot Box (wall)",
+   "rawTitle": "Yellow Loot Box (wall)",
+   "guid": "d61431b9f587d8d1",
+   "xyz": [
+    -2718.448486328125,
+    -3662.5166015625,
+    8.635952949523926
+   ]
+  },
+  {
+   "id": "yellow-loot-box-904",
+   "key": "yellow_phone_f75b9f9f",
+   "anchor": [
+    1356.146,
+    556.0,
+    13.057
+   ],
+   "title": "Yellow Loot Box (phone box on the wall)",
+   "rawTitle": "Yellow Loot Box (phone box on the wall)",
+   "guid": "22fcb291f75b9f9f",
+   "xyz": [
+    1356.1463623046875,
+    556.0004272460938,
+    13.05672836303711
+   ]
+  },
+  {
+   "id": "yellow_phone_fec4e00d",
+   "key": "yellow_phone_fec4e00d",
+   "anchor": [
+    -3699.098,
+    -1368.474,
+    13.692
+   ],
+   "title": "Yellow Loot Box",
+   "guid": "4ae1cc55fec4e00d",
+   "xyz": [
+    -3699.098388671875,
+    -1368.4736328125,
+    13.691575050354004
+   ]
+  }
+ ]
+}

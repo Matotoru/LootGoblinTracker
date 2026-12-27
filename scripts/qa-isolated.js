@@ -41,7 +41,7 @@ async function run() {
           ws.send(JSON.stringify({type:'extended_progress_update',extendedProgress:{
             story:[{title:'Prologue',chapter:1,ids:['98c85f2a','62131f35']}]
           }}));
-          ws.send(JSON.stringify({type:'checklist_update',checklist:{checklist:{lines:[{key:'story',pct:12.34}]}}}));
+          ws.send(JSON.stringify({type:'checklist_update',checklist:{checklist:{lines:[{key:'story',pct:12.34,value:12.34,source:'percent'}]}}}));
         }
         res.end('ok');
         return;
@@ -50,6 +50,64 @@ async function run() {
         server.saveWatcher.resetSlot(url.slice(1));
         res.end('ok');
         return;
+      }
+      if(url==='/qa-effigy-complete'&&req.method==='POST'){
+        const ext={...server.saveWatcher.lastExtendedProgress,skunkApeCompleted:true};
+        server.saveWatcher.lastExtendedProgress=ext;
+        server.saveWatcher.onSaveParsed({extendedProgress:ext});
+        res.end('ok');return;
+      }
+      if(url==='/qa-standout-exact'&&req.method==='POST'){
+        const ext={...server.saveWatcher.lastExtendedProgress,standouts:['6a3806d9']};
+        server.saveWatcher.lastExtendedProgress=ext;
+        server.saveWatcher.onSaveParsed({extendedProgress:ext});
+        res.end('ok');return;
+      }
+      if (['/qa-card-count-3','/qa-card-count-clear'].includes(url) && req.method === 'POST') {
+        const ext={...server.saveWatcher.lastExtendedProgress};
+        if(url.endsWith('-3'))ext.cardSetsCompleted=3;
+        else delete ext.cardSetsCompleted;
+        server.saveWatcher.lastExtendedProgress=ext;
+        server.saveWatcher.onSaveParsed({extendedProgress:ext});
+        res.end('ok');return;
+      }
+      if (['/qa-bottles-aggregate','/qa-bottles-one','/qa-bottles-clear'].includes(url) && req.method === 'POST') {
+        const rows=require('../server/reviewed_bottle_links.json').rows;
+        for(const row of rows)server.saveWatcher.knownHashes.delete(row.hashes[0]);
+        if(url.endsWith('-one')){
+          const item={hash:rows[0].hashes[0],category:'bottles',source:'save_parser'};
+          server.saveWatcher.knownHashes.add(item.hash);
+          server.saveWatcher.onProgress([item],{});
+        }
+        const ext={...server.saveWatcher.lastExtendedProgress,bottlesFoundCount:6};
+        if(url.endsWith('-clear')) delete ext.bottlesFoundCount;
+        server.saveWatcher.lastExtendedProgress=ext;
+        server.saveWatcher.onSaveParsed({extendedProgress:ext});
+        res.end('ok');return;
+      }
+      if (['/qa-ordinary-race-one','/qa-ordinary-race-last','/qa-ordinary-race-basic'].includes(url) && req.method==='POST') {
+        // Simulate already parsed, exact save-only victories. Real indexed
+        // ContentPools/last-result parser coverage is tested separately.
+        const id=url.endsWith('-last')?'race-042':url.endsWith('-basic')?'race-038':'race-047';
+        const item={hash:'race:'+id,category:'ordinaryRaces',source:'save_parser'};
+        server.saveWatcher.knownHashes.add(item.hash);
+        server.saveWatcher.onProgress([item],{});
+        server.saveWatcher.onSaveParsed({extendedProgress:{}});
+        res.end('ok');return;
+      }
+      if (['/qa-med-one','/qa-med-two','/qa-med-clear'].includes(url) && req.method === 'POST') {
+        const row=require('../server/reviewed_completion_links.json').rows.find(r=>r.kind==='meditation'&&r.hashes.length===2);
+        const count=url.endsWith('one')?1:url.endsWith('two')?2:0;
+        for(const h of row.hashes)server.saveWatcher.knownHashes.delete(h);
+        const items=row.hashes.slice(0,count).map(hash=>({hash,category:'meditations',source:'save_parser'}));
+        for(const item of items)server.saveWatcher.knownHashes.add(item.hash);
+        if(items.length)server.saveWatcher.onProgress(items,{});
+        server.saveWatcher.onSaveParsed({extendedProgress:{}});
+        res.end('ok');return;
+      }
+      if (['/qa-encounter-auto-1','/qa-encounter-auto-2'].includes(url) && req.method === 'POST') {
+        server.saveWatcher.onSaveParsed({extendedProgress:{encounterGroupStates:{'no-paws-clause':Number(url.at(-1))}}});
+        res.end('ok');return;
       }
       if (url === '/qa-containers' && req.method === 'POST') {
         server.saveWatcher.onSaveParsed({extendedProgress:{},savedContainers:[
@@ -92,7 +150,7 @@ async function run() {
         const isolated = body.replace(':8765', ':' + info.wsPort);
         res.end(file==='app.js' ? isolated.replace('gallery = window.CollectionUI.mount({',
           'gallery = window.CollectionUI.mount(window.qaAlbum = {')
-          .replace('let waypointRevision = 0;', 'let waypointRevision = 0; window.qaGps = {isMarkerFound, markerDestination, catalogDestination, uvToLatLng, setGameWaypoint, state};') : isolated);
+          .replace('let waypointRevision = 0;', 'let waypointRevision = 0; window.qaGps = {isMarkerFound, computeThresholdCurrent, markerDestination, catalogDestination, uvToLatLng, setGameWaypoint, jumpToMapMarker, state};') : isolated);
         return;
       }
       serve(req, res);

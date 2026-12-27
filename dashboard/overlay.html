@@ -150,17 +150,24 @@
       let lastTelemetryAt = 0;
       let lastVisited = 0;
       let lastTotalNamed = 52;
-      let ovLang = (params.get('lang') || (window.LootI18n ? window.LootI18n.getLang() : 'en')) === 'ru' ? 'ru' : 'en';
+      const supportedLang = value => ['en','ru','zh'].includes(value);
+      const explicitLang = supportedLang(params.get('lang')) ? params.get('lang') : null;
+      let ovLang = explicitLang || (supportedLang(window.LootI18n.getLang()) ? window.LootI18n.getLang() : 'en');
+      function setOvLang(next) {
+        if (!supportedLang(next)) return;
+        ovLang=window.LootI18n.setDocumentLang(next);
+      }
+      setOvLang(ovLang);
 
       function applyOvText() {
         const lbl = document.querySelector('.pct-label');
-        if (lbl) lbl.textContent = ovLang === 'ru' ? 'Найдено' : 'Tracked Items';
-        document.getElementById('ov-regions').textContent = `${ovLang === 'ru' ? 'Регионы' : 'Regions'}: ${lastVisited} / ${lastTotalNamed}`;
+        if (lbl) lbl.textContent = ovLang === 'ru' ? 'Найдено' : window.LootI18n.ui('Tracked Items');
+        document.getElementById('ov-regions').textContent = `${ovLang === 'ru' ? 'Регионы' : window.LootI18n.ui('Regions')}: ${lastVisited} / ${lastTotalNamed}`;
         refreshGameBadge();
       }
       window.addEventListener('storage', (ev) => {
-        if (ev.key === 'lootgoblin_lang' && (ev.newValue === 'ru' || ev.newValue === 'en') && !params.get('lang')) {
-          ovLang = ev.newValue;
+        if (ev.key === 'lootgoblin_lang' && supportedLang(ev.newValue) && !explicitLang) {
+          setOvLang(ev.newValue);
           applyOvText();
         }
       });
@@ -182,7 +189,7 @@
         const live = lastTelemetryAt > 0 && Date.now() - lastTelemetryAt < 15000;
         el.textContent = ovLang === 'ru'
           ? (live ? 'Игра: в сети' : 'Игра: ждём')
-          : (live ? 'Game: Live' : 'Game: Idle');
+          : window.LootI18n.ui(live ? 'Game: Live' : 'Game: Idle');
         el.classList.toggle('is-live', live);
       }
       setInterval(refreshGameBadge, 2000);
@@ -195,8 +202,8 @@
           ]);
           if (ovRes && ovRes.ok) {
             const ov = await ovRes.json();
-            if (!params.get('lang') && (ov?.config?.lang === 'ru' || ov?.config?.lang === 'en')) {
-              ovLang = ov.config.lang;
+            if (!explicitLang && supportedLang(ov?.config?.lang)) {
+              setOvLang(ov.config.lang);
             }
           }
           if (!res.ok) { applyOvText(); return; }
@@ -254,8 +261,8 @@
             if (msg.item_name || msg.name) {
               pushToast(`✓ ${msg.item_name || msg.name}`);
             }
-          } else if (msg.type === 'overlay_config' && (msg.config?.lang === 'ru' || msg.config?.lang === 'en') && !params.get('lang')) {
-            ovLang = msg.config.lang;
+          } else if (msg.type === 'overlay_config' && supportedLang(msg.config?.lang) && !explicitLang) {
+            setOvLang(msg.config.lang);
             applyOvText();
           } else if (msg.type === 'regions_update' && msg.exploredRegions) {
             lastVisited = msg.exploredRegions.visitedCount || 0;
