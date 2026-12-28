@@ -176,7 +176,7 @@ bool StartBackendServer(const std::wstring& rootDir) {
             nullptr,
             L"Could not find server\\index.js next to LootGoblinTracker.exe.\n"
             L"Keep LootGoblinTracker.exe in the root LootGoblinMod folder.",
-            L"GTA VI (VODKA) Auto-Tracker",
+            L"LootGoblin Tracker",
             MB_OK | MB_ICONERROR);
         return false;
     }

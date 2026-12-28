@@ -186,7 +186,8 @@ void PaintLite(Gdiplus::Graphics& g,float s,bool open,int focus,std::vector<Butt
         button(23,259,362,85,32,L"+5 ms");
         button(39,16,411,328,36,ru?L"Язык   ·   Русский":L"Language   ·   English");
     }
-    toggle(13,483,ru?L"Скрыть найденное":L"Hide found",st.hideFound);
+    button(13,16,483,160,34,ru?L"Скрыть найденное":L"Hide found",st.hideFound);
+    button(kPausePinsAction,184,483,160,34,PausePinsLabel(ru,st.pausePins.hidden),st.pausePins.hidden);
     if(st.hasWaypoint)button(40,16,525,328,30,ru?L"Убрать GPS":L"Clear GPS",true);
     else {
         const bool sonyHint=sonyPadHint_.load();

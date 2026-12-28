@@ -164,8 +164,9 @@ assert.deepEqual(snapshot.pins.map(p=>[p.id,p.c,p.gameHash,p.wx,p.wy,p.wz,p.gpsZ
   full.map(p=>[p.id,p.c,p.gh||'',p.wx||0,p.wy||0,(p.wz??12)||0,(p.gpsZ??20)||0]));
 assert.ok(catalog.length<16*1024*1024);
 for(const f of ['overlay-atlas.json','overlay-atlas.png'])copy('dashboard/'+f,'dashboard/'+f);
-const rt='runtime/scripthook-vi/runner/runner/';
-for(const f of ['xinput1_4.dll','shvi/ScriptHookVI.dll','shvi/shvi_crash.exe'])copy(rt+f,'plugin/'+f);
+copy('runtime/scripthook-vi/runner/runner/xinput1_4.dll','plugin/xinput1_4.dll');
+copy('runtime/scripthook-vi/mods-folder/mods/ScriptHookVI.dll','plugin/shvi/ScriptHookVI.dll');
+copy('runtime/scripthook-vi/mods-folder/mods/shvi/shvi_crash.exe','plugin/shvi/shvi_crash.exe');
 copy('runtime/scripthook-vi/mods-folder/extras/native_table_full.json','plugin/shvi/natives/1794606036.json');
 for(const f of ['pickup_natives.ini','pickup_natives.json'])copy('plugin/cpp/'+f,'plugin/shvi/plugins/'+f);
 copy('plugin/build/auto_tracker.asi','plugin/shvi/plugins/auto_tracker.asi');
@@ -176,6 +177,7 @@ for(const f of ['save-garage/LICENSE','save-garage/NOTICE','scripthook-vi/LICENS
 copy('lite/README.md','README.md');
 copy('lite/README.en.md','README.en.md');
 copy('lite/Install.cmd','Install.cmd');
+for (const name of ['ports.json','port-resolver.ps1']) copy('scripts/'+name,name);
 const setup=fs.readFileSync('lite/Setup.ps1','utf8');
 const files=[...setup.split('$expected=@(')[1].split(')')[0].matchAll(/'([^']+)'/g)].map(m=>m[1]);
 assert.equal(new Set(files).size,12);

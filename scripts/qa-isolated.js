@@ -16,6 +16,8 @@ const urls = [
 
 async function run() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lootgoblin-qa-'));
+  // This process owns only the synthetic installations under dir.
+  require('../server/port_resolver').runningImages=()=>[];
   fs.writeFileSync(path.join(dir,'vodka.exe'),'');
   fs.writeFileSync(path.join(dir,'dxgi.dll'),'Menyoo DX12');
   const larp = path.join(dir,'Larp');

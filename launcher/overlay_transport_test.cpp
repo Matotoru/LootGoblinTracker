@@ -8,6 +8,29 @@
 namespace lootgoblin_overlay {
 struct NativeOverlayTransportFixture {
     static void run() {
+        {
+            NativeOverlayHost ui;
+            auto& st=ui.state_;
+            st.isNativeMode=true;
+            st.shmMapActive=true;
+            st.pausePins.observe(true,42,true);
+            st.preset="flamingos";
+            st.showMinimapIcons=true;
+            st.hasWaypoint=true;
+            constexpr int action=NativeOverlayHost::kPausePinsAction;
+            ui.drawerButtons_.push_back({Gdiplus::RectF(134,466,116,23),action});
+            ui.DispatchDrawerAction(action);
+            assert(!st.pausePins.hidden);
+            ui.drawerOpen_=true;
+            ui.HandleDrawerClick(160,470);
+            assert(st.pausePins.hidden && ui.drawerGeneration_==1);
+            assert(st.hasWaypoint && st.showMinimapIcons && st.preset=="flamingos");
+            ui.DispatchDrawerAction(action);
+            assert(!st.pausePins.hidden && ui.drawerGeneration_==2);
+            st.shmMapActive=false;
+            ui.DispatchDrawerAction(action);
+            assert(!st.pausePins.hidden);
+        }
         WSADATA ws{}; assert(WSAStartup(MAKEWORD(2,2),&ws)==0);
         const SOCKET listener=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
         assert(listener!=INVALID_SOCKET);

@@ -139,7 +139,7 @@ function Copy-ServerRuntime {
         'index.js', 'live_action_matcher.js', 'location_calibration.js',
         'location_report.js', 'manual_progress.js', 'map_coordinates.json',
         'mock_player.js', 'notifications.js', 'package-lock.json', 'package.json',
-        'phone_world_positions.js', 'place_positions.js', 'place_precision.json',
+        'phone_world_positions.js', 'place_positions.js', 'place_precision.json', 'port_resolver.js',
         'race_last_result_evidence.py', 'race_pool_evidence.py', 'range_flags.py',
         'reviewed_bottle_links.json', 'reviewed_card_links.json',
         'reviewed_completion_links.json', 'reviewed_drone_route_supplement.json',
@@ -195,7 +195,7 @@ foreach ($guide in @('README.md','README.ru.md')) {
 
 # Generate clean Russian user guide
 $readmeText = @"
-LootGoblin Tracker v$releaseVersion (VODKA, LARPCity & VIctory / Suspect) — Инструкция по запуску
+LootGoblin Tracker v$releaseVersion — Инструкция по запуску
 ============================================================================================
 
 Node.js и Python входят в архив.
@@ -207,9 +207,10 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 2. Запустите LootGoblinTracker.exe.
    Карта откроется в отдельном окне или вкладке. Значок трекера появится в трее Windows.
    Переключатель EN / RU / IT / ZH меняет язык браузерного Full. Итальянский и китайский переводы игрового содержимого частичные. Внутриигровой Native и трей поддерживают русский и английский.
-3. Откройте Настройка (Setup). Выберите VODKA, LARPCity или VIctory / Suspect.
-   На шаге «Папки» укажите папку игры (с vodka.exe, Larp\bin или victory.exe/mods\) и папку сюжетных сохранений:
-   data\7952987A (VODKA), %LOCALAPPDATA%\larp\data\7952987A (LARPCity) или %LOCALAPPDATA%\victory\data\7952987A (VIctory / Suspect).
+3. Откройте Настройку (Setup). Выберите тип запуска и папку с основным EXE:
+   vodka.exe, vodka-continued.exe (Normal), tequila.exe (Classic), larp.exe или victory.exe/suspect.exe.
+   Native не поддерживается. Работа в игре на Continued и Tequila не проверена.
+   Отдельно укажите папку сюжетных сохранений 7952987A из настроек вашего лаунчера.
    Нажмите «Сохранить и далее». Устанавливайте плагин при закрытой игре.
    Для восстановления ранее открытых жёлтых ящиков и Scoop включите синхронизацию с игрой. Подробнее в шаге 6 гайда.
    Если уже используете VISE с LARPCity, режим установки через VISE экспериментальный.
@@ -250,6 +251,8 @@ foreach ($asset in $gallery) {
 }
 Copy-ItemExact "scripts\diagnose.ps1"
 Copy-ItemExact "scripts\deploy.ps1"
+Copy-ItemExact "scripts\ports.json"
+Copy-ItemExact "scripts\port-resolver.ps1"
 
 # 3. Allowlisted public server sources and the single runtime dependency.
 Copy-ServerRuntime

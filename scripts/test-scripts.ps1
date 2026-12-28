@@ -98,6 +98,18 @@ try {
     New-Item -Path (Join-Path $mockPlugin 'build\Release') -ItemType Directory -Force | Out-Null
     New-Item -Path (Join-Path $mockPlugin 'vise') -ItemType Directory -Force | Out-Null
 
+    # Run the legacy deploy entry point in a disposable copy with a deterministic
+    # process list. Do not query or close the user's real launcher in a fixture test.
+    $fixtureScripts = Join-Path $tempRoot 'fixture-scripts'
+    New-Item -Path $fixtureScripts -ItemType Directory -Force | Out-Null
+    foreach ($name in @('deploy.ps1','port-resolver.ps1','ports.json')) {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $fixtureScripts $name)
+    }
+    $fixtureResolver = Join-Path $fixtureScripts 'port-resolver.ps1'
+    $originalResolver = Get-Content -LiteralPath $fixtureResolver -Raw
+    Set-Content -LiteralPath $fixtureResolver -Value ("function Get-Process { param(`$ErrorAction) @() }`r`n" + $originalResolver) -Encoding UTF8
+    $deployScript = Join-Path $fixtureScripts 'deploy.ps1'
+
     # Mock VODKA binaries & VISE files
     Set-Content -Path (Join-Path $mockVodka 'vodka.exe') -Value 'MZ' -Encoding Ascii
     Set-Content -Path (Join-Path $mockVodka 'mods\vicehook.dll') -Value 'MZ' -Encoding Ascii

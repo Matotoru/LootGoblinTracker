@@ -1,5 +1,7 @@
 'use strict';
 const test = require('node:test');
+// These tests deploy only to disposable fixtures. User processes must not influence the scenario.
+test.beforeEach(t => t.mock.method(require('../port_resolver'), 'runningImages', () => []));
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -48,12 +50,14 @@ test('VISE takes over a previous runner install only by opt-in and syncs its own
   assert.equal(f.read('xinput1_4.dll'),'vise_core_bootstrap');
   assert.ok(fs.existsSync(f.file('plugins/LootGoblinScriptHookVI.asi')));
   assert.equal(f.detect().asiInstalled,true);
-  f.write('plugins/shvi/plugins/auto_tracker.asi','stale');
-  assert.equal(autoSyncInstalledPlugin(f).status,'updated');
+  assert.equal(autoSyncInstalledPlugin(f).status,'up_to_date');
+  f.write('plugins/shvi/plugins/auto_tracker.asi','external replacement');
+  assert.equal(autoSyncInstalledPlugin(f).status,'locked');
   assert.equal(f.read('shvi/plugins/auto_tracker.asi'),'old');
-  assert.equal(f.read('plugins/shvi/plugins/auto_tracker.asi.lootgoblin.bak'),'stale');
+  assert.equal(f.read('plugins/shvi/plugins/auto_tracker.asi'),'external replacement');
+  assert.equal(fs.existsSync(f.file('plugins/shvi/plugins/auto_tracker.asi.lootgoblin.bak')),false);
   assert.equal(f.read(backup),'vise_core_bootstrap');
-  assert.equal(f.detect().pluginOutdated,false);
+  assert.equal(f.detect().pluginOutdated,true);
   f.write('plugins/LootGoblinScriptHookVI.asi','different');
   assert.equal(f.detect().bridgeConflict,true);
   assert.equal(f.detect().asiInstalled,false);
@@ -89,17 +93,17 @@ test('Paused ASI survives startup sync and cannot overwrite a conflicting file',
   assert.deepEqual(fs.readFileSync(active),bytes);
 });
 
-test('Existing ScriptHook is backed up once, never clobbered or silently replaced',async t=>{
+test('Unknown ScriptHook ABI blocks deployment before any write, even a backup',async t=>{
   const f=fixture(t,'vodka');
   fs.mkdirSync(f.file('mods'));
   f.write('mods/ScriptHookVI.dll','existing');
-  assert.ok((await f.deploy()).ok);
+  assert.equal((await f.deploy()).ok,false);
   assert.ok(f.read('mods/ScriptHookVI.dll')==='existing');
-  assert.equal(f.read('mods/ScriptHookVI.dll.lootgoblin.bak'),'existing');
+  assert.deepEqual(fs.readdirSync(f.file('mods')),['ScriptHookVI.dll']);
   f.write('mods/ScriptHookVI.dll','other');
-  assert.ok((await f.deploy()).ok);
-  assert.equal(f.read('mods/ScriptHookVI.dll.lootgoblin.bak'),'existing');
-  assert.equal(f.read('mods/ScriptHookVI.dll.lootgoblin.1.bak'),'other');
+  assert.match((await f.deploy()).output,/Unknown ScriptHook VI ABI/);
+  assert.equal(f.read('mods/ScriptHookVI.dll'),'other');
+  assert.deepEqual(fs.readdirSync(f.file('mods')),['ScriptHookVI.dll']);
 });
 
 test('Missing runner proxy prevents sync to a stale tree',async t=>{

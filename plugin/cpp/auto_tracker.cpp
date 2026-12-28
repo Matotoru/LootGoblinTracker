@@ -376,9 +376,11 @@ bool detect_map_open(uint64_t now_ms) {
 }
 
 uint32_t query_zone_hash(const Vec3& pos) {
-    // Avoid the optional zone call on VODKA during loading and player transitions (#3).
-    static const bool vodka = GetModuleHandleW(L"vodka.exe") != nullptr;
-    if (vodka) return 0u;
+    // Keep the transition-sensitive zone query (#3) off for hosted forks
+    // and unrecognized cores. Position telemetry does not depend on it.
+    static const bool zoneHost = GetModuleHandleW(L"larp.exe") ||
+        GetModuleHandleW(L"victory.exe") || GetModuleHandleW(L"suspect.exe");
+    if (!zoneHost) return 0u;
     const uint64_t h_zone = natives1021::kGetAllZonesOfTypeAtCoord;
     if (!host_has_native(h_zone)) return 0u;
 

@@ -1,5 +1,5 @@
 @echo off
-title GTA VI (VODKA) 100% Auto-Tracker
+title LootGoblin Tracker
 cd /d "%~dp0"
 
 set "NODE_BIN=%~dp0node.exe"
@@ -20,7 +20,7 @@ if not exist "server\node_modules\ws" (
   popd
 )
 
-echo Starting GTA VI (VODKA) 100%% Auto-Tracker...
+echo Starting LootGoblin Tracker...
 echo The server will print the dashboard URL below.
 echo Close this window to stop the tracker.
 echo.

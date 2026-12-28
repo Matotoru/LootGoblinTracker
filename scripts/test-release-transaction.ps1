@@ -107,7 +107,7 @@ foreach($file in @('config.json','config.json.bak','state.json','update_state.js
 [IO.File]::WriteAllText((Join-Path $root 'server\node_modules\unused_dependency.txt'),'not a declared dependency')
 Copy-ServerRuntime
 $copied=@(Get-ChildItem -LiteralPath (Join-Path $stageDir 'server') -File)
-Check ($serverFiles.Count -eq 62 -and $copied.Count -eq $serverFiles.Count) 'exact public server manifest copied'
+Check ($serverFiles.Count -eq 63 -and $copied.Count -eq $serverFiles.Count) 'exact public server manifest copied'
 Check (@($copied | Where-Object Name -in @('config.json','config.json.bak','state.json','update_state.json.old','private_notes.json','manual-progress.json.2026','startup.log')).Count -eq 0) 'unknown and backed-up private records excluded'
 Check (Test-Path -LiteralPath (Join-Path $stageDir 'server\node_modules\ws\index.js')) 'declared WebSocket dependency copied'
 Check (!(Test-Path -LiteralPath (Join-Path $stageDir 'server\node_modules\unused_dependency.txt'))) 'unlisted dependency excluded'

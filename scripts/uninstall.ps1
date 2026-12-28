@@ -11,19 +11,19 @@ if (-not $Silent) {
     Write-Host "LootGoblin Tracker — Uninstaller" -ForegroundColor Magenta
 }
 
-# Stop running LootGoblinTracker.exe or tracker node server if open
+# Never terminate another portable copy.
 Get-Process -Name "LootGoblinTracker" -ErrorAction SilentlyContinue | ForEach-Object {
-    try { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue } catch {}
+    if ($_.Path -eq (Join-Path $root 'LootGoblinTracker.exe')) {throw 'Close LootGoblin Tracker first.'}
 }
 
 $bundledNode = Join-Path $root "node.exe"
-$nodeExe = if (Test-Path -LiteralPath $bundledNode) { $bundledNode } else { (Get-Command node -ErrorAction Stop).Source }
+$nodeExe = if (Test-Path -LiteralPath $bundledNode) { $bundledNode } else { (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source }
 
 $script = @"
 const { runUninstall, loadConfig } = require('./server/vodka_manager');
 const cfg = loadConfig();
 const mode = process.env.LGM_UNINSTALL_MODE || cfg.runtimeMode || 'vodka';
-const dir = process.env.LGM_UNINSTALL_DIR || (mode === 'larpcity' ? (cfg.larpDir || cfg.vodkaDir) : (cfg.vodkaDir || cfg.larpDir)) || '';
+const dir = process.env.LGM_UNINSTALL_DIR || cfg.vodkaDir || (mode === 'larpcity' ? cfg.larpDir : '') || '';
 runUninstall({ vodkaDir: dir, runtimeMode: mode }).then((res) => {
   console.log(res.output || (res.ok ? 'Uninstalled.' : 'Uninstall failed.'));
   process.exit(res.ok ? 0 : 1);

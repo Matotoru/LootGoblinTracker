@@ -5257,7 +5257,7 @@
     return false;
   }
 
-  const GUIDE_VERSION = '1.7.1-beta.1';
+  const GUIDE_VERSION = '1.7.2';
   const ONBOARDING_SLIDES = [
     {
       img: 'guide/guide-setup.svg',
@@ -5268,12 +5268,12 @@
       descEn: 'Close the game. Choose your runtime and game folder in Setup, then save the path and install the plugin.',
       descRu: 'Закройте игру. В настройках выберите лаунчер и папку игры, сохраните путь и установите плагин.',
       bulletsEn: [
-        'Supports VODKA, LARPCity, and VIctory / Suspect.',
+        'For Continued use Normal, for Tequila use Classic. Native is unsupported.',
         'Save the story folder path to import existing progress.',
         'Use “⚙ Setup” in the top bar anytime to check plugin health.',
       ],
       bulletsRu: [
-        'Поддержка VODKA, LARPCity и VIctory / Suspect.',
+        'Для Continued нужен Normal, для Tequila — Classic. Native не поддерживается.',
         'Сохраните путь к сюжетным сохранениям для импорта прогресса.',
         'Кнопка «⚙ Настройка» сверху всегда откроет мастер установки.',
       ],

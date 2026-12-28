@@ -1,0 +1,7 @@
+# Preserve exact upstream VISE SDK hashes on Windows checkouts.
+plugin/cpp/vise_sdk/vise.h text eol=lf
+plugin/cpp/vise_sdk/LICENSE text eol=lf
+# Preserve identical released tracker-generated configuration bytes.
+plugin/cpp/pickup_natives.ini text eol=lf
+plugin/cpp/pickup_natives.json text eol=lf
+plugin/vise/auto_tracker.luau text eol=lf

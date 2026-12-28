@@ -354,7 +354,27 @@ private:
             }
             return;
         }
-        TriggerDrawerAction(hitAction);
+        DispatchDrawerAction(hitAction);
+    }
+
+    static constexpr int kPausePinsAction = 29;
+    static const wchar_t* PausePinsLabel(bool ru, bool hidden) {
+        return ru ? (hidden ? L"Вернуть метки" : L"Скрыть метки")
+                  : (hidden ? L"Show map pins" : L"Hide map pins");
+    }
+    void DispatchDrawerAction(int action) {
+        if (action != kPausePinsAction) {
+            TriggerDrawerAction(action);
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            auto& layer = state_.pausePins;
+            if (!drawerOpen_ || !state_.isNativeMode || !state_.shmMapActive || !layer.owner) return;
+            layer.hidden = !layer.hidden;
+            ++drawerGeneration_;
+        }
+        if (trayHwnd_) PostMessageW(trayHwnd_, WM_OVERLAY_WAKE, 0, 0);
     }
 
     void TriggerDrawerAction(int hitAction) {
@@ -745,6 +765,8 @@ private:
                 wchar_t stBuf[128]{};
                 if (st->preset == "off") {
                     std::swprintf(stBuf, 128, L"%ls", ru ? L"Слой скрыт" : L"Overlay hidden");
+                } else if (st->shmMapActive && st->pausePins.hidden) {
+                    std::swprintf(stBuf, 128, L"%ls", ru ? L"Метки скрыты до выхода с карты" : L"Pins hidden until map closes");
                 } else if (st->shmMapActive) {
                     if (st->totalInFilter > 0) {
                         std::swprintf(stBuf, 128,
@@ -839,10 +861,13 @@ private:
                 addBtn(12.0f,  438.0f, 238.0f, 23.0f,
                        ru ? L"Шторка только на карте игры" : L"Show drawer only on Game Map",
                        st->autoOnGameMap, 17);
-                addBtn(12.0f,  466.0f, 238.0f, 23.0f,
-                       ru ? (st->showMinimapIcons ? L"Значки на миникарте: ВКЛ" : L"Значки на миникарте: ВЫКЛ")
-                          : (st->showMinimapIcons ? L"Minimap Icons: ON" : L"Minimap Icons: OFF"),
+                addBtn(12.0f, 466.0f, st->shmMapActive ? 116.0f : 238.0f, 23.0f,
+                       ru ? (st->showMinimapIcons ? L"Миникарта: вкл" : L"Миникарта: выкл")
+                          : (st->showMinimapIcons ? L"Minimap: on" : L"Minimap: off"),
                        st->showMinimapIcons, 26);
+                if (st->shmMapActive)
+                    addBtn(134.0f, 466.0f, 116.0f, 23.0f, PausePinsLabel(ru, st->pausePins.hidden),
+                           st->pausePins.hidden, kPausePinsAction);
 
                 if (st->hasFilters) {
                     const std::wstring label = st->filterName.empty() ? (ru ? L"Мои пресеты  ›" : L"My presets  ›") : st->filterName + L"  ›";
@@ -1204,6 +1229,8 @@ private:
         int lastDrawCw = 0;
         int lastDrawCh = 0;
         float lastDrawDpi = 0.0f;
+        float lastClipLeft = 0.0f;
+        bool lastPausePinsHidden = false;
         const OverlayPin* lastHoveredPin = nullptr;
         int lastHoveredClusterIdx = -1;
         int lastClusterCount = 0;
@@ -1411,6 +1438,7 @@ private:
             bool drawerOpenSnapshot = false;
             {
                 std::lock_guard<std::mutex> lk(mu_);
+                if (!state_.isNativeMode) state_.pausePins = {};
                 st = state_;
                 framePins = pinsSnapshot_;
                 drawerOpenSnapshot = drawerOpen_;
@@ -1466,9 +1494,13 @@ private:
                                    IsWindowVisible(gameHwnd) && !IsIconic(gameHwnd);
             {
                 const bool shmConnNow = readOk && rawSnap.supportedBuild;
-                if (st.shmConnected != shmConnNow) {
+                const bool freshOwner = shmConnNow && shmFresh && mapWindowOwner(gamePid, windowPid);
+                if (st.shmConnected != shmConnNow ||
+                    (freshOwner && st.pausePins.owner != (rawSnap.mapMgrOpen ? gamePid : 0))) {
                     std::lock_guard<std::mutex> lk(mu_);
                     state_.shmConnected = shmConnNow;
+                    state_.pausePins.observe(freshOwner, gamePid, rawSnap.mapMgrOpen);
+                    st.pausePins = state_.pausePins;
                 }
             }
             const HWND fg = GetForegroundWindow();
@@ -1666,6 +1698,13 @@ private:
 
             const double nowSec = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
             lootgoblin_map::NativeMapSnapshot snap{};
+            // Do not replay a delayed frame over the opening transition.
+            if (rawSnap.openingAnim) {
+                resetPad();
+                hideMapWindow();
+                waitMapSlice(16);
+                continue;
+            }
             if (!rawSnap.active) {
                 if (!syncBuf.holdLast(nowSec, st.effectiveSyncMs, snap)) {
                     resetPad();
@@ -1709,7 +1748,8 @@ private:
                 continue;
             }
 
-            if (!mapHwndVisible || tl.x != lastWinX || tl.y != lastWinY || cw != lastWinW || ch != lastWinH) {
+            const bool clientMoved = tl.x != lastWinX || tl.y != lastWinY || cw != lastWinW || ch != lastWinH;
+            if (!mapHwndVisible || clientMoved) {
                 SetWindowPos(mapHwnd_, HWND_TOPMOST, tl.x, tl.y, cw, ch, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED);
                 pumpMapMessages();
                 lastWinX = tl.x;
@@ -1777,15 +1817,24 @@ private:
             expandedPins.reserve(512);
             screenProjected.reserve(256);
 
+            // The drawer is a separate topmost window. Use its actual client-relative
+            // edge (Full/Lite sizes differ), including the collapsed handle.
+            RECT drawer{};
+            float drawerRight = 0.f;
+            if (drawerHwnd_ && IsWindowVisible(drawerHwnd_) && GetWindowRect(drawerHwnd_, &drawer) &&
+                drawer.left < tl.x + cw && drawer.right > tl.x && drawer.bottom > tl.y && drawer.top < tl.y + ch)
+                drawerRight = static_cast<float>(drawer.right - tl.x);
+            const auto safeRect = st.pausePins.clip(mapHudRect(viewW, viewH, dpiScale, drawerRight));
             size_t onScreenCount = 0;
             auto projectCandidate = [&](const CachedPin& cp) {
+                if (st.pausePins.hidden) return;
                 const auto* p = cp.pin;
                 if (hasBounds && (p->wx < minWx || p->wx > maxWx || p->wy < minWy || p->wy > maxWy)) return;
                 expandedPins.push_back(cp);
                 float sx = 0.0f, sy = 0.0f;
                 if (snap.projectWorldToDipZ(p->wx, p->wy, p->wz, viewW, viewH, sx, sy) &&
                     sx >= -48.0f && sx <= viewW + 48.0f && sy >= -48.0f && sy <= viewH + 48.0f) {
-                    ++onScreenCount;
+                    if (safeRect.contains(sx,sy)) ++onScreenCount;
                     screenProjected.push_back({ p, cp.sprite, sx, sy });
                 }
             };
@@ -1802,7 +1851,7 @@ private:
             const double metersPerPx = lootgoblin_map::compute_world_meters_per_px(snap, viewW, viewH);
             double cellMeters = 0.0;
             const bool doCluster = worldClusterGrid.update(
-                metersPerPx, dpiScale, cachedPins.size(), onScreenCount,
+                metersPerPx, dpiScale, cachedPins.size(), screenProjected.size(),
                 st.clusterEnabled && st.preset != "off", cellMeters);
 
             if (doCluster && cellMeters > 0.0) {
@@ -1862,15 +1911,11 @@ private:
             }
 
             // Find hovered singleton pin OR hovered cluster under cursor
-            const auto safeRect = mapHudRect(viewW, viewH, dpiScale);
             const bool cursorInMap = safeRect.contains(curX, curY);
             const ProjectedPin* hovered = nullptr;
             float bestDist = 22.0f * dpiScale * static_cast<float>(st.pinSize);
             for (const auto& sp : drawSingles) {
-                if (!cursorInMap || !safeRect.contains(sp.sx, sp.sy)) continue;
-                const float d = std::hypot(sp.sx - curX, sp.sy - curY);
-                if (d < bestDist) {
-                    bestDist = d;
+                if (safeRect.hit(curX, curY, sp.sx, sp.sy, bestDist, &bestDist)) {
                     hovered = &sp;
                 }
             }
@@ -1879,10 +1924,7 @@ private:
             if (!hovered && cursorInMap) {
                 float bestClDist = clR + 6.0f * dpiScale;
                 for (size_t i = 0; i < drawClusters.size(); ++i) {
-                    if (!safeRect.contains(drawClusters[i].sx, drawClusters[i].sy)) continue;
-                    const float d = std::hypot(drawClusters[i].sx - curX, drawClusters[i].sy - curY);
-                    if (d < bestClDist) {
-                        bestClDist = d;
+                    if (safeRect.hit(curX, curY, drawClusters[i].sx, drawClusters[i].sy, bestClDist, &bestClDist)) {
                         hoveredClusterIdx = static_cast<int>(i);
                     }
                 }
@@ -1983,7 +2025,7 @@ private:
                         }
                     }
                     if (navAction != 0) {
-                        TriggerDrawerAction(navAction);
+                        DispatchDrawerAction(navAction);
                     }
                     if (wakePad && trayHwnd_) PostMessageW(trayHwnd_, WM_OVERLAY_WAKE, 0, 0);
                 }
@@ -2030,13 +2072,13 @@ private:
             // Wake drawer once when map opens, OR at most 3x/sec when open drawer needs live count
             bool wakeDrawer = false;
             const int newCnt = static_cast<int>(onScreenCount);
-            if (!prevMapActive || lastGameHwnd_ != gameHwnd ||
+            if (!prevMapActive || clientMoved || lastGameHwnd_ != gameHwnd ||
                 (drawerOpenSnapshot && (nowMs - lastDrawerWakeMs) >= 300ULL &&
                  (newCnt != prevVisibleCount || cachedFoundInFilter != st.foundInFilter || cachedTotalInFilter != st.totalInFilter))) {
                 wakeDrawer = true;
                 lastDrawerWakeMs = nowMs;
+                prevVisibleCount = newCnt;
             }
-            prevVisibleCount = newCnt;
             {
                 std::lock_guard<std::mutex> lk(mu_);
                 state_.shmMapActive = true;
@@ -2058,7 +2100,8 @@ private:
                 !lastDrawnComposite.equals(snap.fullComposite) ||
                 lastDrawCw != cw || lastDrawCh != ch ||
                 std::fabs(lastDrawDpi - dpiScale) > 1e-4f ||
-                lastHoveredPin != hoveredPinPtr ||
+                lastPausePinsHidden != st.pausePins.hidden ||
+                lastClipLeft != safeRect.left || lastHoveredPin != hoveredPinPtr ||
                 lastHoveredClusterIdx != hoveredClusterIdx ||
                 lastClusterCount != hClCnt ||
                 std::fabs(lastHoveredClusterSx - hClSx) > 0.5f ||
@@ -2084,7 +2127,7 @@ private:
             float wpSx = 0.0f, wpSy = 0.0f;
             const bool wpVisible = st.hasWaypoint &&
                 snap.projectWorldToDipZ(st.wpX, st.wpY, st.wpZ, viewW, viewH, wpSx, wpSy) &&
-                wpSx >= -64.0f && wpSx <= viewW + 64.0f && wpSy >= -64.0f && wpSy <= viewH + 64.0f;
+                safeRect.contains(wpSx, wpSy);
 
             if (usingDcomp) {
                 // Render Direct2D frame
@@ -2101,7 +2144,7 @@ private:
 
                 for (const auto& sp : drawSingles) {
                     const auto* p = sp.pin;
-                    if (!p) continue;
+                    if (!p || !safeRect.contains(sp.sx, sp.sy)) continue;
                     if (atlasBmp && sp.sprite) {
                         const bool useFoundCell = p->found && st.showCheckmarks;
                         const float srcX = useFoundCell ? sp.sprite->foundX : sp.sprite->normX;
@@ -2134,6 +2177,7 @@ private:
 
                 // Draw cluster circles with count
                 for (const auto& cl : drawClusters) {
+                    if (!safeRect.contains(cl.sx, cl.sy)) continue;
                     const D2D1_ELLIPSE el = D2D1::Ellipse(D2D1::Point2F(cl.sx, cl.sy), clR, clR);
                     d2dCtx->FillEllipse(el, brFill.Get());
                     d2dCtx->DrawEllipse(el, brStroke.Get(), 1.6f * dpiScale);
@@ -2166,31 +2210,28 @@ private:
                     }
                 }
 
-                d2dCtx->PopAxisAlignedClip();
-
-                // Draw crisp hover card beside hovered singleton pin OR hovered cluster
-                if (hovered && hovered->pin && fmtCardTitle && fmtCardSub) {
+                // Keep all labels within the same clip, including long localized text.
+                const bool linked = hovered && hovered->pin && IsLinkedEncounter(*hovered->pin);
+                const float cardW = 248.0f * dpiScale;
+                const float cardH = (linked ? 92.0f : 74.0f) * dpiScale;
+                const auto card = safeRect.placeCard(hovered ? hovered->sx : hClSx,
+                    hovered ? hovered->sy : hClSy, cardW, cardH, (hovered ? 18.f : 20.f)*dpiScale);
+                const float cx = card.left, cy = card.top;
+                if (card.valid()) {
+                    d2dCtx->PushAxisAlignedClip(D2D1::RectF(cx-2.f, cy-2.f, card.right+2.f, card.bottom+2.f),
+                                               D2D1_ANTIALIAS_MODE_ALIASED);
+                }
+                if (card.valid() && hovered && hovered->pin && fmtCardTitle && fmtCardSub) {
                     const auto* hp = hovered->pin;
                     const bool ru = (st.lang == "ru");
-                    const bool linked=IsLinkedEncounter(*hp);
-                    const float cardW = 248.0f * dpiScale;
-                    const float cardH = (linked?92.0f:74.0f)*dpiScale;
-                    float cx = hovered->sx + 18.0f * dpiScale;
-                    float cy = hovered->sy - cardH * 0.5f;
-                    if (cx + cardW > viewW - 12.0f) cx = hovered->sx - cardW - 18.0f * dpiScale;
-                    cx = lootgoblin_map::clamp_val(cx, 12.0f, (std::max)(12.0f, viewW - cardW - 12.0f));
-                    cy = lootgoblin_map::clamp_val(cy, 12.0f, (std::max)(12.0f, viewH - cardH - 12.0f));
-
                     const D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(D2D1::RectF(cx, cy, cx + cardW, cy + cardH), 9.0f * dpiScale, 9.0f * dpiScale);
                     d2dCtx->FillRoundedRectangle(rr, brFill.Get());
                     auto* statusBrush=hp->found?brMint.Get():brPink.Get();
                     if (EncounterStarted(*hp) && brAmber) statusBrush=brAmber.Get();
                     d2dCtx->DrawRoundedRectangle(rr,statusBrush,1.5f*dpiScale);
-
                     const D2D1_RECT_F rTitle = D2D1::RectF(cx + 10.0f * dpiScale, cy + 8.0f * dpiScale, cx + cardW - 10.0f * dpiScale, cy + 28.0f * dpiScale);
                     const auto& title=EncounterDisplayName(*hp);
                     d2dCtx->DrawText(title.c_str(),static_cast<UINT32>(title.size()),fmtCardTitle.Get(),rTitle,brText.Get());
-
                     std::wstring statusLine = IsRandomEncounter(*hp) ? EncounterStatusLabel(hp->encounterStatus,ru) :
                         hp->catW + L"  •  " + (hp->found ? (ru ? L"✓ Найдено" : L"✓ Found") : (ru ? L"☐ Не собрано" : L"☐ Uncollected"));
                     if (st.hasPlayerPos) {
@@ -2204,7 +2245,6 @@ private:
                         const auto rLinked=D2D1::RectF(cx+10.0f*dpiScale,cy+48.0f*dpiScale,cx+cardW-10.0f*dpiScale,cy+67.0f*dpiScale);
                         d2dCtx->DrawText(linkedLine.c_str(),static_cast<UINT32>(linkedLine.size()),fmtCardSub.Get(),rLinked,brMuted.Get());
                     }
-
                     std::wstring hint;
                     if (gamepadActive || (!st.gpsKey && !st.markKey)) {
                         hint = sonyHint
@@ -2232,34 +2272,25 @@ private:
                     const float linkedShift=linked?18.0f:0.0f;
                     const D2D1_RECT_F rHint = D2D1::RectF(cx + 10.0f * dpiScale, cy + (49.0f+linkedShift)*dpiScale, cx + cardW - 10.0f * dpiScale, cy + (67.0f+linkedShift)*dpiScale);
                     d2dCtx->DrawText(hint.c_str(), static_cast<UINT32>(hint.size()), fmtCardSub.Get(), rHint, brMuted.Get());
-                } else if (hoveredClusterIdx >= 0 && fmtCardTitle && fmtCardSub) {
+                } else if (card.valid() && hoveredClusterIdx >= 0 && fmtCardTitle && fmtCardSub) {
                     const auto& cl = drawClusters[static_cast<size_t>(hoveredClusterIdx)];
                     const bool ru = (st.lang == "ru");
-                    const float cardW = 248.0f * dpiScale;
-                    const float cardH = 74.0f * dpiScale;
-                    float cx = cl.sx + 20.0f * dpiScale;
-                    float cy = cl.sy - cardH * 0.5f;
-                    if (cx + cardW > viewW - 12.0f) cx = cl.sx - cardW - 20.0f * dpiScale;
-                    cx = lootgoblin_map::clamp_val(cx, 12.0f, (std::max)(12.0f, viewW - cardW - 12.0f));
-                    cy = lootgoblin_map::clamp_val(cy, 12.0f, (std::max)(12.0f, viewH - cardH - 12.0f));
-
                     const D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(D2D1::RectF(cx, cy, cx + cardW, cy + cardH), 9.0f * dpiScale, 9.0f * dpiScale);
                     d2dCtx->FillRoundedRectangle(rr, brFill.Get());
                     d2dCtx->DrawRoundedRectangle(rr, brStroke.Get(), 1.5f * dpiScale);
-
                     wchar_t clTitle[64]{};
                     std::swprintf(clTitle, 64, ru ? L"%d меток в группе" : L"%d grouped items", cl.count);
                     const D2D1_RECT_F rTitle = D2D1::RectF(cx + 10.0f * dpiScale, cy + 8.0f * dpiScale, cx + cardW - 10.0f * dpiScale, cy + 28.0f * dpiScale);
                     d2dCtx->DrawText(clTitle, static_cast<UINT32>(wcslen(clTitle)), fmtCardTitle.Get(), rTitle, brText.Get());
-
                     const std::wstring clSum = FormatClusterSummary(cl, ru);
                     const D2D1_RECT_F rSub = D2D1::RectF(cx + 10.0f * dpiScale, cy + 30.0f * dpiScale, cx + cardW - 10.0f * dpiScale, cy + 48.0f * dpiScale);
                     d2dCtx->DrawText(clSum.c_str(), static_cast<UINT32>(clSum.size()), fmtCardSub.Get(), rSub, brPink.Get());
-
                     const std::wstring clHint = ru ? L"Приблизьте карту для просмотра" : L"Zoom in to inspect individual pins";
                     const D2D1_RECT_F rHint = D2D1::RectF(cx + 10.0f * dpiScale, cy + 49.0f * dpiScale, cx + cardW - 10.0f * dpiScale, cy + 67.0f * dpiScale);
                     d2dCtx->DrawText(clHint.c_str(), static_cast<UINT32>(clHint.size()), fmtCardSub.Get(), rHint, brMuted.Get());
                 }
+                if (card.valid()) d2dCtx->PopAxisAlignedClip();
+                d2dCtx->PopAxisAlignedClip();
 
                 const HRESULT hrEnd = d2dCtx->EndDraw();
                 if (SUCCEEDED(hrEnd)) {
@@ -2276,6 +2307,8 @@ private:
                         lastDrawCw = cw;
                         lastDrawCh = ch;
                         lastDrawDpi = dpiScale;
+                        lastClipLeft = safeRect.left;
+                        lastPausePinsHidden = st.pausePins.hidden;
                         lastHoveredPin = hoveredPinPtr;
                         lastHoveredClusterIdx = hoveredClusterIdx;
                         lastClusterCount = hClCnt;
@@ -2316,9 +2349,8 @@ private:
                     Gdiplus::Bitmap* atlas;
                     float cellSize;
                     float dpiScale;
-                    float viewW;
-                    float viewH;
-                } gctx{ &drawSingles, &drawClusters, hovered, hoveredClusterIdx, wpVisible, wpSx, wpSy, &st, gdipAtlasBmp.get(), atlasCellSize, dpiScale, viewW, viewH };
+                    MapHudRect clip;
+                } gctx{ &drawSingles, &drawClusters, hovered, hoveredClusterIdx, wpVisible, wpSx, wpSy, &st, gdipAtlasBmp.get(), atlasCellSize, dpiScale, safeRect };
 
                 DrawPerPixelWindow(mapHwnd_, tl.x, tl.y, cw, ch, &gctx, [](Gdiplus::Graphics& g, int, int, const void* raw) {
                     const auto* c = static_cast<const GdipMapCtx*>(raw);
@@ -2336,12 +2368,12 @@ private:
                     Gdiplus::Pen penPink(Gdiplus::Color(255, 255, 121, 174), 2.2f * ds);
                     Gdiplus::Pen penMint(Gdiplus::Color(255, 46, 242, 165), 1.8f * ds);
 
-                    const auto clip = mapHudRect(c->viewW, c->viewH, ds);
+                    const auto& clip = c->clip;
                     g.SetClip(Gdiplus::RectF(clip.left, clip.top, clip.right-clip.left, clip.bottom-clip.top));
 
                     for (const auto& sp : *c->singles) {
                         const auto* p = sp.pin;
-                        if (!p) continue;
+                        if (!p || !clip.contains(sp.sx, sp.sy)) continue;
                         if (c->atlas && sp.sprite) {
                             const bool useF = p->found && c->st->showCheckmarks;
                             const float sx = useF ? sp.sprite->foundX : sp.sprite->normX;
@@ -2373,6 +2405,7 @@ private:
                     cf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
                     const float clR = 14.0f * ds * lootgoblin_map::clamp_val(static_cast<float>(c->st->pinSize), 0.85f, 1.25f);
                     for (const auto& cl : *c->clusters) {
+                        if (!clip.contains(cl.sx, cl.sy)) continue;
                         g.FillEllipse(&brFillG, cl.sx - clR, cl.sy - clR, clR * 2.0f, clR * 2.0f);
                         g.DrawEllipse(&penStroke, cl.sx - clR, cl.sy - clR, clR * 2.0f, clR * 2.0f);
                         wchar_t cntTxt[16]{};
@@ -2383,18 +2416,19 @@ private:
                         g.DrawEllipse(&penPink, c->wpSx - 20.0f * ds, c->wpSy - 20.0f * ds, 40.0f * ds, 40.0f * ds);
                         g.DrawEllipse(&penMint, c->wpSx - 13.0f * ds, c->wpSy - 13.0f * ds, 26.0f * ds, 26.0f * ds);
                     }
-                    g.ResetClip();
 
                     if (c->hovered && c->hovered->pin) {
                         const auto* hp = c->hovered->pin;
                         const bool linked=IsLinkedEncounter(*hp);
                         const float cwBox = 236.0f * ds, chBox = (linked?90.0f:IsRandomEncounter(*hp)?72.0f:54.0f)*ds;
-                        const float bx = lootgoblin_map::clamp_val(c->hovered->sx + 16.0f * ds, 10.0f, (std::max)(10.0f, c->viewW - cwBox - 10.0f));
-                        const float by = lootgoblin_map::clamp_val(c->hovered->sy - chBox * 0.5f, 10.0f, (std::max)(10.0f, c->viewH - chBox - 10.0f));
+                        const auto card = clip.placeCard(c->hovered->sx, c->hovered->sy, cwBox, chBox, 16.f*ds);
+                        if (!card.valid()) return;
+                        const float bx = card.left, by = card.top;
                         auto* path = CreateRoundRectPath(bx, by, cwBox, chBox, 8.0f * ds);
                         g.FillPath(&brFillG, path);
                         g.DrawPath(&penStroke, path);
                         delete path;
+                        g.SetClip(Gdiplus::RectF(bx, by, cwBox, chBox), Gdiplus::CombineModeIntersect);
                         g.DrawString(EncounterDisplayName(*hp).c_str(), -1, &fnt, Gdiplus::PointF(bx + 10.0f * ds, by + 10.0f * ds), &brTxtG);
                         const std::wstring status=IsRandomEncounter(*hp)?
                             EncounterStatusLabel(hp->encounterStatus,c->st->lang=="ru"):hp->catW;
@@ -2414,12 +2448,14 @@ private:
                     } else if (c->hoveredClusterIdx >= 0) {
                         const auto& cl = (*c->clusters)[static_cast<size_t>(c->hoveredClusterIdx)];
                         const float cwBox = 236.0f * ds, chBox = 54.0f * ds;
-                        const float bx = lootgoblin_map::clamp_val(cl.sx + 18.0f * ds, 10.0f, (std::max)(10.0f, c->viewW - cwBox - 10.0f));
-                        const float by = lootgoblin_map::clamp_val(cl.sy - chBox * 0.5f, 10.0f, (std::max)(10.0f, c->viewH - chBox - 10.0f));
+                        const auto card = clip.placeCard(cl.sx, cl.sy, cwBox, chBox, 18.f*ds);
+                        if (!card.valid()) return;
+                        const float bx = card.left, by = card.top;
                         auto* path = CreateRoundRectPath(bx, by, cwBox, chBox, 8.0f * ds);
                         g.FillPath(&brFillG, path);
                         g.DrawPath(&penStroke, path);
                         delete path;
+                        g.SetClip(Gdiplus::RectF(bx, by, cwBox, chBox), Gdiplus::CombineModeIntersect);
                         wchar_t clTitle[48]{};
                         std::swprintf(clTitle, 48, (c->st->lang == "ru") ? L"%d меток" : L"%d grouped items", cl.count);
                         g.DrawString(clTitle, -1, &fnt, Gdiplus::PointF(bx + 10.0f * ds, by + 10.0f * ds), &brTxtG);

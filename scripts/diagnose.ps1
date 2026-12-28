@@ -1,12 +1,12 @@
 ﻿<#
 .SYNOPSIS
-    VODKA + GTA VI (1.0.2.1) Preflight Diagnostic & Crash Log Parser.
+    Runner and ScriptHook VI preflight; legacy VODKA crash log parser.
 .DESCRIPTION
     Performs a comprehensive preflight check of a VODKA installation and GTA VI 1.0.2.1 game dump,
     and parses VODKA logs (crashes.log, stalls.log, launcher.log, and legacy play.log) to decode
     known crash codes and offsets with Russian + English fix recommendations.
 .PARAMETER VodkaDir
-    Path to the VODKA installation directory (folder containing vodka.exe).
+    Select one runner folder. Alias: RunnerDir.
 .PARAMETER GameDir
     Path to the GTA VI 1.0.2.1 game directory (folder containing game_scarlett_master.exe).
 .PARAMETER DataDir
@@ -17,7 +17,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $false)]
-    [string]$VodkaDir,
+    [Alias('RunnerDir')][string]$VodkaDir,
+    [ValidateSet('vodka','larpcity','victory','manual')][string]$RuntimeMode='vodka',
 
     [Parameter(Mandatory = $false)]
     [string]$GameDir,
@@ -61,33 +62,10 @@ function Find-LauncherConfig {
     if (-not [string]::IsNullOrWhiteSpace($HintVodkaDir)) {
         $candidates.Add((Join-Path $HintVodkaDir 'launcher-config.json'))
     }
-    if (-not [string]::IsNullOrWhiteSpace($env:APPDATA)) {
-        $candidates.Add((Join-Path $env:APPDATA 'app.skuza.vodka\launcher-config.json'))
-    }
-    $candidates.Add('F:\UserData\larp-launcher\launcher-config.json')
 
     foreach ($p in $candidates) {
         if (Test-Path -LiteralPath $p -PathType Leaf) {
             return $p
-        }
-    }
-    return $null
-}
-
-function Resolve-AutoVodkaDir {
-    param([string]$ExplicitDir, $ConfigObj)
-    if (-not [string]::IsNullOrWhiteSpace($ExplicitDir)) {
-        return $ExplicitDir
-    }
-    if ($null -ne $ConfigObj -and $null -ne $ConfigObj.paths -and -not [string]::IsNullOrWhiteSpace($ConfigObj.paths.larpExe)) {
-        $parent = Split-Path -Path $ConfigObj.paths.larpExe -Parent
-        if (-not [string]::IsNullOrWhiteSpace($parent) -and (Test-Path -LiteralPath $parent -PathType Container)) {
-            return $parent
-        }
-    }
-    foreach ($dir in @('C:\VODKA', 'D:\VODKA', 'E:\VODKA', 'F:\VODKA', 'G:\VODKA', 'H:\VODKA', 'C:\Games\VODKA', 'D:\Games\VODKA', 'F:\Games\VODKA')) {
-        if (Test-Path -LiteralPath (Join-Path $dir 'vodka.exe') -PathType Leaf) {
-            return $dir
         }
     }
     return $null
@@ -101,7 +79,7 @@ function Resolve-AutoGameDir {
     if (-not [string]::IsNullOrWhiteSpace($env:LARP_GAME_DIR)) {
         return @{ Path = $env:LARP_GAME_DIR.Trim(); Source = 'LARP_GAME_DIR env' }
     }
-    if ($null -ne $ConfigObj -and $null -ne $ConfigObj.paths -and -not [string]::IsNullOrWhiteSpace($ConfigObj.paths.gameDir)) {
+    if ($ConfigObj -and $ConfigObj.PSObject.Properties['paths'] -and $ConfigObj.paths.PSObject.Properties['gameDir'] -and $ConfigObj.paths.gameDir) {
         return @{ Path = $ConfigObj.paths.gameDir; Source = 'launcher-config.json' }
     }
     if (-not [string]::IsNullOrWhiteSpace($ResolvedVodkaDir)) {
@@ -124,7 +102,7 @@ function Resolve-AutoDataDir {
     if (-not [string]::IsNullOrWhiteSpace($env:LARP_DATA_DIR)) {
         return @{ Path = $env:LARP_DATA_DIR.Trim(); Source = 'LARP_DATA_DIR env' }
     }
-    if ($null -ne $ConfigObj -and $null -ne $ConfigObj.paths -and -not [string]::IsNullOrWhiteSpace($ConfigObj.paths.dataDir)) {
+    if ($ConfigObj -and $ConfigObj.PSObject.Properties['paths'] -and $ConfigObj.paths.PSObject.Properties['dataDir'] -and $ConfigObj.paths.dataDir) {
         return @{ Path = $ConfigObj.paths.dataDir; Source = 'launcher-config.json' }
     }
     if (-not [string]::IsNullOrWhiteSpace($ResolvedVodkaDir)) {
@@ -293,6 +271,25 @@ function Invoke-LogAnalysis {
 # Main Execution
 # ==============================================================================
 
+if (!$VodkaDir) {
+    if (!$LogFile -or !(Test-Path -LiteralPath $LogFile -PathType Leaf)) {throw 'Specify -RunnerDir or -LogFile.'}
+    Invoke-LogAnalysis $LogFile
+    exit 0
+}
+$resolvedVodkaDir=(Resolve-Path -LiteralPath $VodkaDir).ProviderPath
+if ($RuntimeMode -ne 'vodka' -or !(Test-Path -LiteralPath "$resolvedVodkaDir\vodka.exe" -PathType Leaf)) {
+    $repo=Split-Path -Parent $PSScriptRoot
+    $node=Join-Path $repo 'node.exe'
+    if (!(Test-Path -LiteralPath $node)) {$node=(Get-Command node.exe -CommandType Application | Select-Object -First 1).Source}
+    if ($LogFile) {throw 'Use -LogFile separately for legacy crash logs.'}
+    $gameArg=if ($GameDir) {$GameDir} else {'""'}
+    & $node "$repo\server\port_resolver.js" diagnose $RuntimeMode $resolvedVodkaDir $gameArg $DataDir
+    exit $LASTEXITCODE
+}
+& {
+    . "$PSScriptRoot\port-resolver.ps1"
+    [void](Resolve-TrackerPort $resolvedVodkaDir 'vodka')
+}
 Write-Host '=== VODKA + GTA VI (1.0.2.1) Preflight Diagnostics & Crash Decoder ===' -ForegroundColor White
 
 # 1. Launcher config detection
@@ -306,11 +303,10 @@ if ($null -ne $launcherConfigPath) {
         Write-Check 'FAIL' 'launcher-config.json' "Found at '$launcherConfigPath' but failed to parse JSON: $($_.Exception.Message)"
     }
 } else {
-    Write-Check 'WARN' 'launcher-config.json' 'Not found in VODKA folder, %APPDATA%\app.skuza.vodka, or F:\UserData\larp-launcher.'
+    Write-Check 'WARN' 'launcher-config.json' 'Not found in the selected runner folder.'
 }
 
 # 2. VODKA directory & vodka.exe
-$resolvedVodkaDir = Resolve-AutoVodkaDir -ExplicitDir $VodkaDir -ConfigObj $launcherConfig
 if (-not [string]::IsNullOrWhiteSpace($resolvedVodkaDir) -and (Test-Path -LiteralPath $resolvedVodkaDir -PathType Container)) {
     $vodkaExePath = Join-Path $resolvedVodkaDir 'vodka.exe'
     if (Test-Path -LiteralPath $vodkaExePath -PathType Leaf) {

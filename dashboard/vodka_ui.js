@@ -10,14 +10,15 @@
     runtime:['1 · Runtime','1 · Запуск'], folders:['2 · Folders','2 · Папки'],
     plugin:['3 · Plugin','3 · Плагин'], sync:['4 · Sync','4 · Прогресс'], tools:['Tools','Сервис'],
     choose:['How do you launch the game?', 'Как вы запускаете игру?'],
-    runtimeHelp:['Select the runtime you use to start the game. You can change this before saving.', 'Выберите программу, через которую запускаете игру. Выбор можно изменить до сохранения.'],
+    runtimeHelp:['Use Continued Normal or Tequila Classic. Native is unsupported. Manual requires an existing matching ScriptHook VI and native table.', 'Для Continued выберите Normal, для Tequila — Classic. Native не поддерживается. Ручной режим требует уже установленных совместимых ScriptHook VI и таблицы нативов.'],
+    manualHost:['Manual · existing SHVI','Вручную · установленный SHVI'],
     find:['Locate your files','Укажите папки'],
     pathsHelp:['Next checks and saves your folders. Select the folder containing your story slots to import earlier progress.', 'Кнопка «Сохранить и далее» проверит и запомнит пути. Для импорта пройденного выберите папку с файлами сюжетных сохранений.'],
     game:['Game folder (optional)', 'Папка игры (необязательно)'],
     saves:['Story saves · 7952987A', 'Сюжетные сохранения · 7952987A'],
     browse:['Browse…','Выбрать…'], back:['Back','Назад'],
     install:['Connect the game','Подключите игру'],
-    installHelp:['Close the game before installing. If the plugin is ready, continue to sync.', 'Закройте игру перед установкой. Если плагин уже установлен и актуален, перейдите к проверке прогресса.'],
+    installHelp:['Close the game, launcher and runner before installing. If the plugin is ready, continue to sync.', 'Закройте игру, лаунчер и раннер перед установкой. Если плагин уже установлен и актуален, перейдите к проверке прогресса.'],
     verify:['Check your progress','Проверьте прогресс'],
     syncHelp:['Load a story slot. Encrypted saves require a one-time connection. The tracker checks for changes every five seconds.', 'Загрузите сюжетное сохранение. Для зашифрованных сохранений один раз подключите импорт. Трекер проверяет изменения каждые пять секунд.'],
     enable:['Sync this profile with the game','Синхронизация этого профиля с игрой'],
@@ -73,7 +74,7 @@
   }
 
   function applyRuntimeModeUI(mode) {
-    currentRuntimeMode = mode === 'larpcity' ? 'larpcity' : (mode === 'victory' ? 'victory' : 'vodka');
+    currentRuntimeMode = ['larpcity','victory','manual'].includes(mode) ? mode : 'vodka';
     document.querySelectorAll('#runtime-mode-switcher [data-runtime-mode]').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-runtime-mode') === currentRuntimeMode);
     });
@@ -84,11 +85,13 @@
 
     const larp = currentRuntimeMode === 'larpcity';
     const victory = currentRuntimeMode === 'victory';
-    const name = victory ? 'VIctory / Suspect' : (larp ? 'LARPCity' : 'VODKA');
+    const manual = currentRuntimeMode==='manual';
+    const name = victory ? 'VIctory / Suspect' : (larp ? 'LARPCity' : 'ScriptHook VI');
     labelEl.textContent = victory
-      ? text('Folder with victory.exe / suspect.exe or mods\\', 'Папка VIctory / Suspect (с victory.exe / suspect.exe или mods\\)')
-      : (text('Folder with ', 'Папка с ') + (larp ? 'larp.exe (Larp / bin)' : 'vodka.exe'));
-    vodkaInput.placeholder = victory ? '%LOCALAPPDATA%\\victory' : (larp ? 'C:\\Games\\Larp' : 'C:\\Games\\VODKA');
+      ? text('Folder with victory.exe / suspect.exe', 'Папка с victory.exe / suspect.exe')
+      : manual ? text('Runner with matching mods\\ScriptHookVI.dll','Папка раннера с совместимым mods\\ScriptHookVI.dll')
+      : (text('Folder with ', 'Папка с ') + (larp ? 'larp.exe (Larp / bin)' : 'vodka.exe / vodka-continued.exe / tequila.exe'));
+    vodkaInput.placeholder = victory ? '%LOCALAPPDATA%\\victory' : (larp ? 'C:\\Games\\Larp' : 'C:\\Games\\Runner');
     saveInput.placeholder = victory ? '%LOCALAPPDATA%\\victory\\data\\7952987A' : (larp ? '%LOCALAPPDATA%\\larp\\data\\7952987A' : 'C:\\Games\\data\\7952987A');
     deployBtn.textContent = text('Install plugin for ', 'Установить плагин для ') + name;
   }
@@ -103,6 +106,12 @@
     const pause = document.getElementById('btn-plugin-pause');
     const warning = document.getElementById('plugin-compatibility');
     const messages = [];
+    if (detected.port?.reason) messages.push(detected.port.reason);
+    if (detected.port?.profile && detected.port.profile!=='legacy') {
+      messages.push(text('Hosted mode only. Live tracking has not been verified in game.',
+        'Только обычный режим запуска. Трекинг в игре пока не проверен.'));
+      if (!detected.saveDir && detected.port.saveRoot) messages.push(text('Check the save path: ','Проверьте путь к сохранениям: ')+detected.port.saveRoot);
+    }
     if (detected.bridgeConflict) messages.push(text(
       'Another LootGoblinScriptHookVI.asi is already installed. No files replaced.',
       'Найден другой LootGoblinScriptHookVI.asi. Файлы не заменены.'));
@@ -124,9 +133,9 @@
     warning.textContent = messages.join(' ');
     warning.hidden = !messages.length;
     deploy.dataset.vise = String(detected.viaVise);
-    deploy.disabled = !!(detected.bridgeConflict || detected.proxyConflict || detected.customPlugins || detected.pluginPaused);
+    deploy.disabled = !!(!detected.port?.canInstall || detected.bridgeConflict || detected.proxyConflict || detected.customPlugins || detected.pluginPaused);
     deploy.textContent = detected.viaVise ? text('Install via VISE','Установить через VISE') :
-      text('Install plugin for ', 'Установить плагин для ') + (isVictory ? 'VIctory / Suspect' : (isLarp ? 'LARPCity' : 'VODKA'));
+      text('Install plugin for ', 'Установить плагин для ') + (detected.port?.name || 'ScriptHook VI');
     pause.hidden = !detected.asiInstalled && !detected.pluginPaused;
     pause.dataset.paused = String(detected.pluginPaused);
     pause.textContent = detected.pluginPaused ? text('Resume plugin','Включить плагин') :
@@ -154,20 +163,20 @@
             { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: asiWarnText },
           ]
         : [
-            { label: 'vodka.exe', ok: detected.vodkaExeExists },
+            { label: detected.port?.exe || 'Runner', ok: detected.port?.canInstall },
             { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
             { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: asiWarnText },
-            { label: 'VISE .luau', ok: detected.viseInstalled },
+            ...(detected.vodkaExeExists ? [{ label: 'VISE .luau', ok: detected.viseInstalled }] : []),
             { label: 'LARP_NO_MODS', ok: !detected.larpNoMods, warnText: detected.larpNoMods ? 'BLOCKED (=1)' : 'OK' },
           ];
-    host.innerHTML = pills
-      .map(
-        (p) =>
-          `<span class="status-pill ${p.ok ? 'pill-ok' : 'pill-warn'}">${p.label}: <strong>${
-            p.warnText || (p.ok ? text('Ready','Готово') : text('Not installed','Нет'))
-          }</strong></span>`
-      )
-      .join('');
+    host.replaceChildren(...pills.map(p=>{
+      const pill=document.createElement('span');
+      pill.className='status-pill '+(p.ok?'pill-ok':'pill-warn');
+      const state=document.createElement('strong');
+      state.textContent=p.warnText || (p.ok ? text('Ready','Готово') : text('Not installed','Нет'));
+      pill.append(p.label+': ',state);
+      return pill;
+    }));
   }
 
   function updateMockButton(running) {
@@ -329,7 +338,7 @@
           ? d.larpExeExists && (d.proxyDllInstalled || d.viaVise)
           : d.runtimeMode === 'victory'
             ? d.victoryExeExists && (!d.runnerLayout || d.proxyDllInstalled || d.viaVise)
-            : d.vodkaExeExists && !d.larpNoMods
+            : d.port?.canInstall && !d.larpNoMods
       )
     );
     function refreshControls() {
@@ -484,6 +493,14 @@
     for (const tab of setupModal.querySelectorAll('[data-step]')) tab.addEventListener('click',()=>page(Number(tab.dataset.step)));
     back.addEventListener('click',()=>page(step===4?0:step-1));
     sync.addEventListener('change',()=>{ if (sync.checked!==profile.checked) profile.click(); });
+    function runnerChanged() {
+      if (!saved || !savedDirectory || fields[2].value.trim()!==savedDirectory) return;
+      const previous=JSON.parse(saved);
+      if (previous.vodkaDir!==fields[0].value.trim() || previous.runtimeMode!==currentRuntimeMode)
+        fields[2].value='';
+    }
+    fields[0].addEventListener('input',runnerChanged);
+    fields[0].addEventListener('change',runnerChanged);
     for (const field of fields) field.addEventListener('input',refreshControls);
     next.addEventListener('click',async () => {
       if (busy) return;
@@ -502,9 +519,9 @@
       setupModal.querySelector('.modal-body').inert=false;
       if (!ok || !data.ok) {
         const errors = {
-          'vodka.exe':text('Choose the folder containing vodka.exe.', 'Выберите папку с vodka.exe.'),
+          'vodka.exe / vodka-continued.exe / tequila.exe':text('Select the folder with the runner core, not the launcher alone.', 'Выберите папку с основным EXE раннера. Одного лаунчера недостаточно.'),
           'larp.exe':text('Choose the Larp folder or its bin folder.', 'Выберите папку Larp или Larp/bin.'),
-          'victory.exe / suspect.exe':text('Choose the VIctory / Suspect folder (with victory.exe, suspect.exe, bin\\, or mods\\).', 'Выберите папку VIctory / Suspect (с victory.exe, suspect.exe, bin\\ или mods\\).'),
+          'victory.exe / suspect.exe':text('Choose the folder with victory.exe or suspect.exe.', 'Выберите папку с victory.exe или suspect.exe.'),
           gameDir:text('Game folder not found.', 'Папка игры не найдена.'),
           saveDir:text('Save folder not found.', 'Папка сохранений не найдена.')
         };
@@ -514,7 +531,7 @@
       }
       saved=JSON.stringify(paths);
       savedDirectory=data.detected.saveDir;
-      autoSearch=autoSearch && !savedDirectory;
+      autoSearch=autoSearch && !savedDirectory && !data.config?.saveDiscoveryDisabled;
       pluginReady=ready(data.detected);
       renderBadges(data.detected,data.pluginSync);
       showSaveStatus(data.importStatus);
@@ -641,9 +658,8 @@
     function openFolderPicker(targetId, title, initialPath) {
       if (!fpModal) return;
       fpState.targetId = targetId;
-      const runtime = currentRuntimeMode === 'larpcity' ? 'LARPCity' : (currentRuntimeMode === 'victory' ? 'VIctory / Suspect' : 'VODKA');
       const names = {
-        'input-vodka-dir': text(runtime + ' folder','Папка ' + runtime),
+        'input-vodka-dir': text('Runner folder','Папка раннера'),
         'input-save-dir': text('Story saves · 7952987A','Сюжетные сохранения · 7952987A'),
         'input-game-dir': text('Game folder','Папка игры'),
       };
@@ -704,7 +720,10 @@
       nativeBtn.textContent = prev;
       if (data && data.path) {
         const input = document.getElementById(fpState.targetId);
-        if (input) input.value = data.path;
+        if (input) {
+          input.value = data.path;
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+        }
         refreshControls();
         closeFolderPicker();
       }
@@ -726,6 +745,7 @@
         const nextMode = btn.getAttribute('data-runtime-mode') || 'vodka';
         currentRuntimeMode = nextMode;
         applyRuntimeModeUI(nextMode);
+        runnerChanged();
         refreshControls();
       });
     });
@@ -760,8 +780,8 @@
         refreshControls();
         deployBtn.disabled = true;
         setOutput(text(
-          `Installing auto_tracker.asi & ScriptHook VI runtime (${currentRuntimeMode.toUpperCase()})…`,
-          `Установка auto_tracker.asi и среды ScriptHook VI (${currentRuntimeMode.toUpperCase()})…`
+          'Installing auto_tracker.asi…',
+          'Установка auto_tracker.asi…'
         ));
         const { ok, data } = await apiJson('/api/vodka/deploy', {
           method: 'POST',
@@ -787,8 +807,8 @@
         const saveDir = document.getElementById('input-save-dir')?.value || '';
         diagBtn.disabled = true;
         setOutput(text(
-          `Running ${currentRuntimeMode.toUpperCase()} preflight & crash-log diagnostics…`,
-          `Запуск диагностики ${currentRuntimeMode.toUpperCase()} и логов…`
+          'Checking runner and plugin…',
+          'Проверка раннера и плагина…'
         ));
         const { ok, data } = await apiJson('/api/vodka/diagnose', {
           method: 'POST',

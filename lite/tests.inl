@@ -1202,6 +1202,18 @@ int SelfTest(const std::wstring& root,const std::wstring& scratch) {
             std::vector<ButtonRect> buttons;
             PaintLite(g,scale,true,-1,buttons);
             if(buttons.size()<7) return 24;
+            const auto temp=std::find_if(buttons.begin(),buttons.end(),[](auto& b){return b.action==kPausePinsAction;});
+            if(temp==buttons.end())return 250;
+            drawerOpen_=state_.isNativeMode=state_.shmMapActive=true;
+            state_.pausePins.observe(true,42,true);
+            drawerButtons_=buttons;
+            const auto preset=state_.preset;
+            const bool previousHideFound=state_.hideFound, minimap=state_.showMinimapIcons;
+            HandleDrawerClick(temp->rect.X+5,temp->rect.Y+5);
+            if(!state_.pausePins.hidden || state_.preset!=preset || state_.hideFound!=previousHideFound ||
+               state_.showMinimapIcons!=minimap)return 251;
+            DispatchDrawerAction(temp->action);
+            if(state_.pausePins.hidden)return 252;
             if(t==3&&std::none_of(buttons.begin(),buttons.end(),[](auto& b){return b.action>=1000;}))return 38;
             for(size_t i=0;i<buttons.size();i++){
                 for(size_t j=0;j<i;j++)

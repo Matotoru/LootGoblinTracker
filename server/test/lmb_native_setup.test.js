@@ -93,6 +93,7 @@ test('Full and actual Lite CMD detect manifest-less current/legacy Native withou
   fs.writeFileSync(path.join(lite,'Setup.ps1'),setup.replace('# BUILD_HASHES',
     files.map(n=>"'"+n+"'='"+digest(n)+"'").join('\r\n')));
   fs.copyFileSync(path.join(source,'Install.cmd'),path.join(lite,'Install.cmd'));
+  for (const name of ['ports.json','port-resolver.ps1']) fs.copyFileSync(path.join(source,'../scripts',name),path.join(lite,name));
   for(const [name,native,exe] of [
     ['current-with-nvid',true,'larp.exe'],
     ['legacy-native',true,'Native-VI.exe'],
@@ -104,14 +105,17 @@ test('Full and actual Lite CMD detect manifest-less current/legacy Native withou
     let sample=peFixture(name==='hosted-text'?'.text':'.nvid');
     if(name==='truncated-header') sample=sample.subarray(0,337); // ends mid section table
     fs.writeFileSync(path.join(root,exe),sample);
-    fs.writeFileSync(path.join(bin,'larp.exe'),peFixture('.text'));
     const configPath=path.join(dir,name+'.json');
-    for(const selected of [root,bin]){
+    // Test a clean hosted root, then an ambiguous root and an explicit bin.
+    for(const [selected,nested] of [[root,false],[root,true],[bin,true]]){
+      if(nested)fs.writeFileSync(path.join(bin,'larp.exe'),peFixture('.text'));
+      const ambiguous=!native && nested && selected===root;
       const request={runtimeMode:'larpcity',vodkaDir:selected,configPath,dryRun:true};
       saveConfig(request,configPath);
       assert.equal(detectVodkaEnvironment(configPath).detected.nativeLmb,native,name);
       const full=await runDeploy(request);
-      assert.equal(full.ok,!native,full.output);
+      assert.equal(full.ok,!native && !ambiguous,full.output);
+      if(ambiguous)assert.match(full.output,/Multiple runner cores/);
       if(native)assert.match(full.output,/LMB Native Setup/);
       if(process.platform==='win32'){
         const cmd=path.join(lite,'Install.cmd');
@@ -121,6 +125,9 @@ test('Full and actual Lite CMD detect manifest-less current/legacy Native withou
         if(native){
           assert.notEqual(result.status,0);
           assert.match(result.stdout+result.stderr,/LMB Native Setup/);
+        }else if(ambiguous){
+          assert.equal(result.status,1);
+          assert.match(result.stdout+result.stderr,/Multiple runner cores/);
         }else assert.equal(result.status,0,result.stdout+result.stderr);
       }
     }

@@ -1,4 +1,4 @@
-param([switch]$ReleaseStage)
+﻿param([switch]$ReleaseStage)
 $base=Join-Path $PSScriptRoot '..\dist'
 if ($ReleaseStage) { $base=Join-Path $base 'release170' }
 $ErrorActionPreference='Stop'
@@ -6,11 +6,35 @@ $root=(Resolve-Path (Join-Path $base 'lite-build')).Path
 $dir=Join-Path $root ('test-'+[guid]::NewGuid())
 $source=Join-Path $base 'LootGoblinLite'
 New-Item -ItemType Directory -Path $dir | Out-Null
+# Preserve the actual packaged script. Test a disposable copy with a deterministic
+# process list; real user launcher state is checked separately by the negative fixture suite.
+$fixtureSource=Join-Path $dir 'payload'
+Copy-Item -LiteralPath $source -Destination $fixtureSource -Recurse
+$source=$fixtureSource
+$fixtureResolver=Join-Path $source 'port-resolver.ps1'
+$originalResolver=Get-Content -LiteralPath $fixtureResolver -Raw
+Set-Content -LiteralPath $fixtureResolver -Value ("function Get-Process { param(`$ErrorAction) @() }`r`n"+$originalResolver) -Encoding UTF8
 $setup=Join-Path $source 'Setup.ps1'
-foreach ($mode in 'LARP','VODKA'){
+function New-FixtureCore($folder,$mode) {
+    $image=[byte[]]::new(1024)
+    [Text.Encoding]::ASCII.GetBytes('MZ').CopyTo($image,0)
+    $image[60]=128
+    [Text.Encoding]::ASCII.GetBytes('PE').CopyTo($image,128)
+    $image[132]=0x64
+    $image[133]=0x86
+    $image[134]=1
+    $image[148]=240
+    $image[150]=2
+    $image[152]=11
+    $image[153]=2
+    [Text.Encoding]::ASCII.GetBytes('.rdata').CopyTo($image,392)
+    [Text.Encoding]::ASCII.GetBytes("LARP_MODS_DIR`0LARP_NO_MODS").CopyTo($image,512)
+    [IO.File]::WriteAllBytes((Join-Path $folder "$mode.exe"),$image)
+}
+foreach ($mode in 'LARP','VODKA','vodka-continued','tequila'){
     $test=Join-Path $dir $mode
     New-Item -ItemType Directory -Path $test | Out-Null
-    New-Item -ItemType File -Path (Join-Path $test "$mode.exe")|Out-Null
+    New-FixtureCore $test $mode
     $viaCmd=@(& (Join-Path $source 'Install.cmd') -CheckOnly $test)
     if($LASTEXITCODE -or ($viaCmd -join ' ') -notmatch 'auto_tracker\.asi'){throw "Installer entry point failed ($mode)"}
     $plan=@(& $setup -GameDir $test -CheckOnly)
@@ -27,7 +51,7 @@ foreach ($mode in 'LARP','VODKA'){
     if(!$stopped -or [IO.File]::ReadAllText($conflict) -ne 'Existing'){throw 'Conflict handling failed'}
     $copy=Join-Path $dir ($mode+'-copy')
     New-Item -ItemType Directory -Path $copy | Out-Null
-    New-Item -ItemType File -Path (Join-Path $copy "$mode.exe") | Out-Null
+    New-FixtureCore $copy $mode
     $steps=@(& $setup -Mode $mode -GameDir $copy -CheckOnly)
     & $setup -Mode $mode -GameDir $copy | Out-Null
     foreach($step in $steps){

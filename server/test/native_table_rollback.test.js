@@ -1,5 +1,7 @@
 'use strict';
 const test = require('node:test');
+// These tests deploy only to disposable fixtures. User processes must not influence the scenario.
+test.beforeEach(t => t.mock.method(require('../port_resolver'), 'runningImages', () => []));
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');

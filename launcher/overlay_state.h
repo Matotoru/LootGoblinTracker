@@ -5,6 +5,7 @@
 //   - Dimouch-Mod / Leonida-Map-Tracker (MIT): https://github.com/dimouch-design/Leonida-Map-Tracker
 //   - Logard0 / Leonida-Map-Tracker-3D (MIT): frame-time auto sync delay formula
 #pragma once
+#include "native_visibility.h"
 
 #include <windows.h>
 #include <string>
@@ -138,6 +139,7 @@ struct OverlayState {
     bool gameMapOpen = false;
     bool shmConnected = false;
     bool shmMapActive = false;
+    PausePinLayer pausePins{};
     int shmVisibleCount = 0;
     int foundInFilter = 0;
     int totalInFilter = 0;

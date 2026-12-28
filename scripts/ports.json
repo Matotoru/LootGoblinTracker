@@ -1,0 +1,12 @@
+{
+  "hosts": [
+    {"exe":"vodka.exe","name":"VODKA","profile":"legacy"},
+    {"exe":"vodka-continued.exe","name":"Continued Normal","profile":"normal"},
+    {"exe":"tequila.exe","name":"Tequila Classic","profile":"classic"}
+  ],
+  "markers":["LARP_MODS_DIR","LARP_NO_MODS"],
+  "nativeFiles":["vodka-native.exe","tequila-native.exe","tequila_native.dll","Native-VI.exe","larp-manifest.json","native-vi-manifest.json"],
+  "otherCores":["larp.exe","victory.exe","suspect.exe"],
+  "gameImages":["game_scarlett_master.exe","vodka-native.exe","tequila-native.exe","Native-VI.exe","vodka-launcher.exe","vodka-continued-launcher.exe","tequila-launcher.exe"],
+  "table":"1794606036.json"
+}

@@ -10,5 +10,5 @@ pause
 exit /b %result%
 
 :check
-"%ps%" -NoProfile -STA -ExecutionPolicy Bypass -File "%~dp0Setup.ps1" -CheckOnly -GameDir "%~2"
+"%ps%" -NoProfile -STA -ExecutionPolicy Bypass -File "%~dp0Setup.ps1" -CheckOnly -PrintTargets -GameDir "%~2"
 exit /b %errorlevel%

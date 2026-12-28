@@ -44,7 +44,8 @@ test('Setup validates both runtimes and rejects invalid paths before saving', t 
   fs.mkdirSync(path.join(root,'data'));
   const larp = {...args,runtimeMode:'larpcity'};
   assert.throws(()=>validateSetupPaths({...larp,vodkaDir:path.join(root,'data')}),/larp.exe/);
-  validateSetupPaths({...larp,vodkaDir:path.join(root,'bin')});
+  assert.throws(()=>validateSetupPaths({...larp,vodkaDir:path.join(root,'bin')}),/larp.exe/);
+  fs.unlinkSync(path.join(root,'vodka.exe'));
   fs.writeFileSync(path.join(root,'bin','larp.exe'),'');
   validateSetupPaths({...args,runtimeMode:'larpcity'});
 });

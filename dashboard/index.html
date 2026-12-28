@@ -62,7 +62,7 @@
         <button type="button" class="btn btn-sm btn-warn-pill hidden" id="btn-plugin-reinstall" data-i18n="btn_plugin_reinstall" hidden>⚠ Reinstall Plugin</button>
         <button type="button" class="btn btn-sm" id="btn-open-guide" data-i18n="btn_guide" title="Open interactive quick start guide">📖 Guide</button>
         <button type="button" class="btn btn-sm" id="btn-open-settings" data-i18n="btn_settings" title="Updates, Beta Channel, Notifications &amp; Overlay URLs">🎛 Settings</button>
-        <button class="btn btn-sm btn-accent" id="btn-vodka-setup" data-i18n="btn_setup" title="VODKA &amp; LARPCity Setup, Plugin Installer &amp; Diagnostics">⚙ Setup</button>
+        <button class="btn btn-sm btn-accent" id="btn-vodka-setup" data-i18n="btn_setup" title="Runner Setup, Plugin Installer &amp; Diagnostics">⚙ Setup</button>
         <details class="tool-menu" id="app-tools">
           <summary data-i18n="more_tools">More</summary>
           <div class="tool-sheet">
@@ -344,9 +344,10 @@
           <h4 data-wiz="choose"></h4>
           <p data-wiz="runtimeHelp"></p>
         <div class="runtime-switcher" role="group" aria-label="Runtime Mode" id="runtime-mode-switcher">
-          <button type="button" class="btn btn-sm active" data-runtime-mode="vodka">VODKA (mods\)</button>
+          <button type="button" class="btn btn-sm active" data-runtime-mode="vodka">VODKA / Continued / Tequila</button>
           <button type="button" class="btn btn-sm" data-runtime-mode="larpcity">LARPCity (Larp\bin\)</button>
           <button type="button" class="btn btn-sm" data-runtime-mode="victory">VIctory / Suspect</button>
+          <button type="button" class="btn btn-sm" data-runtime-mode="manual" data-wiz="manualHost">Manual · existing SHVI</button>
         </div>
 
         </section>
@@ -355,10 +356,10 @@
           <p data-wiz="pathsHelp"></p>
         <div class="setup-grid">
           <label class="setup-field">
-            <span id="label-runtime-dir">VODKA Folder (contains <code>vodka.exe</code> &amp; <code>mods\</code>)</span>
+            <span id="label-runtime-dir">Runner folder</span>
             <div class="setup-input-row">
-              <input type="text" id="input-vodka-dir" placeholder="C:\Games\VODKA" />
-              <button class="btn btn-sm" type="button" data-wiz="browse" data-browse-target="input-vodka-dir" data-browse-title="Select VODKA / LARPCity folder">Browse…</button>
+              <input type="text" id="input-vodka-dir" placeholder="C:\Games\Runner" />
+              <button class="btn btn-sm" type="button" data-wiz="browse" data-browse-target="input-vodka-dir" data-browse-title="Select runner folder">Browse…</button>
             </div>
           </label>
 
@@ -374,7 +375,7 @@
             <span data-wiz="saves">Story saves</span>
             <div class="setup-input-row">
               <input type="text" id="input-save-dir" placeholder="%LOCALAPPDATA%\larp\data\7952987A" />
-              <button class="btn btn-sm" type="button" data-wiz="browse" data-browse-target="input-save-dir" data-browse-title="Select VODKA 7952987A save folder">Browse…</button>
+              <button class="btn btn-sm" type="button" data-wiz="browse" data-browse-target="input-save-dir" data-browse-title="Select 7952987A save folder">Browse…</button>
             </div>
           </label>
         </div>
@@ -386,7 +387,7 @@
           <div class="status-pills" id="vodka-status-pills"></div>
           <p id="plugin-compatibility" role="status" hidden></p>
           <div class="setup-actions-row">
-            <button class="btn btn-sm btn-accent" id="btn-vodka-deploy">Install Plugin to VODKA</button>
+            <button class="btn btn-sm btn-accent" id="btn-vodka-deploy">Install Plugin</button>
             <button type="button" class="btn btn-sm" id="btn-plugin-pause" hidden></button>
             <button type="button" class="btn btn-sm btn-danger" id="btn-vodka-uninstall" data-i18n="btn_uninstall">Uninstall Plugin</button>
           </div>
@@ -556,7 +557,7 @@
         <div class="fp-drives-bar" id="fp-drives"></div>
         <div class="fp-path-bar">
           <button type="button" class="btn btn-sm" id="btn-fp-up" data-i18n="fp_up" title="Parent folder">⬆ Up</button>
-          <input type="text" id="fp-path-input" placeholder="C:\Games\VODKA" autocomplete="off" />
+          <input type="text" id="fp-path-input" placeholder="C:\Games\Runner" autocomplete="off" />
           <button type="button" class="btn btn-sm" id="btn-fp-go" data-i18n="fp_go">Go</button>
         </div>
         <div class="fp-current-badges" id="fp-current-badges"></div>
@@ -626,7 +627,7 @@
       <div class="modal-header">
         <div class="wn-title-wrap">
           <h3 id="wn-modal-title" data-i18n="wn_title">✨ What's New</h3>
-          <span class="wn-ver-badge" id="wn-version-badge">v1.7.1-beta.1</span>
+          <span class="wn-ver-badge" id="wn-version-badge">v1.7.2</span>
         </div>
         <button class="btn-icon" id="btn-wn-close" aria-label="Close">×</button>
       </div>

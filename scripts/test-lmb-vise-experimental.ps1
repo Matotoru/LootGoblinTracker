@@ -1,5 +1,5 @@
-[CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$OfficialArchive,[Parameter(Mandatory=$true)][string]$AsiPath,[Parameter(Mandatory=$true)][string]$DirectAsiPath,[Parameter(Mandatory=$true)][string]$LegacyAsiPath)
+﻿[CmdletBinding()]
+param([Parameter(Mandatory=$true)][string]$OfficialArchive,[Parameter(Mandatory=$true)][string]$AsiPath,[Parameter(Mandatory=$true)][string]$DirectAsiPath,[Parameter(Mandatory=$true)][string]$LegacyAsiPath,[string]$PreviousReadonlyAsiPath,[string]$PreviousDirectAsiPath)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if ((Get-FileHash -LiteralPath $OfficialArchive).Hash -cne '332FA77015BF4265C0BED805743C5CC403760AB1F9B37D01B5D8A366FB8755DF') { throw 'Official archive digest mismatch' }
@@ -139,6 +139,16 @@ $legacyRecord=@{schema='lgt.native-vise-experimental.v1';mode='readonly-browser-
 [IO.File]::WriteAllText($r,($legacyRecord|ConvertTo-Json -Compress))
 Reject Check $root 'Receipt is not recognized';RejectDirect Install 'Conflicting experimental receipt';Run Uninstall $root;Check ((Snapshot) -ceq $base) 'prior exact owned bridge uninstall only'
 Reject Check $root 'ASI SHA256' $LegacyAsiPath
+if($PreviousReadonlyAsiPath -and $PreviousDirectAsiPath){
+ [IO.File]::Copy((Resolve-Path -LiteralPath $PreviousReadonlyAsiPath).Path,$t)
+ $prior=@{schema='lgt.native-vise-experimental.v1';mode='readonly-browser-telemetry';root=$root;relative='plugins\LootGoblinNativeLmbReadonly.asi';sha256=(Get-FileHash -LiteralPath $PreviousReadonlyAsiPath).Hash}
+ [IO.File]::WriteAllText($r,($prior|ConvertTo-Json -Compress))
+ Reject Check $root 'Receipt is not recognized'; Run Uninstall $root; Check ((Snapshot) -ceq $base) 'beta.1 readonly owned receipt uninstall only'
+ [IO.File]::Copy((Resolve-Path -LiteralPath $PreviousDirectAsiPath).Path,$dt)
+ $prior=@{schema='lgt.native-vise-experimental.v1';mode='direct-vise-position-telemetry';root=$root;relative='plugins\LootGoblinNativeLmbDirect.asi';sha256=(Get-FileHash -LiteralPath $PreviousDirectAsiPath).Hash}
+ [IO.File]::WriteAllText($dr,($prior|ConvertTo-Json -Compress))
+ RejectDirect Check 'Receipt is not recognized'; Direct Uninstall; Check ((Snapshot) -ceq $base) 'beta.1 direct owned receipt uninstall only'
+}
 $lock=Join-Path $root 'plugins\.lgt-native-vise-deploy.lock';[IO.File]::WriteAllText($lock,'foreign/stale');$before=Snapshot
 RejectDirect Install 'deployment lock unavailable';Check ((Snapshot) -ceq $before) 'foreign/stale interbackend lock preserved';[IO.File]::Delete($lock)
 Check ((Snapshot) -ceq $base) 'both backends leave unrelated files unchanged'

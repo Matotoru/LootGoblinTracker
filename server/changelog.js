@@ -2,6 +2,31 @@
 
 const RELEASES = [
   {
+    version: '1.7.2',
+    date: '2026-12-29',
+    channel: 'stable',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: true,
+    reinstallNoteEn: 'Back up tracker progress, close the game and launcher, and update the plugin. Run only one edition at a time.',
+    reinstallNoteRu: 'Сделайте копию прогресса, закройте игру и лаунчер, обновите плагин. Запускайте только одну редакцию.',
+    titleEn: 'Hosted runner setup and pause-map clarity',
+    titleRu: 'Установка на hosted-портах и читаемость карты',
+    highlightsEn: [
+      'Full and Lite recognize VODKA Continued Normal and Tequila Classic core executables; legacy runner layouts remain supported.',
+      'Unknown hosted runners can use explicit Manual mode only with verified matching loader and native table.',
+      'The installer blocks ambiguous or unsupported layouts and active known game/runner/launcher processes, preserving shared files.',
+      'Hide map pins temporarily from the pause-map drawer without altering filters, minimap or route; reopen the map to restore pins.',
+      'Real gameplay on new ports, arbitrary game-menu detection and physical DualSense are still unverified. Native ports remain restricted.',
+    ],
+    highlightsRu: [
+      'Full и Lite распознают основные EXE VODKA Continued Normal и Tequila Classic; прежние варианты раннеров сохраняются.',
+      'Для неизвестного hosted-порта доступен только явный Manual с совпадающими загрузчиком и таблицей нативов.',
+      'Установщик блокирует неоднозначные и неподдерживаемые варианты, открытые игровые процессы, раннеры и лаунчеры; общие файлы сохраняются.',
+      'В панели карты паузы можно временно скрыть метки без изменения фильтров, миникарты и маршрута; повторное открытие карты возвращает их.',
+      'Работа новых портов в игре, автоматическое распознавание произвольных игровых меню и физический DualSense ещё не проверены. Native ограничен.',
+    ],
+  },
+  {
     version: '1.7.1-beta.1',
     date: '2026-12-27',
     channel: 'beta',

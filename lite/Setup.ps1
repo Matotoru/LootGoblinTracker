@@ -1,16 +1,18 @@
 # Copy only missing files to a clean game installation. Never replace a loader.
-param([ValidateSet("LARP","VODKA")] [string]$Mode,
-      [string]$GameDir,[switch]$CheckOnly)
+param([ValidateSet("LARP","VODKA","vodka-continued","tequila","Manual")] [string]$Mode,
+      [string]$GameDir,[switch]$CheckOnly,[switch]$PrintTargets)
 $ErrorActionPreference="Stop"
+$adapter=Join-Path $PSScriptRoot 'port-resolver.ps1'
+if (!(Test-Path -LiteralPath $adapter)) {$adapter=Join-Path $PSScriptRoot '..\scripts\port-resolver.ps1'}
+. $adapter
 if(!$GameDir){
     Add-Type -AssemblyName System.Windows.Forms
     $dialog=New-Object Windows.Forms.OpenFileDialog
-    $dialog.Filter='LARP / VODKA|larp.exe;vodka.exe'
+    $dialog.Filter='Hosted runner (Normal / Classic)|larp.exe;vodka.exe;vodka-continued.exe;tequila.exe'
     if($dialog.ShowDialog() -ne 'OK'){return}
     $Mode=[IO.Path]::GetFileNameWithoutExtension($dialog.FileName).ToUpperInvariant()
-    if($Mode -notin 'LARP','VODKA'){throw 'Unknown launcher'}
     $GameDir=Split-Path -LiteralPath $dialog.FileName
-    if(!$CheckOnly -and [Windows.Forms.MessageBox]::Show("Install LootGoblin Lite for $Mode in $GameDir ?",'LootGoblin Lite','YesNo') -ne 'Yes'){return}
+    if(!$CheckOnly -and [Windows.Forms.MessageBox]::Show("Hosted modes only: Continued Normal / Tequila Classic. Native is unsupported. Install for $Mode in $GameDir ?",'LootGoblin Lite','YesNo') -ne 'Yes'){return}
 }
 $root=(Resolve-Path -LiteralPath $GameDir).Path
 # Bounded read of the official .nvi* PE section marker; never load the EXE.
@@ -51,13 +53,12 @@ foreach ($probe in $probeDirs) {
         throw 'LMB Native Setup detected. Live tracking with the bundled ScriptHook VI is unverified for the converted game. No files changed. The map and manual tracking remain available.'
     }
 }
-if(!$Mode){
-    $detected=@('LARP','VODKA' | Where-Object {Test-Path -LiteralPath (Join-Path $root "$_.exe") -PathType Leaf})
-    if($detected.Count -ne 1){throw 'Select one launcher with -Mode LARP or -Mode VODKA'}
-    $Mode=$detected[0]
+$port=Resolve-TrackerPort $root $Mode
+if ($port.Layout -eq 'larp-bin') {
+    & $PSCommandPath -Mode LARP -GameDir "$root\bin" -CheckOnly:$CheckOnly -PrintTargets:$PrintTargets
+    return
 }
-if (!(Test-Path -LiteralPath (Join-Path $root ($Mode+'.exe')) -PathType Leaf)) { throw "Select the folder with $Mode.exe" }
-if (!$CheckOnly -and (Get-Process -Name $Mode -ErrorAction SilentlyContinue)) {throw "Close the game first."}
+if (!$CheckOnly) {Assert-RunnerClosed $port.Exe}
 $source=Join-Path $PSScriptRoot 'plugin'
 function Assert-SafePath([string]$Base,[string]$Name){
     $current=$Base
@@ -80,31 +81,59 @@ foreach($rel in $expected){
     if(!(Test-Path -LiteralPath (Join-Path $source $rel) -PathType Leaf)){throw "Missing file: $rel"}
     if((Get-FileHash -LiteralPath (Join-Path $source $rel) -Algorithm SHA256).Hash -ne $hashes[$rel]){throw "Plugin integrity check failed: $rel"}
 }
-$shvi=if($Mode -eq 'VODKA'){'mods\shvi'}else{'shvi'}
+$shvi=if($port.Layout -eq 'mods'){'mods\shvi'}else{'shvi'}
 Assert-SafePath $root "$shvi\plugins"
 $plugins=Join-Path $root "$shvi\plugins"
-if((Test-Path -LiteralPath (Join-Path $root "$shvi\map_pick.off")) -or
+if((Test-Path -LiteralPath "$plugins\auto_tracker.asi.disabled") -or
+   (Test-Path -LiteralPath (Join-Path $root "$shvi\map_pick.off")) -or
    ((Test-Path -LiteralPath $plugins) -and (Get-ChildItem -LiteralPath $plugins -File -Force -Filter *.asi | Where-Object Name -ne 'auto_tracker.asi'))){
     throw 'Existing ScriptHook configuration. Use the existing compatible plugin or a clean game folder.'
 }
 $plan=foreach ($name in $expected){
     $f=Get-Item -LiteralPath (Join-Path $source $name)
     $rel=$name
-    if ($Mode -eq "VODKA"){
+    if ($port.Layout -eq 'mods'){
         if($rel -eq "xinput1_4.dll"){continue}
         if($rel -eq "shvi\ScriptHookVI.dll"){$rel="ScriptHookVI.dll"}
         $rel="mods\$rel"
     }
     Assert-SafePath $root $rel
     $target=Join-Path $root $rel
+    if ($Mode -eq 'Manual' -and $name -notlike 'shvi\plugins\*') {
+        if ($name -in 'shvi\ScriptHookVI.dll','shvi\natives\1794606036.json' -and
+            (!(Test-Path -LiteralPath $target -PathType Leaf) -or (Get-FileHash -LiteralPath $target).Hash -ne $hashes[$name])) {
+            throw 'Manual: matching bundled ScriptHook VI and native table required.'
+        }
+        continue
+    }
     if(Test-Path -LiteralPath $target){
         if((Get-FileHash -LiteralPath $target).Hash -ne (Get-FileHash -LiteralPath $f.FullName).Hash){throw "Existing file differs. Nothing installed. $target"}
-    }else{[pscustomobject]@{Source=$f.FullName;Target=$target}}
+    }else{[pscustomobject]@{Source=$f.FullName;Target=$target;Relative=$rel;Hash=$hashes[$name]}}
 }
-if ($CheckOnly){$plan;return}
-foreach ($step in $plan){
-    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($step.Target))
-    [IO.File]::Copy($step.Source,$step.Target,$false)
-    Write-Output $step.Target
+if ($CheckOnly){
+    if ($PrintTargets) {foreach($step in $plan){Write-Output $step.Target}} else {$plan}
+    return
+}
+$created=@()
+try {
+    foreach ($step in $plan){
+        Assert-SafePath $root $step.Relative
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($step.Target))
+        [IO.File]::Copy($step.Source,$step.Target,$false)
+        $created+=@{Step=$step;Created=[IO.File]::GetCreationTimeUtc($step.Target)}
+        if ((Get-FileHash -LiteralPath $step.Target).Hash -ne $step.Hash) {throw "Copy changed: $($step.Target)"}
+        Write-Output $step.Target
+    }
+} catch {
+    foreach ($entry in $created) {
+        $step=$entry.Step
+        try {
+            Assert-SafePath $root $step.Relative
+            if ([IO.File]::GetCreationTimeUtc($step.Target) -ne $entry.Created -or
+                (Get-FileHash -LiteralPath $step.Target).Hash -ne $step.Hash) {throw 'Changed during rollback'}
+            [IO.File]::Delete($step.Target)
+        } catch {Write-Warning "Rollback preserved $($step.Target): $_"}
+    }
+    throw
 }
 Write-Output 'Done. Start LootGoblinLite.exe and the game.'

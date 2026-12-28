@@ -1,6 +1,8 @@
 'use strict';
 
 const test = require('node:test');
+// These tests deploy only to disposable fixtures. User processes must not influence the scenario.
+test.beforeEach(t => t.mock.method(require('../port_resolver'), 'runningImages', () => []));
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -81,7 +83,7 @@ test('runDeploy installs runner proxy + shvi plugins cleanly for LARPCity and ru
   }
 });
 
-test('autoSyncInstalledPlugin refreshes outdated plugin artifacts and skips when up to date', () => {
+test('autoSyncInstalledPlugin refreshes outdated owned artifacts and skips when up to date', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lg-auto-sync-'));
   try {
     const vodkaDir = path.join(tmp, 'VodkaGame');
@@ -91,10 +93,21 @@ test('autoSyncInstalledPlugin refreshes outdated plugin artifacts and skips when
 
     fs.mkdirSync(shviPlugins, { recursive: true });
     fs.mkdirSync(shviNatives, { recursive: true });
-    fs.writeFileSync(path.join(vodkaDir, 'mods', 'ScriptHookVI.dll'), 'shvi');
-    fs.writeFileSync(path.join(shviPlugins, 'auto_tracker.asi'), 'stale-asi-binary');
-    fs.writeFileSync(path.join(shviNatives, '1794606036.json'), '{}');
+    fs.writeFileSync(path.join(vodkaDir,'vodka.exe'),'stub');
+    fs.copyFileSync(path.resolve(__dirname,'../../runtime/scripthook-vi/mods-folder/mods/ScriptHookVI.dll'),
+      path.join(vodkaDir, 'mods', 'ScriptHookVI.dll'));
     saveConfig({ runtimeMode: 'vodka', vodkaDir }, cfgPath);
+    const oldRoot=path.join(tmp,'older bundle');
+    for (const name of ['runtime/scripthook-vi/mods-folder/mods/ScriptHookVI.dll',
+      'runtime/scripthook-vi/mods-folder/mods/shvi/shvi_crash.exe','plugin/cpp/pickup_natives.ini','plugin/cpp/pickup_natives.json']) {
+      fs.mkdirSync(path.dirname(path.join(oldRoot,name)),{recursive:true});
+      fs.copyFileSync(path.resolve(__dirname,'../..',name),path.join(oldRoot,name));
+    }
+    fs.mkdirSync(path.join(oldRoot,'plugin/build'));
+    fs.mkdirSync(path.join(oldRoot,'runtime/scripthook-vi/mods-folder/extras'));
+    fs.writeFileSync(path.join(oldRoot,'plugin/build/auto_tracker.asi'),'stale-asi-binary');
+    fs.writeFileSync(path.join(oldRoot,'runtime/scripthook-vi/mods-folder/extras/native_table_full.json'),'{}');
+    assert.ok((await runDeploy({vodkaDir,configPath:cfgPath,repoRoot:oldRoot,mode:'asi'})).ok);
 
     const beforeEnv = detectVodkaEnvironment(cfgPath);
     assert.equal(beforeEnv.detected.asiInstalled, true);
@@ -395,7 +408,7 @@ test('RTX40MFG / MFGUnlocker detection deploys overlay.off + input.off and overl
   }
 });
 
-test('runUninstall deletes self-upgrade .bak files for auto_tracker.asi and bundled ScriptHookVI.dll while restoring third-party proxy', async () => {
+test('runUninstall retains unknown ASI backups, removes bundled hook backup and restores third-party proxy', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lg-uninstall-selfbak-'));
   try {
     const larpRoot = path.join(tmp, 'Larp');
@@ -425,8 +438,8 @@ test('runUninstall deletes self-upgrade .bak files for auto_tracker.asi and bund
     const res = await runUninstall({ vodkaDir: larpRoot, runtimeMode: 'larpcity', configPath: cfgPath });
     assert.equal(res.ok, true, res.output);
     assert.equal(fs.existsSync(asiPath), false);
-    assert.equal(fs.existsSync(`${asiPath}.lootgoblin.bak`), false);
-    assert.equal(fs.existsSync(`${asiPath}.lootgoblin.1.bak`), false);
+    assert.equal(fs.readFileSync(`${asiPath}.lootgoblin.bak`,'utf8'), 'old-asi-0');
+    assert.equal(fs.readFileSync(`${asiPath}.lootgoblin.1.bak`,'utf8'), 'old-asi-1');
     assert.equal(fs.existsSync(shviPath), false);
     assert.equal(fs.existsSync(`${shviPath}.lootgoblin.bak`), false);
     assert.equal(fs.existsSync(proxyPath), true);

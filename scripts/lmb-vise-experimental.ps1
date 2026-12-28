@@ -1,4 +1,4 @@
-[CmdletBinding(SupportsShouldProcess=$true)]
+﻿[CmdletBinding(SupportsShouldProcess=$true)]
 param([ValidateSet('Check','Install','Uninstall')][string]$Action='Check',
  [Parameter(Mandatory=$true)][string]$NativeRoot,[string]$AsiPath,
  [ValidateSet('ReadonlyBridge','DirectVise')][string]$Backend='ReadonlyBridge')
@@ -8,8 +8,10 @@ $ErrorActionPreference='Stop'
 # Official VISE 1.1.0 Windows bound package SHA256:
 # 332FA77015BF4265C0BED805743C5CC403760AB1F9B37D01B5D8A366FB8755DF
 $LegacyReadonlyAsi='48B083D729A826C827171B30A127C928DDEAB4648A43F5C7E06ED669F4380F99'
-$ReadonlyAsi='89CA657211A8DDCFDB6087FFCEE2EE2C47FC1003137E8600E8813C1648FFB70A'
-$DirectAsi='E1364A78792DB2C843A4592ECDFB3F626B7A6367C80100D8690580D584A0B206'
+$PreviousReadonlyAsi='89CA657211A8DDCFDB6087FFCEE2EE2C47FC1003137E8600E8813C1648FFB70A' # v1.7.1-beta.1, uninstall only
+$PreviousDirectAsi='E1364A78792DB2C843A4592ECDFB3F626B7A6367C80100D8690580D584A0B206' # v1.7.1-beta.1, uninstall only
+$ReadonlyAsi='E1CF173F8E63C39355CF60B812526E0F0B65CB3E0DB92AC716ADE243CF420BED'
+$DirectAsi='5AE006F01FFA2A9AA94091A851AAEFAE7D124D9114D05402385287A20D88D926'
 $ExpectedAsi=if ($Backend -eq 'DirectVise') {$DirectAsi} else {$ReadonlyAsi}
 $Official=@{
 'vise_core.dll'='F4A7CEF12FE1A80E9CB891EA060601C2D2C4E4107C10557B3222B7DC42FCF3BC'
@@ -73,7 +75,7 @@ function ExistingReceipt {
  if (!(HasFile $receipt)) { return $null }
  $r=SmallText $receipt 16384 | ConvertFrom-Json
  if ($r.schema -cne 'lgt.native-vise-experimental.v1' -or $r.mode -cne $mode -or
-  $r.root -ne $root -or $r.relative -cne $relative -or ($r.sha256 -cne $ExpectedAsi -and !($Action -eq 'Uninstall' -and $Backend -eq 'ReadonlyBridge' -and $r.sha256 -ceq $LegacyReadonlyAsi))) { throw 'Receipt is not recognized. No files changed.' }
+  $r.root -ne $root -or $r.relative -cne $relative -or ($r.sha256 -cne $ExpectedAsi -and !($Action -eq 'Uninstall' -and (($Backend -eq 'ReadonlyBridge' -and @($LegacyReadonlyAsi,$PreviousReadonlyAsi) -ccontains $r.sha256) -or ($Backend -eq 'DirectVise' -and $r.sha256 -ceq $PreviousDirectAsi))))) { throw 'Receipt is not recognized. No files changed.' }
  return $r
 }
 function ConfirmStopped {

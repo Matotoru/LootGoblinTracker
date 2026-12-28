@@ -51,9 +51,9 @@ async function check(runtimeMode, layout, shared) {
     assert.ok((await deploy()).ok);
     assert.ok(fs.readFileSync(core).equals(current));
     fs.writeFileSync(core, 'third-party');
-    assert.equal(autoSyncInstalledPlugin({configPath}).status, useVise ? 'not_installed' : 'up_to_date');
+    assert.equal(autoSyncInstalledPlugin({configPath}).status, 'not_installed');
     assert.equal(fs.readFileSync(core, 'utf8'), 'third-party');
-    assert.equal((await deploy()).ok, !useVise);
+    assert.equal((await deploy()).ok, false);
     assert.equal(fs.readFileSync(core, 'utf8'), 'third-party');
     if (shared) assert.equal(fs.readFileSync(path.join(plugins, 'extra.asi'), 'utf8'), 'other');
     console.log('PASS', runtimeMode, layout, shared ? 'shared' : 'standalone');
