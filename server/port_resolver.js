@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const rules = require('../scripts/ports.json');
 
 const file = p => fs.lstatSync(p,{throwIfNoEntry:false})?.isFile();
@@ -53,6 +54,31 @@ function assertPlainPaths(paths) {
   }
 }
 
+// Known VISE proxy/core pair coexisted with hosted SHVI in Continued Normal
+// (same title image and session in recorded logs). Leave all VISE files alone.
+// No exception for a root SHVI bridge, partial, unknown or mixed loader.
+function hostedProxyConflict(root,host) {
+  const at=n=>path.join(root,n);
+  const detected=['xinput1_4.dll','vise_core.dll','shvi/ScriptHookVI.dll',
+    'plugins/LootGoblinScriptHookVI.asi','plugins/LootGoblinScriptHookVI.asi.disabled']
+    .filter(n=>fs.lstatSync(at(n),{throwIfNoEntry:false}));
+  if (!detected.length) return '';
+  const pair=['xinput1_4.dll','vise_core.dll'];
+  if (detected.length===2 && pair.every(n=>detected.includes(n))) {
+    assertPlainPaths(pair.map(at));
+    const hash=n=>{
+      const st=fs.lstatSync(at(n));
+      if (!st.isFile() || st.size>32*1024*1024) return '';
+      return crypto.createHash('sha256').update(fs.readFileSync(at(n))).digest('hex');
+    };
+    const proxySha256=hash(pair[0]),coreSha256=hash(pair[1]);
+    if (rules.hostedVisePairs.some(p=>p.host===host.exe &&
+        p.proxySha256===proxySha256 && p.coreSha256===coreSha256)) return '';
+  }
+  return 'Conflicting runner proxy or loader: '+detected.join(', ')+
+    '. Unknown, incomplete or duplicate loader; no files changed.';
+}
+
 function resolvePort(mode, root, saveDir='') {
   const result={exe:'',name:'',layout:'',loader:'',saveRoot:saveDir,reason:'',canInstall:false};
   try {
@@ -91,8 +117,10 @@ function resolvePort(mode, root, saveDir='') {
     assertPlainPaths([bin,mods,cfg]);
     if (rules.nativeFiles.some(n=>file(path.join(bin,n)))) throw Error('Native runtime unsupported.');
     if (host.profile!=='legacy' && !hostedImage(at(host.exe))) throw Error('Missing hosted x64 mod loader evidence.');
-    if (host.profile!=='legacy' && ['xinput1_4.dll','vise_core.dll','shvi/ScriptHookVI.dll'].some(n=>fs.existsSync(at(n))))
-      throw Error('Conflicting runner proxy or loader. Use a separate hosted folder.');
+    if (host.profile!=='legacy') {
+      const conflict=hostedProxyConflict(root,host);
+      if (conflict) throw Error(conflict);
+    }
     let data='';
     if (!host.proxy && fs.existsSync(cfg)) {
       if (!file(cfg) || fs.statSync(cfg).size>2*1024*1024) throw Error('Invalid launcher-config.json');

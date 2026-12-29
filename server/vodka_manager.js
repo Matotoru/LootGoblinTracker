@@ -499,7 +499,7 @@ function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH, repoRoot = REP
       const preview=[];
       updateHosted(layout,{repoRoot,configPath,dryRun:true,logs:preview});
       hostedComplete=isFile(path.join(layout.shvi,'natives',NATIVE_TABLE_NAME));
-      port.updateNeeded=preview.length>0;
+      port.updateNeeded=preview.some(line=>line.startsWith('[DRY-RUN]'));
     } catch (e) {
       port.canInstall=false;
       port.reason=e.message;
@@ -621,10 +621,7 @@ function firstExisting(candidates) {
 
 // Claim only files written here. An unreceipted historical ASI can be
 // upgraded only when it matches a verified published Full release byte-for-byte.
-const legacyAsiHashes=new Set([
-  '78d1bfa07bceb27c5e468867f898b761a5e92bdb59ff089a3c653887e20474fc', // v1.7.0
-  '89ca657211a8ddcfdb6087ffcee2ee2c47fc1003137e8600e8813c1648ffb70a', // v1.7.1-beta.1
-]);
+const legacyAsiHashes=new Set(ports.rules.publishedTrackerAsi);
 function assertTrackerTarget(file,src,configPath) {
   if (!fs.existsSync(file) || !filesDiffer(src,file)) return;
   const stamp=ownedRuntimeFiles(configPath)[receiptKey(file)];
@@ -670,14 +667,26 @@ function updateHosted(layout,{repoRoot,configPath,dryRun=false,logs=[]}) {
   const receipts=ownedRuntimeFiles(configPath);
   const shared=hasThirdPartyShviPlugins(layout,{protectInactive:true}) || foreignTracker(layout,receipts);
   const pending=[];
+  // A copied, byte-identical published LGT plugin can be upgraded without a
+  // receipt from the original directory. Never adopt its shared runtime files.
+  const copiedReceipt=receipts[receiptKey(layout.plugin)];
+  const copiedHash=layout.port.exe==='vodka-continued.exe' && !copiedReceipt
+    ? fileSha256(layout.plugin) : '';
+  const copiedIdentity=legacyAsiHashes.has(copiedHash) ? fileIdentity(layout.plugin) : '';
+  const migrated=copiedIdentity ? {kind:'tracker',exe:layout.port.exe,identity:copiedIdentity,hash:copiedHash} : null;
+  const knownTracker=layout.port.exe==='vodka-continued.exe' && (migrated || managedMatch(copiedReceipt,layout.plugin));
   for (const [dst,src,runtime] of hostedPlan(layout,repoRoot)) {
     ports.assertPlainPaths([dst]);
-    const key=receiptKey(dst), previous=receipts[key];
+    const key=receiptKey(dst), previous=receipts[key] || (dst===layout.plugin ? migrated : null);
     const exists=fs.existsSync(dst);
     if (!src && (exists || shared || (path.basename(dst)==='map_pick.on' && isFile(path.join(layout.shvi,'map_pick.off'))))) continue;
     if (src && !isFile(src)) throw Error('Missing source: '+src);
     if (exists && !filesDiffer(src,dst)) continue;
     if (previous?.exe && previous.exe!==layout.port.exe) throw Error('Runner changed since installation.');
+    if (exists && knownTracker && !previous && ['pickup_natives.ini','pickup_natives.json'].includes(path.basename(dst))) {
+      logs.push('[KEEP] Existing copied tracker configuration: '+dst);
+      continue;
+    }
     if (exists && (!managedMatch(previous,dst) || (runtime && shared))) throw Error('Existing file differs or shared: '+dst);
     if (dryRun) {
       logs.push('[DRY-RUN] Install '+dst);

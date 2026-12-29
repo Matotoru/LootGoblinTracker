@@ -84,9 +84,28 @@ function Resolve-TrackerPort([string]$Root,[string]$Mode) {
         if ($profile -ne 'legacy' -and !(Test-HostedImage (Join-Path $Root $exe))) {throw 'Missing hosted x64 mod loader evidence.'}
     }
     $mods=Join-Path $Root 'mods'
-    if ($profile -ne 'legacy' -and ((Test-Path -LiteralPath "$Root\xinput1_4.dll") -or
-        (Test-Path -LiteralPath "$Root\vise_core.dll") -or (Test-Path -LiteralPath "$Root\shvi\ScriptHookVI.dll"))) {
-        throw 'Conflicting runner proxy or loader. Use a separate hosted folder.'
+    if ($profile -ne 'legacy') {
+        # Exact known VISE pair only; preserve it. Any second SHVI loader blocks installation.
+        $proxyNames=@('xinput1_4.dll','vise_core.dll','shvi\ScriptHookVI.dll',
+            'plugins\LootGoblinScriptHookVI.asi','plugins\LootGoblinScriptHookVI.asi.disabled')
+        $detected=@($proxyNames | Where-Object { Get-Item -LiteralPath (Join-Path $Root $_) -Force -ErrorAction SilentlyContinue })
+        if ($detected.Count) {
+            $known=$false
+            if ($detected.Count -eq 2 -and 'xinput1_4.dll' -in $detected -and 'vise_core.dll' -in $detected) {
+                $proxy=Get-Item -LiteralPath (Join-Path $Root 'xinput1_4.dll') -Force
+                $core=Get-Item -LiteralPath (Join-Path $Root 'vise_core.dll') -Force
+                if (!$proxy.PSIsContainer -and !$core.PSIsContainer -and
+                    !(($proxy.Attributes -bor $core.Attributes) -band [IO.FileAttributes]::ReparsePoint) -and
+                    $proxy.Length -le 32MB -and $core.Length -le 32MB) {
+                    $ph=(Get-FileHash -LiteralPath $proxy.FullName -Algorithm SHA256).Hash
+                    $ch=(Get-FileHash -LiteralPath $core.FullName -Algorithm SHA256).Hash
+                    $known=@($portRules.hostedVisePairs | Where-Object {
+                        $_.host -eq $exe -and $_.proxySha256 -eq $ph -and $_.coreSha256 -eq $ch
+                    }).Count -eq 1
+                }
+            }
+            if (!$known) {throw ('Conflicting runner proxy or loader: '+($detected -join ', ')+'. Unknown, incomplete or duplicate loader; no files changed.')}
+        }
     }
     Assert-PlainDirectory $mods
     $config=Join-Path $Root 'launcher-config.json'

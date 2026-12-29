@@ -1,4 +1,4 @@
-# LootGoblin Tracker · 1.7.2
+# LootGoblin Tracker · 1.7.3
 
 **Compatibility update:** new hosted installer layouts and temporary pause-map pin hiding; real gameplay on the new ports and physical DualSense testing are pending. Keep a backup of tracker progress and [stable 1.7.0](https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.7.0). LMB Native is experimental, position-only in Full browser.
 
@@ -8,7 +8,7 @@ LootGoblin Tracker maps collectibles and tracks story mode progress in Leonida. 
 
 ## Choose a Windows x64 download
 
-| | [Download Full](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.2/Full-LootGoblinTracker-Portable.zip) | [Download Lite](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.2/Lite-LootGoblinTracker.zip) |
+| | [Download Full](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.3/Full-LootGoblinTracker-Portable.zip) | [Download Lite](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.3/Lite-LootGoblinTracker.zip) |
 | --- | --- | --- |
 | Best for | Reviewing your collection, tracking completion or using a second screen | Finding things during gameplay without a separate map window |
 | Map | Pause map, minimap, desktop window, browser and phone | Pause map and minimap |
@@ -36,9 +36,9 @@ Full installs the bundled `mods\ScriptHookVI.dll` and table for 1.0.2.1. It chec
 
 ## First launch with Lite
 
-1. Extract Lite to a separate writable folder. Close the game and Full. If you have the Full 1.7.2 plugin, skip installation. Otherwise run `Install.cmd` and select `larp.exe`, `vodka.exe`, `vodka-continued.exe` (Normal) or `tequila.exe` (Classic).
+1. Extract Lite to a separate writable folder. Close the game and Full. If the Full 1.7.2 or 1.7.3 plugin already works, skip installation. Otherwise run `Install.cmd` and select `larp.exe`, `vodka.exe`, `vodka-continued.exe` (Normal) or `tequila.exe` (Classic).
 2. Start `LootGoblinLite.exe` and the game. Press **N** or hold **Y** on the pause map. Use **F6 / RT + Y** for GPS and **F8 / Y** to toggle a mark. In the development build DualSense uses Triangle (△) in place of Y and R2 in place of RT (physical controller testing pending). The cursor may remain visible after closing the map.
-3. Choose a save folder from the tray, review the slot and confirm import. Enable sync if desired. Lite detects compatible local reader profiles. If none is found, select your own JSON from the Save Garage menu. No keys are included. [Lite instructions](https://github.com/Matotoru/LootGoblinTracker/blob/v1.7.2/lite/README.en.md).
+3. Choose a save folder from the tray, review the slot and confirm import. Enable sync if desired. Lite detects compatible local reader profiles. If none is found, select your own JSON from the Save Garage menu. No keys are included. [Lite instructions](https://github.com/Matotoru/LootGoblinTracker/blob/v1.7.3/lite/README.en.md).
 
 The sections below cover **Full**.
 

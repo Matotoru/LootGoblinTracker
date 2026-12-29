@@ -1,4 +1,4 @@
-# Copy only missing files to a clean game installation. Never replace a loader.
+# Copy missing files; on Continued only, migrate an exact published LGT ASI with backup. Never replace a loader.
 param([ValidateSet("LARP","VODKA","vodka-continued","tequila","Manual")] [string]$Mode,
       [string]$GameDir,[switch]$CheckOnly,[switch]$PrintTargets)
 $ErrorActionPreference="Stop"
@@ -89,6 +89,12 @@ if((Test-Path -LiteralPath "$plugins\auto_tracker.asi.disabled") -or
    ((Test-Path -LiteralPath $plugins) -and (Get-ChildItem -LiteralPath $plugins -File -Force -Filter *.asi | Where-Object Name -ne 'auto_tracker.asi'))){
     throw 'Existing ScriptHook configuration. Use the existing compatible plugin or a clean game folder.'
 }
+$copiedAsi=Join-Path $plugins 'auto_tracker.asi'
+Assert-SafePath $root "$shvi\plugins\auto_tracker.asi"
+$copiedHash=if ($port.Exe -eq 'vodka-continued.exe' -and (Test-Path -LiteralPath $copiedAsi -PathType Leaf)) {
+    (Get-FileHash -LiteralPath $copiedAsi -Algorithm SHA256).Hash
+}
+$knownCopied=$copiedHash -and ($copiedHash -in $portRules.publishedTrackerAsi -or $copiedHash -eq $hashes['shvi\plugins\auto_tracker.asi'])
 $plan=foreach ($name in $expected){
     $f=Get-Item -LiteralPath (Join-Path $source $name)
     $rel=$name
@@ -107,7 +113,13 @@ $plan=foreach ($name in $expected){
         continue
     }
     if(Test-Path -LiteralPath $target){
-        if((Get-FileHash -LiteralPath $target).Hash -ne (Get-FileHash -LiteralPath $f.FullName).Hash){throw "Existing file differs. Nothing installed. $target"}
+        $oldHash=(Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
+        if($oldHash -ne $hashes[$name]){
+            if ($knownCopied -and $name -in @('shvi\plugins\pickup_natives.ini','shvi\plugins\pickup_natives.json')) {continue}
+            if ($knownCopied -and $target -eq $copiedAsi -and $oldHash -eq $copiedHash) {
+                [pscustomobject]@{Source=$f.FullName;Target=$target;Relative=$rel;Hash=$hashes[$name];OldHash=$oldHash;OldCreation=[IO.File]::GetCreationTimeUtc($target)}
+            } else {throw "Existing file differs. Nothing installed. $target"}
+        }
     }else{[pscustomobject]@{Source=$f.FullName;Target=$target;Relative=$rel;Hash=$hashes[$name]}}
 }
 if ($CheckOnly){
@@ -115,8 +127,9 @@ if ($CheckOnly){
     return
 }
 $created=@()
+$replaced=$null
 try {
-    foreach ($step in $plan){
+    foreach ($step in $plan | Where-Object { !$_.OldHash }){
         Assert-SafePath $root $step.Relative
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($step.Target))
         [IO.File]::Copy($step.Source,$step.Target,$false)
@@ -124,7 +137,40 @@ try {
         if ((Get-FileHash -LiteralPath $step.Target).Hash -ne $step.Hash) {throw "Copy changed: $($step.Target)"}
         Write-Output $step.Target
     }
+    # Keep replacements last, after all new-file copies succeeded.
+    foreach ($step in $plan | Where-Object { $_.OldHash }) {
+        Assert-SafePath $root $step.Relative
+        Assert-RunnerClosed $port.Exe
+        $id=[Guid]::NewGuid().ToString('N')
+        $temp=$step.Target+".lootgoblin.$id.tmp"
+        $backup=$step.Target+".lootgoblin.$id.bak"
+        try {
+            [IO.File]::Copy($step.Source,$temp,$false)
+            if ((Get-FileHash -LiteralPath $temp).Hash -ne $step.Hash -or
+                (Get-FileHash -LiteralPath $step.Target).Hash -ne $step.OldHash -or
+                [IO.File]::GetCreationTimeUtc($step.Target) -ne $step.OldCreation -or
+                (Test-Path -LiteralPath $backup)) {throw 'Copied tracker changed before replacement'}
+            [IO.File]::Replace($temp,$step.Target,$backup)
+            $replaced=@{Step=$step;Backup=$backup;Creation=[IO.File]::GetCreationTimeUtc($step.Target)}
+            if ((Get-FileHash -LiteralPath $backup).Hash -ne $step.OldHash -or
+                (Get-FileHash -LiteralPath $step.Target).Hash -ne $step.Hash) {throw 'Copied tracker verification failed'}
+            Write-Output $step.Target
+            Write-Output "Backup: $backup"
+        } finally {
+            if ((Test-Path -LiteralPath $temp -PathType Leaf) -and (Get-FileHash -LiteralPath $temp).Hash -eq $step.Hash) {[IO.File]::Delete($temp)}
+        }
+    }
 } catch {
+    if ($replaced) {
+        try {
+            $step=$replaced.Step
+            Assert-SafePath $root $step.Relative
+            if ((Get-FileHash -LiteralPath $step.Target).Hash -ne $step.Hash -or
+                (Get-FileHash -LiteralPath $replaced.Backup).Hash -ne $step.OldHash -or
+                [IO.File]::GetCreationTimeUtc($step.Target) -ne $replaced.Creation) {throw 'Changed during rollback'}
+            [IO.File]::Replace($replaced.Backup,$step.Target,$null)
+        } catch {Write-Warning "Rollback preserved $($step.Target): $_"}
+    }
     foreach ($entry in $created) {
         $step=$entry.Step
         try {

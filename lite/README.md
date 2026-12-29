@@ -1,4 +1,4 @@
-# LootGoblin Lite · 1.7.2 для Windows x64
+# LootGoblin Lite · 1.7.3 для Windows x64
 
 [English](README.en.md) · После закрытия карты иногда остаётся виден курсор мыши.
 

@@ -4,6 +4,16 @@
     {"exe":"vodka-continued.exe","name":"Continued Normal","profile":"normal"},
     {"exe":"tequila.exe","name":"Tequila Classic","profile":"classic"}
   ],
+  "hostedVisePairs": [
+    {"version":"1.1.0","host":"vodka-continued.exe","proxySha256":"1468947b34a42fd3cc6faffa6bb70bbd2c3ade378710e23cc8c4cfed31864873","coreSha256":"f4a7cef12fe1a80e9cb891ea060601c2d2c4e4107c10557b3222b7dc42fcf3bc"},
+    {"version":"1.2.0","host":"vodka-continued.exe","proxySha256":"becf31bd59b90ee0764557aaa37fadec53ccfe14efe8cea48cc243e7b7837d23","coreSha256":"bbb8b306ed886cd30922f2fbd83bc285bdf7997b7f33a95a947345b541e2b18e"},
+    {"version":"1.2.1","host":"vodka-continued.exe","proxySha256":"35d8b07a2c3988a7c90058e85d6e73f832baa1cfc1848c6c02fdf75596cc400f","coreSha256":"ef2056659feab5996bb1c9841cc847735baa4422e0e71f9a4d4e041b7d3df818"}
+  ],
+  "publishedTrackerAsi": [
+    "78d1bfa07bceb27c5e468867f898b761a5e92bdb59ff089a3c653887e20474fc",
+    "89ca657211a8ddcfdb6087ffcee2ee2c47fc1003137e8600e8813c1648ffb70a",
+    "e1cf173f8e63c39355cf60b812526e0f0b65cb3e0db92ac716ade243cf420bed"
+  ],
   "markers":["LARP_MODS_DIR","LARP_NO_MODS"],
   "nativeFiles":["vodka-native.exe","tequila-native.exe","tequila_native.dll","Native-VI.exe","larp-manifest.json","native-vi-manifest.json"],
   "otherCores":["larp.exe","victory.exe","suspect.exe"],

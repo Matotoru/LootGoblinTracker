@@ -398,9 +398,69 @@ test('Windows: packaged Lite Install.cmd and Setup.ps1 use the same targets',t=>
     }
     fs.rmSync(f.vodkaDir,{recursive:true});
   }
+  if(process.env.LGT_MIGRATED_ASI && process.env.LGT_VISE_FIXTURE_ROOT){
+    const old=fs.readFileSync(process.env.LGT_MIGRATED_ASI);
+    f.write('vodka-continued.exe',core());
+    f.write('xinput1_4.dll',fs.readFileSync(path.join(process.env.LGT_VISE_FIXTURE_ROOT,'xinput1_4.dll')));
+    f.write('vise_core.dll',fs.readFileSync(path.join(process.env.LGT_VISE_FIXTURE_ROOT,'vise_core.dll')));
+    const proxy=fs.readFileSync(f.file('xinput1_4.dll')),vise=fs.readFileSync(f.file('vise_core.dll'));
+    f.write(asi,old); f.write('mods/shvi/plugins/pickup_natives.ini','custom ini');
+    f.write('mods/shvi/plugins/pickup_natives.json','{"custom":true}');
+    f.write(hook,'shvi\\ScriptHookVI.dll'); f.write(table,'shvi\\natives\\1794606036.json');
+    f.write('scripts/auto_tracker.luau','copied Luau');
+    const before=fs.readdirSync(f.vodkaDir,{recursive:true}).sort();
+    const planned=check(); assert.equal(planned.status,0,planned.stderr+planned.stdout);
+    assert.deepEqual(fs.readdirSync(f.vodkaDir,{recursive:true}).sort(),before);
+    const migrated=install(); assert.equal(migrated.status,0,migrated.stderr+migrated.stdout);
+    assert.equal(fs.readFileSync(f.file(asi),'utf8'),'shvi\\plugins\\auto_tracker.asi');
+    const bak=fs.readdirSync(path.dirname(f.file(asi))).find(n=>/^auto_tracker\.asi\.lootgoblin\..+\.bak$/.test(n));
+    assert.ok(bak); assert.deepEqual(fs.readFileSync(path.join(path.dirname(f.file(asi)),bak)),old);
+    assert.equal(fs.readFileSync(f.file('mods/shvi/plugins/pickup_natives.ini'),'utf8'),'custom ini');
+    assert.equal(fs.readFileSync(f.file('mods/shvi/plugins/pickup_natives.json'),'utf8'),'{"custom":true}');
+    assert.deepEqual(fs.readFileSync(f.file('xinput1_4.dll')),proxy);
+    assert.deepEqual(fs.readFileSync(f.file('vise_core.dll')),vise);
+    assert.equal(fs.readFileSync(f.file('scripts/auto_tracker.luau'),'utf8'),'copied Luau');
+    assert.equal(check().status,0);
+    f.write(asi,'foreign replacement'); assert.equal(install().status,1);
+    assert.equal(fs.readFileSync(f.file(asi),'utf8'),'foreign replacement');
+    fs.rmSync(f.vodkaDir,{recursive:true});
+  }
   f.write('fork.exe',core()); f.write(hook,'shvi\\ScriptHookVI.dll'); f.write(table,'shvi\\natives\\1794606036.json');
   assert.equal(check().status,1);
   assert.equal(install('-Mode','Manual').status,0);
   assert.ok(fs.existsSync(f.file(asi)));
   assert.ok(!fs.existsSync(f.file('mods/shvi/shvi_crash.exe')));
+});
+
+test('Issue #30: Full HTTP migration of exact copied published ASI and official VISE',{skip:!process.env.LGT_MIGRATED_ASI||!process.env.LGT_VISE_FIXTURE_ROOT},async t=>{
+  const f=fixture(t);
+  const old=fs.readFileSync(process.env.LGT_MIGRATED_ASI);
+  const proxy=fs.readFileSync(path.join(process.env.LGT_VISE_FIXTURE_ROOT,'xinput1_4.dll'));
+  const vise=fs.readFileSync(path.join(process.env.LGT_VISE_FIXTURE_ROOT,'vise_core.dll'));
+  f.write('vodka-continued.exe',core()); f.write('xinput1_4.dll',proxy); f.write('vise_core.dll',vise);
+  f.write(asi,old); f.write(hook,'hook'); f.write(table,'table');
+  f.write('mods/shvi/plugins/pickup_natives.ini','custom ini');
+  f.write('mods/shvi/plugins/pickup_natives.json','{"custom":true}');
+  f.write('scripts/auto_tracker.luau','copied Luau');
+  const srv=createServer({...f.opts,bindHost:'127.0.0.1',rootDir:f.repoRoot,httpPort:0,wsPort:0,udpPort:0,
+    commandUdpPort:0,enableAutoPluginSync:false,enableSaveWatcher:false,saveDirs:[]});
+  const info=await srv.start();t.after(()=>srv.stop());
+  const origin=`http://127.0.0.1:${info.httpPort}`;
+  const post=async(name,body={})=>{
+    const r=await fetch(`${origin}/api/vodka/${name}`,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const json=await r.json();assert.ok(r.ok && json.ok,json.error||json.output);return json;
+  };
+  const {detected}=await post('config',{runtimeMode:'vodka',vodkaDir:f.vodkaDir,setupStep:'paths'});
+  assert.equal(detected.port.canInstall,true,detected.port.reason);
+  const planned=await post('deploy',{dryRun:true,mode:'asi'});assert.match(planned.output,/DRY-RUN/);
+  assert.deepEqual(fs.readFileSync(f.file(asi)),old);assert.ok(!fs.existsSync(f.file(asi+'.lootgoblin.bak')));
+  const result=await post('deploy',{mode:'asi'});assert.ok(result.env.detected.asiInstalled);
+  assert.equal(fs.readFileSync(f.file(asi),'utf8'),'one');
+  assert.deepEqual(fs.readFileSync(f.file(asi+'.lootgoblin.bak')),old);
+  await post('uninstall');
+  for(const [name,value] of [[hook,'hook'],[table,'table'],['scripts/auto_tracker.luau','copied Luau'],
+    ['mods/shvi/plugins/pickup_natives.ini','custom ini'],['mods/shvi/plugins/pickup_natives.json','{"custom":true}']]) assert.equal(fs.readFileSync(f.file(name),'utf8'),value);
+  assert.deepEqual(fs.readFileSync(f.file('xinput1_4.dll')),proxy);
+  assert.deepEqual(fs.readFileSync(f.file('vise_core.dll')),vise);
+  assert.deepEqual(fs.readFileSync(f.file(asi+'.lootgoblin.bak')),old);
 });

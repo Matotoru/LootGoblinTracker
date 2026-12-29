@@ -1,4 +1,4 @@
-# LootGoblin Tracker · 1.7.2
+# LootGoblin Tracker · 1.7.3
 
 **Обновление совместимости:** новые варианты установки для hosted-портов и временное скрытие меток на карте паузы. Работа новых портов в игре и физический DualSense ещё не проверены. Сохраните резервную копию прогресса и [стабильную 1.7.0](https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.7.0). LMB Native экспериментален: только позиция в браузере Full.
 
@@ -8,7 +8,7 @@ LootGoblin Tracker помогает искать предметы и отсле�
 
 ## Какую версию скачать для Windows x64
 
-| | [Скачать Full](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.2/Full-LootGoblinTracker-Portable.zip) | [Скачать Lite](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.2/Lite-LootGoblinTracker.zip) |
+| | [Скачать Full](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.3/Full-LootGoblinTracker-Portable.zip) | [Скачать Lite](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.3/Lite-LootGoblinTracker.zip) |
 | --- | --- | --- |
 | Когда выбрать | Хочется видеть весь прогресс, изучать альбом или пользоваться вторым экраном | Нужны точки во время игры без отдельного окна карты |
 | Карта | Карта паузы, миникарта, отдельное окно, браузер и телефон | Карта паузы и миникарта |
@@ -36,9 +36,9 @@ Full устанавливает комплектный `mods\ScriptHookVI.dll` �
 
 ## Первый запуск Lite
 
-1. Распакуйте Lite в отдельную папку с правом записи. Закройте игру и Full. Если стоит плагин Full 1.7.2, повторная установка не нужна. Иначе запустите `Install.cmd` и укажите `larp.exe`, `vodka.exe`, `vodka-continued.exe` (Normal) или `tequila.exe` (Classic).
+1. Распакуйте Lite в отдельную папку с правом записи. Закройте игру и Full. Если плагин Full 1.7.2 или 1.7.3 уже работает, повторная установка не нужна. Иначе запустите `Install.cmd` и укажите `larp.exe`, `vodka.exe`, `vodka-continued.exe` (Normal) или `tequila.exe` (Classic).
 2. Запустите `LootGoblinLite.exe` и игру. На карте паузы нажмите **N** или удерживайте **Y**. Для GPS используйте **F6 / RT + Y**, для отметки — **F8 / Y**. В версии в разработке на DualSense вместо Y используйте треугольник (△), вместо RT — R2; проверка на реальном контроллере ещё впереди. После закрытия карты иногда остаётся виден курсор.
-3. В трее выберите папку сохранений, проверьте слот и подтвердите импорт. При желании включите синхронизацию. Lite ищет совместимый профиль чтения локально. Если он не найден, укажите свой JSON в меню Save Garage. Ключей в комплекте нет. [Инструкция Lite](https://github.com/Matotoru/LootGoblinTracker/blob/v1.7.2/lite/README.md).
+3. В трее выберите папку сохранений, проверьте слот и подтвердите импорт. При желании включите синхронизацию. Lite ищет совместимый профиль чтения локально. Если он не найден, укажите свой JSON в меню Save Garage. Ключей в комплекте нет. [Инструкция Lite](https://github.com/Matotoru/LootGoblinTracker/blob/v1.7.3/lite/README.md).
 
 Дальше описаны установка и функции **Full**.
 

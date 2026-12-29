@@ -2,6 +2,31 @@
 
 const RELEASES = [
   {
+    version: '1.7.3',
+    date: '2026-12-29',
+    channel: 'stable',
+    requiresCleanReinstall: false,
+    requiresPluginReinstall: false,
+    reinstallNoteEn: 'If transferring to Continued, close the game and launcher, update LGT, select the Continued folder and rerun plugin setup. No reinstall is required for a working 1.7.2 installation.',
+    reinstallNoteRu: 'При переносе на Continued закройте игру и лаунчер, обновите LGT, выберите папку Continued и повторите установку плагина. Для рабочей 1.7.2 переустановка не нужна.',
+    titleEn: 'Continued migration and VISE installer fix',
+    titleRu: 'Исправление переноса на Continued и проверки VISE',
+    highlightsEn: [
+      'Full and Lite recognize official VISE 1.1.0, 1.2.0 and 1.2.1 proxy/core pairs in Continued Normal.',
+      'Unknown, incomplete, duplicate, or mixed loaders are still rejected, with specific filenames in the error.',
+      'Known published tracker ASIs copied from older installs can be upgraded with a backup.',
+      'Existing copied tracker configuration, VISE scripts and shared loader files are preserved.',
+      'Offline installation and migration tests passed; the game runtime on newer VISE versions remains unverified.',
+    ],
+    highlightsRu: [
+      'Full и Lite распознают официальные пары загрузчика VISE 1.1.0, 1.2.0 и 1.2.1 в Continued Normal.',
+      'Неизвестные, неполные, дублирующие и смешанные загрузчики по-прежнему блокируются с указанием файлов.',
+      'Перенесённый ASI известной опубликованной версии обновляется с резервной копией.',
+      'Существующие настройки трекера, скрипты VISE и общие файлы загрузчиков сохраняются.',
+      'Офлайн-проверки установки и переноса пройдены; работа игры с новыми версиями VISE не проверена.',
+    ],
+  },
+  {
     version: '1.7.2',
     date: '2026-12-29',
     channel: 'stable',

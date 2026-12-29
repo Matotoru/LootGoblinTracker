@@ -5257,7 +5257,7 @@
     return false;
   }
 
-  const GUIDE_VERSION = '1.7.2';
+  const GUIDE_VERSION = '1.7.3';
   const ONBOARDING_SLIDES = [
     {
       img: 'guide/guide-setup.svg',

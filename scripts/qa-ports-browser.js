@@ -24,7 +24,7 @@ async function main(){
     'runtime/scripthook-vi/mods-folder/extras/native_table_full.json',
     'runtime/scripthook-vi/mods-folder/mods/shvi/shvi_crash.exe',
     'plugin/build/auto_tracker.asi','plugin/cpp/pickup_natives.ini','plugin/cpp/pickup_natives.json']) write(name,'inert '+name);
-  write('config.json',JSON.stringify({onboardingSeen:true,guideVersion:'1.7.2',lastSeenVersion:'1.7.2',saveDiscoveryDisabled:true}));
+  write('config.json',JSON.stringify({onboardingSeen:true,guideVersion:'1.7.3',lastSeenVersion:'1.7.3',saveDiscoveryDisabled:true}));
   const localFetch=global.fetch;
   global.fetch=(url,options)=>new URL(url).hostname==='127.0.0.1'?localFetch(url,options):Promise.reject(Error('offline'));
   const srv=createServer({rootDir:root,configPath,httpPort:0,wsPort:0,udpPort:0,commandUdpPort:0,
