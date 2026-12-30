@@ -31,7 +31,7 @@ function New-FixtureCore($folder,$mode) {
     [Text.Encoding]::ASCII.GetBytes("LARP_MODS_DIR`0LARP_NO_MODS").CopyTo($image,512)
     [IO.File]::WriteAllBytes((Join-Path $folder "$mode.exe"),$image)
 }
-foreach ($mode in 'LARP','VODKA','vodka-continued','tequila'){
+foreach ($mode in 'LARP','VODKA','vodka-continued','tequila','victory','suspect'){
     $test=Join-Path $dir $mode
     New-Item -ItemType Directory -Path $test | Out-Null
     New-FixtureCore $test $mode

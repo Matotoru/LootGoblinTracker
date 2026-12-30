@@ -120,9 +120,16 @@ test('a validated normalized row retains exact geometry through catalog and matc
   b.name=previousTitle;
   assert.equal(check(twice),true);
 });
-test('a later real feed refresh with changed coordinates disables proof for those rows without changing IDs',async()=>{
+test('a later feed refresh with changed coordinates disables proof for those rows without changing IDs',async()=>{
   const stored=structuredClone(coordinates);
-  const groups=structuredClone(require('../map_coordinates_cache.json'));
+  // Build deterministic feed-shaped data from the pinned coordinates, not
+  // the optional local network cache (which a clean release never includes).
+  const markers=(rows)=>[{markers:rows.map(([key,x,y,z])=>({key,x,y,z}))}];
+  const groups={
+    'yellow-loot-boxes':markers([...Object.values(stored.boxes),...Object.entries(stored.additional).map(([k,v])=>[k,...v])]),
+    'scoop-containers':markers(Object.values(stored.scoops)),
+    'easter-eggs':markers([...Object.values(stored.eggs),...Object.entries(stored.extraEggs).map(([k,v])=>[k,...v])]),
+  };
   const d=configs['yellow-loot-boxes'].descriptor;
   const changed=[d.rows.find(r=>r.origin==='native-key'),d.rows.find(r=>r.origin==='current-legacy-key'),configs.scoops.descriptor.rows[0]];
   for(const row of changed){
@@ -189,5 +196,17 @@ test('actual Full UDP/HTTP visit never grants new exact container; manual overri
     await srv.stop();
     assert.equal(path.dirname(dir),os.tmpdir());assert.match(path.basename(dir),/^lgt-reviewed-container-[a-zA-Z0-9]+$/);
     fs.rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+
+test('Bundled coordinate seed preserves three reviewed rounding-boundary identities without a feed cache',()=>{
+  const seed=require('../map_coordinates.json');
+  for(const [table,descriptor,ids] of [
+    ['scoops',require('../reviewed_scoop_world_links.json'),['935xre','bocq6u']],
+    ['boxes',require('../reviewed_yellow_world_links.json'),['yellow-loot-box-523']],
+  ])for(const id of ids){
+    const row=descriptor.rows.find(r=>r.id===id);
+    assert.deepEqual(seed[table][id],[row.sourceKey,...row.anchor]);
   }
 });

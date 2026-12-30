@@ -4,13 +4,15 @@
 
   let currentRuntimeMode = 'vodka';
   let savedDirectory = '';
+  let resolvedMode = 'vodka';
   const ru = () => window.LootI18n.getLang() === 'ru';
   const text = (en, russian) => ru() ? russian : window.LootI18n.ui(en);
   const wizardText = {
     runtime:['1 · Runtime','1 · Запуск'], folders:['2 · Folders','2 · Папки'],
     plugin:['3 · Plugin','3 · Плагин'], sync:['4 · Sync','4 · Прогресс'], tools:['Tools','Сервис'],
-    choose:['How do you launch the game?', 'Как вы запускаете игру?'],
-    runtimeHelp:['Use Continued Normal or Tequila Classic. Native is unsupported. Manual requires an existing matching ScriptHook VI and native table.', 'Для Continued выберите Normal, для Tequila — Classic. Native не поддерживается. Ручной режим требует уже установленных совместимых ScriptHook VI и таблицы нативов.'],
+    choose:['GTA VI installation','Установка GTA VI'],
+    autoHost:['Detect from folder','Определить по папке'],
+    runtimeHelp:['Choose the runner folder for Normal or Classic. For experimental Companion coordinates only, select the Native service folder with VISE 1.2.1. Manual requires matching ScriptHook VI and native table.', 'Выберите папку запуска игры для Normal или Classic. Для передачи координат в Companion выберите папку службы Native с VISE 1.2.1. Для ручной установки нужны совместимые ScriptHook VI и таблица нативов.'],
     manualHost:['Manual · existing SHVI','Вручную · установленный SHVI'],
     find:['Locate your files','Укажите папки'],
     pathsHelp:['Next checks and saves your folders. Select the folder containing your story slots to import earlier progress.', 'Кнопка «Сохранить и далее» проверит и запомнит пути. Для импорта пройденного выберите папку с файлами сюжетных сохранений.'],
@@ -68,32 +70,78 @@
   function setOutput(text, isError = false) {
     const el = document.getElementById('vodka-output');
     if (!el) return;
-    el.textContent = text || '';
+    el.textContent = isError && typeof text==='string'
+      ? text.split('\n').map(line=>line.startsWith('[ERROR] ') ? setupError(line.slice(8)) : line).join('\n')
+      : text || '';
     el.classList.toggle('is-error', Boolean(isError));
     el.classList.remove('hidden');
   }
 
+  // The wizard detects the host each time paths are saved. Deploy and
+  // uninstall use the specific mode returned by the server.
+  const setupMode = () => currentRuntimeMode === 'manual' ? 'manual' : 'auto';
+  const runnerLabel = () => text('Game runner','Запуск игры');
   function applyRuntimeModeUI(mode) {
-    currentRuntimeMode = ['larpcity','victory','manual'].includes(mode) ? mode : 'vodka';
+    currentRuntimeMode = ['larpcity','victory','manual','position'].includes(mode) ? mode : 'vodka';
     document.querySelectorAll('#runtime-mode-switcher [data-runtime-mode]').forEach((btn) => {
-      btn.classList.toggle('active', btn.getAttribute('data-runtime-mode') === currentRuntimeMode);
+      btn.classList.toggle('active', btn.getAttribute('data-runtime-mode') === setupMode());
     });
     const labelEl = document.getElementById('label-runtime-dir');
     const vodkaInput = document.getElementById('input-vodka-dir');
     const saveInput = document.getElementById('input-save-dir');
     const deployBtn = document.getElementById('btn-vodka-deploy');
 
-    const larp = currentRuntimeMode === 'larpcity';
-    const victory = currentRuntimeMode === 'victory';
-    const manual = currentRuntimeMode==='manual';
-    const name = victory ? 'VIctory / Suspect' : (larp ? 'LARPCity' : 'ScriptHook VI');
-    labelEl.textContent = victory
-      ? text('Folder with victory.exe / suspect.exe', 'Папка с victory.exe / suspect.exe')
-      : manual ? text('Runner with matching mods\\ScriptHookVI.dll','Папка раннера с совместимым mods\\ScriptHookVI.dll')
-      : (text('Folder with ', 'Папка с ') + (larp ? 'larp.exe (Larp / bin)' : 'vodka.exe / vodka-continued.exe / tequila.exe'));
-    vodkaInput.placeholder = victory ? '%LOCALAPPDATA%\\victory' : (larp ? 'C:\\Games\\Larp' : 'C:\\Games\\Runner');
-    saveInput.placeholder = victory ? '%LOCALAPPDATA%\\victory\\data\\7952987A' : (larp ? '%LOCALAPPDATA%\\larp\\data\\7952987A' : 'C:\\Games\\data\\7952987A');
-    deployBtn.textContent = text('Install plugin for ', 'Установить плагин для ') + name;
+    labelEl.textContent = currentRuntimeMode==='manual'
+      ? text('Runner with matching mods\\ScriptHookVI.dll','Папка запуска с совместимым mods\\ScriptHookVI.dll')
+      : text('Game runner folder','Папка запуска игры');
+    vodkaInput.placeholder = 'C:\\Games\\Runner';
+    saveInput.placeholder = 'C:\\Games\\data\\7952987A';
+    deployBtn.textContent = text('Install plugin','Установить плагин');
+  }
+
+  function setupError(message) {
+    if (message==='Converted Native runtime detected. Live tracking with the bundled ScriptHook VI is unverified for this mode. No files changed. The map and manual tracking remain available.')
+      return text(message,'Обнаружен преобразованный режим Native. Работа встроенного ScriptHook VI здесь не подтверждена. Файлы не изменены. Карта и ручные отметки доступны.');
+    if (['larp.exe','victory.exe / suspect.exe','vodka.exe / vodka-continued.exe / tequila.exe'].includes(message))
+      return text('Choose the game runner folder or its bin folder.', 'Выберите папку запуска игры или её подпапку bin.');
+    const proxyConflict = /^Conflicting runner proxy or loader: (.+)\. Unknown, incomplete or duplicate loader; no files changed\.$/.exec(message);
+    if (proxyConflict) return text(
+      'Unknown, incomplete or duplicate loader; no files changed. Check: ',
+      'Неизвестный, неполный или дублирующий загрузчик; файлы не изменены. Проверьте: ') + proxyConflict[1];
+    if (message==='Tracker configuration is locked. Close other tracker instances and retry; do not remove an active lock.')
+      return text(message,'Настройки заблокированы. Закройте другие экземпляры трекера и повторите. Не удаляйте активную блокировку.');
+    if (message==='Tracker configuration is already being updated. Retry after the operation finishes.')
+      return text(message,'Настройки уже обновляются. Повторите после завершения операции.');
+    if (message==='Select the parent runner folder with the existing mods folder.')
+      return text(message,'Выберите родительскую папку запуска игры с существующей папкой mods.');
+    if (message.startsWith('Shared ScriptHook VI loader detected: '))
+      return text('Another ScriptHook VI loader is in the shared folder. Check ', 'В общей папке найден второй загрузчик ScriptHook VI. Проверьте ') + message.slice('Shared ScriptHook VI loader detected: '.length);
+    if (message.startsWith('Detected ') && message.includes('No verified plugin loader'))
+      return text('Game runner detected. No verified plugin loader. Use the manual map.', 'Программа запуска найдена. Совместимость загрузчика не подтверждена. Доступна карта с ручными отметками.');
+    if (message==='Tracker configuration is invalid or unreadable. Original file preserved; no files changed. Check config.json.')
+      return text(message,'Настройки повреждены или недоступны. Исходный файл сохранён; файлы не изменены. Проверьте config.json.');
+    if (message.startsWith('Another loader location: '))
+      return text('Another loader location detected at ', 'Обнаружен ещё один загрузчик: ') + message.slice('Another loader location: '.length);
+    if (message.startsWith('Another tracker location: '))
+      return text('Another tracker copy detected at ', 'Найдена другая копия трекера в ') + message.slice('Another tracker location: '.length);
+    if (message==='Mods disabled. Check LARP_NO_MODS and the mods profile.')
+      return text('Mods are disabled. Enable mods in the game runner and check the active profile.', 'Моды отключены. Включите их в настройках запуска игры и проверьте активный профиль.');
+    if (message==='Custom LARP_MODS_DIR unsupported.')
+      return text('Select the default mods folder in the game runner.', 'Выберите стандартную папку модов в настройках запуска игры.');
+    const errors = {
+      'Invalid launcher-config.json':'Проверьте формат и регистр имён параметров в launcher-config.json.',
+      'Manual: expected one unknown hosted x64 runner.':'Для ручной установки выберите папку с одним совместимым 64-разрядным движком.',
+      'Choose a folder with a supported game runner. For a compatible fork select existing SHVI.':'Укажите папку запуска игры. Для совместимого ответвления выберите установленный SHVI.',
+      'Classic and Native engines detected. Confirm Classic in launcher-config.json.':'Найдены оба движка. Проверьте выбор Classic в launcher-config.json.',
+      'Native: select the service folder with one installed VISE 1.2.1 host and default plugins.':'Выберите папку службы Native с установленным VISE 1.2.1 и стандартной папкой plugins.',
+      'Native runtime unsupported.':'Для движка Native требуется отдельный адаптер.',
+      'Native or unknown renderer unsupported.':'Укажите режим Classic или Normal в настройках запуска игры.',
+      'Multiple runner cores. Select a separate installation.':'Найдено несколько движков. Укажите папку с одним движком.',
+      'Manual: matching bundled ScriptHook VI and native table required.':'Требуются установленные ScriptHook VI и таблица нативов, совпадающие с комплектом трекера.',
+      'Select the version-specific Classic engine folder under versions with matching ScriptHook VI.':'Укажите подпапку версии Classic в versions с совместимым ScriptHook VI.'
+    };
+    if (ru() && Object.hasOwn(errors,message)) return errors[message];
+    return window.LootI18n.ui(message);
   }
 
   function renderBadges(detected, pluginSync = null) {
@@ -106,8 +154,11 @@
     const pause = document.getElementById('btn-plugin-pause');
     const warning = document.getElementById('plugin-compatibility');
     const messages = [];
-    if (detected.port?.reason) messages.push(detected.port.reason);
-    if (detected.port?.profile && detected.port.profile!=='legacy') {
+    if (detected.port?.reason) messages.push(setupError(detected.port.reason));
+    if (mode==='position') {
+      messages.push(text('Experimental VISE 1.2.1. Companion coordinates only. No GPS, overlay or automatic pickups.',
+        'Экспериментальный VISE 1.2.1. Только координаты в Companion. GPS, оверлей и автозачёт подбора недоступны.'));
+    } else if (detected.port?.profile && detected.port.profile!=='legacy') {
       messages.push(text('Hosted mode only. Live tracking has not been verified in game.',
         'Только обычный режим запуска. Трекинг в игре пока не проверен.'));
       if (!detected.saveDir && detected.port.saveRoot) messages.push(text('Check the save path: ','Проверьте путь к сохранениям: ')+detected.port.saveRoot);
@@ -135,7 +186,7 @@
     deploy.dataset.vise = String(detected.viaVise);
     deploy.disabled = !!(!detected.port?.canInstall || detected.bridgeConflict || detected.proxyConflict || detected.customPlugins || detected.pluginPaused);
     deploy.textContent = detected.viaVise ? text('Install via VISE','Установить через VISE') :
-      text('Install plugin for ', 'Установить плагин для ') + (detected.port?.name || 'ScriptHook VI');
+      text('Install plugin','Установить плагин');
     pause.hidden = !detected.asiInstalled && !detected.pluginPaused;
     pause.dataset.paused = String(detected.pluginPaused);
     pause.textContent = detected.pluginPaused ? text('Resume plugin','Включить плагин') :
@@ -146,16 +197,22 @@
         ? text('Auto-update pending (close game)', 'Ожидает обновления (закройте игру)')
         : text('Outdated — click Install Plugin!', 'Устарел — нажмите «Установить плагин»'))
       : undefined;
-    const pills = isLarp
+    const pills = mode==='position'
       ? [
-          { label: 'larp.exe', ok: detected.larpExeExists },
+          { label: runnerLabel(), ok: detected.port?.canInstall },
+          { label: 'VISE 1.2.1', ok: detected.port?.canInstall },
+          { label: 'LootGoblinPosition.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: asiWarnText },
+        ]
+      : isLarp
+      ? [
+          { label: runnerLabel(), ok: detected.larpExeExists },
           { label: detected.viaVise ? 'VISE' : 'xinput1_4.dll', ok: detected.proxyDllInstalled || detected.viaVise },
           { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
           { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: asiWarnText },
         ]
       : isVictory
         ? [
-            { label: 'victory.exe / suspect.exe', ok: detected.victoryExeExists },
+            { label: runnerLabel(), ok: detected.victoryExeExists },
             ...(detected.runnerLayout
               ? [{ label: detected.viaVise ? 'VISE' : 'xinput1_4.dll', ok: detected.proxyDllInstalled || detected.viaVise }]
               : [{ label: text('mods\\ layout', 'папка mods\\'), ok: !detected.runnerLayout && detected.victoryExeExists }]),
@@ -163,11 +220,11 @@
             { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: asiWarnText },
           ]
         : [
-            { label: detected.port?.exe || 'Runner', ok: detected.port?.canInstall },
+            { label: runnerLabel(), ok: detected.port?.canInstall },
             { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
             { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: asiWarnText },
             ...(detected.vodkaExeExists ? [{ label: 'VISE .luau', ok: detected.viseInstalled }] : []),
-            { label: 'LARP_NO_MODS', ok: !detected.larpNoMods, warnText: detected.larpNoMods ? 'BLOCKED (=1)' : 'OK' },
+            { label: text('Mod loading','Загрузка модов'), ok: !detected.larpNoMods, warnText: detected.larpNoMods ? 'BLOCKED (=1)' : 'OK' },
           ];
     host.replaceChildren(...pills.map(p=>{
       const pill=document.createElement('span');
@@ -209,7 +266,8 @@
     savedDirectory = det.saveDir || '';
     if (saveInput) saveInput.value = savedDirectory;
 
-    applyRuntimeModeUI(det.runtimeMode || 'vodka');
+    resolvedMode = det.runtimeMode || 'vodka';
+    applyRuntimeModeUI(resolvedMode);
     renderBadges(det, data.pluginSync || null);
     updateMockButton(Boolean(data.mockRunning));
     const betaChk = document.getElementById('chk-beta-updates');
@@ -328,12 +386,12 @@
     const sync = document.getElementById('wizard-sync');
     const output = document.getElementById('vodka-output');
     const fields = ['vodka','game','save'].map(name=>document.getElementById('input-'+name+'-dir'));
-    const readPaths = () => ({runtimeMode:currentRuntimeMode, vodkaDir:fields[0].value.trim(),
+    const readPaths = () => ({runtimeMode:setupMode(), vodkaDir:fields[0].value.trim(),
       gameDir:fields[1].value.trim(), saveDir:fields[2].value.trim()});
     let step = 0, saved = '', autoSearch = false, busy = false, pluginReady = false, timer;
     const dirty = () => saved && saved !== JSON.stringify(readPaths());
     const ready = d => Boolean(
-      d && d.asiInstalled && !d.pluginOutdated && d.shviDllInstalled && (
+      d && d.asiInstalled && !d.pluginOutdated && (d.shviDllInstalled || d.port?.profile==='position') && (
         d.runtimeMode === 'larpcity'
           ? d.larpExeExists && (d.proxyDllInstalled || d.viaVise)
           : d.runtimeMode === 'victory'
@@ -496,7 +554,7 @@
     function runnerChanged() {
       if (!saved || !savedDirectory || fields[2].value.trim()!==savedDirectory) return;
       const previous=JSON.parse(saved);
-      if (previous.vodkaDir!==fields[0].value.trim() || previous.runtimeMode!==currentRuntimeMode)
+      if (previous.vodkaDir!==fields[0].value.trim() || previous.runtimeMode!==setupMode())
         fields[2].value='';
     }
     fields[0].addEventListener('input',runnerChanged);
@@ -519,16 +577,15 @@
       setupModal.querySelector('.modal-body').inert=false;
       if (!ok || !data.ok) {
         const errors = {
-          'vodka.exe / vodka-continued.exe / tequila.exe':text('Select the folder with the runner core, not the launcher alone.', 'Выберите папку с основным EXE раннера. Одного лаунчера недостаточно.'),
-          'larp.exe':text('Choose the Larp folder or its bin folder.', 'Выберите папку Larp или Larp/bin.'),
-          'victory.exe / suspect.exe':text('Choose the folder with victory.exe or suspect.exe.', 'Выберите папку с victory.exe или suspect.exe.'),
           gameDir:text('Game folder not found.', 'Папка игры не найдена.'),
           saveDir:text('Save folder not found.', 'Папка сохранений не найдена.')
         };
-        setOutput(errors[data.error] || data.error || text('Save failed','Ошибка сохранения'), true);
+        setOutput(errors[data.error] || (data.error && setupError(data.error)) || text('Save failed','Ошибка сохранения'), true);
         refreshControls();
         return;
       }
+      resolvedMode = data.detected.runtimeMode;
+      applyRuntimeModeUI(resolvedMode);
       saved=JSON.stringify(paths);
       savedDirectory=data.detected.saveDir;
       autoSearch=autoSearch && !savedDirectory && !data.config?.saveDiscoveryDisabled;
@@ -743,8 +800,8 @@
     document.querySelectorAll('#runtime-mode-switcher [data-runtime-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const nextMode = btn.getAttribute('data-runtime-mode') || 'vodka';
-        currentRuntimeMode = nextMode;
-        applyRuntimeModeUI(nextMode);
+        if (nextMode === setupMode()) return;
+        applyRuntimeModeUI(nextMode === 'manual' ? 'manual' : resolvedMode === 'manual' ? 'vodka' : resolvedMode);
         runnerChanged();
         refreshControls();
       });
@@ -779,7 +836,7 @@
         busy=true;
         refreshControls();
         deployBtn.disabled = true;
-        setOutput(text(
+        setOutput(currentRuntimeMode==='position' ? 'LootGoblinPosition.asi…' : text(
           'Installing auto_tracker.asi…',
           'Установка auto_tracker.asi…'
         ));

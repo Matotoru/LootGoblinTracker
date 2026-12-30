@@ -170,6 +170,10 @@ copy('runtime/scripthook-vi/mods-folder/mods/shvi/shvi_crash.exe','plugin/shvi/s
 copy('runtime/scripthook-vi/mods-folder/extras/native_table_full.json','plugin/shvi/natives/1794606036.json');
 for(const f of ['pickup_natives.ini','pickup_natives.json'])copy('plugin/cpp/'+f,'plugin/shvi/plugins/'+f);
 copy('plugin/build/auto_tracker.asi','plugin/shvi/plugins/auto_tracker.asi');
+const positionRule=JSON.parse(fs.readFileSync('scripts/ports.json','utf8')).position;
+copy('dist/position-build/'+positionRule.file,'plugin/'+positionRule.file);
+assert.equal(require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(out,'plugin',positionRule.file))).digest('hex'),positionRule.sha256,'Position plugin hash mismatch');
+copy('plugin/cpp/vise_sdk/LICENSE','licenses/VISE-LICENSE');
 for(const f of ['overlay.off','input.off','minimal_hooks.on','crash_report.off','map_pick.on'])
   write(path.join(out,'plugin/shvi',f),'# LootGoblin compatibility flag (safe to delete)\n');
 for(const f of ['save-garage/LICENSE','save-garage/NOTICE','scripthook-vi/LICENSE'])

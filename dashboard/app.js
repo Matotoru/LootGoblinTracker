@@ -1,4 +1,4 @@
-/* GTA VI (VODKA) 100% Auto-Tracker — Local Dashboard Application */
+/* GTA VI 100% Auto-Tracker — Local Dashboard Application */
 (() => {
   'use strict';
 
@@ -4329,9 +4329,9 @@
   function lmbCapabilityMessage(feature) {
     const lang=window.LootI18n?.getLang() || 'en';
     const messages={
-      gps:{en:'GPS is not supported by this experimental LMB Native runtime.',ru:'GPS недоступен в этом экспериментальном режиме LMB Native.',zh:'此实验性 LMB Native 模式不支持 GPS。',it:'GPS non supportato in questa modalità sperimentale LMB Native.'},
-      map:{en:'Native overlay is not supported by this experimental LMB runtime.',ru:'Native-оверлей недоступен в этом экспериментальном режиме LMB.',zh:'此实验性 LMB 模式不支持 Native 叠加层。',it:'Overlay Native non supportato in questa modalità sperimentale LMB.'},
-      status:{en:'LMB Native (experimental; check supported features)',ru:'LMB Native (экспериментальный режим; проверьте доступные функции)',zh:'LMB Native（实验性；请查看支持的功能）',it:'LMB Native (sperimentale; verificare le funzioni supportate)'}
+      gps:{en:'GPS is not supported by this experimental Native runtime.',ru:'GPS недоступен в этом экспериментальном режиме Native.',zh:'此实验性 Native 模式不支持 GPS。',it:'GPS non supportato in questa modalità sperimentale Native.'},
+      map:{en:'Native overlay is not supported by this experimental runtime.',ru:'Native-оверлей недоступен в этом экспериментальном режиме.',zh:'此实验性模式不支持 Native 叠加层。',it:'Overlay Native non supportato in questa modalità sperimentale.'},
+      status:{en:'Native mode (experimental; check supported features)',ru:'Native (экспериментальный режим; проверьте доступные функции)',zh:'Native 模式（实验性；请查看支持的功能）',it:'Modalità Native (sperimentale; verificare le funzioni supportate)'}
     };
     return messages[feature]?.[lang] || messages[feature]?.en || '';
   }
@@ -4360,7 +4360,7 @@
     if (state.runtimeCapabilities) pill.title=lmbCapabilityMessage('status');
     else pill.title='Live telemetry from in-game ASI plugin (UDP 8766)';
     if (window.LootI18n) {
-      txt.textContent = window.LootI18n.t(isLive ? 'game_live' : 'game_idle') + (state.runtimeCapabilities ? ' · LMB Native' : '');
+      txt.textContent = window.LootI18n.t(isLive ? 'game_live' : 'game_idle') + (state.runtimeCapabilities ? ' · Native' : '');
     } else {
       txt.textContent = isLive ? window.LootI18n.ui("Game: Live") : window.LootI18n.ui("Game: Idle");
     }
@@ -5257,7 +5257,7 @@
     return false;
   }
 
-  const GUIDE_VERSION = '1.7.3';
+  const GUIDE_VERSION = '1.7.4';
   const ONBOARDING_SLIDES = [
     {
       img: 'guide/guide-setup.svg',
@@ -5265,15 +5265,15 @@
       kickerRu: 'Шаг 1 · Подключение',
       titleEn: 'Connect Your Game & Saves in a Minute',
       titleRu: 'Подключение игры и сохранений за минуту',
-      descEn: 'Close the game. Choose your runtime and game folder in Setup, then save the path and install the plugin.',
-      descRu: 'Закройте игру. В настройках выберите лаунчер и папку игры, сохраните путь и установите плагин.',
+      descEn: 'Close the game. In Setup, use Detect from folder and select the game runner folder. Save the path and install the plugin.',
+      descRu: 'Закройте игру. В настройке выберите «Определить по папке» и укажите папку запуска игры. Сохраните путь и установите плагин.',
       bulletsEn: [
-        'For Continued use Normal, for Tequila use Classic. Native is unsupported.',
+        'Use Manual only with an existing matching ScriptHook VI and native table.',
         'Save the story folder path to import existing progress.',
         'Use “⚙ Setup” in the top bar anytime to check plugin health.',
       ],
       bulletsRu: [
-        'Для Continued нужен Normal, для Tequila — Classic. Native не поддерживается.',
+        'Ручная установка подходит только для уже установленных ScriptHook VI и таблицы нативов, совпадающих с комплектом.',
         'Сохраните путь к сюжетным сохранениям для импорта прогресса.',
         'Кнопка «⚙ Настройка» сверху всегда откроет мастер установки.',
       ],
@@ -5754,7 +5754,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `gta6-vodka-progress-${reason ? "before-"+reason+"-" : ""}${data.exportedAt.slice(0,10)}.json`;
+      a.download = `gta6-progress-${reason ? "before-"+reason+"-" : ""}${data.exportedAt.slice(0,10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
       showToast(window.LootI18n.ui("Progress exported to JSON"));

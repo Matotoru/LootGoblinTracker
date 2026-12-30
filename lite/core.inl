@@ -307,6 +307,17 @@ void Listen(){
         ApplyBurst(batch);
     }
 }
+public:
+std::wstring PositionStatus(){
+    std::lock_guard<std::mutex> lock(mu_);
+    if(!positionTick_ || GetTickCount64()-positionTick_>3000)return {};
+    wchar_t coords[112]{};
+    swprintf_s(coords,L"VISE  X %.1f  Y %.1f  Z %.1f",state_.playerX,state_.playerY,positionZ_);
+    return coords;
+}
+private:
+ULONGLONG positionTick_=0;
+double positionZ_=0;
 void Receive(const std::string& msg,Keys* batch=nullptr){
     auto mark=[&](const std::string& id){
         if(encounterIds.count(id)||rangeIds.count(id)||effigyPins.count(id))return;
@@ -318,7 +329,10 @@ void Receive(const std::string& msg,Keys* batch=nullptr){
     if(type=="telemetry" && std::isfinite(x)&&std::isfinite(y)){
         std::lock_guard<std::mutex> lock(mu_);
         state_.playerX=x;state_.playerY=y;state_.hasPlayerPos=true;
-        const bool open=JsonExtractBool(msg,"map_open",false);
+        const bool direct=JsonExtractString(msg,"runtime_profile")=="lmb_native";
+        positionTick_=direct && num("runtime_capabilities")==1 && std::isfinite(z)?GetTickCount64():0;
+        positionZ_=z;
+        const bool open=!direct && JsonExtractBool(msg,"map_open",false);
         if(state_.gameMapOpen!=open){state_.gameMapOpen=open;Wake();}
     } else if(type=="progress_update"||type=="hoop_score_update"){
         try{

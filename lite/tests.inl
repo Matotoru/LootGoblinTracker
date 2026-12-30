@@ -1137,7 +1137,12 @@ int SelfTest(const std::wstring& root,const std::wstring& scratch) {
     reload.TriggerDrawerAction(31);
     reload.TriggerDrawerAction(50);
     if(reload.state_.activeCategories!=chosen||reload.state_.hideFound)return 47;
+    Receive(R"({"type":"telemetry","pos":{"x":30,"y":40,"z":5},"map_open":true,"runtime_profile":"lmb_native","runtime_capabilities":1})");
+    if(PositionStatus().find(L"X 30.0")==std::wstring::npos || state_.gameMapOpen)return 237;
+    positionTick_-=3001;
+    if(!PositionStatus().empty())return 238;
     Receive(R"({"type":"telemetry","pos":{"x":23.25,"y":-15.5},"map_open":true})");
+    if(!PositionStatus().empty())return 239;
     if(state_.playerX!=23.25 || state_.playerY!=-15.5 || !state_.gameMapOpen) return 12;
     Receive(R"({"type":"live_action_pickup","action":"object_looted","x":12,"y":34,"z":2,"model":0})");
     if(found.size()!=1) return 13;

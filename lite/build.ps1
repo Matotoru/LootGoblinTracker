@@ -10,6 +10,7 @@ try {
     $out='dist\LootGoblinLite'
     $obj='dist\lite-build'
     if ($ReleaseStage) { $out='dist\release170\LootGoblinLite'; $obj='dist\release170\lite-build' }
+    if (!(Test-Path 'dist/position-build/LootGoblinPosition.asi')) { & ./scripts/build-position.ps1 -Test }
     node lite/prepare.js $out
     if($LASTEXITCODE){throw 'Lite generation failed'}
     $flags="cl /nologo /utf-8 /std:c++20 /W4 /O2 /EHsc /MT /bigobj /DUNICODE /D_UNICODE /Ilauncher /Ilite /I$obj lite\lite.cpp $obj\app.res"

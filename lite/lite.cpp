@@ -110,7 +110,8 @@ LRESULT CALLBACK Window(HWND hwnd,UINT m,WPARAM wp,LPARAM lp){
         case Tray:
             if(lp==WM_RBUTTONUP || lp==WM_LBUTTONUP){
                 HMENU menu=CreatePopupMenu();
-                AppendMenuW(menu,MF_DISABLED,0,L"LootGoblin Lite  •  Native");
+                const auto status=overlay.PositionStatus();
+                AppendMenuW(menu,MF_DISABLED,0,status.empty()?L"LootGoblin Lite  •  Native":status.c_str());
                 AppendMenuW(menu,MF_STRING,1,overlay.IsRussian()?L"Управление":L"Controls");
                 AppendMenuW(menu,MF_STRING,7,readerReady?
                     (overlay.IsRussian()?L"Save Garage · подключён…":L"Save Garage · connected…"):

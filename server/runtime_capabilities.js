@@ -9,15 +9,21 @@ const stamped = (id,seq,ts,address) => address==='127.0.0.1' &&
   typeof id==='string' && /^[a-f0-9]{32}$/.test(id) &&
   Number.isSafeInteger(seq) && seq>0 && Number.isSafeInteger(ts) && ts>=1e12;
 function createRuntimeCapabilityTracker() {
-  let active=null;
+  let active=null,positionOnly=false;
+  function selectPosition(value) {
+    if (positionOnly===value) return;
+    positionOnly=value;
+    active=null;
+  }
   function snapshot() {
-    if (!active) return null;
-    const mask=active.mask;
+    if (!active && !positionOnly) return null;
+    const mask=positionOnly?CAP.POSITION:active.mask;
     return {profile,mask,position:!!(mask&CAP.POSITION),liveProgress:!!(mask&CAP.PROGRESS),
       gps:!!(mask&CAP.GPS),nativeMap:!!(mask&CAP.MAP),nativeBlips:!!(mask&CAP.BLIPS)};
   }
   function observe(msg,id,seq,address,now=Date.now()) {
     const tagged=Object.hasOwn(msg,'runtime_profile') || Object.hasOwn(msg,'runtime_capabilities');
+    if (positionOnly && (!tagged || msg.runtime_capabilities!==CAP.POSITION)) return {valid:false,changed:false};
     if (tagged) {
       const mask=msg.runtime_capabilities;
       if (msg.source==='mock_player' || msg.runtime_profile!==profile ||
@@ -53,14 +59,15 @@ function createRuntimeCapabilityTracker() {
     // Mock/demo remains explicit but cannot restore any game capability.
     return {valid:!active || msg.source==='mock_player',changed:false};
   }
-  function allows(cap) { return !active || (active.mask&cap)===cap; }
-  function allowsProgress(id,address) { return !active || (address==='127.0.0.1' && id===active.id && allows(CAP.PROGRESS)); }
+  function allows(cap) { return positionOnly ? cap===CAP.POSITION : !active || (active.mask&cap)===cap; }
+  function allowsProgress(id,address) { return !positionOnly && (!active || (address==='127.0.0.1' && id===active.id && allows(CAP.PROGRESS))); }
   function allowsCommand(cmd) {
+    if (positionOnly) return false;
     if (!active) return true;
     if (cmd==='set_waypoint'||cmd==='clear_waypoint') return allows(CAP.GPS);
     if (cmd==='set_overlay_blips'||cmd==='clear_overlay_blips') return allows(CAP.BLIPS);
     return false;
   }
-  return {observe,snapshot,allows,allowsProgress,allowsCommand};
+  return {observe,snapshot,allows,allowsProgress,allowsCommand,selectPosition};
 }
 module.exports={CAP,createRuntimeCapabilityTracker};

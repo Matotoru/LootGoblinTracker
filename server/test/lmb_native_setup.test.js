@@ -28,9 +28,9 @@ test('LMB Native Setup: detect current and partial installations; never write in
         for (const result of [await runDeploy(request), await runDeploy({...request,dryRun:true}),
           await runUninstall(request), await runDiagnose(request)]) {
           assert.equal(result.ok, false);
-          assert.match(result.output, /LMB Native Setup/);
+          assert.match(result.output, /Converted Native runtime detected/);
         }
-        assert.throws(() => setPluginPaused(cfg, true), /LMB Native Setup/);
+        assert.throws(() => setPluginPaused(cfg, true), /Converted Native runtime detected/);
         assert.equal(autoSyncInstalledPlugin({configPath:cfg}).status, 'unsupported_runtime');
         assert.equal(fs.readFileSync(cfg, 'utf8'), before);
         assert.equal(fs.readFileSync(keep, 'utf8'), 'existing file');
@@ -56,7 +56,7 @@ test('Windows Lite Install.cmd recognizes LMB Native Setup before looking for it
       });
       assert.equal(r.error,undefined);
       assert.notEqual(r.status, 0);
-      assert.match(r.stdout + r.stderr, /LMB Native Setup/);
+      assert.match(r.stdout + r.stderr, /Converted Native runtime detected/);
     }
     assert.deepEqual(fs.readdirSync(dir).sort(), ['bin','larp-manifest.json','larp.exe']);
     assert.deepEqual(fs.readdirSync(bin), ['larp.exe']);
@@ -116,7 +116,7 @@ test('Full and actual Lite CMD detect manifest-less current/legacy Native withou
       const full=await runDeploy(request);
       assert.equal(full.ok,!native && !ambiguous,full.output);
       if(ambiguous)assert.match(full.output,/Multiple runner cores/);
-      if(native)assert.match(full.output,/LMB Native Setup/);
+      if(native)assert.match(full.output,/Converted Native runtime detected/);
       if(process.platform==='win32'){
         const cmd=path.join(lite,'Install.cmd');
         const result=spawnSync(process.env.ComSpec||'cmd.exe',['/d','/s','/c',
@@ -124,7 +124,7 @@ test('Full and actual Lite CMD detect manifest-less current/legacy Native withou
         assert.equal(result.error,undefined);
         if(native){
           assert.notEqual(result.status,0);
-          assert.match(result.stdout+result.stderr,/LMB Native Setup/);
+          assert.match(result.stdout+result.stderr,/Converted Native runtime detected/);
         }else if(ambiguous){
           assert.equal(result.status,1);
           assert.match(result.stdout+result.stderr,/Multiple runner cores/);

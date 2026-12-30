@@ -1,16 +1,16 @@
 ﻿<#
 .SYNOPSIS
-    Runner and ScriptHook VI preflight; legacy VODKA crash log parser.
+    Runner and ScriptHook VI preflight; legacy Game runner crash log parser.
 .DESCRIPTION
-    Performs a comprehensive preflight check of a VODKA installation and GTA VI 1.0.2.1 game dump,
-    and parses VODKA logs (crashes.log, stalls.log, launcher.log, and legacy play.log) to decode
+    Performs a comprehensive preflight check of a Game runner installation and GTA VI 1.0.2.1 game dump,
+    and parses Game runner logs (crashes.log, stalls.log, launcher.log, and legacy play.log) to decode
     known crash codes and offsets with Russian + English fix recommendations.
 .PARAMETER VodkaDir
     Select one runner folder. Alias: RunnerDir.
 .PARAMETER GameDir
     Path to the GTA VI 1.0.2.1 game directory (folder containing game_scarlett_master.exe).
 .PARAMETER DataDir
-    Path to VODKA data directory (default: LARP_DATA_DIR, launcher-config.json, or %LOCALAPPDATA%\larp\data).
+    Path to Game runner data directory (default: LARP_DATA_DIR, launcher-config.json, or %LOCALAPPDATA%\larp\data).
 .PARAMETER LogFile
     Optional explicit log file path to parse for crash codes and offsets.
 #>
@@ -18,7 +18,7 @@
 param(
     [Parameter(Mandatory = $false)]
     [Alias('RunnerDir')][string]$VodkaDir,
-    [ValidateSet('vodka','larpcity','victory','manual')][string]$RuntimeMode='vodka',
+    [ValidateSet('vodka','larpcity','victory','manual','position')][string]$RuntimeMode='vodka',
 
     [Parameter(Mandatory = $false)]
     [string]$GameDir,
@@ -108,7 +108,7 @@ function Resolve-AutoDataDir {
     if (-not [string]::IsNullOrWhiteSpace($ResolvedVodkaDir)) {
         $localData = Join-Path $ResolvedVodkaDir 'data'
         if (Test-Path -LiteralPath $localData -PathType Container) {
-            return @{ Path = $localData; Source = '<VodkaDir>\data' }
+            return @{ Path = $localData; Source = '<RunnerDir>\data' }
         }
     }
     if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
@@ -140,8 +140,8 @@ function Invoke-LogAnalysis {
         $matchedAny = $true
         $script:DetectedIssues.Add('DXGI_ERROR_DEVICE_REMOVED (0x887A0005 / -2005270523)')
         Write-Check 'FAIL' 'Crash 0x887A0005 (-2005270523) [DXGI_ERROR_DEVICE_REMOVED]' (
-            "EN: GPU driver reset / device removed. Run 'Apply NVIDIA Profile' (vodka.exe nvprofile) to raise the shader heap above 512 MB, use Series S preset on 8 GB GPUs, and close browsers/overlays (RTSS, MSI Afterburner).`n" +
-            "       RU: Сброс видеодрайвера (DXGI_ERROR_DEVICE_REMOVED). Примените NVIDIA Profile в VODKA (vodka.exe nvprofile) для увеличения кэша шейдеров, на картах 8 ГБ выберите пресет Series S и закройте браузеры/оверлеи (RTSS, MSI Afterburner)."
+            "EN: GPU driver reset / device removed. Run 'Apply NVIDIA Profile' to raise the shader heap above 512 MB, use Series S preset on 8 GB GPUs, and close browsers/overlays (RTSS, MSI Afterburner).`n" +
+            "       RU: Сброс видеодрайвера (DXGI_ERROR_DEVICE_REMOVED). Примените NVIDIA Profile в раннере для увеличения кэша шейдеров, на картах 8 ГБ выберите пресет Series S и закройте браузеры/оверлеи (RTSS, MSI Afterburner)."
         )
     }
 
@@ -178,14 +178,14 @@ function Invoke-LogAnalysis {
         $matchedAny = $true
         $script:DetectedIssues.Add('Stack Buffer Overrun / iGPU / VRAM (0xC0000409 / -1073740791)')
         if ($content -match '(?i)panicked at ') {
-            Write-Check 'FAIL' 'Crash 0xC0000409 (-1073740791) [Internal VODKA Rust Panic]' (
-                "EN: Internal VODKA Rust panic (not a VRAM/pagefile error). Update VODKA to the latest release and report logs if it persists.`n" +
-                "       RU: Внутренняя паника Rust в VODKA (не ошибка VRAM/файла подкачки). Обновите VODKA до последней версии."
+            Write-Check 'FAIL' 'Crash 0xC0000409 (-1073740791) [Internal Game runner Rust Panic]' (
+                "EN: Internal Game runner Rust panic (not a VRAM/pagefile error). Update Game runner to the latest release and report logs if it persists.`n" +
+                "       RU: Внутренняя паника Rust в раннере (не ошибка VRAM/файла подкачки). Обновите раннер до последней версии."
             )
         } else {
             Write-Check 'FAIL' 'Crash 0xC0000409 (-1073740791) [Stack Buffer Overrun / Wrong iGPU / Pagefile]' (
-                "EN: Wrong integrated GPU selected, VRAM exhausted, or small pagefile. Set vodka.exe to 'High Performance' GPU in Windows Graphics Settings, use Series S preset, and set Windows pagefile to System Managed.`n" +
-                "       RU: Выбрана встроенная видеокарта (iGPU), нехватка VRAM или малый файл подкачки. Назначьте vodka.exe высокопроизводительный GPU в настройках графики Windows, выберите Series S и включите файл подкачки «По выбору системы»."
+                "EN: Wrong integrated GPU selected, VRAM exhausted, or small pagefile. Set the game runner to 'High Performance' GPU in Windows Graphics Settings, use Series S preset, and set Windows pagefile to System Managed.`n" +
+                "       RU: Выбрана встроенная видеокарта (iGPU), нехватка VRAM или малый файл подкачки. Назначьте программе запуска высокопроизводительный GPU в настройках графики Windows, выберите Series S и включите файл подкачки «По выбору системы»."
             )
         }
     }
@@ -207,8 +207,8 @@ function Invoke-LogAnalysis {
             $reasonsRu.Add('Сбой NVIDIA / Frame Gen / MFG-Unlocker: отключите Built-in MFG-Unlocker в настройках Upscaling или Frame Generation и обновите драйвер NVIDIA.')
         }
         if ($content -match '(?i)amdxc64\.dll') {
-            $reasonsEn.Add('AMD shader compiler crash (amdxc64.dll): VODKA is NVIDIA-only; use LarpCity AMD build on Radeon GPUs.')
-            $reasonsRu.Add('Сбой компилятора шейдеров AMD (amdxc64.dll): VODKA поддерживает только NVIDIA; для AMD используйте сборку LarpCity AMD.')
+            $reasonsEn.Add('AMD shader compiler crash (amdxc64.dll): This runner requires NVIDIA; use an AMD-compatible build on Radeon GPUs.')
+            $reasonsRu.Add('Сбой компилятора шейдеров AMD (amdxc64.dll): Этот раннер поддерживает только NVIDIA; для AMD используйте совместимую сборку.')
         }
         if ($reasonsEn.Count -eq 0) {
             $reasonsEn.Add('General access violation: try disabling Built-in MFG-Unlocker in Settings -> Upscaling, ensure Windows pagefile is System Managed, and check for 30s hang watchdog or corrupt .rpf files.')
@@ -236,8 +236,8 @@ function Invoke-LogAnalysis {
         $matchedAny = $true
         $script:DetectedIssues.Add('Windows Pagefile Exhausted (os error 1455)')
         Write-Check 'FAIL' 'Error os error 1455 [Pagefile / Commit Limit Exhausted]' (
-            "EN: Windows virtual memory / pagefile ran out. Set Windows pagefile to 'System Managed' in VODKA PC Setup (with 20+ GB free on your system drive), close heavy background apps, and restart Windows.`n" +
-            "       RU: Исчерпан файл подкачки / виртуальная память Windows (os error 1455). Установите файл подкачки «По выбору системы» в VODKA PC Setup (нужно 20+ ГБ свободно на системном диске), закройте тяжёлые программы и перезагрузите ПК."
+            "EN: Windows virtual memory / pagefile ran out. Set Windows pagefile to 'System Managed' in Game runner PC Setup (with 20+ GB free on your system drive), close heavy background apps, and restart Windows.`n" +
+            "       RU: Исчерпан файл подкачки / виртуальная память Windows (os error 1455). Установите файл подкачки «По выбору системы» в раннере PC Setup (нужно 20+ ГБ свободно на системном диске), закройте тяжёлые программы и перезагрузите ПК."
         )
     }
 
@@ -246,8 +246,8 @@ function Invoke-LogAnalysis {
         $matchedAny = $true
         $script:DetectedIssues.Add('Unhandled C++ / D3D12 Exception (0xE06D7363)')
         Write-Check 'FAIL' 'Crash 0xE06D7363 [Unhandled C++ / D3D12 Exception]' (
-            "EN: Unhandled C++ or D3D12 Agility SDK exception. Verify Direct3D 12 Agility SDK in VODKA Runtimes, set vodka.exe to High Performance NVIDIA GPU, and disable overlays/MFG-Unlocker.`n" +
-            "       RU: Необработанное исключение C++ / D3D12 (0xE06D7363). Проверьте Direct3D 12 Agility SDK в VODKA Runtimes, выберите дискретный GPU NVIDIA для vodka.exe и отключите оверлеи/MFG-Unlocker."
+            "EN: Unhandled C++ or D3D12 Agility SDK exception. Verify Direct3D 12 Agility SDK in the runner settings, set the game runner to High Performance NVIDIA GPU, and disable overlays/MFG-Unlocker.`n" +
+            "       RU: Необработанное исключение C++ / D3D12 (0xE06D7363). Проверьте Direct3D 12 Agility SDK в настройках программы запуска, выберите дискретный GPU NVIDIA для программы запуска и отключите оверлеи/MFG-Unlocker."
         )
     }
 
@@ -257,7 +257,7 @@ function Invoke-LogAnalysis {
         $stallSec = $Matches[1]
         $script:DetectedIssues.Add("GPU/Frame Stall (${stallSec}s)")
         Write-Check 'WARN' "Frame Stall Detected (${stallSec}s)" (
-            "EN: VODKA stall watchdog recorded no new frame for ${stallSec}s (stalls.log). This may indicate slow shader/pipeline compilation or a lock deadlock before the 30s watchdog.`n" +
+            "EN: Game runner stall watchdog recorded no new frame for ${stallSec}s (stalls.log). This may indicate slow shader/pipeline compilation or a lock deadlock before the 30s watchdog.`n" +
             "       RU: Обнаружен фриз/зависание кадра на ${stallSec}с (stalls.log). Обычно вызвано долгой компиляцией пайплайнов или ожиданием блокировки перед 30-секундным watchdog."
         )
     }
@@ -290,7 +290,7 @@ if ($RuntimeMode -ne 'vodka' -or !(Test-Path -LiteralPath "$resolvedVodkaDir\vod
     . "$PSScriptRoot\port-resolver.ps1"
     [void](Resolve-TrackerPort $resolvedVodkaDir 'vodka')
 }
-Write-Host '=== VODKA + GTA VI (1.0.2.1) Preflight Diagnostics & Crash Decoder ===' -ForegroundColor White
+Write-Host '=== GTA VI (1.0.2.1) Preflight Diagnostics & Crash Decoder ===' -ForegroundColor White
 
 # 1. Launcher config detection
 $launcherConfigPath = Find-LauncherConfig -HintVodkaDir $VodkaDir
@@ -312,10 +312,10 @@ if (-not [string]::IsNullOrWhiteSpace($resolvedVodkaDir) -and (Test-Path -Litera
     if (Test-Path -LiteralPath $vodkaExePath -PathType Leaf) {
         Write-Check 'PASS' 'vodka.exe' "Found: $vodkaExePath"
     } else {
-        Write-Check 'FAIL' 'vodka.exe' "Missing in '$resolvedVodkaDir'. Extract the full vodka-win64.zip archive."
+        Write-Check 'FAIL' 'vodka.exe' "Missing in '$resolvedVodkaDir'. Extract the complete runner archive."
     }
 } else {
-    Write-Check 'WARN' 'VODKA Directory' 'Could not locate VODKA directory. Pass -VodkaDir "C:\Path\To\VODKA".'
+    Write-Check 'WARN' 'Game runner Directory' 'Could not locate Game runner directory. Pass -RunnerDir "C:\Path\To\Game runner".'
 }
 
 # 3. Game directory, game_scarlett_master.exe, appdata0.rpf, ttdb_graphics.ttpf
@@ -364,9 +364,9 @@ $resolvedDataDir = $dataDirInfo.Path
 if (-not [string]::IsNullOrWhiteSpace($resolvedDataDir)) {
     $titleDataDir = Join-Path $resolvedDataDir $script:TitleId
     if (Test-Path -LiteralPath $titleDataDir -PathType Container) {
-        Write-Check 'PASS' 'VODKA Save/Title Dir' "Found ($($dataDirInfo.Source)): $titleDataDir"
+        Write-Check 'PASS' 'Game runner Save/Title Dir' "Found ($($dataDirInfo.Source)): $titleDataDir"
     } else {
-        Write-Check 'WARN' 'VODKA Save/Title Dir' "Directory '$titleDataDir' does not exist yet (created on first VODKA launch)."
+        Write-Check 'WARN' 'Game runner Save/Title Dir' "Directory '$titleDataDir' does not exist yet (created on first Game runner launch)."
     }
 
     $settingsIni = Join-Path $titleDataDir 'settings.ini'
@@ -376,14 +376,14 @@ if (-not [string]::IsNullOrWhiteSpace($resolvedDataDir)) {
         Write-Check 'WARN' 'settings.ini' "Not found at '$settingsIni'."
     }
 } else {
-    Write-Check 'WARN' 'VODKA Data Dir' 'Could not resolve VODKA data directory.'
+    Write-Check 'WARN' 'Game runner Data Dir' 'Could not resolve Game runner data directory.'
 }
 
 # 5. Mods folder & LARP_NO_MODS check
 if (-not [string]::IsNullOrWhiteSpace($env:LARP_NO_MODS) -and $env:LARP_NO_MODS.Trim() -eq '1') {
-    Write-Check 'WARN' 'LARP_NO_MODS' 'LARP_NO_MODS=1 is set! VODKA will NOT load any .dll or .asi mods (unset it to enable LootGoblinMod).'
+    Write-Check 'WARN' 'LARP_NO_MODS' 'LARP_NO_MODS=1 is set! Game runner will NOT load any .dll or .asi mods (unset it to enable LootGoblinMod).'
 } else {
-    Write-Check 'PASS' 'LARP_NO_MODS' 'Not set (VODKA mod loading is enabled).'
+    Write-Check 'PASS' 'LARP_NO_MODS' 'Not set (Game runner mod loading is enabled).'
 }
 
 if (-not [string]::IsNullOrWhiteSpace($resolvedVodkaDir)) {
@@ -392,9 +392,9 @@ if (-not [string]::IsNullOrWhiteSpace($resolvedVodkaDir)) {
         $modFiles = @(Get-ChildItem -LiteralPath $modsDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.dll', '.asi' })
         $hasViceHook = $modFiles | Where-Object { $_.Name -ieq 'vicehook.dll' }
         $vhNote = if ($hasViceHook) { ' (vicehook.dll present: .asi files left to ViceHook)' } else { '' }
-        Write-Check 'PASS' 'VODKA mods\ folder' ("Found {0} .dll/.asi file(s) in '{1}'{2}." -f $modFiles.Count, $modsDir, $vhNote)
+        Write-Check 'PASS' 'Game runner mods\ folder' ("Found {0} .dll/.asi file(s) in '{1}'{2}." -f $modFiles.Count, $modsDir, $vhNote)
     } else {
-        Write-Check 'WARN' 'VODKA mods\ folder' "Folder '$modsDir' does not exist yet. Run scripts\deploy.ps1 to create and populate it."
+        Write-Check 'WARN' 'Game runner mods\ folder' "Folder '$modsDir' does not exist yet. Run scripts\deploy.ps1 to create and populate it."
     }
 }
 

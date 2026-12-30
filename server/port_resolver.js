@@ -7,14 +7,14 @@ const rules = require('../scripts/ports.json');
 
 const file = p => fs.lstatSync(p,{throwIfNoEntry:false})?.isFile();
 const dir = p => fs.lstatSync(p,{throwIfNoEntry:false})?.isDirectory();
-const names = [...rules.hosts.map(h=>h.exe), ...rules.otherCores];
+const names = [...rules.hosts.map(h=>h.exe), ...rules.otherCores, ...rules.discoveryOnly];
 const markers = new Map();
 
 // Inspect data only. The loader switches are compiled into the hosted Rust
 // runners. The launcher and the generated Tequila native image are not hosts.
-function hostedImage(p) {
+function hostedImage(p,kind='hosted') {
   const stat = fs.lstatSync(p);
-  const key = [p,stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs].join('|');
+  const key = [kind,p,stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs].join('|');
   if (markers.has(key)) return markers.get(key);
   const fd = fs.openSync(p,'r');
   try {
@@ -27,9 +27,11 @@ function hostedImage(p) {
         const pe = b.readUInt32LE(60);
         if (n<64 || b.readUInt16LE(0)!==0x5a4d || pe<64 || pe+26>n ||
             b.readUInt32LE(pe)!==0x4550 || b.readUInt16LE(pe+4)!==0x8664 ||
-            b.readUInt16LE(pe+24)!==0x20b || (b.readUInt16LE(pe+22)&0x2002)!==2) return false;
+            b.readUInt16LE(pe+24)!==0x20b || (b.readUInt16LE(pe+22)&0x2002)!==(kind==='service'?0x2002:2)) return false;
         const sections = pe+24+b.readUInt16LE(pe+20), count=b.readUInt16LE(pe+6);
         if (!count || sections+count*40>n) return false;
+        // Only a structural x64 check. Native calls still require the live VISE profile.
+        if (kind!=='hosted') return true;
         for (let i=0;i<count;i++) if (b.toString('latin1',sections+i*40,sections+i*40+4)==='.nvi') return false;
       }
       const text = tail+b.toString('latin1',0,n);
@@ -79,17 +81,204 @@ function hostedProxyConflict(root,host) {
     '. Unknown, incomplete or duplicate loader; no files changed.';
 }
 
+// A launcher may keep Classic and Native side by side. A second tracker in
+// either chain can publish progress twice, even if a different engine was selected.
+function checkTrackerRoots(root, target, exe, viaVise) {
+  const roots=[root];
+  // Check both sides of a split runner layout, even when bin was selected directly.
+  if (path.basename(root).toLowerCase()==='bin') roots.push(path.dirname(root));
+  else if (dir(path.join(root,'bin'))) roots.push(path.join(root,'bin'));
+  if (exe==='tequila.exe') roots.push(path.join(root,'native'));
+  if (exe==='suspect-classic.exe') {
+    if (path.basename(path.dirname(root)).toLowerCase()!=='versions')
+      throw Error('Select the version-specific Classic engine folder under versions with matching ScriptHook VI.');
+    const home=path.resolve(root,'../..');
+    const shared=path.join(home,'mods');
+    assertPlainPaths([shared]);
+    if (fs.lstatSync(path.join(shared,'ScriptHookVI.dll'),{throwIfNoEntry:false})) throw Error('Shared ScriptHook VI loader detected: '+shared);
+    roots.push(home);
+  }
+  for (const base of roots) for (const rel of rules.trackerDirs) {
+    // When VISE owns XInput, the old proxy tree is dormant. Its bytes
+    // are preserved for explicit rollback (the opt-in bridge is separate).
+    if (viaVise && base===root && rel==='shvi/plugins') continue;
+    const folder=path.join(base,rel);
+    assertPlainPaths([folder]);
+    if (!dir(folder)) continue;
+    for (const name of rules.trackerFiles) {
+      const file=path.join(folder,name);
+      if (file.toLowerCase()===target.toLowerCase()) {
+        if (fs.existsSync(file) && fs.existsSync(file+'.disabled'))
+          throw Error('Both active and disabled tracker files exist: '+file);
+        continue;
+      }
+      for (const candidate of [file,file+'.disabled']) {
+        if (fs.lstatSync(candidate,{throwIfNoEntry:false})) throw Error('Another tracker location: '+candidate);
+      }
+    }
+  }
+}
+
+// VISE Manager v1.2.1 discovery vocabulary. Hints never select a loader.
+function discoveryHint(root) {
+  const match=fs.readdirSync(root,{withFileTypes:true}).find(entry=>{
+    if (!entry.isFile() || /launcher/i.test(entry.name)) return false;
+    const name=entry.name.toLowerCase();
+    return rules.discoveryPatterns.some(pattern=>pattern.endsWith('*.exe')
+      ? name.startsWith(pattern.slice(0,-5)) && name.endsWith('.exe') : name===pattern);
+  });
+  return match?.name;
+}
+
+function requirePositionHash(p,expected) {
+  assertPlainPaths([p]);
+  const st=fs.lstatSync(p,{throwIfNoEntry:false});
+  if (!st?.isFile() || st.nlink!==1 || st.size>32*1024*1024 ||
+      crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')!==expected) {
+    throw Error('Native: VISE 1.2.1 missing or modified '+p+'. Expected the exact official file; custom files are unsupported.');
+  }
+}
+
+function checkPositionHost(base) {
+  const pair=rules.hostedVisePairs.find(p=>p.version===rules.position.vise);
+  const files={'xinput1_4.dll':pair.proxySha256,'vise_core.dll':pair.coreSha256,...rules.positionHostFiles};
+  for (const [rel,hash] of Object.entries(files)) requirePositionHash(path.join(base,rel),hash);
+  // VISE enumerates the profile directory. Another profile for the same
+  // executable can change which definitions it selects.
+  const profiles=path.join(base,'profiles');
+  for (const entry of fs.readdirSync(profiles)) {
+    if (entry.toLowerCase().endsWith('.json') && !Object.hasOwn(rules.positionHostFiles,'profiles/'+entry.toLowerCase()))
+      throw Error('Native: custom profile directory unsupported: '+path.join(profiles,entry));
+  }
+  const plugins=path.join(base,'plugins');
+  assertPlainPaths([plugins]);
+  if (!dir(plugins)) throw Error('Native: expected the default plugins directory: '+plugins);
+}
+
+function checkPositionCopies(scope,plugin) {
+  const names=[...rules.trackerFiles,'LootGoblinScriptHookVI.asi','ScriptHookVI.dll','auto_tracker.luau'];
+  const blocked=new Set(names.map(name=>name.toLowerCase()));
+  for (const folder of ['',...rules.trackerDirs,...rules.position.extraTrackerDirs]) {
+    const p=path.join(scope,folder);
+    assertPlainPaths([p]);
+    if (!dir(p)) continue;
+    for (const entry of fs.readdirSync(p)) {
+      if (!blocked.has(entry.toLowerCase().replace(/\.disabled$/,''))) continue;
+      const candidate=path.join(p,entry);
+      if (candidate.toLowerCase()===plugin.toLowerCase() || candidate.toLowerCase()===plugin.toLowerCase()+'.disabled') continue;
+      throw Error('Another loader location: '+candidate);
+    }
+  }
+}
+
+// Select the service directory itself. A nearby Classic launcher, maker,
+// or discovery hint never establishes the active plugin backend.
+function positionPort(root,mode,saveRoot) {
+  const spec=rules.position;
+  const has=(base,n)=>{const p=path.join(base,n); assertPlainPaths([p]);return file(p);};
+  if (!spec.routes.some(r=>has(root,r.service))) return null;
+  const nested=path.basename(root).toLowerCase()==='native';
+  const outer=nested?path.dirname(root):root;
+  const routes=spec.routes.filter(r=>has(root,r.service) && has(outer,r.outer) &&
+    (!r.exe || has(root,r.exe)) && (nested || r.service==='tequila_native.dll'));
+  const fail=()=>{throw Error('Native: select a supported service folder with its own VISE 1.2.1 host and matching runner.');};
+  if (!['auto','position'].includes(mode) || routes.length!==1) fail();
+  const r=routes[0], plugin=path.join(root,'plugins',spec.file);
+  if (!nested) {
+    const child=path.join(root,'native');
+    assertPlainPaths([child]);
+    for (const name of [r.exe,r.service,'xinput1_4.dll','vise_core.dll']) {
+      if (fs.lstatSync(path.join(child,name),{throwIfNoEntry:false}))
+        throw Error('Multiple Tequila locations. Select the native service directory explicitly.');
+    }
+  }
+  const images=new Map([[path.join(root,r.service),'service'],[path.join(outer,r.outer),'runner']]);
+  if (r.exe) images.set(path.join(root,r.exe),'runner');
+  for (const [p,kind] of images) {
+    if (fs.lstatSync(p).nlink!==1 || !hostedImage(p,kind)) fail();
+  }
+  checkPositionHost(root);
+  const scopes=[...new Set([root,outer,path.join(root,'bin'),path.join(outer,'bin')])];
+  for (const scope of scopes) {
+    assertPlainPaths([scope]);
+    for (const name of [...names,...rules.nativeFiles]) {
+      const p=path.join(scope,name);
+      assertPlainPaths([p]);
+      const st=fs.lstatSync(p,{throwIfNoEntry:false});
+      if (!st) continue;
+      if (!st.isFile() || st.nlink!==1) fail();
+      if (scope===root && (name===r.exe || name===r.service ||
+          (name==='tequila-native.exe' && r.exe==='tequila.exe'))) continue;
+      if (scope===outer && name===r.outer) continue;
+      fail();
+    }
+    const conflicts=[...spec.conflicts];
+    if (scope!==root) {
+      // Only nested Tequila has evidence for a second, stock host beside
+      // the outer executable. Both hosts must pass the complete check.
+      const outerTequila=scope===outer && nested && r.service==='tequila_native.dll';
+      const hostFiles=['xinput1_4.dll','vise_core.dll'];
+      const stockPeer=outerTequila && hostFiles.some(rel=>fs.lstatSync(path.join(scope,rel),{throwIfNoEntry:false}));
+      if (stockPeer) {
+        if (!hostedImage(path.join(scope,r.outer)))
+          throw Error('Native: dual VISE requires an independent hosted Tequila Classic outer runner.');
+        checkPositionHost(scope);
+      } else conflicts.push(...hostFiles);
+    }
+    checkPositionCopies(scope,plugin);
+    for (const rel of conflicts) {
+      const p=path.join(scope,rel);
+      assertPlainPaths([p]);
+      if(fs.lstatSync(p,{throwIfNoEntry:false})) throw Error('Another loader location: '+p);
+    }
+  }
+  assertPlainPaths([plugin,plugin+'.disabled']);
+  const existing=[plugin,plugin+'.disabled'].filter(p=>fs.existsSync(p));
+  if (existing.length>1) throw Error('Both active and disabled tracker files exist: '+plugin);
+  if (existing.length) requirePositionHash(existing[0],spec.sha256);
+  return {canInstall:true,profile:'position',runtimeMode:'position',layout:'position',loader:'VISE 1.2.1',
+    exe:r.exe||r.outer,exePath:path.join(root,r.exe||r.service),base:root,name:'Native Companion',saveRoot,
+    capabilities:{installLoader:false,hostedMods:false,liveTracking:'position-only'}};
+}
+
 function resolvePort(mode, root, saveDir='') {
   const result={exe:'',name:'',layout:'',loader:'',saveRoot:saveDir,reason:'',canInstall:false};
   try {
     if (!root || !path.isAbsolute(root) || !dir(root)) throw Error('Choose a runner folder.');
     assertPlainPaths([root]);
     const at = n=>path.join(root,n);
-    const present = names.filter(n=>file(at(n)));
-    if (rules.nativeFiles.some(n=>file(at(n)))) throw Error('Native runtime unsupported.');
+    const direct=positionPort(path.resolve(root),mode,saveDir);
+    if (direct) return direct;
+    if (mode==='position') throw Error('Native service unavailable.');
+    const child=at('bin');
+    const parent=path.basename(root).toLowerCase()==='bin' ? path.dirname(root) : null;
+    assertPlainPaths([child]);
+    const scopes=[root,...(dir(child)?[child]:[]),...(parent?[parent]:[])];
+    for (const scope of scopes) {
+      assertPlainPaths([...names,...rules.nativeFiles].map(n=>path.join(scope,n)));
+      if (rules.nativeFiles.some(n=>file(path.join(scope,n)))) throw Error('Native runtime unsupported.');
+    }
+    const present=names.filter(n=>file(at(n)));
+    const nested=dir(child) ? names.filter(n=>file(path.join(child,n))) : [];
+    // Preserve the explicit legacy bin selection for a same-name outer wrapper.
+    const otherParent=parent && (present.length || nested.length || mode==='manual') && names.some(n=>file(path.join(parent,n)) &&
+      !(n==='larp.exe' && present.includes(n)));
+    if (present.length+nested.length>1 || otherParent)
+      throw Error('Multiple runner cores. Select a separate installation.');
+    const selected=present[0] || nested[0];
+    if (rules.discoveryOnly.includes(selected))
+      throw Error('Detected '+selected+'. No verified plugin loader for this engine. Use the manual map.');
+    if (mode==='manual' || (mode==='auto' && !selected)) {
+      const hint=scopes.map(discoveryHint).find(Boolean);
+      if (hint) throw Error('Detected '+hint+'. No verified plugin loader for this engine. Use the manual map.');
+    }
+    if (mode==='auto') {
+      if (!selected) {
+        throw Error('Choose a folder with a supported game runner. For a compatible fork select existing SHVI.');
+      }
+      mode=selected==='larp.exe' ? 'larpcity' : rules.otherCores.includes(selected) ? 'victory' : 'vodka';
+    }
     const family = ['larpcity','victory'].includes(mode);
-    const nested=dir(at('bin')) ? names.filter(n=>file(at('bin/'+n))) : [];
-    if (present.length+nested.length>1) throw Error('Multiple runner cores. Select a separate installation.');
     const bin = family && nested.length ? at('bin') : root;
     const found = bin===root ? present : nested;
     let host = rules.hosts.find(h=>h.exe===found[0]);
@@ -104,6 +293,13 @@ function resolvePort(mode, root, saveDir='') {
         throw Error(larp?'larp.exe':'victory.exe / suspect.exe');
       const proxyFiles=['xinput1_4.dll','vise_core.dll','shvi/ScriptHookVI.dll','shvi/plugins/auto_tracker.asi']
         .some(n=>file(path.join(bin,n)));
+      // Selecting the child must never create a new proxy beside an existing
+      // parent-hosted mods tree. Require the outer folder for that layout.
+      if (!larp && parent) {
+        const parentMods=path.join(parent,'mods');
+        assertPlainPaths([parentMods]);
+        if (dir(parentMods)) throw Error('Select the parent runner folder with the existing mods folder.');
+      }
       const modsLayout=!larp && dir(at('mods'));
       if (modsLayout && proxyFiles) throw Error('Ambiguous VIctory mods and proxy layouts.');
       const proxy=larp || (!modsLayout && (bin!==root || path.basename(bin).toLowerCase()==='bin' || proxyFiles));
@@ -111,17 +307,46 @@ function resolvePort(mode, root, saveDir='') {
     } else if (mode!=='vodka' || !host) throw Error('vodka.exe / vodka-continued.exe / tequila.exe');
     const base=host.proxy?bin:root;
     const mods=path.join(base,'mods');
-    Object.assign(result,host,{base,exePath:path.join(bin,host.exe),layout:host.proxy?'runner':'mods',mods,
-      loader:host.proxy?'runner-proxy':mode==='manual'?'existing-shvi':'hosted-mods'});
+    // An alternate loader in the other side of a split parent/bin layout
+    // is not safe to activate alongside our chosen one. Do not remove it.
+    const siblingLoaderNames=['xinput1_4.dll','vise_core.dll','shvi/ScriptHookVI.dll',
+      'mods/ScriptHookVI.dll','mods/disabled/ScriptHookVI.dll','plugins/LootGoblinScriptHookVI.asi',
+      'plugins/LootGoblinScriptHookVI.asi.disabled','plugins/shvi/ScriptHookVI.dll'];
+    for (const scope of scopes) {
+      if (!path.relative(base,scope)) continue;
+      for (const name of siblingLoaderNames) {
+        const candidate=path.join(scope,name);
+        assertPlainPaths([candidate]);
+        if (fs.lstatSync(candidate,{throwIfNoEntry:false})) throw Error('Another loader location: '+candidate);
+      }
+    }
+    // Only the selected loader may own its path. A proxy runner can use
+    // the existing VISE bridge, which is validated against its proxy in Full.
+    const alternate=host.proxy
+      ? ['mods/ScriptHookVI.dll','mods/disabled/ScriptHookVI.dll','plugins/shvi/ScriptHookVI.dll']
+      : ['plugins/shvi/ScriptHookVI.dll'];
+    if (!host.proxy && host.profile==='legacy') {
+      alternate.push('shvi/ScriptHookVI.dll','plugins/LootGoblinScriptHookVI.asi','plugins/LootGoblinScriptHookVI.asi.disabled');
+    }
+    for (const name of alternate) {
+      const candidate=path.join(base,name);
+      assertPlainPaths([candidate]);
+      if (fs.lstatSync(candidate,{throwIfNoEntry:false})) throw Error('Another loader location: '+candidate);
+    }
+    Object.assign(result,host,{runtimeMode:mode,base,exePath:path.join(bin,host.exe),layout:host.proxy?'runner':'mods',mods,
+      loader:host.proxy?'runner-proxy':['manual','existing'].includes(host.profile)?'existing-shvi':'hosted-mods'});
     const cfg=path.join(base,'launcher-config.json');
     assertPlainPaths([bin,mods,cfg]);
     if (rules.nativeFiles.some(n=>file(path.join(bin,n)))) throw Error('Native runtime unsupported.');
+    if (['tequila.exe','suspect-classic.exe'].includes(host.exe) && path.basename(root).toLowerCase()==='native')
+      throw Error('Native runtime unsupported.');
     if (host.profile!=='legacy' && !hostedImage(at(host.exe))) throw Error('Missing hosted x64 mod loader evidence.');
     if (host.profile!=='legacy') {
       const conflict=hostedProxyConflict(root,host);
       if (conflict) throw Error(conflict);
     }
     let data='';
+    let explicitClassic=false;
     if (!host.proxy && fs.existsSync(cfg)) {
       if (!file(cfg) || fs.statSync(cfg).size>2*1024*1024) throw Error('Invalid launcher-config.json');
       let config;
@@ -130,6 +355,11 @@ function resolvePort(mode, root, saveDir='') {
       const {launch={},paths={}}=config || {};
       if (![config,launch,paths].every(v=>v && typeof v==='object' && !Array.isArray(v)))
         throw Error('Invalid launcher-config.json');
+      // PowerShell member access ignores case. Reject noncanonical keys on both sides.
+      for (const [obj,fields] of [[config,['launch','paths']],[launch,['engine','renderer']],[paths,['larpExe','modsDir','dataDir']]]) {
+        if (Object.keys(obj).some(k=>fields.some(f=>k!==f && k.toLowerCase()===f.toLowerCase())))
+          throw Error('Invalid launcher-config.json');
+      }
       if ((launch.engine!==undefined && launch.engine!=='classic') ||
           (launch.renderer!==undefined && launch.renderer!=='normal')) throw Error('Native or unknown renderer unsupported.');
       if (paths.larpExe && path.resolve(base,paths.larpExe).toLowerCase()!==result.exePath.toLowerCase())
@@ -137,9 +367,16 @@ function resolvePort(mode, root, saveDir='') {
       if (paths.modsDir && path.resolve(base,paths.modsDir).toLowerCase()!==mods.toLowerCase())
         throw Error('Custom mods directory unsupported.');
       data=paths.dataDir;
+      explicitClassic=launch.engine==='classic';
     }
-    const local=path.join(bin,'data','7952987A');
-    if (!saveDir) result.saveRoot=data && path.isAbsolute(data)?path.join(data,'7952987A'):dir(local)?local:'';
+    if (host.exe==='tequila.exe' && !explicitClassic && file(at('native/tequila.exe')))
+      throw Error('Classic and Native engines detected. Confirm Classic in launcher-config.json.');
+    const home=host.exe==='suspect-classic.exe' ? path.resolve(bin,'../..')
+      : host.exe==='larp.exe' && path.basename(bin).toLowerCase()==='bin' ? path.dirname(bin) : bin;
+    const local=path.join(home,'data','7952987A');
+    // A launcher-relative path may resolve against a different working directory.
+    if (!saveDir && data) result.saveRoot=typeof data==='string' && path.isAbsolute(data) ? path.join(data,'7952987A') : '';
+    else if (!saveDir && dir(local)) result.saveRoot=local;
     if (!host.proxy) {
       if (process.env.LARP_NO_MODS?.trim()==='1' || fs.existsSync(path.join(mods,'all-off.txt')) ||
           fs.existsSync(path.join(mods,'disabled','ScriptHookVI.dll'))) throw Error('Mods disabled. Check LARP_NO_MODS and the mods profile.');
@@ -149,7 +386,7 @@ function resolvePort(mode, root, saveDir='') {
     }
     result.canInstall=true;
     result.capabilities={
-      installLoader:mode!=='manual', hostedMods:!host.proxy, saveCandidate:Boolean(result.saveRoot),
+      installLoader:!['existing','manual'].includes(host.profile), hostedMods:!host.proxy, saveCandidate:Boolean(result.saveRoot),
       liveTracking:'unverified'
     };
   } catch (e) { result.reason=e.message; }
@@ -176,6 +413,7 @@ function assertClosed(port) {
 }
 
 module.exports={resolvePort,assertClosed,assertPlainPaths,runningImages,rules};
+module.exports.checkTrackerRoots=checkTrackerRoots;
 
 if (require.main===module) {
   const [action,runtimeMode,vodkaDir,mode,preview]=process.argv.slice(2);

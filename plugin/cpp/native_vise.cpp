@@ -18,6 +18,21 @@ TelemetryCadence cadence(100);
 const vise_host_api_v1* boundHost=nullptr;
 vise_handle_t tickHandle{};
 
+#ifdef LGT_POSITION_ONLY
+// Official VISE 1.2.1, profile 1.0.2.1. The host identifies the title,
+// which may differ from the loader module. No scanning or address inference.
+uint64_t matched_title(const vise_host_api_v1* api) noexcept {
+    if(!vise_host_compatible(api)||api->abi_minor!=11||!api->ctx||!api->target_image||
+       !api->query_capability||!native_vise::capability(*api,"target_image")) return 0;
+    vise_target_image_info_v1 info{};
+    info.size=sizeof info;
+    if(api->target_image(api->ctx,&info)!=VISE_OK||info.size!=sizeof info||
+       info.coff_timestamp!=0x6AF783D4u||info.image_size<184995840ull||
+       !info.build.data||info.build.len!=7||std::memcmp(info.build.data,"1.0.2.1",7)!=0) return 0;
+    return info.base_address;
+}
+uint64_t boundImage=0;
+#else
 // Bounded image header only. No raw gameplay memory touched.
 uint64_t native_main_base() noexcept {
 #if defined(_WIN32)
@@ -35,6 +50,7 @@ uint64_t native_main_base() noexcept {
     return 0;
 #endif
 }
+#endif
 uint64_t monotonic_ms() noexcept {
 #if defined(_WIN32)
     return GetTickCount64();
@@ -47,6 +63,9 @@ void VISE_CALL on_tick(void*,double) noexcept {
     std::lock_guard<std::mutex> lock(runtimeMutex);
     if(!active.load(std::memory_order_relaxed)||!cadence.should_emit(monotonic_ms()))return;
     try {
+#ifdef LGT_POSITION_ONLY
+        if(!boundImage||matched_title(boundHost)!=boundImage)return;
+#endif
         TelemetrySample sample{};
         if(reader.capture(now_epoch_ms(),sample)) (void)sender.send_telemetry(sample);
     } catch(...) {
@@ -58,7 +77,11 @@ void VISE_CALL on_tick(void*,double) noexcept {
 
 VISE_PLUGIN_ENTRY(const vise_host_api_v1* host,vise_plugin_info_v1* info) {
     if(!info||info->size<sizeof(*info)||!host)return VISE_ERR_INVALID_ARG;
+#ifdef LGT_POSITION_ONLY
+    const auto base=matched_title(host);
+#else
     const auto base=native_main_base();
+#endif
     if(!base)return VISE_ERR_NOT_SUPPORTED;
     std::lock_guard<std::mutex> lock(runtimeMutex);
     if(boundHost)return VISE_ERR_ALREADY_REGISTERED;
@@ -75,7 +98,12 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host,vise_plugin_info_v1* info) {
         }
         boundHost=host;tickHandle=handle;cadence=TelemetryCadence(100);
         info->size=sizeof(*info);info->abi_major=VISE_ABI_MAJOR;info->abi_minor=VISE_ABI_MINOR;
+#ifdef LGT_POSITION_ONLY
+        boundImage=base;
+        info->name=native_vise::view("LootGoblin Companion Position");
+#else
         info->name=native_vise::view("LootGoblin NativeDirect Position");
+#endif
         info->version=native_vise::view("1.7-experimental");info->author=native_vise::view("Matotoru");
         active.store(true,std::memory_order_release);
         return VISE_OK;

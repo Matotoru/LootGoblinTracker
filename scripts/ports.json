@@ -2,7 +2,8 @@
   "hosts": [
     {"exe":"vodka.exe","name":"VODKA","profile":"legacy"},
     {"exe":"vodka-continued.exe","name":"Continued Normal","profile":"normal"},
-    {"exe":"tequila.exe","name":"Tequila Classic","profile":"classic"}
+    {"exe":"tequila.exe","name":"Tequila Classic","profile":"classic"},
+    {"exe":"suspect-classic.exe","name":"Suspect Classic","profile":"existing"}
   ],
   "hostedVisePairs": [
     {"version":"1.1.0","host":"vodka-continued.exe","proxySha256":"1468947b34a42fd3cc6faffa6bb70bbd2c3ade378710e23cc8c4cfed31864873","coreSha256":"f4a7cef12fe1a80e9cb891ea060601c2d2c4e4107c10557b3222b7dc42fcf3bc"},
@@ -14,9 +15,87 @@
     "89ca657211a8ddcfdb6087ffcee2ee2c47fc1003137e8600e8813c1648ffb70a",
     "e1cf173f8e63c39355cf60b812526e0f0b65cb3e0db92ac716ade243cf420bed"
   ],
-  "markers":["LARP_MODS_DIR","LARP_NO_MODS"],
-  "nativeFiles":["vodka-native.exe","tequila-native.exe","tequila_native.dll","Native-VI.exe","larp-manifest.json","native-vi-manifest.json"],
-  "otherCores":["larp.exe","victory.exe","suspect.exe"],
-  "gameImages":["game_scarlett_master.exe","vodka-native.exe","tequila-native.exe","Native-VI.exe","vodka-launcher.exe","vodka-continued-launcher.exe","tequila-launcher.exe"],
-  "table":"1794606036.json"
+  "markers": ["LARP_MODS_DIR","LARP_NO_MODS"],
+  "nativeFiles": ["vodka-native.exe","tequila-native.exe","tequila_native.dll","Native-VI.exe","larp-manifest.json","native-vi-manifest.json","suspect-native.exe","suspect_native.dll","darner_native.dll","hustler_game.dll","coroq_simd.dll"],
+  "otherCores": ["larp.exe","victory.exe","suspect.exe"],
+  "gameImages": ["game_scarlett_master.exe","vodka-native.exe","tequila-native.exe","Native-VI.exe","vodka-launcher.exe","vodka-continued-launcher.exe","tequila-launcher.exe","Suspect-Launcher.exe","VIctory-Suspect-Launcher.exe","suspect-native.exe","darner.exe","hustler.exe","larp-launcher.exe"],
+  "table": "1794606036.json",
+  "discoveryOnly": ["darner.exe","hustler.exe","Fidelity-Hustler.exe","CoinTosser.exe","Kelvaroq.exe","Coroq.exe","clancy.exe","jaxe.exe","MiniXS.exe","ReVIctory.exe","Anachronic.exe"],
+  "trackerDirs": ["plugins","shvi/plugins","mods","mods/shvi/plugins","plugins/shvi/plugins"],
+  "positionHostFiles": {
+    "vise.ini": "551c3de13a1b43794d8764c62f4c75133d245225c3ef75e58d17ff7b632f7a33",
+    "profiles/1.0.2.1.json": "4f13109f83f8010214a173d26952297ba84e72fde2ea01d2e1ecb859873f2be4",
+    "profiles/natives.1.0.2.1.json": "2ae5631f14f1c71ba3309ec6371226841128af288c10c6068c3819b2e24e15fd"
+  },
+  "position": {
+    "file": "LootGoblinPosition.asi",
+    "sha256": "878effe0dcd33374d90ca56bd8bc6347f9795c2d3ff76dbecd475eda60819900",
+    "vise": "1.2.1",
+    "routes": [
+      {
+        "outer": "tequila.exe",
+        "exe": "tequila.exe",
+        "service": "tequila_native.dll"
+      },
+      {
+        "outer": "darner.exe",
+        "exe": "darner.exe",
+        "service": "darner_native.dll"
+      },
+      {
+        "outer": "suspect-native.exe",
+        "exe": "",
+        "service": "suspect_native.dll"
+      },
+      {
+        "outer": "suspect-native.exe",
+        "exe": "",
+        "service": "darner_native.dll"
+      }
+    ],
+    "extraTrackerDirs": [
+      "scripts","scripts/.disabled","scripts/disabled",
+      "plugins/.disabled","plugins/disabled","mods/.disabled","mods/disabled",
+      "shvi/plugins/.disabled","shvi/plugins/disabled","mods/shvi/plugins/.disabled","mods/shvi/plugins/disabled",
+      "mods/disabled/shvi/plugins","plugins/shvi/plugins/.disabled","plugins/shvi/plugins/disabled"
+    ],
+    "conflicts": [
+      "ScriptHookVI.dll",
+      "ScriptHookVI.dll.disabled",
+      "shvi/ScriptHookVI.dll",
+      "shvi/ScriptHookVI.dll.disabled",
+      "mods/ScriptHookVI.dll",
+      "mods/ScriptHookVI.dll.disabled",
+      "mods/disabled/ScriptHookVI.dll",
+      "mods/disabled/ScriptHookVI.dll.disabled",
+      "plugins/LootGoblinScriptHookVI.asi",
+      "plugins/LootGoblinScriptHookVI.asi.disabled",
+      "plugins/shvi/ScriptHookVI.dll",
+      "plugins/shvi/ScriptHookVI.dll.disabled",
+      "scripts/auto_tracker.luau",
+      "scripts/auto_tracker.luau.disabled",
+      "plugins/.lgt-native-vise-deploy.lock",
+      "xinput1_4.dll.disabled",
+      "vise_core.dll.disabled"
+    ]
+  },
+  "trackerFiles": ["LootGoblinPosition.asi","auto_tracker.asi","LootGoblinMod.asi","LootGoblinNativeLmbDirect.asi","LootGoblinNativeLmbReadonly.asi"],
+  "discoveryPatterns": [
+    "larp*.exe","cointosser*.exe","larpsandwich*.exe","lmb*.exe","larpmorebetter*.exe",
+    "cnf*.exe","inevitable*.exe","fidelity-hustler*.exe","cnf-larp*.exe","aura*.exe",
+    "scarlett*.exe","thanos*.exe","kittygasm*.exe","dilih*.exe","jaxe*.exe",
+    "sousa*.exe","vodka*.exe","tequila*.exe","gimzzy*.exe","gimmzy*.exe",
+    "minixs*.exe","minivi*.exe","darner*.exe","suspect-native.exe","anachronic.exe",
+    "victory*.exe","oceandrive*.exe","revictory*.exe","nvictory*.exe","bandaid.exe",
+    "clancy.exe","ctavi.exe","darlinglucia.exe","fatality.exe","flint-vi*.exe",
+    "justcity.exe","kestrel-next.exe","kovak.exe","leila.exe","leonida.exe",
+    "palmline.exe","pengvin*.exe","port.exe","ravana.exe","revive-runtime.exe",
+    "sixmoon.exe","vivid.exe","xcl.exe","whiskey.exe","vice-tay.exe",
+    "vesper*.exe","foxhound.exe","ditto.exe","xmem.exe","xmem-win.exe",
+    "hustler*.exe","vice.exe","vibox.exe","vibox-*.exe","yotikz.exe",
+    "yotikz-*.exe","dagorhir*.exe","off-record.exe","ghostx-engine.exe","shadder-v10-engine.exe",
+    "vcrr*.exe","jhx.exe","legend-fac.exe","legend*.exe","larp-viking*.exe",
+    "viking-engine.exe","sludgemu.exe","jbox.exe","leonida larp city.exe"
+  ],
+  "schemaVersion": 2
 }

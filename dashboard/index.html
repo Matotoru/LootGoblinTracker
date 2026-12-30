@@ -325,7 +325,7 @@
     </div>
   </div>
 
-  <!-- VODKA Setup, Plugin Installer & Diagnostics Modal -->
+  <!-- Game Setup, Plugin Installer & Diagnostics Modal -->
   <div class="modal-backdrop hidden" id="vodka-modal" role="dialog" aria-modal="true" aria-labelledby="vodka-modal-title">
     <div class="modal-card modal-card-lg">
       <div class="modal-header">
@@ -344,9 +344,7 @@
           <h4 data-wiz="choose"></h4>
           <p data-wiz="runtimeHelp"></p>
         <div class="runtime-switcher" role="group" aria-label="Runtime Mode" id="runtime-mode-switcher">
-          <button type="button" class="btn btn-sm active" data-runtime-mode="vodka">VODKA / Continued / Tequila</button>
-          <button type="button" class="btn btn-sm" data-runtime-mode="larpcity">LARPCity (Larp\bin\)</button>
-          <button type="button" class="btn btn-sm" data-runtime-mode="victory">VIctory / Suspect</button>
+          <button type="button" class="btn btn-sm active" data-runtime-mode="auto" data-wiz="autoHost">Detect from folder</button>
           <button type="button" class="btn btn-sm" data-runtime-mode="manual" data-wiz="manualHost">Manual · existing SHVI</button>
         </div>
 
@@ -374,7 +372,7 @@
           <label class="setup-field">
             <span data-wiz="saves">Story saves</span>
             <div class="setup-input-row">
-              <input type="text" id="input-save-dir" placeholder="%LOCALAPPDATA%\larp\data\7952987A" />
+              <input type="text" id="input-save-dir" placeholder="C:\Games\data\7952987A" />
               <button class="btn btn-sm" type="button" data-wiz="browse" data-browse-target="input-save-dir" data-browse-title="Select 7952987A save folder">Browse…</button>
             </div>
           </label>
@@ -627,7 +625,7 @@
       <div class="modal-header">
         <div class="wn-title-wrap">
           <h3 id="wn-modal-title" data-i18n="wn_title">✨ What's New</h3>
-          <span class="wn-ver-badge" id="wn-version-badge">v1.7.3</span>
+          <span class="wn-ver-badge" id="wn-version-badge">v1.7.4</span>
         </div>
         <button class="btn-icon" id="btn-wn-close" aria-label="Close">×</button>
       </div>

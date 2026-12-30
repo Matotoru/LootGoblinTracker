@@ -61,7 +61,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.7.3';
+const APP_VERSION = '1.7.4';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -349,7 +349,8 @@ function createServer(options = {}) {
     };
   }
   const bootCfg = loadConfig(options.configPath);
-  let overlayMode = bootCfg.overlayMode === 'native' ? 'native' : 'companion';
+  runtimeCaps.selectPosition(bootCfg.runtimeMode==='position');
+  let overlayMode = runtimeCaps.allows(CAP.MAP) && bootCfg.overlayMode === 'native' ? 'native' : 'companion';
   let overlayConfig = normalizeOverlayConfig({
     ...(bootCfg.overlayConfig || {}),
     minimapBlips: false,
@@ -1799,7 +1800,7 @@ function createServer(options = {}) {
   function waitingForSlot() {
     return enableSaveWatcher && saveWatcher.saveDirs.length > 0 && !saveWatcher.slotId;
   }
-  const explicitSavesOnly=initialCfg.runtimeMode==='manual' || (initialCfg.runtimeMode==='vodka' &&
+  const explicitSavesOnly=initialCfg.runtimeMode==='position' || initialCfg.runtimeMode==='manual' || (initialCfg.runtimeMode==='vodka' &&
     initialCfg.vodkaDir && !fs.existsSync(path.join(initialCfg.vodkaDir,'vodka.exe')));
   const initialSaveDirs = options.saveDirs ?? (initialCfg.saveDir ? [initialCfg.saveDir] :
     initialCfg.saveDiscoveryDisabled || explicitSavesOnly ? [] : undefined);
@@ -2317,10 +2318,23 @@ function createServer(options = {}) {
         const body = await readJsonBody(req);
         if (body.setupStep === 'paths') {
           const port=validateSetupPaths(body,options.rootDir || ROOT_DIR,options.configPath);
+          // Persist the resolved legacy key, never the transient wizard choice.
+          if (body.runtimeMode==='auto') body.runtimeMode=port.runtimeMode;
           // A legacy auto-search may watch an unrelated installation.
-          if (port.profile!=='legacy' && !body.saveDir) body.saveDir='';
+          if (body.saveDir!=null && typeof body.saveDir!=='string') throw Error('saveDir');
+          if ((port.installationChanged || port.profile!=='legacy') && !body.saveDir) body.saveDir='';
         }
-        saveConfig(body, options.configPath);
+        const persisted=saveConfig(body, options.configPath);
+        const positionOnly=persisted.runtimeMode==='position';
+        runtimeCaps.selectPosition(positionOnly);
+        if (positionOnly) {
+          if (activeWaypoint) forgetWaypoint('runtime_unsupported');
+          if (overlayMode!=='companion') {
+            overlayMode='companion';
+            broadcast({type:'overlay_mode',mode:overlayMode,ts:Date.now()});
+          }
+        }
+        if (body.setupStep==='paths') broadcast({type:'runtime_capabilities',capabilities:runtimeCaps.snapshot(),ts:Date.now()});
         delete updateCheckCache.stable;
         delete updateCheckCache.beta;
         const syncRes = enableAutoPluginSync && body.setupStep !== 'paths' ? runAutoPluginSync(true) : pluginSyncState;
@@ -2469,7 +2483,7 @@ function createServer(options = {}) {
           sendJson(res, 400, { ok: false, error: 'Numeric x and y coordinates are required' });
           return;
         }
-        if (!runtimeCaps.allows(CAP.GPS)) return sendJson(res,409,{ok:false,error:'GPS is not supported by this experimental LMB Native runtime.'});
+        if (!runtimeCaps.allows(CAP.GPS)) return sendJson(res,409,{ok:false,error:'GPS is not supported by this experimental Native runtime.'});
         const waypoint = {
           x: wx,
           y: wy,
@@ -2492,7 +2506,7 @@ function createServer(options = {}) {
     }
 
     if (req.method === 'DELETE' && pathname === '/api/game/waypoint') {
-      if (!runtimeCaps.allows(CAP.GPS)) return sendJson(res,409,{ok:false,error:'GPS is not supported by this experimental LMB Native runtime.'});
+      if (!runtimeCaps.allows(CAP.GPS)) return sendJson(res,409,{ok:false,error:'GPS is not supported by this experimental Native runtime.'});
       forgetWaypoint();
       await sendCommandToPlugin({ cmd: 'clear_waypoint' });
       sendJson(res, 200, { ok: true, waypoint: null });
@@ -2759,7 +2773,7 @@ function createServer(options = {}) {
       try {
         const body = await readJsonBody(req);
         const nextMode = body && body.mode === 'native' ? 'native' : 'companion';
-        if (nextMode==='native' && !runtimeCaps.allows(CAP.MAP)) return sendJson(res,409,{ok:false,error:'Native overlay is not supported by this experimental LMB runtime.'});
+        if (nextMode==='native' && !runtimeCaps.allows(CAP.MAP)) return sendJson(res,409,{ok:false,error:'Native overlay is not supported by this experimental runtime.'});
         overlayMode = nextMode;
         try {
           saveConfig({ overlayMode }, options.configPath);
@@ -2786,7 +2800,7 @@ function createServer(options = {}) {
           updateFilterLibrary(body.filterLibrary);
           return sendJson(res,200,{ok:true,config:drawerConfig()});
         }
-        if (body.minimapBlips===true && !runtimeCaps.allows(CAP.BLIPS)) return sendJson(res,409,{ok:false,error:'Native blips are not supported by this experimental LMB runtime.'});
+        if (body.minimapBlips===true && !runtimeCaps.allows(CAP.BLIPS)) return sendJson(res,409,{ok:false,error:'Native blips are not supported by this experimental runtime.'});
         let nextIndex=filterIndex;
         let patch=body;
         if (Object.hasOwn(body,'presetStep')) {

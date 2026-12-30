@@ -165,6 +165,7 @@ async function run() {
       '--disable-gpu',
       '--no-first-run',
       '--no-default-browser-check',
+      ...(process.env.QA_ISOLATED ? ['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] : []),
       '--remote-debugging-port=0',
       `--user-data-dir=${userDataDir}`,
       '--window-size=1600,1000',
@@ -233,7 +234,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-ob-finish').click();`);
     await cdp.waitFor(
       `const m = document.getElementById('onboarding-modal');
-       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1.7.3' ? true : null;`,
+       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1.7.4' ? true : null;`,
       'Onboarding modal closes and persists seen flag'
     );
 
@@ -247,14 +248,14 @@ async function run() {
       await cdp.call('Page.reload', {ignoreCache:true});
       await sleep(600);
       await cdp.waitFor(`return document.querySelector('#whats-new-modal:not(.hidden)') &&
-        document.querySelector('#onboarding-modal.hidden') && document.querySelector('#wn-latest-section').textContent.includes('1.7.3') ? true : null;`, 'Upgrade shows news first');
+        document.querySelector('#onboarding-modal.hidden') && document.querySelector('#wn-latest-section').textContent.includes('1.7.4') ? true : null;`, 'Upgrade shows news first');
       await cdp.eval(`document.querySelector('#btn-wn-ack').click();`);
       await cdp.waitFor(`return document.querySelector('#whats-new-modal.hidden') &&
         document.querySelector('#onboarding-modal:not(.hidden)') &&
         document.querySelector('#ob-slide-img').src.endsWith('guide-lite.svg') ? true : null;`, 'Upgrade opens the Lite slide after news');
       await cdp.eval(`document.querySelector('#btn-ob-skip').click();`);
       await cdp.waitFor(`const {config}=await (await fetch('/api/vodka/config')).json();
-        return config.guideVersion==='1.7.3' && config.lastSeenVersion==='1.7.3' ? true : null;`, 'Updated guide and news persisted');
+        return config.guideVersion==='1.7.4' && config.lastSeenVersion==='1.7.4' ? true : null;`, 'Updated guide and news persisted');
       await cdp.call('Page.reload', {ignoreCache:true});
       await sleep(1500);
       assert.ok(await cdp.eval(`return !!document.querySelector('#onboarding-modal.hidden') &&
@@ -911,7 +912,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.7.3') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.7.4') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -1531,11 +1532,11 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-vodka-setup').click();`);
     await cdp.waitFor(`return !document.getElementById('vodka-modal')?.classList.contains('hidden') && (document.getElementById('vodka-status-pills')?.children?.length || 0) > 0;`, 'Setup modal opened & loaded');
     await cdp.waitFor("return !document.querySelector('#btn-vodka-save').disabled;",'Setup is interactive');
-    await cdp.eval("document.querySelector('[data-runtime-mode=larpcity]').click()");
+    await cdp.eval("document.querySelector('[data-runtime-mode=manual]').click()");
     await checkResize(['#vodka-modal .modal-card','#vodka-modal .modal-body','#vodka-modal .modal-header']);
     record('Resize','Album and Setup stay within the viewport from 1x to 2x');
-    const larpSwitchOk = await cdp.waitFor("return document.querySelector('#btn-vodka-deploy').textContent.includes('LARPCity');",'LARPCity selected');
-    await cdp.eval("document.querySelector('[data-runtime-mode=vodka]').click(); document.querySelector('#btn-vodka-save').click()");
+    const manualSwitchOk = await cdp.waitFor("return document.querySelector('[data-runtime-mode=manual]').classList.contains('active') && !/vodka|larp/i.test(document.querySelector('#vodka-modal').innerText);",'Neutral manual mode selected');
+    await cdp.eval("document.querySelector('[data-runtime-mode=auto]').click(); document.querySelector('#btn-vodka-save').click()");
     await cdp.eval(`document.querySelector('[data-browse-target="input-vodka-dir"]')?.click();`);
     const fpOpened = await cdp.waitFor(
       `const fp = document.getElementById('folder-picker-modal');
@@ -1599,7 +1600,7 @@ async function run() {
           document.querySelector('#btn-vodka-save').click();`);
         await cdp.waitFor(`return !document.querySelector('[data-page="2"]').hidden;`, 'Runtime switched to '+mode);
       }
-      await changeRuntime('larpcity',larp);
+      await changeRuntime('auto',larp);
       for (const accept of [false,true]) {
         assert.ok(await cdp.eval(`let asked=false;
           const old=window.confirm;window.confirm=msg=>{asked=msg.includes('VISE');return ${accept};};
@@ -1610,7 +1611,7 @@ async function run() {
       await cdp.waitFor("return !document.querySelector('#btn-plugin-pause').hidden;",'VISE installation complete');
       assert.equal(fs.readFileSync(path.join(larp,'xinput1_4.dll'),'utf8'),'vise_core_bootstrap');
       assert.ok(fs.readFileSync(bridge).equals(fs.readFileSync(path.resolve(__dirname,'../runtime/scripthook-vi/mods-folder/mods/ScriptHookVI.dll'))));
-      await changeRuntime('vodka',process.env.QA_SETUP_DIR);
+      await changeRuntime('auto',process.env.QA_SETUP_DIR);
       await cdp.eval("document.querySelector('#btn-vodka-save').click()");
     } else {
       await cdp.eval("document.querySelector('#btn-vodka-close').click()");
@@ -1641,24 +1642,24 @@ async function run() {
     await cdp.waitFor(`const img=document.querySelector('#phone-qr-img');
       return img.src.startsWith('data:image/') && img.complete && img.naturalWidth>0;`,'QR rendered locally');
     await cdp.eval(`document.getElementById('btn-qr-close').click();`);
-    record('13. Modals (Calibration, Setup, Phone QR)', `larpSwitch=${larpSwitchOk}, lanUrl="${lanUrl}"`);
+    record('13. Modals (Calibration, Setup, Phone QR)', `manualSwitch=${manualSwitchOk}, lanUrl="${lanUrl}"`);
 
     // 14. Update Checker API, Local Self-Update Modal & What's New Modal
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.7.3', 'Update API must report 1.7.3');
+    assert.equal(updateApi.currentVersion, '1.7.4', 'Update API must report 1.7.4');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.7.3';
+       pill.textContent = '⬆ Update v1.7.4';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.7.3',
-           latestVersion: '1.7.3',
+           currentVersion: '1.7.4',
+           latestVersion: '1.7.4',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.3/Full-LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.7.3',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.4/Full-LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.7.4',
            canSelfUpdate: true,
            requiresPluginReinstall: true,
            highlightsEn: ["Automatic What's New modal", 'Plugin reinstall warning'],
@@ -1684,7 +1685,7 @@ async function run() {
        const wnModal = document.getElementById('whats-new-modal');
        const wnLatest = document.getElementById('wn-latest-section');
        const wnCards = document.querySelectorAll('#wn-history-list .wn-release-card').length;
-       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.7.3') && wnCards >= 5);
+       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.7.4') && wnCards >= 5);
        document.getElementById('btn-wn-ack')?.click();
        await new Promise((res) => setTimeout(res, 100));
        const okWhatsNewClosed = Boolean(wnModal && wnModal.classList.contains('hidden'));
@@ -1842,7 +1843,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.7.3') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.7.4') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);
@@ -2844,7 +2845,8 @@ async function run() {
       assert.equal(refused,409);
       assert.equal(await cdp.eval("const res=await fetch('/api/progress?qa-lmb-caps=1',{cache:'no-store'});const data=await res.json();return res.ok&&Object.hasOwn(data,'activeWaypoint')&&data.activeWaypoint===null;"),true);
       assert.deepEqual(cdp.exceptions,[]);
-      record('LMB Native capability handshake','Position remains visible; Native and GPS are explicitly disabled, no optimistic waypoint');
+      assert.doesNotMatch(await cdp.eval("return document.querySelector('#game-pill').innerText+' '+document.querySelector('#game-pill').title;"),/vodka|larp|lmb/i);
+      record('Native capability handshake','Position remains visible; Native and GPS are explicitly disabled, neutral status, no optimistic waypoint');
 
     }
     console.log(`\nALL ${results.length} LIVE BROWSER QA CHECKS PASSED!`);

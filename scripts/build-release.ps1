@@ -121,7 +121,6 @@ function Copy-ExperimentalNativeInstaller {
     }
     # Explicit optional backend, never invoked by normal deploy or Lite.
     Copy-ItemExact 'plugin\build\LootGoblinNativeLmbDirect.asi'
-    Copy-ItemExact 'plugin\cpp\vise_sdk\LICENSE'
     Copy-ItemExact $relative
 }
 
@@ -209,7 +208,7 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
    Переключатель EN / RU / IT / ZH меняет язык браузерного Full. Итальянский и китайский переводы игрового содержимого частичные. Внутриигровой Native и трей поддерживают русский и английский.
 3. Откройте Настройку (Setup). Выберите тип запуска и папку с основным EXE:
    vodka.exe, vodka-continued.exe (Normal), tequila.exe (Classic), larp.exe или victory.exe/suspect.exe.
-   Native не поддерживается. Работа в игре на Continued и Tequila не проверена.
+   Native: экспериментальные координаты только с оригинальным VISE 1.2.1, стандартными настройками и профилями; подробности в README. GPS, игровой оверлей и автоподбор для новых Native-портов недоступны; игровая проверка не проводилась.
    Отдельно укажите папку сюжетных сохранений 7952987A из настроек вашего лаунчера.
    Нажмите «Сохранить и далее». Устанавливайте плагин при закрытой игре.
    Для восстановления ранее открытых жёлтых ящиков и Scoop включите синхронизацию с игрой. Подробнее в шаге 6 гайда.
@@ -269,6 +268,11 @@ if ($LASTEXITCODE) { throw 'Embedded Python is incomplete' }
 
 # 4. Plugin runtime artifacts
 Copy-ItemExact "plugin\build\auto_tracker.asi"
+$position = (Get-Content -Raw -LiteralPath (Join-Path $root 'scripts\ports.json') | ConvertFrom-Json).position
+$positionStage = Join-Path $stageDir 'plugin\build\LootGoblinPosition.asi'
+Copy-Item -LiteralPath (Join-Path $root 'dist\position-build\LootGoblinPosition.asi') -Destination $positionStage
+if ((Get-FileHash -LiteralPath $positionStage).Hash -ne $position.sha256) { throw 'Position plugin hash mismatch' }
+Copy-ItemExact 'plugin\cpp\vise_sdk\LICENSE'
 Copy-ExperimentalNativeInstaller
 Copy-ItemExact "plugin\cpp\pickup_natives.ini"
 Copy-ItemExact "plugin\cpp\pickup_natives.json"
@@ -381,6 +385,12 @@ try {
     if ($directHash -ne $binaryHashes['plugin\build\LootGoblinNativeLmbDirect.asi']) {
         throw 'Packaged Direct VISE ASI does not match tested artifact'
     }
+    $directPosition = @($archive.Entries | Where-Object { $_.Name -ieq 'LootGoblinPosition.asi' })
+    if ($directPosition.Count -ne 1) {throw 'Expected one position plugin'}
+    $stream = $directPosition[0].Open()
+    try { $positionHash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+    finally { $stream.Dispose() }
+    if ($positionHash -ne $position.sha256) {throw 'Packaged position plugin mismatch'}
     $launcher = @($archive.Entries | Where-Object { $_.Name -ieq 'LootGoblinTracker.exe' })
     if ($launcher.Count -ne 1) { throw 'Expected one tracker launcher' }
     $stream = $launcher[0].Open()

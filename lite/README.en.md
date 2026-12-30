@@ -1,11 +1,11 @@
-# LootGoblin Lite 1.7.3 · Windows x64
+# LootGoblin Lite 1.7.4 · Windows x64
 
 [Русский](README.md)
 
 Lite draws pins on the pause map and minimap. It runs from the Windows tray without Full, a browser, Node.js or Python.
 
 1. Extract the entire archive to a writable folder. Close Full and the game. Both editions use the same local port.
-2. Run `Install.cmd` and select `larp.exe` or `vodka.exe`. The installer also accepts `vodka-continued.exe` (Normal) and `tequila.exe` (Classic). Select the core, not a launcher. Skip installation if you already have the current Full plugin. Keep the installation list. Lite adds missing files only; preserve existing and shared files.
+2. Close the launcher. Skip this step if the current Full plugin already works. Run `Install.cmd` and select the game runner executable. Check the paths if a second loader or tracker is detected. Lite adds missing files and may back up and replace a published plugin identified by SHA-256. The installer saves the changed paths in Lite-install-*.txt beside Lite.
 3. Start LootGoblinLite.exe and the game. A static minimap is recommended. Open the pause map and press N or hold Y to show the panel.
 4. Search by name, expand a category for locations and hints, or save up to three filter presets. F6 or RT + Y sets a waypoint. F8 or a short Y press toggles a pin. Use the tray menu to rebind the three keys. View controls the minimap, icons and language.
 
@@ -13,7 +13,15 @@ If pins cover a game menu, select **Hide map pins** in the pause map drawer. Sel
 
 **DualSense (development build):** hold △ for the panel, tap △ for mark or confirmation, R2 + △ for GPS, D-pad to navigate. Direct DualSense and DualSense Edge USB/Bluetooth input is implemented and passes simulated-report tests, but physical controller testing is pending. If a virtual Xbox device is used via Steam Input or DS4Windows, the existing XInput controls apply.
 
-Preview with `Install.cmd -CheckOnly "D:\Runner"`. Keep one core per directory, enable the default `mods` folder, and check the renderer in the launcher. Settings outside the runner folder are invisible to Setup. Native, including LMB conversions, is unsupported. The new ports use `mods\ScriptHookVI.dll` and `mods\shvi\plugins\auto_tracker.asi`. In-game position, automatic marks and save import on these ports are unverified. Choose the active `7952987A` folder separately in the tray.
+Preview with `Install.cmd -CheckOnly "D:\Runner"`. Keep one core per directory, enable the default `mods` folder, and check the renderer in the launcher. Settings outside the runner folder are invisible to Setup. Regular setup is for Normal or Classic. LMB Native conversions are unsupported in Lite. The new ports use `mods\ScriptHookVI.dll` and `mods\shvi\plugins\auto_tracker.asi`. In-game position, automatic marks and save import on these ports are unverified. Choose the active `7952987A` folder separately in the tray.
+
+**Experimental Native coordinates.** Close the game and launcher. An existing official Windows VISE 1.2.1 install is required, with unmodified DLLs, `vise.ini`, `profiles/1.0.2.1.json`, `profiles/natives.1.0.2.1.json`, and the default `plugins` folder beside the service DLL. The installer verifies hashes and adds only `plugins\LootGoblinPosition.asi`. Custom configurations, other versions, duplicate plugins and non-default paths are not supported; do not overwrite your configuration blindly. For two independent stock Classic and Native Tequila hosts, explicitly select the Native service directory.
+
+- Tequila: select the service folder with `tequila.exe` and `tequila_native.dll`, normally `native`. The conversion tool is not the game. A Classic fallback cannot load this adapter from the Native folder.
+- Darner: select `native` containing `darner.exe` and `darner_native.dll` below the outer `darner.exe`.
+- Suspect: select `native` with `suspect_native.dll` or `darner_native.dll` below `suspect-native.exe`. Do not use shared mods or assume the Classic save is active.
+
+The host must report profile 1.0.2.1 and support the required reads at runtime. Installation cannot verify gameplay. This adapter does not provide in-game GPS, overlay or automatic pickups. Save import is separate. In Lite select the executable in the service folder, or the outer `suspect-native.exe` for Suspect. Open the tray menu for X, Y and Z. Samples older than three seconds are omitted on opening the menu. To uninstall, close the game and remove only the added file listed in the install log.
 
 For an unknown host, `.\Setup.ps1 -Mode Manual -GameDir 'D:\Runner' -CheckOnly` requires one x64 hosted core with both loader switches and exact bundled copies of `mods\ScriptHookVI.dll` and `mods\shvi\natives\1794606036.json`. Omit `-CheckOnly` to add tracker plugin files only. This check cannot establish live compatibility.
 

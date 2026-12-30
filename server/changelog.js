@@ -2,6 +2,33 @@
 
 const RELEASES = [
   {
+    "version": "1.7.4",
+    "date": "2026-12-30",
+    "channel": "stable",
+    "requiresCleanReinstall": false,
+    "requiresPluginReinstall": false,
+    "reinstallNoteEn": "Working Classic/Normal installations do not need a clean reinstall. For experimental Native coordinates, close the game and launcher, select the supported service folder and install the separate position plugin. No in-game testing has been performed.",
+    "reinstallNoteRu": "Для работающих установок Classic/Normal чистая переустановка не нужна. Для экспериментальных координат Native закройте игру и лаунчер, выберите поддерживаемую папку службы и установите отдельный плагин. Игровая проверка ещё не проводилась.",
+    "titleEn": "Safer multi-port setup and experimental Native coordinates",
+    "titleRu": "Безопасная установка и экспериментальные координаты Native",
+    "highlightsEn": [
+      "Full and Lite recognize additional supported Classic/Normal installer layouts, with neutral setup labels.",
+      "Experimental position-only Native adapter uses an exact existing VISE 1.2.1 install. Full shows Companion coordinates; Lite shows tray coordinates.",
+      "Separate verified Classic/Native hosts are handled without installing a duplicate tracker or loader.",
+      "Missing or altered VISE profiles, unsupported configurations and unknown duplicate files are rejected; original files are preserved.",
+      "Ownership receipts and common installation locks protect upgrades and allow removing the owned position plugin after host files disappear.",
+      "Offline QA passed. Native GPS, in-game overlay, automatic pickups and real gameplay on new ports remain unverified or unavailable."
+    ],
+    "highlightsRu": [
+      "Full и Lite распознают дополнительные схемы установки Classic/Normal; выбор папки и интерфейс нейтральные.",
+      "Экспериментальные координаты Native используют существующий оригинальный VISE 1.2.1. Full показывает позицию в Companion, Lite — в трее.",
+      "Раздельные проверенные установки Classic и Native обрабатываются без второго загрузчика или трекера.",
+      "Отсутствующие или изменённые профили VISE, неподдерживаемые настройки и неизвестные дубли отклоняются; исходные файлы сохраняются.",
+      "Контроль принадлежности файлов и общая блокировка защищают обновление и позволяют удалить свой плагин после утраты файлов хоста.",
+      "Офлайн-проверки пройдены. GPS, игровой оверлей, автоподбор в Native и работа новых портов в реальной игре не подтверждены или недоступны."
+    ]
+  },
+  {
     version: '1.7.3',
     date: '2026-12-29',
     channel: 'stable',
@@ -37,14 +64,14 @@ const RELEASES = [
     titleEn: 'Hosted runner setup and pause-map clarity',
     titleRu: 'Установка на hosted-портах и читаемость карты',
     highlightsEn: [
-      'Full and Lite recognize VODKA Continued Normal and Tequila Classic core executables; legacy runner layouts remain supported.',
+      'Full and Lite recognize Normal and Classic core executables; legacy runner layouts remain supported.',
       'Unknown hosted runners can use explicit Manual mode only with verified matching loader and native table.',
       'The installer blocks ambiguous or unsupported layouts and active known game/runner/launcher processes, preserving shared files.',
       'Hide map pins temporarily from the pause-map drawer without altering filters, minimap or route; reopen the map to restore pins.',
       'Real gameplay on new ports, arbitrary game-menu detection and physical DualSense are still unverified. Native ports remain restricted.',
     ],
     highlightsRu: [
-      'Full и Lite распознают основные EXE VODKA Continued Normal и Tequila Classic; прежние варианты раннеров сохраняются.',
+      'Full и Lite распознают основные EXE Normal и Classic; прежние варианты раннеров сохраняются.',
       'Для неизвестного hosted-порта доступен только явный Manual с совпадающими загрузчиком и таблицей нативов.',
       'Установщик блокирует неоднозначные и неподдерживаемые варианты, открытые игровые процессы, раннеры и лаунчеры; общие файлы сохраняются.',
       'В панели карты паузы можно временно скрыть метки без изменения фильтров, миникарты и маршрута; повторное открытие карты возвращает их.',
@@ -65,14 +92,14 @@ const RELEASES = [
       'Stricter individual completion evidence and corrected story statistics; ambiguous records stay unmarked.',
       'Safer save switching, plugin updates, and progress handling. DualSense support awaits physical testing.',
       'Full Chinese interface (partial game-content translation). Native Lite and Native remain English/Russian.',
-      'Experimental Full browser position telemetry for LMB 0.9.1 Native Setup with VISE 1.1.0; live pickups, GPS, native overlay and Lite are not supported there yet.',
+      'Experimental Full browser position telemetry for the converted Native profile with VISE 1.1.0; live pickups, GPS, native overlay and Lite are not supported there yet.',
       'Offline QA passed; real gameplay and controller testing still pending. Keep the stable 1.7.0 as a fallback.',
     ],
     highlightsRu: [
       'Более строгие доказательства выполнения и исправленный формат сюжетной статистики; неоднозначные записи не засчитываются.',
       'Безопаснее переключение сохранений, обновление плагина и работа с прогрессом. DualSense ожидает проверки на реальном контроллере.',
       'Китайский интерфейс Full (частичный перевод игрового контента). Native и Lite остаются EN/RU.',
-      'Экспериментальная позиция игрока в браузере Full для LMB 0.9.1 Native Setup с VISE 1.1.0; автотрекинг действий, GPS, Native и Lite там пока не поддерживаются.',
+      'Экспериментальная позиция игрока в браузере Full для преобразованного профиля Native с VISE 1.1.0; автотрекинг действий, GPS, Native-оверлей и Lite там пока не поддерживаются.',
       'Офлайн-проверки пройдены; реальная игра и контроллер ещё не проверены. Сохраните стабильную 1.7.0 для отката.',
     ],
   },
@@ -131,13 +158,13 @@ const RELEASES = [
     highlightsEn: [
       'Corrected positions across Companion and Native, including a Little Cuba stash and loot box. Some indoor pins are still approximate.',
       'Save, pin and share filter presets for each profile. See Guide, step 2.',
-      'Remap or disable Native keys in Settings. Change GPS if F7 conflicts with VODKA.',
+      'Remap or disable Native keys in Settings. Change GPS if F7 is already in use.',
       'Minimap pins hide on detected camera transitions. Removed the VISE debug panel and reduced map and album work.',
     ],
     highlightsRu: [
       'Уточнены позиции в Companion и Native, включая тайник и ящик в Little Cuba. Часть меток в зданиях всё ещё приблизительная.',
       'Сохраняйте, закрепляйте и переносите пресеты фильтров для каждого профиля. Подробнее в шаге 2 гайда.',
-      'В настройках можно изменить или отключить клавиши Native, в том числе F7 при конфликте с VODKA.',
+      'В настройках можно изменить или отключить клавиши Native, в том числе F7 при конфликте клавиш.',
       'Значки миникарты скрываются при распознанной смене камеры. Убрана отладочная панель VISE, снижена нагрузка карты и альбома.',
     ],
   },
@@ -174,14 +201,14 @@ const RELEASES = [
     titleRu: 'Карта в игре, навигация по маршруту и уведомления',
     highlightsEn: [
       'Native projects pins onto the pause map and optional minimap. Hold Y or press N for filters.',
-      'A and X now use the selected ground position on supported builds. Tested with LARPCity and Streamline.',
+      'A and X now use the selected ground position on supported builds. Tested with Streamline.',
       'Send route stops to GPS one at a time. Filter by region and record optional service visits.',
       'Customize alerts, use OBS sources and switch between English, Russian and partial Italian.',
       'Loot boxes and Scoop containers register during looting. Previously opened containers may be missing and some box pins are approximate.',
     ],
     highlightsRu: [
       'В режиме Native метки видны на карте паузы и по желанию на миникарте. Удерживайте Y или нажмите N для фильтров.',
-      'Исправлено смещение меток A и X на пустом участке карты. Проверено на LARPCity со Streamline.',
+      'Исправлено смещение меток A и X на пустом участке карты. Проверено со Streamline.',
       'GPS ведёт по точкам маршрута по очереди. Добавлены фильтры по регионам и отдельный учёт посещений.',
       'Настраивайте уведомления и источники OBS. В меню доступны русский, английский и частичный итальянский перевод.',
       'Лутбоксы и контейнеры Scoop отмечаются при обыске. Ранее открытые могут не засчитаться. Часть координат лутбоксов приблизительная.',
@@ -397,16 +424,16 @@ const RELEASES = [
     channel: 'beta',
     requiresCleanReinstall: false,
     requiresPluginReinstall: true,
-    reinstallNoteEn: 'Includes updated auto_tracker.asi pickup natives and VODKA/LARPCity save sync.',
-    reinstallNoteRu: 'Содержит обновлённый плагин auto_tracker.asi и синхронизацию сохранений VODKA/LARPCity.',
-    titleEn: 'LARPCity Support & Save Sync Overhaul',
-    titleRu: 'Поддержка LARPCity и обновление импорта сохранений',
+    reinstallNoteEn: 'Includes updated auto_tracker.asi pickup natives and story save sync.',
+    reinstallNoteRu: 'Содержит обновлённый плагин auto_tracker.asi и синхронизацию сюжетных сохранений.',
+    titleEn: 'Runner Support & Save Sync Overhaul',
+    titleRu: 'Поддержка новой структуры папок и обновление импорта сохранений',
     highlightsEn: [
-      'Added LARPCity (Larp\\bin) deployment, diagnostics, and automatic plugin sync on startup.',
+      'Added bin folder deployment, diagnostics, and automatic plugin sync on startup.',
       'Added Collection album view, multi-profile save isolation, and in-app self-updater with SHA-256 verification.',
     ],
     highlightsRu: [
-      'Добавлена поддержка LARPCity, диагностика окружения и авто-обновление плагина при запуске.',
+      'Добавлена поддержка подпапки bin, диагностика окружения и авто-обновление плагина при запуске.',
       'Альбом коллекций, изоляция профилей и встроенное самообновление с проверкой SHA-256.',
     ],
   },

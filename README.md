@@ -1,6 +1,6 @@
-# LootGoblin Tracker · 1.7.3
+# LootGoblin Tracker · 1.7.4
 
-**Compatibility update:** new hosted installer layouts and temporary pause-map pin hiding; real gameplay on the new ports and physical DualSense testing are pending. Keep a backup of tracker progress and [stable 1.7.0](https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.7.0). LMB Native is experimental, position-only in Full browser.
+**Compatibility update:** safer installer, neutral UI, and experimental Native coordinate telemetry with verified VISE 1.2.1. Real gameplay on new ports and physical DualSense are still untested. Back up tracker progress.
 
 **English** · [Русский](README.ru.md) · [Releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new)
 
@@ -8,27 +8,35 @@ LootGoblin Tracker maps collectibles and tracks story mode progress in Leonida. 
 
 ## Choose a Windows x64 download
 
-| | [Download Full](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.3/Full-LootGoblinTracker-Portable.zip) | [Download Lite](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.3/Lite-LootGoblinTracker.zip) |
+| | [Download Full](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.4/Full-LootGoblinTracker-Portable.zip) | [Download Lite](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.4/Lite-LootGoblinTracker.zip) |
 | --- | --- | --- |
 | Best for | Reviewing your collection, tracking completion or using a second screen | Finding things during gameplay without a separate map window |
 | Map | Pause map, minimap, desktop window, browser and phone | Pause map and minimap |
 | Both editions | Shared base catalog, search, filters, presets, GPS, manual and automatic marks | The same tools on the in-game map |
 | Progress | Separate profiles, album, checklist, story and 100% goals | One local profile with location counts |
 | Saves | Guided import setup | Built-in JSAV and JSON import. Encrypted ASAV requires a local Save Garage reader profile |
-| Installer | VODKA, LARPCity, VIctory / Suspect, Continued Normal, Tequila Classic | VODKA, LARPCity, Continued Normal, Tequila Classic |
+| Installer | VODKA, LARPCity, VIctory / Suspect, Suspect Classic¹, Continued Normal, Tequila Classic | VODKA, LARPCity, VIctory / Suspect², Suspect Classic¹, Continued Normal, Tequila Classic |
 
 ### Additional runner layouts
 
-Close the game, launcher and runner before installation. In Full choose **Setup → VODKA / Continued / Tequila**, select the directory containing **one core**, then **Save & next**. In Lite run `Install.cmd` and pick the core. A `*-launcher.exe` alone is insufficient. Leave old and new installations separate.
+Close the game, launcher and runner before installation. In Full choose **Setup → Detect from folder**, select the directory containing **one core**, then **Save & next**. In Lite run `Install.cmd` and pick the core. A `*-launcher.exe` alone is insufficient. Leave old and new installations separate.
 
 | Hosted mode | Core | Plugin path relative to the core |
 |---|---|---|
 | [Continued 1.1.3](https://git.gtahub.st/ClemEsBot1/vodka-continued/src/tag/vodka-continued-1.1.3) · Normal | `vodka-continued.exe` | `mods\shvi\plugins\auto_tracker.asi` |
 | [Tequila 0.7.2](https://github.com/recompdev/tequila/blob/v0.7.2/docs/mods.md) · Classic | `tequila.exe` | `mods\shvi\plugins\auto_tracker.asi` |
 
-These are installer checks. Live position, automatic tracking and saves on these ports have not been verified in game. **Native is unsupported**, including Tequila's generated `native\tequila.exe`. Check the renderer in the launcher before playing: Setup checks a local `launcher-config.json` when present and cannot see settings stored elsewhere. Use the default enabled `mods` folder. Choose the active story `7952987A` directory separately from the launcher's data path; leave it blank to disable import on the new ports.
+These are installer checks. Live position, automatic tracking and saves on these ports have not been verified in game. Hosted setup is for Normal or Classic only. Check the renderer in the launcher before playing: Setup checks a local `launcher-config.json` when present and cannot see settings stored elsewhere. Use the default enabled `mods` folder. Choose the active story `7952987A` directory separately from the launcher's data path; leave it blank to disable import on the new ports.
 
-Full installs the bundled `mods\ScriptHookVI.dll` and table for 1.0.2.1. It checks file receipts on upgrade/removal. Keep `server/config.json` with this portable copy. Lite only adds missing files; keep the installation list and preserve shared files. Stop on conflicts. Preview with `scripts\deploy.ps1 -RunnerDir 'D:\Runner' -DryRun` (Full) or `Install.cmd -CheckOnly "D:\Runner"` (Lite).
+**Experimental Native coordinates.** Close the game and launcher. An existing official Windows VISE 1.2.1 install is required, with unmodified DLLs, `vise.ini`, `profiles/1.0.2.1.json`, `profiles/natives.1.0.2.1.json`, and the default `plugins` folder beside the service DLL. The installer verifies hashes and adds only `plugins\LootGoblinPosition.asi`. Custom configurations, other versions, duplicate plugins and non-default paths are not supported; do not overwrite your configuration blindly. For two independent stock Classic and Native Tequila hosts, explicitly select the Native service directory.
+
+- Tequila: select the service folder with `tequila.exe` and `tequila_native.dll`, normally `native`. The conversion tool is not the game. A Classic fallback cannot load this adapter from the Native folder.
+- Darner: select `native` containing `darner.exe` and `darner_native.dll` below the outer `darner.exe`.
+- Suspect: select `native` with `suspect_native.dll` or `darner_native.dll` below `suspect-native.exe`. Do not use shared mods or assume the Classic save is active.
+
+The host must report profile 1.0.2.1 and support the required reads at runtime. Installation cannot verify gameplay. This adapter does not provide in-game GPS, overlay or automatic pickups. Save import is separate. In Full, select the folder in Setup with automatic detection and use Companion. If host checks fail, no coordinates are sent.
+
+Full installs the bundled `mods\ScriptHookVI.dll` and table for 1.0.2.1. It checks file receipts on upgrade/removal. Keep `server/config.json` with this portable copy. Full serializes configuration writers. If an operation is interrupted by a process crash, do not remove `server/config.json.lgt-write.lock` while any tracker or installer is running. After verifying all tracker/installer processes have exited, an empty leftover lock directory may be removed; keep the configuration itself. Lite adds missing files and may back up and replace a published tracker plugin identified by SHA-256. Keep the installation list and preserve shared files. Stop on conflicts. Preview with `scripts\deploy.ps1 -RunnerDir 'D:\Runner' -DryRun` (Full) or `Install.cmd -CheckOnly "D:\Runner"` (Lite).
 
 **Manual** (Lite: `.\Setup.ps1 -Mode Manual -GameDir 'D:\Runner' -CheckOnly`) requires one unknown hosted x64 core with both mod-loader switches and byte-identical preinstalled `mods\ScriptHookVI.dll` and `mods\shvi\natives\1794606036.json`. It only adds tracker files under `mods\shvi\plugins`. This does not certify the port, game build or live API. A `mods` folder, proxy DLL or similar name alone cannot qualify.
 
@@ -36,9 +44,9 @@ Full installs the bundled `mods\ScriptHookVI.dll` and table for 1.0.2.1. It chec
 
 ## First launch with Lite
 
-1. Extract Lite to a separate writable folder. Close the game and Full. If the Full 1.7.2 or 1.7.3 plugin already works, skip installation. Otherwise run `Install.cmd` and select `larp.exe`, `vodka.exe`, `vodka-continued.exe` (Normal) or `tequila.exe` (Classic).
+1. Extract Lite to a separate writable folder. Close the game and Full. If the Full 1.7.2 or 1.7.3 plugin already works, skip installation. Otherwise run `Install.cmd` and select the game runner executable.
 2. Start `LootGoblinLite.exe` and the game. Press **N** or hold **Y** on the pause map. Use **F6 / RT + Y** for GPS and **F8 / Y** to toggle a mark. In the development build DualSense uses Triangle (△) in place of Y and R2 in place of RT (physical controller testing pending). The cursor may remain visible after closing the map.
-3. Choose a save folder from the tray, review the slot and confirm import. Enable sync if desired. Lite detects compatible local reader profiles. If none is found, select your own JSON from the Save Garage menu. No keys are included. [Lite instructions](https://github.com/Matotoru/LootGoblinTracker/blob/v1.7.3/lite/README.en.md).
+3. Choose a save folder from the tray, review the slot and confirm import. Enable sync if desired. Lite detects compatible local reader profiles. If none is found, select your own JSON from the Save Garage menu. No keys are included. [Lite instructions](https://github.com/Matotoru/LootGoblinTracker/blob/v1.7.4/lite/README.en.md).
 
 The sections below cover **Full**.
 
@@ -55,6 +63,8 @@ The sections below cover **Full**.
 | VODKA | Folder containing `vodka.exe` | `data/7952987A` under the game folder |
 | LARPCity | `Larp` or `Larp/bin` | `Larp/data/7952987A` or `%LOCALAPPDATA%/larp/data/7952987A` |
 | VIctory / Suspect | `victory.exe` or `suspect.exe` in the root or `bin` | `%LOCALAPPDATA%/victory/data/7952987A` |
+
+¹ For Suspect Classic 3.x select the folder under `versions` containing `suspect-classic.exe`. A matching ScriptHook VI and table must already be installed there. The shared `mods` folder is excluded. ² For legacy VIctory / Suspect, Lite requires a hosted root layout. Use Full for the `bin` proxy layout.
 
 **LMB Native Setup:** the converted native runtime is not the hosted LARPCity runtime, even if both use `larp.exe`. Bundled ScriptHook VI live tracking is unverified on LMB Native Setup. The installer refuses recognized native conversions without changing game files. Full browser map and manual marking remain available.
 
@@ -91,7 +101,7 @@ If pins cover a game menu, select **Hide map pins** in the pause map drawer. Sel
 
 Direct DualSense and DualSense Edge input via USB and Bluetooth is implemented in the development build for the native pause map. If Steam Input or DS4Windows exposes only a virtual Xbox controller, use the XInput column. Both Full and Native Lite compile and simulated controller reports pass the offline regression tests; hands-on testing with a physical controller is pending. Developers can rerun the tests from the repository root with `powershell -NoProfile -File .\launcher\test_gamepad.ps1`.
 
-In **Settings → Native · Keyboard**, remap or disable any of these keys and the camera delay controls (`[` and `]`). If F7 switches the camera in VODKA, choose a free GPS key and click **Save keys**. Gamepad controls stay the same.
+In **Settings → Native · Keyboard**, remap or disable any of these keys and the camera delay controls (`[` and `]`). If F7 switches the camera in game, choose a free GPS key and click **Save keys**. Gamepad controls stay the same.
 
 The game's **A** for a route and **X** for a marker still work on empty ground. The bundled core corrects stale ground coordinates on supported story builds. This was verified on LARPCity with Streamline and MFG Unlocker. Other runtime configurations may behave differently.
 

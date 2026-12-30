@@ -1,18 +1,25 @@
-# Copy missing files; on Continued only, migrate an exact published LGT ASI with backup. Never replace a loader.
-param([ValidateSet("LARP","VODKA","vodka-continued","tequila","Manual")] [string]$Mode,
+# Copy missing files; on reviewed hosted profiles, migrate an exact published LGT ASI with backup. Never replace a loader.
+param([ValidateSet("LARP","VODKA","vodka-continued","tequila","victory","suspect","suspect-classic","suspect-native","darner","Manual")] [string]$Mode,
       [string]$GameDir,[switch]$CheckOnly,[switch]$PrintTargets)
 $ErrorActionPreference="Stop"
 $adapter=Join-Path $PSScriptRoot 'port-resolver.ps1'
 if (!(Test-Path -LiteralPath $adapter)) {$adapter=Join-Path $PSScriptRoot '..\scripts\port-resolver.ps1'}
 . $adapter
+$selected=$null
 if(!$GameDir){
     Add-Type -AssemblyName System.Windows.Forms
     $dialog=New-Object Windows.Forms.OpenFileDialog
-    $dialog.Filter='Hosted runner (Normal / Classic)|larp.exe;vodka.exe;vodka-continued.exe;tequila.exe'
+    $dialog.Filter='Game runner (*.exe)|*.exe'
     if($dialog.ShowDialog() -ne 'OK'){return}
-    $Mode=[IO.Path]::GetFileNameWithoutExtension($dialog.FileName).ToUpperInvariant()
+    $selected=[IO.Path]::GetFileName($dialog.FileName)
+    if ($selected -in (@($portRules.hosts.exe)+$portRules.otherCores+@('darner.exe','suspect-native.exe'))) {
+        $Mode=[IO.Path]::GetFileNameWithoutExtension($selected)
+    } else {
+        if ([Windows.Forms.MessageBox]::Show("Use the existing ScriptHook VI and native table for this hosted build? Only matching versions are accepted.",'LootGoblin Lite','YesNo') -ne 'Yes'){return}
+        $Mode='Manual'
+    }
     $GameDir=Split-Path -LiteralPath $dialog.FileName
-    if(!$CheckOnly -and [Windows.Forms.MessageBox]::Show("Hosted modes only: Continued Normal / Tequila Classic. Native is unsupported. Install for $Mode in $GameDir ?",'LootGoblin Lite','YesNo') -ne 'Yes'){return}
+    if ($selected -eq 'suspect-native.exe') {$GameDir=Join-Path $GameDir 'native'}
 }
 $root=(Resolve-Path -LiteralPath $GameDir).Path
 # Bounded read of the official .nvi* PE section marker; never load the EXE.
@@ -38,6 +45,7 @@ function Test-LmbNativePE([string]$File) {
 
 # LMB Native Setup uses a converted larp.exe, not the hosted LARPCity ABI.
 # The same install may still contain an obsolete bin\larp.exe. Never silently target it.
+function Assert-HostedRoot {
 $probeDirs=@($root)
 if ((Split-Path -Leaf $root) -eq 'bin') { $probeDirs += Split-Path -Parent $root }
 foreach ($probe in $probeDirs) {
@@ -50,15 +58,46 @@ foreach ($probe in $probeDirs) {
     $hasNative=(Test-Path -LiteralPath $exe -PathType Leaf) -and $hasRuntime -and
                (Test-Path -LiteralPath (Join-Path $probe 'larp_hal.dll') -PathType Leaf)
     if ($hasManifest -or $legacy -or $hasNative -or (Test-LmbNativePE $exe)) {
-        throw 'LMB Native Setup detected. Live tracking with the bundled ScriptHook VI is unverified for the converted game. No files changed. The map and manual tracking remain available.'
+        throw 'Converted Native runtime detected. Live tracking with the bundled ScriptHook VI is unverified for this mode. No files changed. The map and manual tracking remain available.'
     }
 }
+}
+Assert-HostedRoot
 $port=Resolve-TrackerPort $root $Mode
+if ($selected -and $selected -ne $port.Exe) {throw 'Select the actual game runner executable.'}
 if ($port.Layout -eq 'larp-bin') {
+    if ($selected -and [Windows.Forms.MessageBox]::Show("Install in $root\bin ?",'LootGoblin Lite','YesNo') -ne 'Yes'){return}
     & $PSCommandPath -Mode LARP -GameDir "$root\bin" -CheckOnly:$CheckOnly -PrintTargets:$PrintTargets
     return
 }
-if (!$CheckOnly) {Assert-RunnerClosed $port.Exe}
+# Match Full's physical target lock. CreateNew never claims a stale file.
+# DeleteOnClose is tied to this handle and cannot remove a replacement by name.
+$targetLock=$null
+try {
+if (!$CheckOnly) {
+    if ($selected) {
+        $question=if($port.Layout -eq 'position'){"Experimental VISE position only (tray coordinates). No overlay, GPS or live progress. Install in $root ?"}else{"Install in $root ?"}
+        if ([Windows.Forms.MessageBox]::Show($question,'LootGoblin Lite','YesNo') -ne 'Yes'){return}
+    }
+    $lockPath=Join-Path $root '.lgt-install.lock'
+    $timer=[Diagnostics.Stopwatch]::StartNew()
+    while (!$targetLock) {
+        try {
+            $targetLock=[IO.FileStream]::new($lockPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,
+                [IO.FileShare]::None,4096,[IO.FileOptions]::DeleteOnClose)
+        } catch [IO.IOException] {
+            if ($timer.ElapsedMilliseconds -ge 1000) {throw "Game installation is locked. Close other installers and retry. Check $lockPath"}
+            Start-Sleep -Milliseconds 25
+        }
+    }
+    Assert-HostedRoot
+    $current=Resolve-TrackerPort $root $Mode
+    if ($current.Exe -ne $port.Exe -or $current.Layout -ne $port.Layout -or $current.Profile -ne $port.Profile) {
+        throw 'Runner layout changed. Retry setup.'
+    }
+    $port=$current
+    Assert-RunnerClosed $port.Exe
+}
 $source=Join-Path $PSScriptRoot 'plugin'
 function Assert-SafePath([string]$Base,[string]$Name){
     $current=$Base
@@ -76,6 +115,23 @@ $expected=@('xinput1_4.dll','shvi\ScriptHookVI.dll','shvi\shvi_crash.exe','shvi\
 $hashes=@{
     # BUILD_HASHES
 }
+if ($port.Layout -eq 'position') {
+    $name=$portRules.position.file
+    $rel='plugins\'+$name
+    Assert-SafePath $root $rel
+    Assert-SafePath $source $name
+    $src=Join-Path $source $name
+    $dst=Join-Path $root $rel
+    $hash=$portRules.position.sha256
+    if ((Get-FileHash -LiteralPath $src).Hash -ne $hash) {throw 'Position plugin integrity check failed.'}
+    $plan=@()
+    if (Test-Path -LiteralPath $dst) {
+        if ((Get-FileHash -LiteralPath $dst).Hash -ne $hash){throw "Existing file differs. Nothing installed. $dst"}
+    } else {
+        $plan=@([pscustomobject]@{Source=$src;Target=$dst;Relative=$rel;Hash=$hash})
+    }
+    if (!$CheckOnly){Write-Output 'VISE position only. Open the Lite tray menu for coordinates. No overlay, GPS or live progress.'}
+} else {
 foreach($rel in $expected){
     Assert-SafePath $source $rel
     if(!(Test-Path -LiteralPath (Join-Path $source $rel) -PathType Leaf)){throw "Missing file: $rel"}
@@ -91,7 +147,8 @@ if((Test-Path -LiteralPath "$plugins\auto_tracker.asi.disabled") -or
 }
 $copiedAsi=Join-Path $plugins 'auto_tracker.asi'
 Assert-SafePath $root "$shvi\plugins\auto_tracker.asi"
-$copiedHash=if ($port.Exe -eq 'vodka-continued.exe' -and (Test-Path -LiteralPath $copiedAsi -PathType Leaf)) {
+Assert-SingleTracker $root $copiedAsi $port.Exe
+$copiedHash=if ($port.Profile -in 'normal','classic','existing' -and (Test-Path -LiteralPath $copiedAsi -PathType Leaf)) {
     (Get-FileHash -LiteralPath $copiedAsi -Algorithm SHA256).Hash
 }
 $knownCopied=$copiedHash -and ($copiedHash -in $portRules.publishedTrackerAsi -or $copiedHash -eq $hashes['shvi\plugins\auto_tracker.asi'])
@@ -105,7 +162,7 @@ $plan=foreach ($name in $expected){
     }
     Assert-SafePath $root $rel
     $target=Join-Path $root $rel
-    if ($Mode -eq 'Manual' -and $name -notlike 'shvi\plugins\*') {
+    if ($port.Profile -in 'manual','existing' -and $name -notlike 'shvi\plugins\*') {
         if ($name -in 'shvi\ScriptHookVI.dll','shvi\natives\1794606036.json' -and
             (!(Test-Path -LiteralPath $target -PathType Leaf) -or (Get-FileHash -LiteralPath $target).Hash -ne $hashes[$name])) {
             throw 'Manual: matching bundled ScriptHook VI and native table required.'
@@ -121,6 +178,7 @@ $plan=foreach ($name in $expected){
             } else {throw "Existing file differs. Nothing installed. $target"}
         }
     }else{[pscustomobject]@{Source=$f.FullName;Target=$target;Relative=$rel;Hash=$hashes[$name]}}
+}
 }
 if ($CheckOnly){
     if ($PrintTargets) {foreach($step in $plan){Write-Output $step.Target}} else {$plan}
@@ -182,4 +240,25 @@ try {
     }
     throw
 }
+# Local, informational log only. Never use a text log to authorize overwrites.
+if ($created.Count -or $replaced) {
+    $log=Join-Path $PSScriptRoot ('Lite-install-'+[Guid]::NewGuid().ToString('N')+'.txt')
+    try {
+        $lines=@($created | ForEach-Object {"Added: $($_.Step.Target)"})
+        if ($replaced) {
+            $lines+="Updated: $($replaced.Step.Target)"
+            $lines+="Backup: $($replaced.Backup)"
+        }
+        $stream=[IO.File]::Open($log,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write)
+        try {
+            $bytes=[Text.Encoding]::UTF8.GetBytes(($lines -join [Environment]::NewLine))
+            $stream.Write($bytes,0,$bytes.Length)
+        } finally { $stream.Dispose() }
+        Write-Output "Installation list: $log"
+    } catch {Write-Warning 'Could not save the installation list. Copy the paths above before closing.'}
+}
 Write-Output 'Done. Start LootGoblinLite.exe and the game.'
+
+} finally {
+    if ($targetLock) {$targetLock.Dispose()}
+}

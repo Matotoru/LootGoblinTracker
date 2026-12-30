@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Alias('RunnerDir')][string]$VodkaDir,
-    [ValidateSet('vodka','larpcity','victory','manual')][string]$RuntimeMode='vodka',
+    [ValidateSet('vodka','larpcity','victory','manual','position')][string]$RuntimeMode='vodka',
     [ValidateSet('all','asi','vise','vicehook')][string]$Mode='all',
     [string]$PluginDir,
     [switch]$DryRun,
@@ -54,7 +54,7 @@ if ($PluginDir -and $RuntimeMode -eq 'vodka' -and (Test-Path -LiteralPath "$root
     }
     exit 0
 }
-if ($Mode -eq 'vicehook' -or $PluginDir) {throw 'Custom artifacts require the legacy VODKA developer layout.'}
+if ($Mode -eq 'vicehook' -or $PluginDir) {throw 'Custom artifacts require the legacy developer layout.'}
 $node=Join-Path $repo 'node.exe'
 if (!(Test-Path -LiteralPath $node)) {$node=(Get-Command node.exe -CommandType Application | Select-Object -First 1).Source}
 & $node "$repo\server\port_resolver.js" deploy $RuntimeMode $root $Mode $DryRun.IsPresent

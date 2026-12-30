@@ -15,6 +15,7 @@ namespace {
 unsigned checks=0;
 void check(bool v,const char* why){++checks;if(!v){std::fprintf(stderr,"FAIL %u: %s\n",checks,why);std::exit(1);}}
 struct Mock {
+    uint32_t timestamp=0x6AF783D4u;
     const char* build="1.0.2.1";
     uint64_t base=reinterpret_cast<uint64_t>(GetModuleHandleW(nullptr));
     bool caps=true,wrongHash=false,owner=false,shortReturn=false,zeroPed=false,zeroPos=false,nanHeading=false,badBool=false;
@@ -29,7 +30,7 @@ vise_status_t VISE_CALL query(void* p,vise_str_view_t name,int32_t* present){
 }
 vise_status_t VISE_CALL target(void* p,vise_target_image_info_v1* info){
     auto& m=*static_cast<Mock*>(p);
-    info->size=sizeof *info;info->base_address=m.base;info->image_size=190074880;
+    info->size=sizeof *info;info->base_address=m.base;info->image_size=190074880;info->coff_timestamp=m.timestamp;
     info->build=native_vise::view(m.build);return VISE_OK;
 }
 vise_status_t VISE_CALL resolve(void* p,vise_str_view_t name,uint64_t* out){
@@ -107,6 +108,14 @@ int main(int argc,char** argv){
         m.calls=0;m.registered=0;m.unregistered=0;m.owner=false;
 #if defined(LGT_SYNTHETIC_NATIVE)
         check(marker==7,"synthetic PE section linked");
+#ifdef LGT_POSITION_ONLY
+        check(init(&api,&info)==VISE_ERR_NOT_SUPPORTED,"older host rejected");
+        api.abi_minor=11;m.timestamp=0;
+        check(init(&api,&info)==VISE_ERR_NOT_SUPPORTED,"wrong title timestamp rejected");
+        m.timestamp=0x6AF783D4u;m.wrongHash=true;
+        check(init(&api,&info)==VISE_ERR_NOT_SUPPORTED,"bad native binding rejected");
+        m.wrongHash=false;
+#endif
         WSADATA wsa{};check(WSAStartup(MAKEWORD(2,2),&wsa)==0,"loopback socket startup");
         const SOCKET socket=::socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);check(socket!=INVALID_SOCKET,"test receive socket");
         BOOL exclusive=TRUE;check(setsockopt(socket,SOL_SOCKET,SO_EXCLUSIVEADDRUSE,reinterpret_cast<char*>(&exclusive),sizeof exclusive)==0,"exclusive test receiver");
@@ -120,6 +129,11 @@ int main(int argc,char** argv){
         check(n>0&&m.calls==4,"actual direct DLL loopback output");
         const std::string actual(buf,static_cast<size_t>(n));
         check(actual.find("\"runtime_profile\":\"lmb_native\",\"runtime_capabilities\":1")!=std::string::npos&&actual.find("\"sender_seq\":1}")!=std::string::npos,"actual wire capability and stream");
+#ifdef LGT_POSITION_ONLY
+        std::printf("Position packet: %s\n",actual.c_str());
+        Sleep(120);m.timestamp=0;m.tick(m.tickUser,0.12);
+        check(m.calls==4,"stale title no longer read");
+#endif
         shutdown(&api);check(m.unregistered==1,"unregistered actual callback");
         const int before=m.calls;m.tick(m.tickUser,0.1);check(m.calls==before,"stale callback after shutdown does nothing");
         closesocket(socket);WSACleanup();

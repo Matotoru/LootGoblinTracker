@@ -1088,10 +1088,10 @@
 
   // English source strings for UI controls outside the keyed dictionary.
   const italianUI = {
+    "Use Manual only with an existing matching ScriptHook VI and native table.": "仅当已安装匹配的 ScriptHook VI 和原生函数表时，才可使用手动模式。",
     "Step 1 · Setup": "Passo 1 · Configurazione",
     "Connect Your Game & Saves in a Minute": "Collega il gioco e i salvataggi",
-    "Close the game. Choose your runtime and game folder in Setup, then save the path and install the plugin.": "Chiudi il gioco, scegli il launcher e la cartella di gioco, salva il percorso e installa il plugin.",
-    "Supports VODKA, LARPCity, and VIctory / Suspect.": "Sono supportati VODKA, LARPCity e VIctory / Suspect.",
+    "Close the game. In Setup, use Detect from folder and select the game runner folder. Save the path and install the plugin.": "Chiudi il gioco, scegli il launcher e la cartella di gioco, salva il percorso e installa il plugin.",
     "Save the story folder path to import existing progress.": "Salva il percorso della cartella della storia per importare i progressi.",
     "Use “⚙ Setup” in the top bar anytime to check plugin health.": "Controlla lo stato del plugin dalla barra in alto.",
     "Step 2 · HD Interactive Map": "Passo 2 · Mappa interattiva",
@@ -1140,9 +1140,7 @@
     "Restart GPS": "Riavvia GPS", "Sending…": "Invio…",
     "Waiting for game · Stop": "In attesa del gioco · Stop",
     "Route completed": "Percorso completato", "Stop": "Tappa",
-    "GTA VI (VODKA) — 100% Auto-Tracker & Leonida Map": "GTA VI (VODKA) — Progressi al 100% e mappa di Leonida",
     "LEONIDA 100% AUTO-TRACKER": "LEONIDA · PROGRESSI AL 100%",
-    "VODKA Live Telemetry & The Long Road Checklist": "Telemetria VODKA e obiettivi di The Long Road",
     "Game: Idle": "Gioco in attesa",
     "ON FOOT": "A PIEDI",
     "HDG": "DIR",
@@ -1164,18 +1162,14 @@
     "Pick Points on Map": "Scegli i punti sulla mappa",
     "Reset Points": "Azzera punti",
     "Save Calibration": "Salva calibrazione",
-    "⚙ VODKA / LARPCity Setup, Plugin Installer & Diagnostics": "⚙ VODKA / LARPCity · Configurazione, plugin e diagnostica",
     "Manage your": "Configura",
     "or": "o",
     "installation without PowerShell or CMD. Choose your runtime below, pick your folders, install the telemetry plugin in one click, or run diagnostics.": "da qui. Scegli il runtime e le cartelle, poi installa il plugin di telemetria o avvia la diagnostica.",
-    "VODKA Folder (contains": "Cartella VODKA (contiene",
     "Browse…": "Sfoglia…",
     "GTA VI Game Folder (optional, for": "Cartella di GTA VI (facoltativa, per verificare",
     "check)": ")",
-    "VODKA Saves Folder (auto-detected": "Cartella dei salvataggi (rilevata automaticamente",
     "Based on Save Garage by NotHGM (": "Basato su Save Garage di NotHGM (",
     "Save Paths": "Salva percorsi",
-    "Install Plugin to VODKA": "Installa plugin per VODKA",
     "Run Diagnostics": "Avvia diagnostica",
     "↻ Update Map Data": "↻ Aggiorna dati mappa",
     "Bind ViceTrace.log": "Collega ViceTrace.log",
@@ -1197,7 +1191,6 @@
     "Toggle discovery sound chime": "Attiva o disattiva il suono delle scoperte",
     "Test live telemetry without launching GTA VI": "Prova la telemetria senza avviare GTA VI",
     "Open live map on phone or tablet over Wi-Fi": "Apri la mappa in tempo reale sul telefono o sul tablet tramite Wi-Fi",
-    "VODKA & LARPCity Setup, Plugin Installer & Diagnostics": "Configurazione di VODKA e LARPCity, plugin e diagnostica",
     "Export progress & settings as JSON": "Esporta progressi e impostazioni in JSON",
     "Import progress from JSON": "Importa progressi da JSON",
     "Hide collected one-time items while keeping shops, garages & services visible": "Nascondi gli oggetti già raccolti. Negozi, garage e servizi restano visibili.",
@@ -1217,9 +1210,7 @@
     "Mobile Navigation": "Navigazione mobile",
     "Close": "Chiudi",
     "Runtime Mode": "Runtime",
-    "Select VODKA / LARPCity folder": "Seleziona la cartella di VODKA o LARPCity",
     "Select GTA VI game folder": "Seleziona la cartella di GTA VI",
-    "Select VODKA 7952987A save folder": "Seleziona la cartella dei salvataggi 7952987A",
     "Tracked Items": "Elementi monitorati",
     "Regions: 0 / 52": "Regioni: 0 / 52",
     "Map preview": "Anteprima mappa",
@@ -1329,8 +1320,6 @@
     "Run diagnostics": "Avvia diagnostica",
     "Update map data": "Aggiorna dati mappa",
     "Could not load settings. Reopen Setup.": "Impossibile caricare le impostazioni. Riaprile.",
-    "Choose the folder containing vodka.exe.": "Scegli la cartella con vodka.exe.",
-    "Choose the Larp folder or its bin folder.": "Scegli Larp o la sua cartella bin.",
     "Game folder not found.": "Cartella del gioco assente.",
     "Save folder not found.": "Cartella dei salvataggi assente.",
     "Save failed": "Salvataggio non riuscito",
@@ -1406,10 +1395,10 @@
   // https://github.com/Matotoru/LootGoblinTracker/pull/26
   // Reviewed current UI and curated exact-name labels only; external guide data omitted.
   const chineseUI = {
+    "Use Manual only with an existing matching ScriptHook VI and native table.": "仅当已安装匹配的 ScriptHook VI 和原生函数表时，才可使用手动模式。",
     "Step 1 · Setup": "第 1 步 · 安装设置",
     "Connect Your Game & Saves in a Minute": "一分钟连接游戏和存档",
-    "Close the game. Choose your runtime and game folder in Setup, then save the path and install the plugin.": "先关闭游戏。在安装设置里选择运行器和游戏文件夹，保存路径并安装插件。",
-    "Supports VODKA, LARPCity, and VIctory / Suspect.": "支持 VODKA、LARPCity 以及 VIctory / Suspect。",
+    "Close the game. In Setup, use Detect from folder and select the game runner folder. Save the path and install the plugin.": "关闭游戏。在安装设置中选择“从文件夹自动检测”，指定游戏运行程序文件夹，保存路径并安装插件。",
     "Save the story folder path to import existing progress.": "保存故事存档文件夹路径，用来导入已有进度。",
     "Use “⚙ Setup” in the top bar anytime to check plugin health.": "随时点顶栏的“⚙ 安装设置”查看插件状态。",
     "Step 2 · HD Interactive Map": "第 2 步 · 高清互动地图",
@@ -1462,9 +1451,7 @@
     "Waiting for game · Stop": "等待游戏 · 停止",
     "Route completed": "路线已完成",
     "Stop": "站点",
-    "GTA VI (VODKA) — 100% Auto-Tracker & Leonida Map": "GTA VI (VODKA) — 100% 自动追踪 & Leonida 地图",
     "LEONIDA 100% AUTO-TRACKER": "LEONIDA 100% 自动追踪",
-    "VODKA Live Telemetry & The Long Road Checklist": "VODKA 实时遥测 & The Long Road 清单",
     "Game: Idle": "游戏：未运行",
     "ON FOOT": "步行",
     "HDG": "朝向",
@@ -1486,18 +1473,14 @@
     "Pick Points on Map": "在地图上选点",
     "Reset Points": "重置点位",
     "Save Calibration": "保存校准",
-    "⚙ VODKA / LARPCity Setup, Plugin Installer & Diagnostics": "⚙ VODKA / LARPCity 安装设置、插件安装与诊断",
     "Manage your": "在这里管理你的",
     "or": "或",
     "installation without PowerShell or CMD. Choose your runtime below, pick your folders, install the telemetry plugin in one click, or run diagnostics.": "安装，无需 PowerShell 或 CMD。选择运行器和文件夹，一键安装遥测插件，或运行诊断。",
-    "VODKA Folder (contains": "VODKA 文件夹（包含",
     "Browse…": "浏览…",
     "GTA VI Game Folder (optional, for": "GTA VI 游戏文件夹（可选，用于",
     "check)": "校验）",
-    "VODKA Saves Folder (auto-detected": "VODKA 存档文件夹（自动检测",
     "Based on Save Garage by NotHGM (": "基于 NotHGM 的 Save Garage（",
     "Save Paths": "保存路径",
-    "Install Plugin to VODKA": "安装插件到 VODKA",
     "Run Diagnostics": "运行诊断",
     "↻ Update Map Data": "↻ 更新地图数据",
     "Bind ViceTrace.log": "关联 ViceTrace.log",
@@ -1519,7 +1502,6 @@
     "Toggle discovery sound chime": "开关发现提示音",
     "Test live telemetry without launching GTA VI": "不启动 GTA VI 也能测试实时遥测",
     "Open live map on phone or tablet over Wi-Fi": "通过 Wi-Fi 在手机或平板上打开实时地图",
-    "VODKA & LARPCity Setup, Plugin Installer & Diagnostics": "VODKA & LARPCity 安装设置、插件安装与诊断",
     "Export progress & settings as JSON": "把进度和设置导出为 JSON",
     "Import progress from JSON": "从 JSON 导入进度",
     "Hide collected one-time items while keeping shops, garages & services visible": "隐藏已收集的一次性物品，保留商店、车库和服务点显示",
@@ -1539,9 +1521,7 @@
     "Mobile Navigation": "手机导航",
     "Close": "关闭",
     "Runtime Mode": "运行器",
-    "Select VODKA / LARPCity folder": "选择 VODKA / LARPCity 文件夹",
     "Select GTA VI game folder": "选择 GTA VI 游戏文件夹",
-    "Select VODKA 7952987A save folder": "选择 VODKA 7952987A 存档文件夹",
     "Tracked Items": "追踪项目",
     "Regions: 0 / 52": "区域：0 / 52",
     "Map preview": "地图预览",
@@ -1616,6 +1596,39 @@
     "3 · Plugin": "3 · 插件",
     "4 · Sync": "4 · 同步",
     "Tools": "工具",
+    "Mods are disabled. Enable mods in the game runner and check the active profile.": "模组已禁用。请在游戏启动设置中启用模组并检查当前配置。",
+    "Select the default mods folder in the game runner.": "请在游戏启动设置中选择默认模组文件夹。",
+    "Unknown, incomplete or duplicate loader; no files changed. Check: ": "加载器未知、不完整或重复；未修改文件。请检查：",
+    "Tracker configuration is locked. Close other tracker instances and retry; do not remove an active lock.": "配置已锁定。关闭其他追踪器实例并重试；请勿删除活动锁。",
+    "Tracker configuration is already being updated. Retry after the operation finishes.": "正在更新配置。请在操作完成后重试。",
+    "Select the parent runner folder with the existing mods folder.": "请选择包含现有 mods 文件夹的游戏启动程序上级目录。",
+    "Another ScriptHook VI loader is in the shared folder. Check ": "共享文件夹中存在另一个 ScriptHook VI 加载器。请检查 ",
+    "Invalid launcher-config.json": "请检查 launcher-config.json 的格式及字段名的大小写。",
+    "Manual: expected one unknown hosted x64 runner.": "手动安装时，请选择仅包含一个兼容的 64 位引擎的文件夹。",
+    "Game runner detected. No verified plugin loader. Use the manual map.": "检测到游戏运行程序。插件加载器尚未验证，请使用手动地图。",
+    "Tracker configuration is invalid or unreadable. Original file preserved; no files changed. Check config.json.": "配置无效或无法读取。已保留原始文件；未修改文件。请检查 config.json。",
+    "Converted Native runtime detected. Live tracking with the bundled ScriptHook VI is unverified for this mode. No files changed. The map and manual tracking remain available.": "检测到转换后的 Native 运行时。尚未验证此模式的 ScriptHook VI 实时追踪。未修改文件；地图和手动标记仍然可用。",
+    "Another loader location detected at ": "在其他位置检测到加载器：",
+    "Another tracker copy detected at ": "在以下位置发现另一个追踪器副本 ",
+    "Classic and Native engines detected. Confirm Classic in launcher-config.json.": "检测到两种引擎。请在 launcher-config.json 中确认已选择 Classic。",
+    "Native runtime unsupported.": "Native 引擎需要单独的适配器。",
+    "Native or unknown renderer unsupported.": "请在启动设置中选择 Classic 或 Normal 模式。",
+    "Multiple runner cores. Select a separate installation.": "检测到多个引擎。请选择仅含一个引擎的安装目录。",
+    "Manual: matching bundled ScriptHook VI and native table required.": "需要已安装且与追踪器版本一致的 ScriptHook VI 和原生函数表。",
+    "Select the version-specific Classic engine folder under versions with matching ScriptHook VI.": "请选择 versions 下已安装匹配 ScriptHook VI 的 Classic 版本文件夹。",
+    "GTA VI installation": "GTA VI 安装设置",
+    "Detect from folder": "从文件夹自动检测",
+    "Manual · existing SHVI": "手动 · 已安装 SHVI",
+    "Game runner": "游戏运行程序",
+    "Game runner folder": "游戏运行程序文件夹",
+    "Mod loading": "模组加载",
+    "Install plugin": "安装插件",
+    "Runner with matching mods\\ScriptHookVI.dll": "包含兼容的 mods\\ScriptHookVI.dll 的运行程序文件夹",
+    "Choose the game runner folder or its bin folder.": "请选择游戏运行程序文件夹或其 bin 子文件夹。",
+    "Choose a folder with a supported game runner. For a compatible fork select existing SHVI.": "请选择支持的游戏运行程序文件夹。兼容的分支可选择已安装的 SHVI。",
+    "Choose the runner folder for Normal or Classic. For experimental Companion coordinates only, select the Native service folder with VISE 1.2.1. Manual requires matching ScriptHook VI and native table.": "请选择 Normal 或 Classic 游戏运行目录。如需试用 Companion 坐标，请选择已安装 VISE 1.2.1 的 Native 服务目录。手动安装需要匹配的 ScriptHook VI 和原生函数表。",
+    "Native: select the service folder with one installed VISE 1.2.1 host and default plugins.": "请选择已安装 VISE 1.2.1 并使用默认 plugins 文件夹的 Native 服务目录。",
+    "Experimental VISE 1.2.1. Companion coordinates only. No GPS, overlay or automatic pickups.": "实验性 VISE 1.2.1。仅支持 Companion 坐标，不支持 GPS、叠加层或拾取自动记录。",
     "How do you launch the game?": "你怎么启动游戏？",
     "Select the runtime you use to start the game. You can change this before saving.": "选择你启动游戏用的运行器，保存前可以随时改。",
     "Locate your files": "找到你的文件",
@@ -1651,8 +1664,6 @@
     "Run diagnostics": "运行诊断",
     "Update map data": "更新地图数据",
     "Could not load settings. Reopen Setup.": "无法加载设置，请重新打开安装设置。",
-    "Choose the folder containing vodka.exe.": "请选择包含 vodka.exe 的文件夹。",
-    "Choose the Larp folder or its bin folder.": "请选择 Larp 文件夹或它的 bin 文件夹。",
     "Game folder not found.": "找不到游戏文件夹。",
     "Save folder not found.": "找不到存档文件夹。",
     "Save failed": "保存失败",
@@ -2091,6 +2102,7 @@
 
   // Overlay query/config language is a document choice, not a dashboard preference.
   let documentLang = null;
+  let sessionLang = null;
   function setDocumentLang(lang) {
     documentLang = Object.hasOwn(DICT,lang) ? lang : null;
     apply();
@@ -2099,6 +2111,7 @@
 
   function getLang() {
     if (documentLang) return documentLang;
+    if (sessionLang) return sessionLang;
     try {
       const saved = global.localStorage.getItem(STORAGE_KEY);
       if (Object.hasOwn(DICT, saved)) return saved;
@@ -2111,8 +2124,11 @@
   function setLang(lang) {
     const next = Object.hasOwn(DICT, lang) ? lang : 'en';
     documentLang = null;
+    // Storage may be read-only or silently discard writes in a private view.
+    sessionLang = next;
     try {
       global.localStorage.setItem(STORAGE_KEY, next);
+      if (global.localStorage.getItem(STORAGE_KEY)===next) sessionLang=null;
     } catch {
       // ignore
     }

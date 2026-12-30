@@ -189,9 +189,9 @@ try {
     Assert-Condition ($res5.Output -match '\[PASS\] game_scarlett_master\.exe') 'diagnose.ps1 verifies game_scarlett_master.exe'
     Assert-Condition ($res5.Output -match '\[PASS\] appdata0\.rpf') 'diagnose.ps1 verifies appdata0.rpf'
     Assert-Condition ($res5.Output -match '\[PASS\] ttdb_graphics\.ttpf.*34411776') 'diagnose.ps1 verifies exact 34411776-byte ttdb_graphics.ttpf'
-    Assert-Condition ($res5.Output -match '\[PASS\] VODKA Save/Title Dir') 'diagnose.ps1 verifies 7952987A save dir'
+    Assert-Condition ($res5.Output -match '\[PASS\] Game runner Save/Title Dir') 'diagnose.ps1 verifies 7952987A save dir'
     Assert-Condition ($res5.Output -match '\[PASS\] settings\.ini') 'diagnose.ps1 verifies settings.ini'
-    Assert-Condition ($res5.Output -match '\[PASS\] VODKA mods\\ folder') 'diagnose.ps1 verifies mods\ folder'
+    Assert-Condition ($res5.Output -match '\[PASS\] Game runner mods\\ folder') 'diagnose.ps1 verifies mods\ folder'
 
     # --------------------------------------------------------------------------
     # Test 6: diagnose.ps1 detects wrong-size ttdb_graphics.ttpf
