@@ -163,6 +163,7 @@
     <div id="notif-stack" class="notif-stack" aria-live="polite"></div>
   </div>
 
+  <script src="socket.js"></script>
   <script src="i18n.js"></script>
   <script>
     (() => {
@@ -347,21 +348,14 @@
           // fallback to defaults
         }
 
-        let wsPort = 8765;
-        try {
-          const healthRes = await fetch('/api/health', { cache: 'no-store' });
-          if (healthRes.ok) {
-            const h = await healthRes.json();
-            if (h && h.ports && h.ports.ws) wsPort = h.ports.ws;
+        const connectWs = async (initialPort) => {
+          let ws;
+          try {
+            ws = new WebSocket(await window.trackerSocketUrl(initialPort));
+          } catch {
+            setTimeout(connectWs, 2500);
+            return;
           }
-        } catch {
-          // fallback
-        }
-
-        const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-        const wsHost = location.hostname || '127.0.0.1';
-        const connectWs = () => {
-          const ws = new WebSocket(`${proto}://${wsHost}:${wsPort}`);
           ws.onopen = () => {
             ws.send(JSON.stringify({ type: 'get_state' }));
           };

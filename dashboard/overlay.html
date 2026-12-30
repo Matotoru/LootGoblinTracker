@@ -139,6 +139,7 @@
     <div class="toast-feed" id="ov-toasts"></div>
   </div>
 
+  <script src="socket.js"></script>
   <script src="i18n.js"></script>
   <script>
     (function () {
@@ -146,7 +147,6 @@
       if (params.get('compact') === '1') {
         document.body.classList.add('compact');
       }
-      let wsUrl = `ws://${window.location.hostname || '127.0.0.1'}:8765`;
       let lastTelemetryAt = 0;
       let lastVisited = 0;
       let lastTotalNamed = 52;
@@ -194,6 +194,13 @@
       }
       setInterval(refreshGameBadge, 2000);
 
+      function applyOverall(checklist) {
+        const overall = checklist?.checklist?.overall;
+        const percent = typeof overall === 'number' ? overall : overall?.stored;
+        document.getElementById('ov-bar').style.width =
+          Number.isFinite(percent) && percent >= 0 && percent <= 100 ? percent.toFixed(1)+'%' : '';
+      }
+
       async function hydrateInitial() {
         try {
           const [res, ovRes] = await Promise.all([
@@ -215,9 +222,7 @@
             lastVisited = p.exploredRegions.visitedCount;
             lastTotalNamed = p.exploredRegions.totalNamed || 52;
           }
-          if (p.checklist && p.checklist.checklist && typeof p.checklist.checklist.overall === 'number') {
-            document.getElementById('ov-bar').style.width = `${Math.min(100, p.checklist.checklist.overall).toFixed(1)}%`;
-          }
+          applyOverall(p.checklist);
           if (p.lastTelemetryAt) {
             lastTelemetryAt = p.lastTelemetryAt;
           }
@@ -227,23 +232,14 @@
         }
       }
 
-      async function resolveWsUrl() {
-        if (!wsUrl.endsWith(':8765')) return wsUrl;
-        try {
-          const r = await fetch('/api/health', { cache: 'no-store' });
-          if (r.ok) {
-            const h = await r.json();
-            if (h && h.ports && h.ports.ws) {
-              return `ws://${window.location.hostname || '127.0.0.1'}:${h.ports.ws}`;
-            }
-          }
-        } catch {}
-        return wsUrl;
-      }
-
       async function connect() {
-        const target = await resolveWsUrl();
-        const ws = new WebSocket(target);
+        let ws;
+        try {
+          ws = new WebSocket(await window.trackerSocketUrl());
+        } catch {
+          setTimeout(connect, 3000);
+          return;
+        }
         ws.onmessage = (ev) => {
           let msg;
           try {
@@ -261,6 +257,8 @@
             if (msg.item_name || msg.name) {
               pushToast(`✓ ${msg.item_name || msg.name}`);
             }
+          } else if (msg.type === 'checklist_update') {
+            applyOverall(msg.checklist);
           } else if (msg.type === 'overlay_config' && supportedLang(msg.config?.lang) && !explicitLang) {
             setOvLang(msg.config.lang);
             applyOvText();

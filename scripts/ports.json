@@ -8,7 +8,8 @@
   "hostedVisePairs": [
     {"version":"1.1.0","host":"vodka-continued.exe","proxySha256":"1468947b34a42fd3cc6faffa6bb70bbd2c3ade378710e23cc8c4cfed31864873","coreSha256":"f4a7cef12fe1a80e9cb891ea060601c2d2c4e4107c10557b3222b7dc42fcf3bc"},
     {"version":"1.2.0","host":"vodka-continued.exe","proxySha256":"becf31bd59b90ee0764557aaa37fadec53ccfe14efe8cea48cc243e7b7837d23","coreSha256":"bbb8b306ed886cd30922f2fbd83bc285bdf7997b7f33a95a947345b541e2b18e"},
-    {"version":"1.2.1","host":"vodka-continued.exe","proxySha256":"35d8b07a2c3988a7c90058e85d6e73f832baa1cfc1848c6c02fdf75596cc400f","coreSha256":"ef2056659feab5996bb1c9841cc847735baa4422e0e71f9a4d4e041b7d3df818"}
+    {"version":"1.2.1","host":"vodka-continued.exe","proxySha256":"35d8b07a2c3988a7c90058e85d6e73f832baa1cfc1848c6c02fdf75596cc400f","coreSha256":"ef2056659feab5996bb1c9841cc847735baa4422e0e71f9a4d4e041b7d3df818"},
+    {"version":"1.2.2","host":"vodka-continued.exe","proxySha256":"f8a26120ae1c9b181015f38b3100db9c3caef97576c24a3360761a4e44a3a9e6","coreSha256":"a6651556d28a47e885c646d39a0126f80bf26df468030cbd034b14ec56a455a9"}
   ],
   "publishedTrackerAsi": [
     "78d1bfa07bceb27c5e468867f898b761a5e92bdb59ff089a3c653887e20474fc",

@@ -63,3 +63,41 @@ test('scope is checked after database acquisition and before fallback write', as
   assert.equal(JSON.stringify([...values]),before);
   assert.equal((await db.getAllProgress()).length,0);
 });
+
+
+test('cleared playlist does not poison an otherwise valid migration backup',async()=>{
+  const {db}=fixture();
+  const cleared={itemKey:'checklist:playlists',category:'checklist',item_hash:'playlists',count:null,source:'manual'};
+  db.snapshotProgress=()=>[...payload.progress,cleared];
+  const exported=await db.exportAllData();
+  assert.equal(exported.progress.some(r=>r.itemKey===cleared.itemKey),false);
+  await db.importAllData({progress:[...payload.progress,cleared]});
+  assert.equal((await db.getAllProgress()).some(r=>r.itemKey==='collectibles:fixture'&&r.collected),true);
+  assert.equal((await db.getAllProgress()).some(r=>r.itemKey===cleared.itemKey),false);
+  await assert.rejects(db.importAllData({progress:[{...cleared,itemKey:'checklist:fake'}]}),/Invalid progress record/);
+});
+
+
+test('ordinary manual corrections with identical item keys remain distinct by slot and profile', async()=>{
+  const {db}=fixture();const profile=db.getActiveProfileId();
+  const make=(slotId,collected)=>({itemKey:'vehicles:236b45dd',category:'vehicles',item_hash:'236b45dd',source:'manual',slotId,collected});
+  await db.setProgressItem(make('A',true));await db.setProgressItem(make('B',false));
+  await db.setProgressItem(make('offline',true));
+  const simplify=rows=>JSON.stringify(rows.map(r=>[r.slotId,r.collected]).sort());
+  const expected=JSON.stringify([['A',true],['B',false],['offline',true]]);
+  assert.equal(simplify(await db.getAllProgress()),expected);
+  const exported=await db.exportAllData();assert.equal(simplify(exported.progress),expected);
+  db.setActiveProfile('default');assert.equal((await db.getAllProgress()).length,0);
+  await db.importAllData(exported);assert.equal(simplify(await db.getAllProgress()),expected);
+  await db.clearManualProgress();assert.equal((await db.getAllProgress()).length,0);
+  db.setActiveProfile(profile);assert.equal(simplify(await db.getAllProgress()),expected);
+  await assert.rejects(db.importAllData({progress:[{...make('A',true),slotId:{}}]}),/Invalid progress record/);
+});
+
+
+test('legacy backup without a manual slot imports into the currently selected playthrough',async()=>{
+  const {db}=fixture();db.currentSlot=()=> 'A';db.currentManualSlot=()=> 'A';
+  await db.importAllData({progress:[...payload.progress,{...payload.progress[0],slotId:'B',collected:false}]});
+  const got=(await db.getAllProgress()).map(r=>[r.slotId,r.collected]).sort();
+  assert.equal(JSON.stringify(got),JSON.stringify([['A',true],['B',false]]));
+});

@@ -1443,3 +1443,31 @@ test('Parser pipe failure is handled without crashing and the next request can r
   assert.ok(parsed?.ok,'stale pipe error must not cancel replacement');
   assert.equal(parsed.items[0].hash,'aae49679');
 });
+
+
+test('story manifests require one Save Game Data entry and cold ties never choose a playthrough by directory order',async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'lgt-manifest-ambiguity-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const a=path.join(root,'a'), b=path.join(root,'b');
+  const data=hash=>JSON.stringify({CodeSaveBlocks:[{Name:'dbf71c51',Data:{Discoverables:[{DiscoverableType:3,NameHashes:[hash],Flags:[1]}]}}]});
+  const write=(where,slot,n,time,names,bodies)=>{
+    const dir=path.join(where,slot,'v'+n);fs.mkdirSync(dir,{recursive:true});
+    const man=path.join(dir,'manifest'); fs.writeFileSync(man,buildVodkaManifest(slot,'Story',names));fs.utimesSync(man,time,time);
+    bodies.forEach((value,i)=>fs.writeFileSync(path.join(dir,String(i)),value));return man;
+  };
+  const old=data('aae49679'), other=data('c1e908d2'), name='Save Game Data';
+  const scan=async dirs=>{const w=new VodkaSaveWatcher({saveDirs:dirs});t.after(()=>w.stop());await w.scanNow();return w;};
+  write(a,'SARC0001',1,100,[name],[old]);
+  assert.deepEqual([...(await scan([a])).knownHashes],['aae49679']);
+  write(a,'SARC0001',2,200,['Save Game Header'],['header']);
+  let w=await scan([a]);assert.equal(w.lastSelectedVersion,1);assert.deepEqual([...w.knownHashes],['aae49679']);
+  write(a,'SARC0001',2,200,[name,name],[other,old]);
+  w=await scan([a]);assert.equal(w.lastSelectedVersion,1);assert.deepEqual([...w.knownHashes],['aae49679']);
+  const ma=write(a,'SARC0001',2,200,[name],[other]);
+  w=await scan([a]);assert.equal(w.lastSelectedVersion,2);assert.deepEqual([...w.knownHashes],['c1e908d2']);
+  const mb=write(b,'SARC0002',1,200,[name],[old]);
+  for(const roots of [[a,b],[b,a]]){const tied=await scan(roots);assert.equal(tied.slotId,null);assert.deepEqual([...tied.knownHashes],[]);}
+  w.saveDirs=[a,b];await w.scanNow();assert.deepEqual([...w.knownHashes],['c1e908d2']);
+  fs.utimesSync(mb,300,300);await w.scanNow();assert.deepEqual([...w.knownHashes],['aae49679']);
+  assert.equal(fs.existsSync(ma),true);
+});

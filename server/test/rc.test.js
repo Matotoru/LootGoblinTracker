@@ -189,7 +189,8 @@ test('Native manual corrections survive restart and respect profiles, slots, sha
   const mural=(await f.pins()).find(p=>p.c==='murals');
   await f.post('pin-toggle',{id:mural.id,found:false});
   assert.equal(await flag(mural.id),0);
-  await f.post('manual',{profile:'default',slot:'slot2',reset:true});
+  const {profile,slot,gameSync,scopeVersion}=await (await f.request('/api/overlay/pins?full=1')).json();
+  await f.post('manual',{profile,slot,gameSync,scopeVersion,reset:true});
   assert.equal(await flag(mural.id),0,'quest-level completion alone is not per-mural evidence');
   f.server.udpSocket.emit('message',Buffer.from(JSON.stringify({type:'progress_update',source:'runtime_hook',category:'collectibles',item_hash:mural.gameHash,native_id:'0xB2C37E9607C2C225'})),{address:'127.0.0.1'});
   assert.equal(await flag(mural.id),1);

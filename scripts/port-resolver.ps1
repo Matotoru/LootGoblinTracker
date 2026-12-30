@@ -44,6 +44,66 @@ function Test-HostedImage([string]$Path,[string]$Kind='hosted') {
     } finally { $stream.Dispose() }
 }
 
+# Tequila v1.0.0 program maker: read only the PE header and Kept metadata.
+function Test-TequilaNativeImage([string]$Path) {
+    $stream=$null
+    try {
+        $item=Get-Item -LiteralPath $Path -Force
+        if($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)){return $false}
+        $stream=[IO.File]::OpenRead($Path);$reader=[IO.BinaryReader]::new($stream);$h=$reader.ReadBytes(65536)
+        if($h.Length -lt 64 -or [BitConverter]::ToUInt16($h,0) -ne 0x5a4d){return $false}
+        $pe=[BitConverter]::ToUInt32($h,60)
+        if($pe -lt 64 -or $pe+88 -gt $h.Length -or [BitConverter]::ToUInt32($h,$pe) -ne 0x4550 -or
+           [BitConverter]::ToUInt16($h,$pe+4) -ne 0x8664 -or [BitConverter]::ToUInt32($h,$pe+8) -ne 1794606036 -or
+           ([BitConverter]::ToUInt16($h,$pe+22) -band 0x2002) -ne 2 -or [BitConverter]::ToUInt16($h,$pe+24) -ne 0x20b -or
+           [BitConverter]::ToUInt16($h,$pe+20) -lt 64){return $false}
+        $count=[BitConverter]::ToUInt16($h,$pe+6);$table=$pe+24+[BitConverter]::ToUInt16($h,$pe+20)
+        $original=0x0b06d000;$image=[BitConverter]::ToUInt32($h,$pe+80)
+        if(!$count -or $count -gt 96 -or $table+$count*40 -gt $h.Length -or $image -le $original){return $false}
+        $sections=@()
+        for($i=0;$i -lt $count;$i++){
+            $a=$table+$i*40;$name=[Text.Encoding]::ASCII.GetString($h,$a,8).TrimEnd([char]0)
+            if($name -cin @('.pcdata','.pctext')){
+                $sections+=@{Name=$name;Rva=[BitConverter]::ToUInt32($h,$a+12);Size=[BitConverter]::ToUInt32($h,$a+16);Raw=[BitConverter]::ToUInt32($h,$a+20)}
+            }
+        }
+        $data=$sections|Where-Object Name -ceq '.pcdata';$code=$sections|Where-Object Name -ceq '.pctext'
+        if($sections.Count -ne 2 -or !$data -or !$code -or $data.Rva -lt $original -or $code.Rva -le $data.Rva -or $code.Rva -ge $image -or
+           $data.Size -lt 72 -or $data.Raw -lt ($table+$count*40) -or [uint64]$data.Raw+$data.Size -gt $item.Length -or
+           !$code.Size -or $code.Raw -lt ([uint64]$data.Raw+$data.Size) -or [uint64]$code.Raw+$code.Size -gt $item.Length){return $false}
+        $stream.Position=$data.Raw;$kept=$reader.ReadBytes(72)
+        return $kept.Length -eq 72 -and [Text.Encoding]::ASCII.GetString($kept,0,8) -ceq 'HUSTLER2' -and
+          ([BitConverter]::ToString($kept,8,8).Replace('-','').ToLowerInvariant()) -ceq 'b99f876b74d4a77f' -and
+          [BitConverter]::ToUInt32($kept,48) -eq $original
+    }catch{return $false}finally{if($stream){$stream.Dispose()}}
+}
+function Assert-ExperimentalTequila([string]$Root,$Launch) {
+    $native=Join-Path $Root 'native';Assert-PlainDirectory $native
+    $image=Join-Path $native 'tequila.exe';$service=Join-Path $native 'tequila_native.dll'
+    $svc=Get-Item -LiteralPath $service -Force -ErrorAction SilentlyContinue
+    if(!$svc -or $svc.PSIsContainer -or ($svc.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+       !(Test-TequilaNativeImage $image) -or !(Test-HostedImage $service 'service')){
+        throw 'Native: experimental Tequila SHVI requires the generated 1.0.2.1 HUSTLER2 image and its service DLL.'
+    }
+    $conflicts=@('xinput1_4.dll','vise_core.dll','dinput8.dll','winmm.dll','version.dll','mods\ViceHook.dll','mods\vise_core.dll',
+      'mods\disabled\ViceHook.dll','mods\disabled\vise_core.dll','shvi\ScriptHookVI.dll','plugins\LootGoblinScriptHookVI.asi','plugins\LootGoblinScriptHookVI.asi.disabled')
+    $names=@($conflicts)+@($conflicts|ForEach-Object {'native\'+$_})+@('native\mods\ScriptHookVI.dll','native\mods\disabled\ScriptHookVI.dll','native\mods\all-off.txt')
+    foreach($name in $names){
+        $p=Join-Path $Root $name;Assert-PlainDirectory (Split-Path -Parent $p)
+        if(Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue){throw "Native: experimental SHVI cannot share another loader: $name"}
+    }
+    foreach($key in 'LARP_MOD_COMPAT','LARP_MOD_COMPAT_PATH','LARP_MOD_PE_COMPAT','LARP_MODS_TITLE_WATCH','LARP_HOST_NAME'){
+        $value=[Environment]::GetEnvironmentVariable($key)
+        if($value -and $value.Trim() -and ($key -eq 'LARP_HOST_NAME' -or $value.Trim().ToLowerInvariant() -notin @('1','true','on','auto'))){
+            throw "Native: incompatible custom mod settings: $key"
+        }
+    }
+    if($Launch.customEnv -and ($Launch.customEnv|ConvertTo-Json -Depth 10) -match 'LARP_(?:MOD_COMPAT|MOD_PE_COMPAT|MODS_TITLE_WATCH|HOST_NAME|MODS_DIR|NO_MODS)'){
+        throw 'Native: remove custom mod compatibility overrides in the launcher before trying SHVI.'
+    }
+    Assert-SingleTracker $Root (Join-Path $Root 'mods\shvi\plugins\auto_tracker.asi') 'tequila.exe'
+}
+
 function Assert-ConfigNames($Object,[string[]]$Names) {
     foreach ($key in $Object.PSObject.Properties.Name) {
         if ($key -in $Names -and $key -cnotin $Names) {throw 'Invalid launcher-config.json'}
@@ -298,7 +358,29 @@ function Resolve-TrackerPort([string]$Root,[string]$Mode) {
     }
     Assert-PlainDirectory $mods
     $config=Join-Path $Root 'launcher-config.json'
+    $externalConfig=$false
+    $appId=if($exe -eq 'tequila.exe'){'app.tequila.launcher'}elseif($exe -eq 'vodka-continued.exe'){'app.skuza.vodka'}else{''}
+    $nativeCore=if($exe -eq 'tequila.exe'){'native\tequila.exe'}else{'native\vodka-native.exe'}
+    if($appId -and !(Test-Path -LiteralPath $config) -and (Test-Path -LiteralPath (Join-Path $Root $nativeCore) -PathType Leaf) -and
+       !(Test-Path -LiteralPath (Join-Path $Root 'tequila-portable.txt')) -and !(Test-Path -LiteralPath (Join-Path $Root 'vodka-portable.txt')) -and
+       $env:APPDATA -and [IO.Path]::IsPathRooted($env:APPDATA)){
+        try {
+            $candidate=Join-Path (Join-Path $env:APPDATA $appId) 'launcher-config.json'
+            Assert-PlainDirectory (Split-Path -Parent $candidate)
+            $info=Get-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue
+            if($info -and !$info.PSIsContainer -and $info.Length -le 2MB -and !($info.Attributes -band [IO.FileAttributes]::ReparsePoint)){
+                $probe=Get-Content -LiteralPath $candidate -Raw -Encoding UTF8|ConvertFrom-Json
+                $chosen=$probe.paths.larpExe
+                if($chosen -is [string] -and [IO.Path]::IsPathRooted($chosen) -and [IO.Path]::GetFullPath($chosen) -eq (Join-Path $Root $exe)){
+                    $config=$candidate;$externalConfig=$true
+                }
+            }
+        }catch{ # No verified config for this installation.
+        }
+    }
     $explicitClassic=$false
+    $explicitLegacy=$false
+    $experimentalNative=$false
     $data=Join-Path $Root 'data'
     if ($exe -eq 'suspect-classic.exe' -and (Split-Path -Leaf (Split-Path -Parent $Root)) -eq 'versions') {
         $data=Join-Path (Split-Path -Parent (Split-Path -Parent $Root)) 'data'
@@ -314,10 +396,14 @@ function Resolve-TrackerPort([string]$Root,[string]$Mode) {
             $launch=$cfg.launch
             Assert-ConfigNames $launch @('engine','renderer')
             $explicitClassic=$launch -and $launch.PSObject.Properties['engine'] -and $launch.engine -ceq 'classic'
+            $explicitLegacy=$launch -and $launch.PSObject.Properties['renderer'] -and $launch.renderer -ceq 'normal'
+            $experimentalNative=$exe -eq 'tequila.exe' -and $launch.engine -ceq 'native' -and $launch.engine -is [string]
             if ($launch -isnot [pscustomobject] -or
-                ($launch.PSObject.Properties['engine'] -and ($launch.engine -isnot [string] -or $launch.engine -cne 'classic')) -or
+                ($launch.PSObject.Properties['engine'] -and ($launch.engine -isnot [string] -or ($launch.engine -cne 'classic' -and !$experimentalNative))) -or
                 ($launch.PSObject.Properties['renderer'] -and ($launch.renderer -isnot [string] -or $launch.renderer -cne 'normal'))) {throw 'Native or unknown renderer unsupported.'}
         }
+        if($experimentalNative){Assert-ExperimentalTequila $Root $launch}
+        if($externalConfig -and (!$cfg.paths -or $cfg.paths.larpExe -isnot [string] -or ![IO.Path]::IsPathRooted($cfg.paths.larpExe))) {throw 'Launcher points to a different runner.'}
         if ($cfg.PSObject.Properties['paths']) {
             $paths=$cfg.paths
             Assert-ConfigNames $paths @('larpExe','modsDir','dataDir')
@@ -329,8 +415,11 @@ function Resolve-TrackerPort([string]$Root,[string]$Mode) {
             if ($paths.PSObject.Properties['dataDir'] -and $paths.dataDir) {$data=$paths.dataDir}
         }
     }
-    if ($exe -eq 'tequila.exe' -and !$explicitClassic -and (Test-Path -LiteralPath "$Root\native\tequila.exe")) {
+    if ($exe -eq 'tequila.exe' -and !$explicitClassic -and !$experimentalNative -and (Test-Path -LiteralPath "$Root\native\tequila.exe")) {
         throw 'Classic and Native engines detected. Confirm Classic in launcher-config.json.'
+    }
+    if ($exe -eq 'vodka-continued.exe' -and !$explicitLegacy -and (Test-Path -LiteralPath "$Root\native\vodka-native.exe")) {
+        throw 'Legacy and Native engines detected. Confirm Legacy (renderer normal) in launcher-config.json.'
     }
     if ("$env:LARP_NO_MODS".Trim() -eq '1' -or (Test-Path -LiteralPath "$mods\all-off.txt") -or
         (Test-Path -LiteralPath "$mods\disabled\ScriptHookVI.dll")) {throw 'Mods disabled. Enable mods in the game runner and check the active profile.'}
@@ -340,7 +429,7 @@ function Resolve-TrackerPort([string]$Root,[string]$Mode) {
     }
     if (Test-Path -LiteralPath "$mods\auto_tracker.asi") {throw 'Move the legacy root auto_tracker.asi out of mods first.'}
     $saveRoot=if ($data -is [string] -and [IO.Path]::IsPathRooted($data)) {Join-Path $data '7952987A'} else {''}
-    return @{Exe=$exe;Layout='mods';Profile=$profile;SaveRoot=$saveRoot}
+    return @{Exe=$exe;Layout='mods';Profile=$profile;SaveRoot=$saveRoot;ExperimentalNative=$experimentalNative}
 }
 
 function Assert-SingleTracker([string]$Root,[string]$Target,[string]$Exe) {

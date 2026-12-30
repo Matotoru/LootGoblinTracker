@@ -639,6 +639,11 @@ int SelfTest(const std::wstring& root,const std::wstring& scratch) {
        !wire("3c1dae67","animals","runtime_hook","0x518C0B70EE4A192D").empty()||
        !wire("2c65966e","weapons","runtime_hook","0x0368842118780FA2").empty()||
        !wire("2c65966e","weapons","weapon_owned","0xB2C37E9607C2C225").empty())return 260;
+    Keys malformedWeapon;
+    Receive(R"({"type":"progress_update","item_hash":"2c65966e","category":"weapons","source":"weapon_owned","native_id":["0x0368842118780FA2"]})",&malformedWeapon);
+    if(!malformedWeapon.empty())return 344;
+    Receive(R"({"type":"progress_update","item_hash":"2c65966e","category":"weapons","source":"weapon_owned","native_id":1234})",&malformedWeapon);
+    if(!malformedWeapon.empty())return 345;
     if(!wire("2c65966e","weapons","weapon_owned","0x0368842118780FA2").count("unique-weapon-074")||
        !wire("2c65966e","weapons","weapon_owned","").count("unique-weapon-074"))return 261;
     const auto genericCollectible=std::find_if(genericDomains.begin(),genericDomains.end(),[](const auto& pair){return pair.second=="collectible";});
@@ -1005,6 +1010,12 @@ int SelfTest(const std::wstring& root,const std::wstring& scratch) {
     if(uncompressed.items!=indexed.items)return 77;
     setWord(16,128);
     try{liteio::Progress encrypted;encrypted.parse(packed);return 78;}catch(liteio::Invalid&){}
+    const bool previousLanguage=IsRussian();
+    isRu_.store(true);
+    if(std::wstring(LegacyHoopTitle())!=L"Старые отметки колец")return 346;
+    isRu_.store(false);
+    if(std::wstring(LegacyHoopTitle())!=L"Legacy hoop marks")return 347;
+    isRu_.store(previousLanguage);
     if(!Configure(L"F9 F10 M")||Configure(L"F8 F8 N")||KeysText()!=L"F9 F10 M")return 66;
     if(!Configure(L"F6 F8 N"))return 67;
     Query(L"fLaMinGo");if(VisibleSites().size()<125)return 68;Query(L"");
@@ -1139,10 +1150,17 @@ int SelfTest(const std::wstring& root,const std::wstring& scratch) {
     if(reload.state_.activeCategories!=chosen||reload.state_.hideFound)return 47;
     Receive(R"({"type":"telemetry","pos":{"x":30,"y":40,"z":5},"map_open":true,"runtime_profile":"lmb_native","runtime_capabilities":1})");
     if(PositionStatus().find(L"X 30.0")==std::wstring::npos || state_.gameMapOpen)return 237;
+    // A previous plugin can have an outstanding acquisition or map packet
+    // when the position-only adapter starts. Neither grants capabilities.
+    if(!wire("2c65966e","weapons","weapon_owned","0x0368842118780FA2").empty())return 340;
+    Receive(R"({"type":"telemetry","pos":{"x":14,"y":12},"map_open":true})");
+    if(state_.gameMapOpen || state_.playerX!=30 || PositionStatus().empty())return 341;
     positionTick_-=3001;
     if(!PositionStatus().empty())return 238;
+    if(!wire("2c65966e","weapons","weapon_owned","0x0368842118780FA2").empty())return 343;
     Receive(R"({"type":"telemetry","pos":{"x":23.25,"y":-15.5},"map_open":true})");
     if(!PositionStatus().empty())return 239;
+    if(!wire("2c65966e","weapons","weapon_owned","0x0368842118780FA2").count("unique-weapon-074"))return 342;
     if(state_.playerX!=23.25 || state_.playerY!=-15.5 || !state_.gameMapOpen) return 12;
     Receive(R"({"type":"live_action_pickup","action":"object_looted","x":12,"y":34,"z":2,"model":0})");
     if(found.size()!=1) return 13;

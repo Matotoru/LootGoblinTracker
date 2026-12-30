@@ -4,7 +4,6 @@
 
   const WS_HOST = window.location.hostname || '127.0.0.1';
   const localDashboard = ['localhost', '127.0.0.1'].includes(WS_HOST);
-  const WS_URL = `ws://${WS_HOST}:8765`;
   const WORLD_PER_CRS = 64; // Matches hd_map_layer.js (1 Leaflet CRS unit = 64 game metres)
   const LAND_WORLD = { xMin: -11344, xMax: 4072, yMin: -9680, yMax: 11216 };
   const MAX_TRAIL_POINTS = 250;
@@ -2374,7 +2373,13 @@
     const rec=state.progressMap.get(makeItemKey('vehicles',h));
     if(rec?.source==='manual'||rec?.source==='import')return !!rec.collected;
     const saved=state.extendedProgress?.standouts;
-    return !!state.gameSync&&Array.isArray(saved)&&saved.includes(h);
+    // A current authoritative save always wins. A migrated exact preset
+    // remains visible without a save, but never credits a different slot or
+    // a base-model/alias record as a unique variant.
+    if (state.gameSync && Array.isArray(saved)) return saved.includes(h);
+    return rec?.source==='backup' && rec.collected===true &&
+      standoutVariantIds.has(h) && normalizeHash(rec.item_hash)===h &&
+      (!state.gameSync || (rec.slotId || null)===(state.slotId || null));
   }
 
   function isItemCollected(category, hash) {
@@ -2775,8 +2780,10 @@
           }
           const record = {
             itemKey: 'checklist:playlists', category: 'checklist', item_hash: 'playlists',
-            count: counter.value === '' ? null : Number(counter.value), source: 'manual'
+            count: counter.value === '' ? null : Number(counter.value), source: 'manual',
+            slotId:state.gameSync ? state.slotId : 'offline', updatedAt:Date.now()
           };
+          rememberManualRow(record);
           state.progressMap.set(record.itemKey, record);
           window.VodkaDB.setProgressItem(record).catch(() => showToast(window.LootI18n.ui("Could not save playlist count")));
           renderThresholdsAndOverall();
@@ -3196,6 +3203,26 @@
   }
 
   const manualPins = new Map();
+  // Only the active playthrough's ordinary manual rows are projected into
+  // the existing map/catalog keys. Inactive rows remain available for backups.
+  const scopedManualRows = new Map();
+  function isOrdinaryManual(row) {
+    return row?.source==='manual' && row.category!=='encounters' && row.category!=='visits' &&
+      typeof row.itemKey==='string' && !row.itemKey.startsWith('encounters:') && !row.itemKey.startsWith('missions:random-event-');
+  }
+  const manualIdentity = row=>JSON.stringify([row.itemKey,row.slotId||null]);
+  function rememberManualRow(row) {
+    if(isOrdinaryManual(row))scopedManualRows.set(manualIdentity(row),row);
+  }
+  function loadProgressRow(row) {
+    if(isOrdinaryManual(row))rememberManualRow(row);
+    else state.progressMap.set(row.itemKey,row);
+  }
+  function activateManualRows(slot=state.slotId,sync=state.gameSync) {
+    for(const [key,row] of state.progressMap)if(isOrdinaryManual(row))state.progressMap.delete(key);
+    const wanted=sync?(slot||null):'offline';
+    for(const row of scopedManualRows.values())if((row.slotId||null)===wanted)state.progressMap.set(row.itemKey,row);
+  }
   const encounterPins = new Map(), encounterRevisions = new Map();
   let encounterGroupsByPin=new Map(), encounterAutoStates=Object.create(null), encounterGroupsSignature='';
   let encounterUiGeneration = 0;
@@ -3377,8 +3404,9 @@
     }
   }
   async function syncManualScope(slot, reset = false, revision = null) {
-    if (!localDashboard) return true;
     const context = {...manualContext(), slot:slot || null};
+    activateManualRows(context.slot,context.gameSync);
+    if (!localDashboard) return true;
     const seed = Object.create(null), seedTimes = Object.create(null), seedEncounterStatuses = Object.create(null);
     const entries = [...state.progressMap.values()].filter(r=>r.source === 'manual' && manualPins.has(r.itemKey))
       .sort((a,b)=>a.updatedAt-b.updatedAt);
@@ -3403,6 +3431,10 @@
       if (data.profile !== window.VodkaDB.getActiveProfileId() || context.gameSync !== state.gameSync ||
           data.gameSync !== context.gameSync || typeof data.scopeVersion !== 'string' || !data.scopeVersion) return false;
       state.encounterScopeVersion = data.scopeVersion;
+      if(data.resetAt){
+        for(const [key,row] of scopedManualRows)if((row.updatedAt||0)<=data.resetAt)scopedManualRows.delete(key);
+        for(const [key,row] of state.progressMap)if(row.source==='manual'&&(row.updatedAt||0)<=data.resetAt)state.progressMap.delete(key);
+      }
       if ((state.slotId || null) !== data.slot) {
         encounterUiGeneration++;
         visitCandidate = null;
@@ -3494,7 +3526,7 @@
         return false;
       }
     }
-    for (const row of toPersist) state.progressMap.set(row.itemKey, row);
+    for (const row of toPersist) {rememberManualRow(row);state.progressMap.set(row.itemKey, row);}
     try {
       await window.VodkaDB.bulkSetProgress(toPersist);
     } catch (_err) {
@@ -3691,7 +3723,7 @@
     const nameOnly = !msg.item_hash && !msg.hash;
 
     let matched = null;
-    const searchOrder = [preferredCat, 'collectibles', 'weapons', 'vehicles', 'gang_operations', 'robberies'];
+    const searchOrder = msg.category ? [preferredCat] : [preferredCat, 'weapons', 'vehicles', 'gang_operations', 'robberies'];
     for (const cat of searchOrder) {
       const list = state.catalog[cat];
       if (!Array.isArray(list)) continue;
@@ -3708,7 +3740,7 @@
       matched = getExtendedTabItems('collectibles').find(row=>row.hash===normHash);
     }
     const item = matched || {
-      category: ['animals','stunts','meditations','raceTrials','droneTrials','shootingRanges','hoops'].includes(preferredCat) || state.catalog[preferredCat] ? preferredCat : 'collectibles',
+      category: preferredCat,
       hash: normHash || `evt_${Date.now()}`,
       name: rawName || rawHash || 'Auto-Tracked Item'
     };
@@ -3727,7 +3759,7 @@
     const normPinId = targetPinId ? normalizeHash(targetPinId) : '';
     const rawNameLower = rawName ? rawName.toLowerCase() : '';
     for (const m of state.markers) {
-      if(isReviewedPin(m))continue;
+      if(isReviewedPin(m) || (msg.category && getPinCatalogCategory(m)!==preferredCat))continue;
       const mHash = normalizeHash(m.gameHash || m.id || '');
       const mIdNorm = m.id ? normalizeHash(m.id) : '';
       const mNameLower = m.name ? m.name.toLowerCase() : '';
@@ -3754,15 +3786,13 @@
     }
   }
 
-  function connectWebSocket() {
+  async function connectWebSocket() {
     if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
 
-    const wsTarget = (WS_URL.endsWith(':8765') && Number.isFinite(state.wsPort) && state.wsPort > 0)
-      ? `ws://${WS_HOST}:${state.wsPort}`
-      : WS_URL;
     try {
+      const wsTarget = await window.trackerSocketUrl(state.wsReconnectAttempt ? null : state.wsPort);
       state.ws = new WebSocket(wsTarget + '/?role=dashboard');
     } catch (_err) {
       scheduleWsReconnect();
@@ -3841,8 +3871,7 @@
         state.syncOverlayModeUI(msg.mode);
       } else if (msg.type === 'overlay_blips_ack') {
         state.nativeBlipsActive = Number(msg.active) || 0;
-        const nBtn = document.querySelector('#overlay-mode-switcher [data-overlay-mode="native"]');
-        if (nBtn && state.runtimeCapabilities?.nativeMap !== false) nBtn.title = `3D Map Overlay + ${state.nativeBlipsActive} minimap blips`;
+        refreshOverlayModeTitle();
       } else if (msg.type === 'overlay_manual_context') {
         if (localDashboard && msg.profile === window.VodkaDB.getActiveProfileId() &&
             msg.gameSync === state.gameSync && (msg.slot || null) === (state.slotId || null) &&
@@ -3910,7 +3939,7 @@
       }
       state.ws = null;
       navigation.lastPosition = null;
-      if (['active', 'sending'].includes(navigation.mode)) pauseRoute();
+      if (['active', 'sending', 'waiting'].includes(navigation.mode)) pauseRoute();
       scheduleWsReconnect();
     };
   }
@@ -4206,6 +4235,7 @@
         if (current !== revision) return;
         state.backupKeys = keys;
         state.progressMap.clear();
+        scopedManualRows.clear();
         let hadLegacyRandomEvents = false;
         for (const r of records) {
           if (!r || !r.itemKey || isLegacyWeaponMark(r)) continue;
@@ -4213,7 +4243,7 @@
             hadLegacyRandomEvents = true;
             continue;
           }
-          state.progressMap.set(r.itemKey, r);
+          loadProgressRow(r);
         }
         if (hadLegacyRandomEvents && typeof window.VodkaDB.clearProgressBySource === 'function') {
           window.VodkaDB.clearProgressBySource('random_event').catch(() => {});
@@ -4292,6 +4322,7 @@
         if (resetRevision !== revision || resetContext.profile !== window.VodkaDB.getActiveProfileId() ||
             resetContext.gameSync !== state.gameSync || resetContext.slot !== (state.slotId || null)) return;
         await window.VodkaDB.clearManualProgress();
+        scopedManualRows.clear();
         await reloadActiveProfile();
         showToast(window.LootI18n.ui("Manual marks cleared (auto-detected progress preserved)"));
       });
@@ -4330,11 +4361,19 @@
     const lang=window.LootI18n?.getLang() || 'en';
     const messages={
       gps:{en:'GPS is not supported by this experimental Native runtime.',ru:'GPS недоступен в этом экспериментальном режиме Native.',zh:'此实验性 Native 模式不支持 GPS。',it:'GPS non supportato in questa modalità sperimentale Native.'},
-      map:{en:'Native overlay is not supported by this experimental runtime.',ru:'Native-оверлей недоступен в этом экспериментальном режиме.',zh:'此实验性模式不支持 Native 叠加层。',it:'Overlay Native non supportato in questa modalità sperimentale.'},
-      status:{en:'Native mode (experimental; check supported features)',ru:'Native (экспериментальный режим; проверьте доступные функции)',zh:'Native 模式（实验性；请查看支持的功能）',it:'Modalità Native (sperimentale; verificare le funzioni supportate)'}
+      map:{en:'The map overlay is not supported by this experimental runtime.',ru:'Оверлей карты недоступен в этом экспериментальном режиме.',zh:'此实验性模式不支持地图叠加层。',it:'Overlay della mappa non supportato in questa modalità sperimentale.'},
+      status:{en:'Native runtime (experimental; check supported features)',ru:'Рантайм Native (экспериментальный; проверьте доступные функции)',zh:'Native 运行时（实验性；请查看支持的功能）',it:'Runtime Native (sperimentale; verificare le funzioni supportate)'}
     };
     return messages[feature]?.[lang] || messages[feature]?.en || '';
   }
+  function refreshOverlayModeTitle() {
+    const button=document.querySelector('#overlay-mode-switcher [data-overlay-mode="native"]');
+    if (!button || !window.LootI18n) return;
+    button.title=state.runtimeCapabilities?.nativeMap===false ? lmbCapabilityMessage('map') :
+      state.nativeBlipsActive===undefined ? window.LootI18n.t('mode_native') :
+      window.LootI18n.t('overlay_blips').replace('{n}', String(state.nativeBlipsActive));
+  }
+
   function applyRuntimeCapabilities(capabilities, authoritative=false) {
     if (authoritative) state.runtimeCapsReceived=true;
     else if (state.runtimeCapsReceived) return;
@@ -4342,8 +4381,8 @@
     const native=document.querySelector('#overlay-mode-switcher [data-overlay-mode="native"]');
     if(native){
       native.disabled=state.runtimeCapabilities?.nativeMap===false;
-      native.title=native.disabled ? lmbCapabilityMessage('map') : '3D Map Overlay';
     }
+    refreshOverlayModeTitle();
     const clear=document.getElementById('btn-waypoint-clear');
     if (clear) clear.disabled=state.runtimeCapabilities?.gps===false;
     if (state.runtimeCapabilities?.gps===false && ['waiting','sending','active'].includes(navigation.mode)) pauseRoute();
@@ -4718,6 +4757,7 @@
         }
       }
       refreshGameStatusPill();
+      refreshOverlayModeTitle();
     };
     if (languageSelect) {
       languageSelect.addEventListener('change', () => {
@@ -5257,7 +5297,7 @@
     return false;
   }
 
-  const GUIDE_VERSION = '1.7.4';
+  const GUIDE_VERSION = '1.7.5';
   const ONBOARDING_SLIDES = [
     {
       img: 'guide/guide-setup.svg',
@@ -5299,12 +5339,12 @@
     },
     {
       img: 'guide/guide-native.svg',
-      kickerEn: 'Step 3 · Native 3D Overlay',
-      kickerRu: 'Шаг 3 · Нативный оверлей в игре',
+      kickerEn: 'Step 3 · 3D Overlay',
+      kickerRu: 'Шаг 3 · Оверлей в игре',
       titleEn: 'Pins Directly Over the Pause Map & Live Toasts',
       titleRu: 'Метки прямо поверх игровой карты и живые уведомления',
-      descEn: 'Switch to Native mode to project tracked icons directly onto the in-game Pause Map, with green checkmarks on completed finds and sleek corner discovery popups.',
-      descRu: 'В режиме Native значки и зелёные галочки отображаются прямо поверх игровой карты паузы, а находки сопровождаются аккуратными уведомлениями.',
+      descEn: 'Switch to Overlay mode to project tracked icons directly onto the in-game Pause Map, with green checkmarks on completed finds and sleek corner discovery popups.',
+      descRu: 'В режиме «Оверлей» значки и зелёные галочки отображаются прямо поверх игровой карты паузы, а находки сопровождаются аккуратными уведомлениями.',
       bulletsEn: [
         'Use a static HUD for the minimap. By default, press N or hold Y for filters.',
         'Default controls on pins — F7 or RT + Y for GPS, F8 or Y for Found. Change keys in Settings.',
@@ -5322,8 +5362,8 @@
       kickerRu: 'Шаг 4 · Коллекция и второй экран',
       titleEn: 'Visual Collection Album, Checklist & Phone Companion',
       titleRu: 'Альбом коллекций, чеклист и второй экран на телефоне',
-      descEn: 'Browse collectible cards, vehicles, weapons, animals, and story progress in a clean album, or open the live synced map on your phone or tablet over Wi-Fi.',
-      descRu: 'Просматривайте коллекции, транспорт, оружие, животных и сюжет в удобном альбоме или откройте синхронную карту на телефоне/планшете по Wi-Fi.',
+      descEn: 'Browse cards, vehicles, weapons and animals in the album, or open the live synced map on your phone or tablet over Wi-Fi.',
+      descRu: 'Смотрите карточки, транспорт, оружие и животных в альбоме или откройте синхронную карту на телефоне/планшете по Wi-Fi.',
       bulletsEn: [
         'Separate profiles let you track multiple playthroughs independently.',
         'Standalone Collection URL fits nicely on a second monitor.',
@@ -5382,13 +5422,13 @@
       descEn: 'You are using Full. Keep it for the album, second screen and separate profiles. Lite is a separate download for the in-game map only.',
       descRu: 'Сейчас открыта Full. В ней есть альбом, второй экран и отдельные профили. Если нужна только игровая карта, можно скачать Lite.',
       bulletsEn: [
-        'Lite includes search, presets, GPS and automatic marks for supported finds.',
-        'Open its pause map panel with N or hold Y.',
+        'With the full plugin, Lite offers search, presets, GPS and automatic marks. The position-only adapter shows coordinates in the tray.',
+        'With the full plugin, press N or hold Y on the pause map.',
         'Run one edition at a time. Progress profiles are separate.',
       ],
       bulletsRu: [
-        'В Lite есть поиск, пресеты, GPS и автоотметки поддерживаемых находок.',
-        'На карте паузы нажмите N или удерживайте Y.',
+        'С полноценным плагином в Lite есть поиск, пресеты, GPS и автоотметки. Адаптер только для позиции показывает координаты в трее.',
+        'С полноценным плагином на карте паузы нажмите N или удерживайте Y.',
         'Запускайте одну версию за раз. Профили хранятся отдельно.',
       ],
     },
@@ -5791,7 +5831,7 @@
                 const changed=records().map(r=>({...r,collected:false,source:'manual',updatedAt:Date.now()}));
                 if(same()){
                   await window.VodkaDB.bulkSetProgress(changed,[],ctx.profile);
-                  if(same())for(const r of changed)state.progressMap.set(r.itemKey,r);
+                  if(same())for(const r of changed){rememberManualRow(r);state.progressMap.set(r.itemKey,r);}
                 }
                 label.textContent=row.name+' ['+row.id+'] '+row.wx+' / '+row.wy+' — CLEARED ';
               }catch(e){clear.disabled=false;showToast(e.message);}
@@ -5824,10 +5864,12 @@
         if (progressEditsBlocked()) return;
         state.backupKeys = keys;
         state.progressMap.clear();
+        scopedManualRows.clear();
         for (const r of records) {
-          if (!isLegacyWeaponMark(r)) state.progressMap.set(r.itemKey, r);
+          if (!isLegacyWeaponMark(r)) loadProgressRow(r);
         }
-        if (state.lastServerProgress) state.restoreSnapshot(state.lastServerProgress);
+        activateManualRows();
+        if (state.lastServerProgress) {refreshManualOnSnapshot=true;state.restoreSnapshot(state.lastServerProgress);}
         if (json.calibration) applyCalibrationState(json.calibration);
         updateTabCounts();
         renderThresholdsAndOverall();
@@ -5863,7 +5905,7 @@
           hadLegacyRandomEvents = true;
           continue;
         }
-        state.progressMap.set(r.itemKey, r);
+        loadProgressRow(r);
       }
       if (hadLegacyRandomEvents && typeof window.VodkaDB.clearProgressBySource === 'function') {
         window.VodkaDB.clearProgressBySource('random_event').catch(() => {});
@@ -6895,9 +6937,9 @@
         if (state.progressMap.get(makeItemKey(p.category, hash))?.source === 'manual') continue;
         const indexByKey = hash ? hashes : names;
         const matches = indexByKey.get(hash || name) || [];
-        indexByKey.delete(hash || name);
         for (const index of matches) {
           const m = markers[index];
+          if (p.category && getPinCatalogCategory(m)!==p.category) continue;
           const pk = makeItemKey(m.category || 'landmarks', normalizeHash(m.id || m.name));
           if (!state.progressMap.has(pk)) {
             state.progressMap.set(pk, {
@@ -6965,8 +7007,35 @@
     };
 
     window.VodkaDB.currentSlot = () => state.gameSync ? state.slotId : null;
+    window.VodkaDB.currentManualSlot = () => state.gameSync ? state.slotId : 'offline';
     window.VodkaDB.progressScope = () => JSON.stringify([backupScopeGeneration,state.gameSync,state.encounterScopeVersion,progressEditsBlocked()]);
     window.VodkaDB.unnamedKeys = () => state.extendedProgress?.unnamedCollectibles || state.backupKeys || [];
+    window.VodkaDB.additionalManualBackup = async () => {
+      if(!localDashboard)return {progress:[],resetAt:0};
+      const ctx=manualContext();
+      const data=await manualRequest('manual-backup',ctx);
+      if(data.profile!==ctx.profile||data.scopeVersion!==ctx.scopeVersion||!Array.isArray(data.scopes))
+        throw new Error('Active profile or save changed');
+      const progress=[],updatedAt=Date.now();
+      for(const scope of data.scopes){
+        const marks=scope.marks||{}, statuses=scope.encounterStatuses||{}, slotId=scope.slotId||null;
+        for(const [itemKey,pin] of manualPins){
+          const id=normalizeHash(pin.id),gh=normalizeHash(pin.gameHash);
+          const found=isReviewedPin(pin)?marks[id]??marks[normalizeHash(state.reviewedCompletion.legacyBindings[pin.id])]:marks[gh]??marks[id];
+          if(typeof found!=='boolean')continue;
+          const split=itemKey.indexOf(':');
+          progress.push({itemKey,category:itemKey.slice(0,split),item_hash:itemKey.slice(split+1),
+            item_name:pin.name,collected:found,source:'manual',slotId,updatedAt});
+        }
+        for(const [id,pin] of encounterPins){
+          const status=validEncounterStatus(statuses[id])?statuses[id]:typeof marks[id]==='boolean'?(marks[id]?2:0):null;
+          if(!validEncounterStatus(status))continue;
+          progress.push({itemKey:window.VodkaDB.encounterManualKey(id,slotId,slotId!=='offline'),
+            category:'encounters',item_hash:id,item_name:pin.name,collected:status===2,encounterStatus:status,source:'manual',slotId,updatedAt});
+        }
+      }
+      return {progress,resetAt:data.resetAt||0};
+    };
     window.VodkaDB.snapshotProgress = () => {
       const records = new Map(state.progressMap);
       for (const id of presetByLocation.keys()) records.delete(makeItemKey('vehicles',id));

@@ -234,7 +234,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-ob-finish').click();`);
     await cdp.waitFor(
       `const m = document.getElementById('onboarding-modal');
-       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1.7.4' ? true : null;`,
+       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1.7.5' ? true : null;`,
       'Onboarding modal closes and persists seen flag'
     );
 
@@ -248,14 +248,14 @@ async function run() {
       await cdp.call('Page.reload', {ignoreCache:true});
       await sleep(600);
       await cdp.waitFor(`return document.querySelector('#whats-new-modal:not(.hidden)') &&
-        document.querySelector('#onboarding-modal.hidden') && document.querySelector('#wn-latest-section').textContent.includes('1.7.4') ? true : null;`, 'Upgrade shows news first');
+        document.querySelector('#onboarding-modal.hidden') && document.querySelector('#wn-latest-section').textContent.includes('1.7.5') ? true : null;`, 'Upgrade shows news first');
       await cdp.eval(`document.querySelector('#btn-wn-ack').click();`);
       await cdp.waitFor(`return document.querySelector('#whats-new-modal.hidden') &&
         document.querySelector('#onboarding-modal:not(.hidden)') &&
         document.querySelector('#ob-slide-img').src.endsWith('guide-lite.svg') ? true : null;`, 'Upgrade opens the Lite slide after news');
       await cdp.eval(`document.querySelector('#btn-ob-skip').click();`);
       await cdp.waitFor(`const {config}=await (await fetch('/api/vodka/config')).json();
-        return config.guideVersion==='1.7.4' && config.lastSeenVersion==='1.7.4' ? true : null;`, 'Updated guide and news persisted');
+        return config.guideVersion==='1.7.5' && config.lastSeenVersion==='1.7.5' ? true : null;`, 'Updated guide and news persisted');
       await cdp.call('Page.reload', {ignoreCache:true});
       await sleep(1500);
       assert.ok(await cdp.eval(`return !!document.querySelector('#onboarding-modal.hidden') &&
@@ -912,7 +912,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.7.4') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.7.5') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -1646,20 +1646,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & What's New Modal
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.7.4', 'Update API must report 1.7.4');
+    assert.equal(updateApi.currentVersion, '1.7.5', 'Update API must report 1.7.5');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.7.4';
+       pill.textContent = '⬆ Update v1.7.5';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.7.4',
-           latestVersion: '1.7.4',
+           currentVersion: '1.7.5',
+           latestVersion: '1.7.5',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.4/Full-LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.7.4',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.5/Full-LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.7.5',
            canSelfUpdate: true,
            requiresPluginReinstall: true,
            highlightsEn: ["Automatic What's New modal", 'Plugin reinstall warning'],
@@ -1685,7 +1685,7 @@ async function run() {
        const wnModal = document.getElementById('whats-new-modal');
        const wnLatest = document.getElementById('wn-latest-section');
        const wnCards = document.querySelectorAll('#wn-history-list .wn-release-card').length;
-       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.7.4') && wnCards >= 5);
+       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.7.5') && wnCards >= 5);
        document.getElementById('btn-wn-ack')?.click();
        await new Promise((res) => setTimeout(res, 100));
        const okWhatsNewClosed = Boolean(wnModal && wnModal.classList.contains('hidden'));
@@ -1843,7 +1843,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.7.4') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.7.5') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);

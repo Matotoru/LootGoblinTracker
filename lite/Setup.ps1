@@ -76,7 +76,7 @@ $targetLock=$null
 try {
 if (!$CheckOnly) {
     if ($selected) {
-        $question=if($port.Layout -eq 'position'){"Experimental VISE position only (tray coordinates). No overlay, GPS or live progress. Install in $root ?"}else{"Install in $root ?"}
+        $question=if($port.Layout -eq 'position'){"Experimental VISE position only (tray coordinates). No overlay, GPS or live progress. Install in $root ?"}elseif($port.ExperimentalNative){"Experimental Native ScriptHook VI without VISE; gameplay unverified. Install in $root ?"}else{"Install in $root ?"}
         if ([Windows.Forms.MessageBox]::Show($question,'LootGoblin Lite','YesNo') -ne 'Yes'){return}
     }
     $lockPath=Join-Path $root '.lgt-install.lock'
@@ -92,7 +92,7 @@ if (!$CheckOnly) {
     }
     Assert-HostedRoot
     $current=Resolve-TrackerPort $root $Mode
-    if ($current.Exe -ne $port.Exe -or $current.Layout -ne $port.Layout -or $current.Profile -ne $port.Profile) {
+    if ($current.Exe -ne $port.Exe -or $current.Layout -ne $port.Layout -or $current.Profile -ne $port.Profile -or [bool]$current.ExperimentalNative -ne [bool]$port.ExperimentalNative) {
         throw 'Runner layout changed. Retry setup.'
     }
     $port=$current

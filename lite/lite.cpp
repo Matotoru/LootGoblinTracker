@@ -111,7 +111,7 @@ LRESULT CALLBACK Window(HWND hwnd,UINT m,WPARAM wp,LPARAM lp){
             if(lp==WM_RBUTTONUP || lp==WM_LBUTTONUP){
                 HMENU menu=CreatePopupMenu();
                 const auto status=overlay.PositionStatus();
-                AppendMenuW(menu,MF_DISABLED,0,status.empty()?L"LootGoblin Lite  •  Native":status.c_str());
+                AppendMenuW(menu,MF_DISABLED,0,status.empty()?(overlay.IsRussian()?L"LootGoblin Lite  •  Оверлей":L"LootGoblin Lite  •  Overlay"):status.c_str());
                 AppendMenuW(menu,MF_STRING,1,overlay.IsRussian()?L"Управление":L"Controls");
                 AppendMenuW(menu,MF_STRING,7,readerReady?
                     (overlay.IsRussian()?L"Save Garage · подключён…":L"Save Garage · connected…"):
@@ -122,7 +122,7 @@ LRESULT CALLBACK Window(HWND hwnd,UINT m,WPARAM wp,LPARAM lp){
                     if(overlay.WatchError())AppendMenuW(menu,MF_DISABLED,0,overlay.IsRussian()?L"Слот недоступен. Повторяю…":L"Save unavailable. Retrying…");
                     AppendMenuW(menu,MF_STRING,5,overlay.IsRussian()?L"Остановить синхронизацию":L"Stop watching save");
                 }
-                AppendMenuW(menu,MF_STRING,8,L"Legacy hoop marks");
+                AppendMenuW(menu,MF_STRING,8,overlay.LegacyHoopTitle());
                 AppendMenuW(menu,MF_STRING,4,overlay.IsRussian()?L"Клавиши…":L"Key bindings…");
                 AppendMenuW(menu,MF_STRING,2,overlay.IsRussian()?L"Закрыть":L"Exit");
                 POINT pt{};GetCursorPos(&pt);SetForegroundWindow(hwnd);
@@ -136,6 +136,13 @@ LRESULT CALLBACK Window(HWND hwnd,UINT m,WPARAM wp,LPARAM lp){
                 if(command==8)overlay.ReviewLegacyHoops();
                 if(command==5){overlay.StopWatch();overlay.RememberWatch(L"");}
                 if(command==1){
+                    if(!status.empty()){
+                        MessageBoxW(nullptr,overlay.IsRussian()?
+                            L"Адаптер передаёт только координаты. GPS, оверлей и автоматические отметки при подборе недоступны.":
+                            L"This adapter only sends coordinates. GPS, the overlay and live pickup tracking are unavailable.",
+                            L"LootGoblin Lite",MB_OK);
+                        return 0;
+                    }
                     auto help=overlay.KeysText()+(overlay.IsRussian()?
                         std::wstring(L" — GPS / отметка / меню\nRT + Y / Y / удерживать Y\nНажмите название точки для описания."):
                         std::wstring(L" — GPS / mark / menu\nRT + Y / Y / hold Y\nSelect a location name for details."));
@@ -186,7 +193,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int){
     icon.cbSize=sizeof(icon);icon.hWnd=hwnd;icon.uID=1;icon.uCallbackMessage=Tray;
     icon.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP;
     icon.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(IDI_APP_ICON));
-    wcscpy_s(icon.szTip,L"LootGoblin Lite   ·   N / Hold Y");
+    wcscpy_s(icon.szTip,L"LootGoblin Lite");
     if(!Shell_NotifyIconW(NIM_ADD,&icon)){overlay.Stop();return 4;}
     CheckReader();
     overlay.ResumeWatch();

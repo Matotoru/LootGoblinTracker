@@ -158,6 +158,9 @@
     if (mode==='position') {
       messages.push(text('Experimental VISE 1.2.1. Companion coordinates only. No GPS, overlay or automatic pickups.',
         'Экспериментальный VISE 1.2.1. Только координаты в Companion. GPS, оверлей и автозачёт подбора недоступны.'));
+    } else if (detected.port?.capabilities?.liveTracking==='experimental-shvi') {
+      messages.push(text('Experimental Native ScriptHook VI. Do not mix with VISE. Live gameplay has not been verified.',
+        'Экспериментальный Native через ScriptHook VI. Не совмещайте с VISE. Работа в игре пока не подтверждена.'));
     } else if (detected.port?.profile && detected.port.profile!=='legacy') {
       messages.push(text('Hosted mode only. Live tracking has not been verified in game.',
         'Только обычный режим запуска. Трекинг в игре пока не проверен.'));
@@ -432,7 +435,7 @@
       }
       const tr = (en,ru,it) => ({en,ru,it})[window.LootI18n.getLang()] || en;
       const title = document.createElement('strong');
-      title.textContent = tr('Native · Keyboard','Native · Клавиши','Native · Tastiera');
+      title.textContent = window.LootI18n.t('overlay_keyboard');
       const status = document.createElement('span');
       status.setAttribute('role','status');
       card.replaceChildren(title,status);

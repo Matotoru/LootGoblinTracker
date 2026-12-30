@@ -188,3 +188,22 @@ test('malformed telemetry flags, command acknowledgements and container payloads
   server.saveWatcher.onSaveParsed({extendedProgress:server.saveWatcher.lastExtendedProgress});
   assert.equal((await pins()).find(q=>q.id===standout.id).f,1);
 });
+
+
+test('revealed map cells do not count as named-region visits; actual live visits are deduplicated',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lgt-regions-'));
+  const server=createServer({host:'127.0.0.1',httpPort:0,wsPort:0,udpPort:0,commandUdpPort:0,
+    enableSaveWatcher:false,enableAutoPluginSync:false,saveDirs:[],configPath:path.join(dir,'config.json')});
+  try{
+    await server.start();
+    const visible=['keylento','shoelesskeys','vicecity','portgellhorn'].map(slug=>({slug,name:slug}));
+    server.saveWatcher.lastExploredRegions={visited:visible,visitedCount:2,visitedSlugs:['keylento','shoelesskeys'],totalNamed:52,revealedCells:42,totalCells:889};
+    const read=()=>server.getProgressSnapshot().exploredRegions;
+    assert.equal(read().visitedCount,2);
+    assert.equal(read().visited.length,4,'revealed pins remain visible');
+    const visit=slug=>server.udpSocket.emit('message',Buffer.from(JSON.stringify({type:'region_update',slug,name:slug})),{address:'127.0.0.1'});
+    visit('vicecity');assert.equal(read().visitedCount,3);
+    visit('vicecity');visit('keylento');assert.equal(read().visitedCount,3);
+    assert.equal(read().revealedCells,42);
+  }finally{await server.stop();fs.rmSync(dir,{recursive:true,force:true});}
+});

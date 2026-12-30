@@ -450,7 +450,11 @@ class VodkaSaveWatcher {
         const again = fs.lstatSync(target.manifestPath, { throwIfNoEntry: false });
         if (!again?.isFile() || fileRevision(again)!==manifestFp) return null;
         if (!manifest || !manifest.blobs.length) return null;
-        const named = manifest.blobs.findIndex(b => b.toLowerCase() === 'save game data');
+        const namedEntries = manifest.blobs.map((b,i)=>b.toLowerCase()==='save game data'?i:-1).filter(i=>i>=0);
+        // Story containers require a unique data blob. A header or two data
+        // names cannot prove which snapshot is complete.
+        if (namedEntries.length > 1 || (/^SARC[0-9]+(?:~|$)/i.test(path.basename(target.containerDir)) && namedEntries.length !== 1)) return null;
+        const named = namedEntries[0] ?? -1;
         hit = { manifestFp, named, count: manifest.blobs.length,
           label: manifest.containerName + ' (v' + target.version + ')' };
         this.manifestCache.set(cacheKey, hit);
@@ -684,7 +688,7 @@ class VodkaSaveWatcher {
       else visits.delete(slug);
     }
     for (const [slug, row] of visits) if (!visible.has(slug)) visible.set(slug, row);
-    this.lastExploredRegions = {...next, visited:[...visible.values()], visitedCount:visits.size};
+    this.lastExploredRegions = {...next, visited:[...visible.values()], visitedSlugs:[...visits.keys()], visitedCount:visits.size};
   }
 
   _updateChecklist(next) {
@@ -822,6 +826,7 @@ class VodkaSaveWatcher {
     let latest = null;
     let nextSlot = null;
     let newest = -Infinity;
+    let tied = false;
     for (const target of candidates) {
       const file = target.manifestPath || target.filePath;
       const time = file ? fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs : 0;
@@ -834,13 +839,24 @@ class VodkaSaveWatcher {
         if (slot === this.slotId && this.lastSelectedVersion !== null &&
             target.version < this.lastSelectedVersion) continue;
       }
-      if (time > newest || (time === newest && this.slotId && slot === this.slotId)) {
+      if (time > newest) {
         latest = target;
         nextSlot = slot;
         newest = time;
+        tied = false;
+      } else if (time === newest && slot !== nextSlot) {
+        // Keep the already active playthrough on a tie; with no uniquely
+        // newest slot, do not choose a different one by filesystem order.
+        if (this.slotId && slot === this.slotId) {
+          latest = target;
+          nextSlot = slot;
+          tied = false;
+        } else if (nextSlot !== this.slotId) {
+          tied = true;
+        }
       }
     }
-    if (latest) {
+    if (latest && !tied) {
       // Commit slot changes only when the new snapshot is actually usable.
       const result = await this._processTarget(latest, (parsed) => {
         if (parsed?.headerOnly && this.hasCompleteSnapshot && this.slotId !== nextSlot) return false;

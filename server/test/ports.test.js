@@ -1265,3 +1265,74 @@ test('Native position receipt cleanup survives loss of any required host file',
   assert.equal(remove.ok,false);
   assert.deepEqual(f.snapshot(),changed);
 });
+
+
+test('Tequila Native experimental hosted SHVI: generated image evidence, no second loader, Full and Lite installer paths',async t=>{
+  const f=fixture(t),resolver=require('../port_resolver');
+  const native=()=>{
+    const b=Buffer.alloc(2048), pe=128, table=392;
+    b.write('MZ');b.writeUInt32LE(pe,60);b.write('PE\0\0',pe);
+    b.writeUInt16LE(0x8664,132);b.writeUInt16LE(2,134);b.writeUInt32LE(1794606036,136);
+    b.writeUInt16LE(240,148);b.writeUInt16LE(0x202,150);b.writeUInt16LE(0x20b,152);
+    b.writeUInt32LE(0x0b073000,208);
+    b.write('.pcdata',table);b.writeUInt32LE(0x0b06d000,table+12);b.writeUInt32LE(512,table+16);b.writeUInt32LE(1024,table+20);
+    b.write('.pctext',table+40);b.writeUInt32LE(0x0b072000,table+52);b.writeUInt32LE(512,table+56);b.writeUInt32LE(1536,table+60);
+    b.write('HUSTLER2',1024);Buffer.from('b99f876b74d4a77f','hex').copy(b,1032);b.writeUInt32LE(0x0b06d000,1072);return b;
+  };
+  const service=core(false);service.writeUInt16LE(0x2022,150);
+  f.write('tequila.exe',core());f.write('native/tequila.exe',native());f.write('native/tequila_native.dll',service);
+  f.write('launcher-config.json',JSON.stringify({launch:{engine:'native'}}));
+  const resolve=()=>resolver.resolvePort('auto',f.vodkaDir);
+  const lite=process.platform==='win32'?packagedFixture(f):null;
+  const check=()=>lite?ps(path.join(lite,'Setup.ps1'),['-GameDir',f.vodkaDir,'-CheckOnly']):null;
+  const assertRoute=(ok,pattern)=>{
+    const port=resolve();assert.equal(port.canInstall,ok,port.reason);
+    if(pattern)assert.match(port.reason,pattern);
+    const result=check();if(result){assert.equal(result.status,ok?0:1,result.stdout+result.stderr);}
+  };
+  assertRoute(true);
+  assert.equal(resolve().capabilities.liveTracking,'experimental-shvi');
+  const original=fs.readFileSync(f.file('native/tequila.exe'));
+  for(const [offset,value] of [[1024,0],[1032,0],[136,0],[1072,1],[432,0]]){
+    const altered=Buffer.from(original);altered[offset]=value;
+    f.write('native/tequila.exe',altered);assertRoute(false,/HUSTLER2/);
+  }
+  f.write('native/tequila.exe',original);
+  for(const name of ['native/vise_core.dll','mods/ViceHook.dll','native/mods/ScriptHookVI.dll','native/plugins/auto_tracker.asi','native/mods/all-off.txt']){
+    f.write(name,'other');assertRoute(false,/loader|tracker/i);fs.unlinkSync(f.file(name));
+  }
+  f.write('launcher-config.json','{"launch":{"engine":"native","customEnv":{"LARP_MOD_COMPAT":"0"}}}');assertRoute(false,/compatibility/);
+  f.write('launcher-config.json','{"launch":{"engine":"native"}}');assertRoute(true);
+  // A normal Tauri launcher keeps its configuration in roaming AppData.
+  // Read only a path-matched config and never select an unrelated installation.
+  const priorAppData=process.env.APPDATA;
+  const appData=f.file('../isolated-appdata');
+  process.env.APPDATA=appData;
+  t.after(()=>{if(priorAppData===undefined)delete process.env.APPDATA;else process.env.APPDATA=priorAppData;});
+  const config=path.join(appData,'app.tequila.launcher','launcher-config.json');
+  fs.mkdirSync(path.dirname(config),{recursive:true});
+  fs.unlinkSync(f.file('launcher-config.json'));
+  fs.writeFileSync(config,JSON.stringify({launch:{engine:'native'},paths:{larpExe:f.file('tequila.exe')}}));
+  assertRoute(true);
+  fs.writeFileSync(config,JSON.stringify({launch:{engine:'native'},paths:{larpExe:f.file('../other/tequila.exe')}}));
+  assertRoute(false,/Classic and Native/);
+  fs.writeFileSync(config,JSON.stringify({launch:{engine:'native'},paths:{larpExe:f.file('tequila.exe')}}));
+  f.write('tequila-portable.txt','');assertRoute(false,/Classic and Native/);fs.unlinkSync(f.file('tequila-portable.txt'));
+  assertRoute(true);
+  manager.saveConfig(f.setup,f.configPath);
+  const installed=await manager.runDeploy(f.opts);assert.equal(installed.ok,true,installed.output);
+  assert.equal(fs.readFileSync(f.file(asi),'utf8'),'one');
+  assert.equal(fs.readFileSync(f.file(hook),'utf8'),'hook');
+  assert.deepEqual(fs.readFileSync(f.file('native/tequila.exe')),original);
+  assert.deepEqual(fs.readFileSync(f.file('native/tequila_native.dll')),service);
+  assert.equal(fs.existsSync(f.file('native/mods/shvi/plugins/auto_tracker.asi')),false);
+  assert.equal((await manager.runUninstall(f.opts)).ok,true);
+  assert.equal(fs.existsSync(f.file(asi)),false);
+  if(lite){
+    const installedLite=ps(path.join(lite,'Setup.ps1'),['-GameDir',f.vodkaDir]);
+    assert.equal(installedLite.status,0,installedLite.stdout+installedLite.stderr);
+    assert.ok(fs.existsSync(f.file(asi)));
+    assert.equal(fs.existsSync(f.file('native/mods/shvi/plugins/auto_tracker.asi')),false);
+    assert.deepEqual(fs.readFileSync(f.file('native/tequila.exe')),original);
+  }
+});

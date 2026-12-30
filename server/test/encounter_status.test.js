@@ -95,7 +95,7 @@ test('legacy booleans, typed status, seeds and reset are persisted and isolated 
   f.server.saveWatcher.resetSlot(null);assert.deepEqual(await f.state(),[1,0]);
   await f.typed(2,{scopeVersion:preSlotScope.scopeVersion},409);
   const preResetScope=await f.scope();
-  const reset=await f.post({profile:'default',slot:null,gameSync:true,reset:true},'manual');
+  const reset=await f.post({...await f.scope(),reset:true},'manual');
   assert.deepEqual(reset.encounterStatuses,{});
   await f.typed(2,{scopeVersion:preResetScope.scopeVersion},409);
   assert.deepEqual(await f.state(),[0,0]);assert.deepEqual(await f.state(another),[0,0]);
@@ -182,7 +182,7 @@ test('one-off alternate starts share one explicit manual state, preserve legacy 
   f.server.saveWatcher.resetSlot('other');await check(0);
   await f.typed(2,{id:members[3]});await check(2);
   f.server.saveWatcher.resetSlot(null);await check(1);
-  await f.post({profile:'default',slot:null,gameSync:true,reset:true},'manual');await check(0);
+  await f.post({...await f.scope(),reset:true},'manual');await check(0);
   f.server.saveWatcher.resetSlot('other');await check(0);
 });
 test('one-off group accepts only parser-proven 1/2 on current save; explicit zero manual override and offline sync respected',async t=>{
@@ -198,7 +198,7 @@ test('one-off group accepts only parser-proven 1/2 on current save; explicit zer
   await f.post({profile:'default',slot:null,gameSync:true},'manual');assert.deepEqual(await f.state(id),[2,1]);
   await f.typed(0,{id});assert.deepEqual(await f.state(id),[0,0]);
   save({[group]:1});assert.deepEqual(await f.state(id),[0,0]);
-  await f.post({profile:'default',slot:null,gameSync:true,reset:true},'manual');assert.deepEqual(await f.state(id),[1,0]);
+  await f.post({...await f.scope(),reset:true},'manual');assert.deepEqual(await f.state(id),[1,0]);
   f.server.saveWatcher.resetSlot('new');assert.deepEqual(await f.state(id),[0,0]);
   save({[group]:2});assert.deepEqual(await f.state(id),[2,1]);
   f.server.saveWatcher.resetSlot(null);assert.deepEqual(await f.state(id),[0,0]);

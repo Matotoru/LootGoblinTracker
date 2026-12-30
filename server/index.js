@@ -61,7 +61,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.7.4';
+const APP_VERSION = '1.7.5';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -531,6 +531,7 @@ function createServer(options = {}) {
   function getMergedExploredRegions() {
     const map = new Map();
     const swReg = saveWatcher.lastExploredRegions;
+    const visited = new Set(Array.isArray(swReg?.visitedSlugs) ? swReg.visitedSlugs : []);
     if (swReg && Array.isArray(swReg.visited)) {
       for (const r of swReg.visited) {
         if (r && r.slug) map.set(r.slug, r);
@@ -538,10 +539,12 @@ function createServer(options = {}) {
     }
     for (const [slug, r] of liveExploredRegionsMap.entries()) {
       map.set(slug, r);
+      visited.add(slug);
     }
     return {
       visited: Array.from(map.values()),
-      visitedCount: Math.max(swReg?.visitedCount || 0, map.size),
+      visitedSlugs: Array.from(visited),
+      visitedCount: Math.max(swReg?.visitedCount || 0, visited.size),
       totalNamed: swReg?.totalNamed || 52,
       revealedCells: swReg?.revealedCells || 0,
       totalCells: swReg?.totalCells || 889,
@@ -1502,7 +1505,13 @@ function createServer(options = {}) {
   const optionalWireHash = (v) => v == null || typeof v === 'string' ||
     (Number.isSafeInteger(v) && v >= -2147483648 && v <= 4294967295);
   const wireProgressSources = new Set(['runtime_hook','collectible_pickup','weapon_owned']);
-  function validWireProgressItem(item, defaultSource) {
+  // The shipped scanner reports inventory count or HAS_PED_GOT_WEAPON.
+  // Older ownership reports omitted the native or sent an empty string.
+  function validWeaponNative(value) {
+    return value === undefined || value === '' ||
+      (typeof value === 'string' && /^(?:0x)?(?:0368842118780fa2|770bd74372134fd0)$/i.test(value));
+  }
+  function validWireProgressItem(item, defaultSource, batchNative) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
     if ('collected' in item && typeof item.collected !== 'boolean') return null;
     if (!safeWireKey(item.category) || !safeWireKey(item.source) || 'pinId' in item) return null;
@@ -1510,6 +1519,8 @@ function createServer(options = {}) {
       .every(k => optionalWireText(item[k]))) return null;
     const source=item.source || defaultSource;
     if (!wireProgressSources.has(source)) return null;
+    if (source === 'weapon_owned' && !validWeaponNative(
+      Object.hasOwn(item, 'native_id') ? item.native_id : batchNative)) return null;
     const keys=['item_hash','hash','key_hash','id'].filter(k=>Object.hasOwn(item,k));
     if(!keys.length || keys.some(k=>item[k]==null || !optionalWireHash(item[k]))) return null;
     const hashes=keys.map(k=>dataCatalog.normalizeHash(item[k]));
@@ -1651,7 +1662,7 @@ function createServer(options = {}) {
         return;
       }
       const items = (Array.isArray(msg.items) ? msg.items : [msg])
-        .map(item => validWireProgressItem(item,source))
+        .map(item => validWireProgressItem(item, source, msg.native_id))
         .filter(item => item && currentProgressEvent(item));
       if (!items.length) return;
       recordProgressItems(items, source, {
@@ -2853,6 +2864,15 @@ function createServer(options = {}) {
       return;
     }
 
+    if (req.method === 'POST' && pathname === '/api/overlay/manual-backup') {
+      try {
+        const body=await readJsonBody(req);
+        if(!body || body.profile!==manual.profile || body.slot!==saveWatcher.slotId ||
+           body.gameSync!==manual.gameSync || body.scopeVersion!==scopeVersion)
+          return sendJson(res,409,{error:'Manual scope changed'});
+        return sendJson(res,200,{ok:true,profile:manual.profile,scopeVersion,...manual.backup(manual.profile)});
+      }catch(error){return sendJson(res,500,{ok:false,error:'Could not export manual progress'});}
+    }
     if (req.method === 'POST' && ['/api/overlay/manual', '/api/overlay/pin-toggle'].includes(pathname)) {
       try {
         const body = await readJsonBody(req);
@@ -2867,6 +2887,16 @@ function createServer(options = {}) {
           return sendJson(res, 409, {error:'Profile or save changed'});
         }
         const sync = context && typeof body.gameSync === 'boolean' ? body.gameSync : manual.gameSync;
+        // A reset destroys every manual scope in a profile. Never let a delayed
+        // or unversioned request clear corrections made after a scope change.
+        if (context && body.reset === true) {
+          if (!manual.validProfile(body.profile) || !Object.hasOwn(body,'slot') ||
+              typeof body.gameSync !== 'boolean' || typeof body.scopeVersion !== 'string' ||
+              !body.scopeVersion || body.scopeVersion.length > 256)
+            return sendJson(res,400,{error:'Manual reset requires active profile and save scope'});
+          if (profile !== manual.profile || sync !== manual.gameSync || body.scopeVersion !== scopeVersion)
+            return sendJson(res,409,{error:'Manual scope changed'});
+        }
         const catalog = getOverlayPinsCatalog();
         let result, encounterContextChanged=false;
         if(!context && (body.legacyHoopReview===true || body.legacyHoopClear===true)){
@@ -2985,7 +3015,7 @@ function createServer(options = {}) {
             }
             updateFilterLibrary([]);
           }
-          sendJson(res,200,{ok:true,profile,slot,gameSync:sync,scopeVersion,marks:manual.current(slot),encounterStatuses:manual.currentEncounters(slot),
+          sendJson(res,200,{ok:true,profile,slot,gameSync:sync,scopeVersion,resetAt:manual.resetAt(profile),marks:manual.current(slot),encounterStatuses:manual.currentEncounters(slot),
             encounterGroups:encounterGroups.publicGroups,encounterGroupStates:encounterAutoStates});
         } else {
           sendJson(res,200,result);

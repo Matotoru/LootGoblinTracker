@@ -185,8 +185,39 @@
     return dbPromise;
   }
 
+  const scopedManual = row => row?.source==='manual' && row.category!=='encounters' && row.category!=='visits' &&
+    typeof row.itemKey==='string' && !row.itemKey.startsWith('encounters:') && !row.itemKey.startsWith('missions:random-event-');
+  const manualIdentity = row => JSON.stringify([row.itemKey, row.slotId || null]);
+  const durableKey = row => scopedManual(row) ? 'manual-scope:'+encodeURIComponent(manualIdentity(row)) : row.itemKey;
+  function mergeScopedRecords(rows) {
+    const groups=new Map(),rest=[];
+    for(const row of rows){
+      if(!scopedManual(row)){rest.push(row);continue;}
+      const slot=row.slotId||null;
+      if(!groups.has(slot))groups.set(slot,[]);
+      groups.get(slot).push(row);
+    }
+    const result=global.PinAliases.mergeRecords(rest);
+    for(const group of groups.values()){
+      const latest=new Map();
+      for(const row of global.PinAliases.mergeRecords(group)){
+        const old=latest.get(row.itemKey);
+        if(!old||(row.updatedAt||0)>=(old.updatedAt||0))latest.set(row.itemKey,row);
+      }
+      result.push(...latest.values());
+    }
+    return result;
+  }
   async function getAllProgress() {
-    return global.PinAliases.mergeRecords(await readStoredProgress());
+    return mergeScopedRecords(await readStoredProgress());
+  }
+  function logicalRecord(row,pid) {
+    const stored=stripProfilePrefix(row.itemKey,pid);
+    if(stored.startsWith('manual-scope:')&&typeof row.logicalItemKey==='string'){
+      const logical={...row,itemKey:row.logicalItemKey};
+      if(durableKey(logical)===stored){delete logical.logicalItemKey;return logical;}
+    }
+    return {...row,itemKey:stored};
   }
 
   async function readStoredProgress() {
@@ -195,7 +226,7 @@
     if (!db) {
       return Object.values(loadFallbackState().progress)
         .filter((r) => r && belongsToProfile(r.itemKey, pid))
-        .map((r) => ({ ...r, itemKey: stripProfilePrefix(r.itemKey, pid) }));
+        .map(r => logicalRecord(r,pid));
     }
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_PROGRESS, 'readonly');
@@ -203,7 +234,7 @@
       req.onsuccess = () => {
         const rows = (req.result || [])
           .filter((r) => r && belongsToProfile(r.itemKey, pid))
-          .map((r) => ({ ...r, itemKey: stripProfilePrefix(r.itemKey, pid) }));
+          .map(r => logicalRecord(r,pid));
         resolve(rows);
       };
       req.onerror = () => reject(req.error);
@@ -220,9 +251,10 @@
   }
   async function setProgressItem(record) {
     const pid = getActiveProfileId();
-    const storedKey = toStoredKey(record.itemKey, pid);
+    const storedKey = toStoredKey(durableKey(record), pid);
     const item = {
       itemKey: storedKey,
+      ...(scopedManual(record)?{logicalItemKey:record.itemKey}:{}),
       category: record.category || 'collectibles',
       item_hash: record.item_hash || '',
       item_name: record.item_name || '',
@@ -254,7 +286,8 @@
   async function bulkSetProgress(records, metadata = [], pid = getActiveProfileId(), guard = null) {
     if (!Array.isArray(records) || (!records.length && !metadata.length)) return;
     const items = records.filter(r=>r?.itemKey).map(r=>({
-      itemKey: toStoredKey(r.itemKey, pid),
+      itemKey: toStoredKey(durableKey(r), pid),
+      ...(scopedManual(r)?{logicalItemKey:r.itemKey}:{}),
       category: r.category || 'collectibles',
       item_hash: r.item_hash || '',
       item_name: r.item_name || '',
@@ -372,9 +405,28 @@
       throw new Error('Active profile or save changed');
   }
 
+  // A cleared playlist override means unknown, not a counted progress row.
+  // Ignore only this exact historical representation; retain strict validation
+  // for every other malformed backup record.
+  function clearedPlaylist(row) {
+    return row?.itemKey === 'checklist:playlists' && row.category === 'checklist' &&
+      row.item_hash === 'playlists' && row.source === 'manual' &&
+      row.count == null && (row.collected === undefined || row.collected === false);
+  }
+
   async function exportAllData() {
     const scope = captureProgressScope(), pid = scope.profile;
-    const progress = global.VodkaDB.snapshotProgress?.() ?? await getAllProgress();
+    const stored=await getAllProgress();
+    const snapshot=global.VodkaDB.snapshotProgress?.() ?? stored;
+    const allManual=new Map();
+    const authoritative=await global.VodkaDB.additionalManualBackup?.() ?? {progress:[],resetAt:0};
+    for(const row of [...stored.filter(r=>r.source==='manual'),...snapshot.filter(r=>r.source==='manual')]){
+      if(authoritative.resetAt&&(row.updatedAt||0)<=authoritative.resetAt)continue;
+      allManual.set(scopedManual(row)?manualIdentity(row):row.itemKey,row);
+    }
+    for(const row of authoritative.progress)
+      allManual.set(scopedManual(row)?manualIdentity(row):row.itemKey,row);
+    const progress=mergeScopedRecords([...snapshot.filter(r=>r.source!=='manual'),...allManual.values()]).filter(r=>!clearedPlaylist(r));
     const calibration = await getMeta('calibration');
     const settings = await getMeta('settings');
     assertProgressScope(scope);
@@ -401,15 +453,22 @@
       throw new Error('Invalid progress backup');
     }
     const scope = captureProgressScope(), pid = scope.profile, slot = scope.slot;
-    const manual = new Set((await getAllProgress()).filter(r=>r.source==='manual').map(r=>r.itemKey));
+    const manual = new Set((await getAllProgress()).filter(r=>r.source==='manual').map(r=>scopedManual(r)?manualIdentity(r):r.itemKey));
     const records = [];
-    for (const r of payload.progress) {
+    const manualSlot=global.VodkaDB.currentManualSlot?.() ?? slot;
+    const validRows = payload.progress.filter(r=>!clearedPlaylist(r)).map(r=>
+      scopedManual(r)&&!Object.hasOwn(r,'slotId')?{...r,slotId:manualSlot}:r);
+    // Historical backups which never recorded a slot are intentionally
+    // imported into the selected playthrough; explicit scopes are preserved.
+    for (const r of validRows) {
       if (typeof r?.itemKey !== 'string' || !r.itemKey.includes(':') || r.itemKey.startsWith('p:') ||
+          r.itemKey.startsWith('manual-scope:') ||
+          (r.slotId!=null && (typeof r.slotId!=='string' || r.slotId.length>256)) ||
           (typeof r.collected !== 'boolean' && !(r.collected === undefined && Number.isInteger(r.count)))) {
         throw new Error('Invalid progress record in backup');
       }
     }
-    for (const r of global.PinAliases.mergeRecords(payload.progress)) {
+    for (const r of mergeScopedRecords(validRows)) {
       if (r.source === 'random_event' || (r.source === 'runtime_hook' && r.itemKey.startsWith('weapons:'))) continue;
       if (r.category === 'encounters' || /^(missions|encounters):random-event-\d{3,}/.test(r.itemKey)) {
         // Old automatic encounters were family/proximity guesses: never import them.
@@ -426,10 +485,10 @@
         // A synthesized retired-pin correction must not override an existing
         // explicit destination correction (including an unchecked marker).
         if (r.itemKey==='collectibles:treasure-009' && r.retiredManualFrom==='treasure-062' &&
-            manual.has(r.itemKey)) continue;
+            manual.has(scopedManual(r)?manualIdentity(r):r.itemKey)) continue;
         records.push(r);
-        manual.add(r.itemKey);
-      } else if (!manual.has(r.itemKey)) {
+        manual.add(scopedManual(r)?manualIdentity(r):r.itemKey);
+      } else if (!manual.has(r.itemKey) && !manual.has(manualIdentity({...r,slotId:slot}))) {
         records.push({ ...r, source: 'backup', slotId: slot });
       }
     }

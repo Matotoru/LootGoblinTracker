@@ -66,8 +66,20 @@ function createManualProgress(dir) {
     fs.renameSync(file + '.tmp', file);
     data = next;
   }
+  function backup(profile) {
+    if(readError)throw new Error('Check manual-progress.json before exporting');
+    const scopes=[];
+    for(const id of new Set([...Object.keys(data.scopes),...Object.keys(data.encounterScopes)])){
+      const key=JSON.parse(id);
+      if(!Array.isArray(key)||key.length!==2||!validProfile(key[0])||(key[1]!==null&&typeof key[1]!=='string'))
+        throw new Error('Invalid manual progress scope');
+      if(key[0]!==profile)continue;
+      scopes.push({slotId:key[1],marks:{...data.scopes[id]},encounterStatuses:{...data.encounterScopes[id]}});
+    }
+    return {scopes,resetAt:data.resets?.[profile]||0};
+  }
   return {
-    validProfile, validStatus, validEncounterId, current, save, readEncounters,
+    validProfile, validStatus, validEncounterId, current, save, readEncounters, backup,
     currentEncounters(slot) { return readEncounters(data.profile,slot,data.gameSync); },
     resetAt(profile) { return data.resets?.[profile] || 0; },
     get profile() { return data.profile; },

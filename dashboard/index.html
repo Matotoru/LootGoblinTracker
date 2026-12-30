@@ -18,9 +18,9 @@
       <button type="button" id="screen-gallery" aria-pressed="false" data-i18n="collection_nav" disabled>Collection</button>
       <div class="mode-switcher" id="overlay-mode-switcher" role="group" aria-label="Tracker Mode">
         <button type="button" class="mode-btn active" data-overlay-mode="companion" data-i18n="mode_companion">Companion</button>
-        <button type="button" class="mode-btn" data-overlay-mode="native" data-i18n="mode_native">Native</button>
+        <button type="button" class="mode-btn" data-overlay-mode="native" data-i18n="mode_native">Overlay</button>
       </div>
-      <button type="button" class="btn btn-sm" id="btn-overlay-sync-filters" data-i18n="sync_native_filters" title="Mirror active map filters to Native 3D Map Overlay" hidden>Sync Filters</button>
+      <button type="button" class="btn btn-sm" id="btn-overlay-sync-filters" data-i18n="sync_native_filters" data-i18n-title="overlay_sync_hint" title="Copy active map filters to the overlay" hidden>Sync Filters</button>
       <div class="overall-progress" title="Overall 100% Completion">
         <div class="overall-label">
           <span data-i18n="progress_100">100% Progress</span>
@@ -625,7 +625,7 @@
       <div class="modal-header">
         <div class="wn-title-wrap">
           <h3 id="wn-modal-title" data-i18n="wn_title">✨ What's New</h3>
-          <span class="wn-ver-badge" id="wn-version-badge">v1.7.4</span>
+          <span class="wn-ver-badge" id="wn-version-badge">v1.7.5</span>
         </div>
         <button class="btn-icon" id="btn-wn-close" aria-label="Close">×</button>
       </div>
@@ -686,7 +686,7 @@
   <div class="modal-backdrop hidden" id="native-minimap-tip-modal" role="dialog" aria-modal="true" aria-labelledby="native-tip-title">
     <div class="modal-card" style="max-width: 460px;">
       <div class="modal-header">
-        <h3 id="native-tip-title" data-i18n="native_tip_title">Native Mode — Minimap Tip</h3>
+        <h3 id="native-tip-title" data-i18n="native_tip_title">Overlay Mode — Minimap Tip</h3>
         <button type="button" class="btn-icon" id="btn-native-tip-close" aria-label="Close">×</button>
       </div>
       <div class="modal-body">
@@ -711,6 +711,7 @@
   <script src="lib/leaflet-1.9.4/leaflet.js"></script>
   <script src="pin_aliases.js"></script>
   <script src="db.js"></script>
+  <script src="socket.js"></script>
   <script src="i18n.js"></script>
   <script src="icons.js"></script>
   <script type="module" src="hd_map_layer.js"></script>

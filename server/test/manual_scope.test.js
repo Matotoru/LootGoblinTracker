@@ -55,14 +55,30 @@ test('ordinary pin marks reject stale slot/profile generations after ABA and res
   assert.equal(await flag(),0);
   assert.deepEqual(fs.readFileSync(manualFile),resetBytes);
   const now=await scope();
-  for(const scopeVersion of ['',null,1,'x'.repeat(257)]) await ordinary({...now,scopeVersion},true,400);
-  const {slot,...incomplete}=now;
+  await ordinary(now,true,200);
+  srv.saveWatcher.resetSlot('slot-b');
+  await ordinary(await scope(),true,200);
+  srv.saveWatcher.resetSlot('slot-a');
+  const newerBytes=fs.readFileSync(manualFile);
+  await post('manual',{...beforeReset,reset:true},409);
+  assert.deepEqual(fs.readFileSync(manualFile),newerBytes);
+  assert.equal(await flag(),1);
+  await post('manual',{profile:'default',slot:'slot-a',gameSync:true,reset:true},400);
+  assert.deepEqual(fs.readFileSync(manualFile),newerBytes);
+  await post('manual',{...await scope(),reset:true},200);
+  assert.equal(await flag(),0);
+  srv.saveWatcher.resetSlot('slot-b');
+  assert.equal(await flag(),0);
+  srv.saveWatcher.resetSlot('slot-a');
+  const nowAfterReset=await scope();
+  for(const scopeVersion of ['',null,1,'x'.repeat(257)]) await ordinary({...nowAfterReset,scopeVersion},true,400);
+  const {slot,...incomplete}=nowAfterReset;
   await ordinary(incomplete,true,400);
   assert.equal(await flag(),0);
   const native={'User-Agent':'LootGoblinOverlay/1.0'};
   await post('pin-toggle',{id,found:true},400,native);
   assert.equal(await flag(),0,'An old Native binary cannot write into the current context');
-  await post('pin-toggle',{...now,id,found:true},200,native);
+  await post('pin-toggle',{...nowAfterReset,id,found:true},200,native);
   assert.equal(await flag(),1);
 
   // Historic non-Native callers that never send a generation retain their protocol.

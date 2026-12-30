@@ -122,6 +122,7 @@ function Copy-ExperimentalNativeInstaller {
     # Explicit optional backend, never invoked by normal deploy or Lite.
     Copy-ItemExact 'plugin\build\LootGoblinNativeLmbDirect.asi'
     Copy-ItemExact $relative
+    Copy-ItemExact 'plugin\cpp\vise_sdk\LICENSE'
 }
 
 function Copy-ServerRuntime {
@@ -205,18 +206,18 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
    Не запускайте .exe прямо изнутри ZIP!
 2. Запустите LootGoblinTracker.exe.
    Карта откроется в отдельном окне или вкладке. Значок трекера появится в трее Windows.
-   Переключатель EN / RU / IT / ZH меняет язык браузерного Full. Итальянский и китайский переводы игрового содержимого частичные. Внутриигровой Native и трей поддерживают русский и английский.
+   Переключатель EN / RU / IT / ZH меняет язык браузерного Full. Итальянский и китайский переводы игрового содержимого частичные. Внутриигровой Overlay и трей поддерживают русский и английский.
 3. Откройте Настройку (Setup). Выберите тип запуска и папку с основным EXE:
-   vodka.exe, vodka-continued.exe (Normal), tequila.exe (Classic), larp.exe или victory.exe/suspect.exe.
-   Native: экспериментальные координаты только с оригинальным VISE 1.2.1, стандартными настройками и профилями; подробности в README. GPS, игровой оверлей и автоподбор для новых Native-портов недоступны; игровая проверка не проводилась.
+   vodka.exe, vodka-continued.exe (Legacy / Normal), tequila.exe (Classic), larp.exe или victory.exe/suspect.exe.
+   Native: отдельный VISE 1.2.1 предоставляет только экспериментальные координаты. Tequila Native 1.0.0: экспериментальный SHVI без VISE, проверка образа 1.0.2.1 и конфига с совпадающим путём; подробно в README. Игровая проверка GPS, оверлея и автоподбора на Native не проводилась.
    Отдельно укажите папку сюжетных сохранений 7952987A из настроек вашего лаунчера.
    Нажмите «Сохранить и далее». Устанавливайте плагин при закрытой игре.
    Для восстановления ранее открытых жёлтых ящиков и Scoop включите синхронизацию с игрой. Подробнее в шаге 6 гайда.
    Если уже используете VISE с LARPCity, режим установки через VISE экспериментальный.
-4. Переключатель «Компаньон / Нативный» в шапке включает синхронизированный 3D-оверлей прямо поверх игровой карты
+4. Переключатель «Компаньон / Оверлей» в шапке включает синхронизированный 3D-оверлей прямо поверх игровой карты
    (Direct2D/DirectComposition: те же 111 значков, кластеры с цифрами, карточка при наведении, клавиши [F7] GPS,
    [F8] отметить найденным, [N] выдвижная панель фильтров слева, опциональные блипы на миникарте) и живые уведомления.
-   Клавиши можно изменить в настройках Native. Чтобы сохранить пресет фильтров, выберите категории и нажмите «+».
+   Клавиши можно изменить в настройках Overlay. Чтобы сохранить пресет фильтров, выберите категории и нажмите «+».
    Часть координат, особенно в зданиях, остаётся приблизительной.
 5. На шаге «Прогресс» включите синхронизацию с игрой. Запустите игру и загрузите сюжет.
    Если сохранение зашифровано, нажмите «Подключить сохранения» в настройках трекера на игровом ПК.
@@ -272,7 +273,6 @@ $position = (Get-Content -Raw -LiteralPath (Join-Path $root 'scripts\ports.json'
 $positionStage = Join-Path $stageDir 'plugin\build\LootGoblinPosition.asi'
 Copy-Item -LiteralPath (Join-Path $root 'dist\position-build\LootGoblinPosition.asi') -Destination $positionStage
 if ((Get-FileHash -LiteralPath $positionStage).Hash -ne $position.sha256) { throw 'Position plugin hash mismatch' }
-Copy-ItemExact 'plugin\cpp\vise_sdk\LICENSE'
 Copy-ExperimentalNativeInstaller
 Copy-ItemExact "plugin\cpp\pickup_natives.ini"
 Copy-ItemExact "plugin\cpp\pickup_natives.json"

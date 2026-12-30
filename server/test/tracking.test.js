@@ -95,6 +95,23 @@ test('old unlock-only events cannot credit inventory or completed playlists', as
   assert.equal(owned.items[0].source, 'weapon_owned');
 });
 
+test('a collectible query cannot prove weapon ownership over UDP', async t => {
+  const { send, until } = await setup(t);
+  const event = { type: 'progress_update', source: 'weapon_owned', category: 'weapons' };
+  const hash = '0x2c65966e';
+  const wrong = '0xB2C37E9607C2C225';
+  send({ ...event, item_hash: hash, native_id: wrong });
+  send({ ...event, native_id: wrong, items: [{ item_hash: hash }] });
+  send({ ...event, items: [
+    { item_hash: hash, native_id: ['0x0368842118780FA2'] },
+    { item_hash: '0x0094be96', native_id: '0x770BD74372134FD0' }
+  ] });
+  const first = await until(p => p.items.some(row => row.hash === '0094be96'));
+  assert.equal(first.items.some(row => row.hash === '2c65966e'), false);
+  send({ ...event, item_hash: hash, native_id: '0x0368842118780FA2' });
+  await until(p => p.items.some(row => row.hash === '2c65966e' && row.collected));
+});
+
 test('save parser reads vehicle flags and requires ownership for variants', () => {
   const script = `
 import json, sys

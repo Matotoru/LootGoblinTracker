@@ -2,6 +2,33 @@
 
 const RELEASES = [
   {
+    "version": "1.7.5",
+    "date": "2026-12-30",
+    "channel": "stable",
+    "requiresCleanReinstall": false,
+    "requiresPluginReinstall": false,
+    "reinstallNoteEn": "Back up your tracker progress, close the game and launcher, and update Full or Lite. Existing working SHVI plugins need no reinstall. Experimental Tequila Native SHVI must not be mixed with VISE.",
+    "reinstallNoteRu": "Сохраните резервную копию прогресса, закройте игру и лаунчер, обновите Full или Lite. Рабочий SHVI переустанавливать не нужно. Экспериментальный SHVI для Tequila Native нельзя совмещать с VISE.",
+    "titleEn": "Functional hotfix and experimental Tequila Native",
+    "titleRu": "Хотфикс функций и экспериментальный Tequila Native",
+    "highlightsEn": [
+      "The map mode is called Overlay, distinct from Native engine ports.",
+      "Fixed stale manual resets, per-slot manual marks and playlist counts, full-profile manual backups, and scoped migration.",
+      "Fixed typed-category tracking, region visits, OBS progress and exact Standout backup restoration. Lite rejects incomplete indexed ownership tables.",
+      "Safer save selection refuses header-only, duplicate-data and ambiguous tied story manifests.",
+      "Recognizes official VISE 1.2.2 on Continued Legacy; experimental Tequila Native SHVI requires the generated 1.0.2.1 image and no conflicting loader.",
+      "Offline regression and installer checks only. Native GPS/Overlay/pickups and physical DualSense remain unverified in-game."
+    ],
+    "highlightsRu": [
+      "Режим карты переименован в Overlay, чтобы не путаться с портами Native.",
+      "Исправлены устаревшие сбросы отметок, ручной прогресс и плейлисты по слотам, полный экспорт и перенос отметок.",
+      "Исправлены трекинг категорий, посещения регионов, шкала OBS и восстановление точных Standout из копии. Lite отклоняет неполные данные инвентаря.",
+      "Выбор сохранений не принимает неоднозначные манифесты, заголовок вместо данных и слоты с одинаковым временем.",
+      "Распознаётся официальный VISE 1.2.2 в Continued Legacy; экспериментальный Tequila Native SHVI требует образ 1.0.2.1 без конфликтующих загрузчиков.",
+      "Офлайн-проверки и тесты установщика. GPS, оверлей и автоподбор на Native, а также физический DualSense в игре ещё не проверены."
+    ]
+  },
+  {
     "version": "1.7.4",
     "date": "2026-12-30",
     "channel": "stable",
@@ -543,8 +570,8 @@ function parseReleaseMetadataFromNotes(tag, releaseBody = '') {
   const mentionsClean = /\b(clean reinstall|reinstall completely|fresh folder|re-extract the entire folder)\b|чистая переустановка|установите заново/i.test(body);
   const mentionsPlugin = /\b(reinstall|update)\s+(?:the\s+)?plugin\b|\bauto_tracker\.asi\b|обновите\s+плагин|переустановите\s+плагин/i.test(body);
 
-  const requiresCleanReinstall = Boolean(bundled?.requiresCleanReinstall || hasCleanTag || mentionsClean);
-  const requiresPluginReinstall = Boolean(bundled?.requiresPluginReinstall || hasPluginTag || mentionsPlugin);
+  const requiresCleanReinstall = Boolean(hasCleanTag || (bundled ? bundled.requiresCleanReinstall : mentionsClean));
+  const requiresPluginReinstall = Boolean(hasPluginTag || (bundled ? bundled.requiresPluginReinstall : mentionsPlugin));
 
   let highlightsEn = bundled?.highlightsEn ? [...bundled.highlightsEn] : [];
   let highlightsRu = bundled?.highlightsRu ? [...bundled.highlightsRu] : [];

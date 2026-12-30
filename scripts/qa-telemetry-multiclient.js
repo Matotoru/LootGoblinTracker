@@ -34,6 +34,8 @@ async function main(){
     let mobile=await connect(), peak=0,invalidSent=0,observations=0,validSent=0;
     const heap=[];
     const send=msg=>server.udpSocket.emit('message',Buffer.from(typeof msg==='string'?msg:JSON.stringify(msg)),{address:'127.0.0.1'});
+    // The same scan without model identity must never credit a nearby box.
+    send({type:'live_action_pickup',action:'object_already_looted',x:-4069.7,y:7404.1,z:27.9,subcats:['yellow-loot-boxes']});
     for(let b=0;b<9;b++){
       if(b%3===0)slow.ws.pause();
       if(b%3===1)slow.ws.resume();
@@ -50,7 +52,7 @@ async function main(){
           invalidSent++;
         }
         if(n%300===0){
-          send({type:'live_action_pickup',action:'object_already_looted',x:-4097.077,y:7168.524,z:73.891,subcats:['yellow-loot-boxes']});
+          send({type:'live_action_pickup',action:'object_already_looted',x:-4097.077,y:7168.524,z:73.891,model:0xc0323ac3,subcats:['yellow-loot-boxes']});
           observations++;
         }
         for(const peer of server.wss.clients)peak=Math.max(peak,peer.bufferedAmount);
@@ -72,6 +74,7 @@ async function main(){
     const progress=await fetch(base+'/api/progress').then(r=>r.json());
     assert.equal(health.telemetryCount,validSent);
     assert.equal(invalidReceived,0);
+    assert.equal(progress.items.some(p=>p.pinId==='yellow-loot-box-221'),false);
     assert.equal(progress.items.filter(p=>p.pinId==='yellow-loot-box-790').length,1);
     assert.equal(progress.lastTelemetry.ts,final.ts);
     assert.ok(peak<65536,'Excessive telemetry backlog');

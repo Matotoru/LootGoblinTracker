@@ -304,7 +304,66 @@ struct Progress{
             for(uint32_t i=0;i<2&&i<inventories.Size();i++){
                 auto inv=inventories.GetObjectAt(i);
                 if(!inv.HasKey(L"$0x3e226822")||key(inv.GetNamedValue(L"$0x3e226822"))!=hex(0xc0000002u+i))continue;
-                for(auto name:{L"$0xfc8f2620",L"$0x6ebbccb1",L"$0xc500ddf4",L"$0x9098d12e",L"$0x1085013f"}){
+                const auto lists={L"$0xfc8f2620",L"$0x6ebbccb1",L"$0xc500ddf4",L"$0x9098d12e",L"$0x1085013f"};
+                // A hash column alone is not indexed inventory ownership.
+                // Validate all mandatory parallel columns and item indices
+                // for this character before publishing any of its items.
+                if(indexed){
+                    try{
+                        Set owned;
+                        check(inv.HasKey(L"$0xabb1e011")&&inv.HasKey(L"$0xd558e4da")&&inv.HasKey(L"$0x62edb0ef"));
+                        const auto parentCount=array(inv.GetNamedValue(L"$0xd558e4da")).Size();
+                        const auto itemsList=array(inv.GetNamedValue(L"$0xabb1e011"));
+                        std::unordered_set<uint32_t> rowIndices;
+                        unsigned listIndex=0;
+                        for(auto name:lists){
+                            ++listIndex;
+                            check(inv.HasKey(name));
+                            const auto list=inv.GetNamedObject(name);
+                            const auto itemColumn=list.GetNamedValue(L"$0xbe8e255c");
+                            check(itemColumn.ValueType()==JsonValueType::Object);
+                            const auto itemsInList=array(itemColumn);
+                            const auto n=itemsInList.Size();
+                            for(auto required:{L"$0xb4bfeab1",L"$0xc5730137",L"$0xbe8e255c",L"$0x12ae4287",L"$0xe3fead7a",L"$0x63b44f39"})
+                                check(list.HasKey(required));
+                            if(listIndex==3)for(auto required:{L"$0x4b22373a",L"$0xc0251e62",L"$0x73d707b5",L"$0xce559722",L"$0x37cd3fc1",L"$0xc84eb3e9",L"$0x0882cd47",L"$0x590ad213"})
+                                check(list.HasKey(required));
+                            if(listIndex==1)check(list.Size()==6);
+                            if(listIndex==3)check(list.Size()==14);
+                            for(const auto& col:list){
+                                const auto k=col.Key();
+                                const bool boolean=k==L"$0x63b44f39"||k==L"$0xc84eb3e9"||k==L"$0x0882cd47"||k==L"$0x590ad213";
+                                const auto v=col.Value();
+                                if(boolean)check(v.ValueType()==JsonValueType::Array);
+                                else if(listIndex==1||listIndex==3||k==L"$0xb4bfeab1"||k==L"$0xc5730137"||k==L"$0xbe8e255c"||k==L"$0x12ae4287"||k==L"$0xe3fead7a")check(v.ValueType()==JsonValueType::Object);
+                                const auto values=array(v);
+                                check(values.Size()==n);
+                                for(const auto& x:values){
+                                    if(boolean)check(x.ValueType()==JsonValueType::Boolean);
+                                    else if(listIndex==1||listIndex==3||k==L"$0xb4bfeab1"||k==L"$0xc5730137"||k==L"$0xbe8e255c"||k==L"$0x12ae4287"||k==L"$0xe3fead7a"){
+                                        check(x.ValueType()==JsonValueType::Number&&std::isfinite(x.GetNumber())&&floor(x.GetNumber())==x.GetNumber());
+                                        if(k==L"$0xc5730137")check(x.GetNumber()>=0&&x.GetNumber()<parentCount);
+                                    }
+                                }
+                            }
+                            for(uint32_t row=0;row<n;row++){
+                                check(row<=UINT32_MAX/16);
+                                check(rowIndices.insert((row<<4)|listIndex).second);
+                                owned.insert(key(itemsInList.GetAt(row)));
+                            }
+                        }
+                        check(rowIndices.size()==itemsList.Size());
+                        for(const auto& item:itemsList){
+                            check(item.ValueType()==JsonValueType::Number);
+                            const auto n=item.GetNumber();
+                            check(n>=0&&n<=UINT32_MAX&&floor(n)==n&&rowIndices.erase(uint32_t(n))==1);
+                        }
+                        check(rowIndices.empty());
+                        inventory.insert(owned.begin(),owned.end());recognized=true;
+                    }catch(...){/* unreadable character contributes no ownership; other character remains independent */}
+                    continue;
+                }
+                for(auto name:lists){
                     if(!inv.HasKey(name))continue;
                     auto list=inv.GetNamedObject(name);
                     for(auto const& item:array(field(list,{L"$0xbe8e255c"})))inventory.insert(key(item));

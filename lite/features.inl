@@ -438,7 +438,11 @@ Keys Resolve(const liteio::Progress& progress){
     return results;
 }
 public:
+const wchar_t* LegacyHoopTitle(){
+    return IsRussian()?L"Старые отметки колец":L"Legacy hoop marks";
+}
 void ReviewLegacyHoops(){
+    const bool ru=IsRussian();
     static constexpr std::pair<const char*,const char*> oldRows[]={
 #include "legacy_hoop_rows.inc"
     };
@@ -450,13 +454,16 @@ void ReviewLegacyHoops(){
             const auto key=std::string(row.first);
             const bool yes=found.count(key)!=0,no=rejected.count(key)!=0;
             before+=yes||no;
-            msg+=Utf8ToWide(row.second)+L" ["+Utf8ToWide(key)+L"]: "+(yes?L"FOUND":no?L"CLEARED":L"not recorded")+L"\n";
+            const auto label=ru?(yes?L"отмечено":no?L"снято":L"нет записи"):
+                                (yes?L"FOUND":no?L"CLEARED":L"not recorded");
+            msg+=Utf8ToWide(row.second)+L" ["+Utf8ToWide(key)+L"]: "+label+L"\n";
         }
     }
-    msg+=L"\nOld uncertain pins are not part of the 100 exact hoops. Nothing is transferred. Mark the correct new hoop separately if needed.";
-    if(!before){MessageBoxW(nullptr,msg.c_str(),L"Legacy hoop marks",MB_TOPMOST|MB_OK);return;}
-    msg+=L"\n\nClear ONLY these legacy records?";
-    if(MessageBoxW(nullptr,msg.c_str(),L"Legacy hoop marks",MB_TOPMOST|MB_YESNO|MB_DEFBUTTON2)!=IDYES)return;
+    msg+=ru?L"\nЭти старые точки не входят в 100 подтверждённых колец. Отметки не переносятся. При необходимости отметьте нужное кольцо вручную.":
+            L"\nOld uncertain pins are not part of the 100 exact hoops. Nothing is transferred. Mark the correct new hoop separately if needed.";
+    if(!before){MessageBoxW(nullptr,msg.c_str(),LegacyHoopTitle(),MB_TOPMOST|MB_OK);return;}
+    msg+=ru?L"\n\nУдалить только эти старые записи?":L"\n\nClear ONLY these legacy records?";
+    if(MessageBoxW(nullptr,msg.c_str(),LegacyHoopTitle(),MB_TOPMOST|MB_YESNO|MB_DEFBUTTON2)!=IDYES)return;
     std::unique_lock<std::mutex> lock(mu_);
     for(const auto& row:oldRows){found.erase(row.first);rejected.erase(row.first);}
     Persist(lock);

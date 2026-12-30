@@ -148,6 +148,7 @@
   </aside>
 
   <script src="lib/leaflet-1.9.4/leaflet.js"></script>
+  <script src="socket.js"></script>
   <script src="i18n.js"></script>
   <script src="icons.js"></script>
   <script type="module" src="hd_map_layer.js"></script>
@@ -191,7 +192,11 @@
       let hideFound = false;
       let mapStyle = 'map';
       let markers = [];
-      let progressMap = new Map();
+      const local = ['127.0.0.1', 'localhost'].includes(location.hostname);
+      let gpsEnabled = false;
+      let refreshTimer = null;
+      let loadingPins = false;
+      let refreshPending = false;
       let playerPos = null;
       let activeWaypoint = null;
       const trailPoints = [];
@@ -204,16 +209,42 @@
       let wpLine = null;
       let canvasLayer = null;
 
-      function normHash(v) {
-        if (!v) return '';
-        let s = String(v).trim().toLowerCase().replace(/^0x/, '');
-        if (/^[0-9a-f]{1,8}$/.test(s)) s = s.padStart(8, '0');
-        return s;
+      // Only the server resolves typed proof, grouped pins and manual overrides.
+      function isFound(marker) {
+        return marker.f === 1;
       }
 
-      function isFound(m) {
-        const keys = [normHash(m.gameHash), normHash(m.id)].filter(Boolean);
-        return Boolean(m.f === 1 || keys.some((k) => progressMap.get(k)?.collected === true));
+      function refreshPins(delay = 350) {
+        refreshPending = true;
+        if (loadingPins || refreshTimer !== null) return;
+        refreshTimer = setTimeout(async () => {
+          refreshTimer = null;
+          loadingPins = true;
+          refreshPending = false;
+          let retryDelay = 350;
+          try {
+            const response = await fetch('/api/overlay/pins?full=1', {
+              cache: 'no-store', signal: AbortSignal.timeout(10000)
+            });
+            if (!response.ok) throw new Error('Pin snapshot unavailable');
+            const data = await response.json();
+            if (!Array.isArray(data.pins)) throw new Error('Invalid pin snapshot');
+            markers = data.pins;
+            canvasLayer?.redraw();
+          } catch {
+            refreshPending = true;
+            retryDelay = 3000;
+          } finally {
+            loadingPins = false;
+            if (refreshPending) refreshPins(retryDelay);
+          }
+        }, delay);
+      }
+
+      function setCapabilities(capabilities) {
+        gpsEnabled = local && capabilities?.gps !== false;
+        const button = document.querySelector('.ov-popup button');
+        if (button) button.disabled = !gpsEnabled;
       }
 
       function filterMatch(m) {
@@ -342,19 +373,27 @@
             wrap.className = 'ov-popup';
             const cat = document.createElement('div');
             cat.className = 'ov-popup-cat';
-            cat.textContent = best.catName || best.subcat || '';
+            cat.textContent = best.catName || best.subcat || best.catId || '';
             const title = document.createElement('strong');
             title.textContent = best.name || best.id;
             const gpsBtn = document.createElement('button');
             gpsBtn.type = 'button';
             gpsBtn.className = 'ov-btn';
             gpsBtn.textContent = window.LootI18n ? window.LootI18n.t('ov_set_gps') : '📍 Set GPS';
-            gpsBtn.onclick = () => {
-              fetch('/api/game/waypoint', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ x: best.wx, y: best.wy, z: best.wz ?? 20, label: best.name }),
-              }).catch(() => {});
+            gpsBtn.disabled = !gpsEnabled;
+            gpsBtn.onclick = async () => {
+              if (!gpsEnabled) return;
+              try {
+                const response = await fetch('/api/game/waypoint', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ x: best.wx, y: best.wy, z: best.gpsZ, name: best.name }),
+                });
+                if (!response.ok) throw new Error('GPS');
+                gpsBtn.textContent = '📍 GPS';
+              } catch {
+                gpsBtn.textContent = '⚠ GPS';
+              }
             };
             wrap.append(cat, title, gpsBtn);
             L.popup().setLatLng(ll).setContent(wrap).openOn(this._map);
@@ -434,20 +473,7 @@
 
       function applyProgressSnapshot(prog) {
         if (!prog) return;
-        progressMap.clear();
-        for (const it of prog.items || []) {
-          const h = normHash(it.pinId || it.hash || it.item_hash || it.id);
-          if (h) progressMap.set(h, it);
-        }
-        const ep = prog.extendedProgress;
-        if (ep && typeof ep === 'object') {
-          for (const arr of [ep.weapons, ep.standouts, ep.vehicles, ep.animals, ep.matchedClothingPins]) {
-            for (const rawId of Array.isArray(arr) ? arr : []) {
-              const h = normHash(rawId);
-              if (h && !progressMap.has(h)) progressMap.set(h, { hash: h, collected: true });
-            }
-          }
-        }
+        setCapabilities(prog.runtimeCapabilities);
         if (prog.activeWaypoint !== undefined) {
           activeWaypoint = prog.activeWaypoint;
           updateWaypointVisual();
@@ -497,8 +523,7 @@
         });
 
         try {
-          const [mRes, pRes, hRes, ovRes] = await Promise.all([
-            fetch('/api/overlay/pins?full=1', { cache: 'no-store' }),
+          const [pRes, hRes, ovRes] = await Promise.all([
             fetch('/api/progress', { cache: 'no-store' }),
             fetch('/api/health', { cache: 'no-store' }),
             fetch('/api/overlay/state', { cache: 'no-store' }),
@@ -507,19 +532,19 @@
             const ov = await ovRes.json();
             if (!explicitLang && ov?.config?.lang) applyOverlayLang(ov.config.lang);
           }
-          if (mRes.ok) {
-            const md = await mRes.json();
-            markers = Array.isArray(md) ? md : (md.pins || md.markers || []);
-          }
+          refreshPins(0);
           if (pRes.ok) {
             applyProgressSnapshot(await pRes.json());
           }
           const health = hRes.ok ? await hRes.json() : {};
-          const wsPort = health?.ports?.ws || 8765;
-          const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-          const wsHost = location.hostname || '127.0.0.1';
-          const connectWs = () => {
-            const ws = new WebSocket(`${proto}://${wsHost}:${wsPort}`);
+          const connectWs = async (initialPort) => {
+            let ws;
+            try {
+              ws = new WebSocket(await window.trackerSocketUrl(initialPort));
+            } catch {
+              setTimeout(connectWs, 2500);
+              return;
+            }
             ws.onopen = () => {
               wsDot.classList.add('is-ok');
               ws.send(JSON.stringify({ type: 'get_state' }));
@@ -530,15 +555,15 @@
                 if (msg.type === 'telemetry') updatePlayer(msg);
                 else if (msg.type === 'state_snapshot') {
                   applyProgressSnapshot(msg.progress);
+                  refreshPins();
                   if (!explicitLang && msg.overlayConfig?.lang) applyOverlayLang(msg.overlayConfig.lang);
                 } else if (msg.type === 'overlay_config' && msg.config?.lang) {
                   if (!explicitLang) applyOverlayLang(msg.config.lang);
-                } else if (msg.type === 'progress_update') {
-                  for (const it of msg.items || []) {
-                    const h = normHash(it.pinId || it.hash || it.item_hash || it.id);
-                    if (h) progressMap.set(h, it);
-                  }
-                  canvasLayer?.redraw();
+                } else if (msg.type === 'runtime_capabilities') {
+                  setCapabilities(msg.capabilities);
+                } else if (['progress_update', 'extended_progress_update', 'overlay_manual_toggle',
+                            'overlay_manual_context', 'calibration_updated'].includes(msg.type)) {
+                  refreshPins();
                 } else if (msg.type === 'waypoint_updated') {
                   activeWaypoint = msg.waypoint || null;
                   updateWaypointVisual();
@@ -549,10 +574,11 @@
             };
             ws.onclose = () => {
               wsDot.classList.remove('is-ok');
+              setCapabilities({ gps: false });
               setTimeout(connectWs, 2500);
             };
           };
-          connectWs();
+          connectWs(health?.ports?.ws);
           canvasLayer?.redraw();
         } catch (err) {
           console.error('[map-overlay] Init error:', err);

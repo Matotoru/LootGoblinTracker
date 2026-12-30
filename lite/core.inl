@@ -328,12 +328,20 @@ void Receive(const std::string& msg,Keys* batch=nullptr){
     const double x=num("x"),y=num("y"),z=num("z");
     if(type=="telemetry" && std::isfinite(x)&&std::isfinite(y)){
         std::lock_guard<std::mutex> lock(mu_);
-        state_.playerX=x;state_.playerY=y;state_.hasPlayerPos=true;
         const bool direct=JsonExtractString(msg,"runtime_profile")=="lmb_native";
-        positionTick_=direct && num("runtime_capabilities")==1 && std::isfinite(z)?GetTickCount64():0;
+        const auto now=GetTickCount64();
+        if(direct && (num("runtime_capabilities")!=1 || !std::isfinite(z)))return;
+        // A delayed legacy packet must not replace a fresh position-only feed.
+        if(!direct && positionTick_ && now-positionTick_<=3000)return;
+        positionTick_=direct?now:0;
+        if(direct){pending=Request::None;state_.hasWaypoint=false;}
+        state_.playerX=x;state_.playerY=y;state_.hasPlayerPos=true;
         positionZ_=z;
         const bool open=!direct && JsonExtractBool(msg,"map_open",false);
         if(state_.gameMapOpen!=open){state_.gameMapOpen=open;Wake();}
+    } else if(positionTick_){
+        // Only a new normal telemetry sample may restore live actions.
+        return;
     } else if(type=="progress_update"||type=="hoop_score_update"){
         try{
             using namespace liteio;
@@ -390,6 +398,7 @@ void Receive(const std::string& msg,Keys* batch=nullptr){
     }
 }
 bool Command(const char* type,double x,double y,double z){
+    if(positionTick_)return false;
     sockaddr_in dst{};dst.sin_family=AF_INET;dst.sin_addr.s_addr=htonl(INADDR_LOOPBACK);dst.sin_port=htons(commandPort);
     std::string msg="{\"cmd\":\""+std::string(type)+"\",\"x\":"+std::to_string(x)+",\"y\":"+std::to_string(y)+",\"z\":"+std::to_string(z)+"}";
     return sendto(sock,msg.data(),int(msg.size()),0,(sockaddr*)&dst,sizeof(dst))==int(msg.size());

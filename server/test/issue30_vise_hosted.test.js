@@ -51,6 +51,24 @@ function cases(t, pair, real=false) {
   fs.unlinkSync(path.join(runner,'plugins/LootGoblinScriptHookVI.asi'));
   put('launcher-config.json','{"launch":{"renderer":"native"}}');check(false,/Native/);
   put('launcher-config.json','{"launch":{"renderer":"normal"}}');
+  put('native/vodka-native.exe',core());check(true);
+  put('launcher-config.json','{"launch":{}}');check(false,/Legacy and Native/);
+  put('launcher-config.json','{"launch":{"renderer":"legacy"}}');check(false,/Native/);
+  put('launcher-config.json','{"launch":{"renderer":"normal"}}');check(true);
+  const oldAppData=process.env.APPDATA;
+  const appData=path.join(root,'isolated-appdata');
+  process.env.APPDATA=appData;
+  t.after(()=>{if(oldAppData===undefined)delete process.env.APPDATA;else process.env.APPDATA=oldAppData;});
+  const external=path.join(appData,'app.skuza.vodka','launcher-config.json');
+  fs.mkdirSync(path.dirname(external),{recursive:true});
+  fs.unlinkSync(path.join(runner,'launcher-config.json'));
+  const config=exe=>JSON.stringify({launch:{renderer:'normal'},paths:{larpExe:exe}});
+  fs.writeFileSync(external,config(path.join(runner,spec.host)));check(true);
+  fs.writeFileSync(external,config(path.join(root,'other',spec.host)));check(false,/Legacy and Native/);
+  fs.writeFileSync(external,config(path.join(runner,spec.host)));
+  put('vodka-portable.txt','');check(false,/Legacy and Native/);fs.unlinkSync(path.join(runner,'vodka-portable.txt'));
+  put('launcher-config.json','{"launch":{"renderer":"normal"}}');
+  fs.unlinkSync(path.join(runner,'native/vodka-native.exe'));
   fs.renameSync(path.join(runner,spec.host),path.join(runner,'tequila.exe'));check(false,/proxy/);
   fs.renameSync(path.join(runner,'tequila.exe'),path.join(runner,spec.host));check(true);
   assert.deepEqual(fs.readFileSync(path.join(runner,names[0])),pair[0]);
@@ -59,5 +77,11 @@ function cases(t, pair, real=false) {
 test('Issue #30, synthetic hash-pinned VISE pair, Full and Lite resolvers',t=>cases(t,[Buffer.from('test proxy'),Buffer.from('test core')]));
 test('Issue #30, exact official VISE pair, Full and Lite resolvers',{skip:!process.env.LGT_VISE_FIXTURE_ROOT},t=>{
   const dir=process.env.LGT_VISE_FIXTURE_ROOT;
+  cases(t,['xinput1_4.dll','vise_core.dll'].map(n=>fs.readFileSync(path.join(dir,n))),true);
+});
+
+
+test('Issue #34, exact official VISE 1.2.2 in Continued Legacy only, Full and Lite resolvers',{skip:!process.env.LGT_VISE122_FIXTURE_ROOT},t=>{
+  const dir=process.env.LGT_VISE122_FIXTURE_ROOT;
   cases(t,['xinput1_4.dll','vise_core.dll'].map(n=>fs.readFileSync(path.join(dir,n))),true);
 });

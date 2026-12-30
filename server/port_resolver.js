@@ -45,6 +45,60 @@ function hostedImage(p,kind='hosted') {
   } finally { fs.closeSync(fd); }
 }
 
+// Tequila v1.0.0 native program maker, Kept struct in .pcdata.
+// This is bounded file-format evidence, never runtime/ABI validation.
+function tequilaNativeImage(p) {
+  let fd;
+  try {
+    assertPlainPaths([p]);
+    const st=fs.lstatSync(p); if(!st.isFile())return false;
+    fd=fs.openSync(p,'r');const h=Buffer.alloc(65536), n=fs.readSync(fd,h,0,h.length,0);
+    if(n<64||h.readUInt16LE(0)!==0x5a4d)return false;
+    const pe=h.readUInt32LE(60);
+    if(pe<64||pe+24+64>n||h.readUInt32LE(pe)!==0x4550||h.readUInt16LE(pe+4)!==0x8664||
+       h.readUInt32LE(pe+8)!==1794606036||(h.readUInt16LE(pe+22)&0x2002)!==2||
+       h.readUInt16LE(pe+24)!==0x20b||h.readUInt16LE(pe+20)<64)return false;
+    const count=h.readUInt16LE(pe+6),table=pe+24+h.readUInt16LE(pe+20);
+    const original=0x0b06d000, image=h.readUInt32LE(pe+24+56);
+    if(!count||count>96||table+count*40>n||image<=original)return false;
+    const sections=[];
+    for(let i=0;i<count;i++){
+      const a=table+i*40,name=h.toString('ascii',a,a+8).replace(/\0+$/,'');
+      if(['.pcdata','.pctext'].includes(name))sections.push({name,rva:h.readUInt32LE(a+12),size:h.readUInt32LE(a+16),raw:h.readUInt32LE(a+20)});
+    }
+    const data=sections.find(s=>s.name==='.pcdata'), code=sections.find(s=>s.name==='.pctext');
+    if(sections.length!==2||!data||!code||data.rva<original||code.rva<=data.rva||code.rva>=image||
+       data.size<72||data.raw<table+count*40||data.raw+data.size>st.size||
+       !code.size||code.raw<data.raw+data.size||code.raw+code.size>st.size)return false;
+    const kept=Buffer.alloc(72);
+    return fs.readSync(fd,kept,0,kept.length,data.raw)===kept.length&&
+      kept.toString('ascii',0,8)==='HUSTLER2'&&kept.subarray(8,16).toString('hex')==='b99f876b74d4a77f'&&
+      kept.readUInt32LE(48)===original;
+  }catch{return false;}finally{if(fd!==undefined)fs.closeSync(fd);}
+}
+function checkExperimentalTequila(root,launch) {
+  const at=n=>path.join(root,n);
+  const image=at('native/tequila.exe'),service=at('native/tequila_native.dll');
+  assertPlainPaths([image,service]);
+  if(!file(image)||!file(service)||!tequilaNativeImage(image)||!hostedImage(service,'service'))
+    throw Error('Native: experimental Tequila SHVI requires the generated 1.0.2.1 HUSTLER2 image and its service DLL.');
+  const conflicts=['xinput1_4.dll','vise_core.dll','dinput8.dll','winmm.dll','version.dll','mods/ViceHook.dll','mods/vise_core.dll',
+    'mods/disabled/ViceHook.dll','mods/disabled/vise_core.dll','shvi/ScriptHookVI.dll',
+    'plugins/LootGoblinScriptHookVI.asi','plugins/LootGoblinScriptHookVI.asi.disabled'];
+  for(const name of [...conflicts,...conflicts.map(n=>'native/'+n),'native/mods/ScriptHookVI.dll','native/mods/disabled/ScriptHookVI.dll','native/mods/all-off.txt']){
+    const p=at(name);assertPlainPaths([p]);
+    if(fs.lstatSync(p,{throwIfNoEntry:false}))throw Error('Native: experimental SHVI cannot share another loader: '+name);
+  }
+  for(const key of ['LARP_MOD_COMPAT','LARP_MOD_COMPAT_PATH','LARP_MOD_PE_COMPAT','LARP_MODS_TITLE_WATCH','LARP_HOST_NAME']){
+    const value=process.env[key]?.trim();
+    if(value && (key==='LARP_HOST_NAME'||!['1','true','on','auto'].includes(value.toLowerCase())))
+      throw Error('Native: incompatible custom mod settings: '+key);
+  }
+  if(launch.customEnv&&JSON.stringify(launch.customEnv).match(/LARP_(?:MOD_COMPAT|MOD_PE_COMPAT|MODS_TITLE_WATCH|HOST_NAME|MODS_DIR|NO_MODS)/i))
+    throw Error('Native: remove custom mod compatibility overrides in the launcher before trying SHVI.');
+  checkTrackerRoots(root,at('mods/shvi/plugins/auto_tracker.asi'),'tequila.exe',false);
+}
+
 function assertPlainPaths(paths) {
   const seen = new Set();
   for (let p of paths.filter(Boolean)) {
@@ -335,8 +389,29 @@ function resolvePort(mode, root, saveDir='') {
     }
     Object.assign(result,host,{runtimeMode:mode,base,exePath:path.join(bin,host.exe),layout:host.proxy?'runner':'mods',mods,
       loader:host.proxy?'runner-proxy':['manual','existing'].includes(host.profile)?'existing-shvi':'hosted-mods'});
-    const cfg=path.join(base,'launcher-config.json');
+    let cfg=path.join(base,'launcher-config.json'), externalConfig=false;
     assertPlainPaths([bin,mods,cfg]);
+    // The pinned launchers default to Tauri roaming AppData unless portable.
+    // Read a nonportable config only when its explicit absolute core path
+    // names this exact selected installation (never borrow another runner).
+    const appId=host.exe==='tequila.exe'?'app.tequila.launcher':host.exe==='vodka-continued.exe'?'app.skuza.vodka':'';
+    const nativeCore=host.exe==='tequila.exe'?'native/tequila.exe':'native/vodka-native.exe';
+    if(appId && !fs.existsSync(cfg) && file(at(nativeCore)) &&
+       !['tequila-portable.txt','vodka-portable.txt'].some(n=>fs.existsSync(at(n))) &&
+       process.env.APPDATA && path.isAbsolute(process.env.APPDATA)){
+      const candidate=path.join(process.env.APPDATA,appId,'launcher-config.json');
+      try{
+        assertPlainPaths([candidate]);
+        const st=fs.lstatSync(candidate,{throwIfNoEntry:false});
+        if(st?.isFile()&&st.size<=2*1024*1024){
+          const probe=JSON.parse(fs.readFileSync(candidate,'utf8').replace(/^\uFEFF/,''));
+          const chosen=probe?.paths?.larpExe;
+          if(typeof chosen==='string'&&path.isAbsolute(chosen)&&path.resolve(chosen).toLowerCase()===result.exePath.toLowerCase()){
+            cfg=candidate;externalConfig=true;
+          }
+        }
+      }catch{/* no verified config for this installation */}
+    }
     if (rules.nativeFiles.some(n=>file(path.join(bin,n)))) throw Error('Native runtime unsupported.');
     if (['tequila.exe','suspect-classic.exe'].includes(host.exe) && path.basename(root).toLowerCase()==='native')
       throw Error('Native runtime unsupported.');
@@ -346,7 +421,7 @@ function resolvePort(mode, root, saveDir='') {
       if (conflict) throw Error(conflict);
     }
     let data='';
-    let explicitClassic=false;
+    let explicitClassic=false, explicitLegacy=false, experimentalNative=false;
     if (!host.proxy && fs.existsSync(cfg)) {
       if (!file(cfg) || fs.statSync(cfg).size>2*1024*1024) throw Error('Invalid launcher-config.json');
       let config;
@@ -360,17 +435,25 @@ function resolvePort(mode, root, saveDir='') {
         if (Object.keys(obj).some(k=>fields.some(f=>k!==f && k.toLowerCase()===f.toLowerCase())))
           throw Error('Invalid launcher-config.json');
       }
-      if ((launch.engine!==undefined && launch.engine!=='classic') ||
+      experimentalNative=host.exe==='tequila.exe'&&launch.engine==='native';
+      if ((launch.engine!==undefined && launch.engine!=='classic' && !experimentalNative) ||
           (launch.renderer!==undefined && launch.renderer!=='normal')) throw Error('Native or unknown renderer unsupported.');
+      if (externalConfig && (typeof paths.larpExe!=='string'||!path.isAbsolute(paths.larpExe))) throw Error('Launcher points to a different runner.');
       if (paths.larpExe && path.resolve(base,paths.larpExe).toLowerCase()!==result.exePath.toLowerCase())
         throw Error('Launcher points to a different runner.');
       if (paths.modsDir && path.resolve(base,paths.modsDir).toLowerCase()!==mods.toLowerCase())
         throw Error('Custom mods directory unsupported.');
       data=paths.dataDir;
       explicitClassic=launch.engine==='classic';
+      explicitLegacy=launch.renderer==='normal';
+      if(experimentalNative)checkExperimentalTequila(root,launch);
     }
-    if (host.exe==='tequila.exe' && !explicitClassic && file(at('native/tequila.exe')))
+    if (host.exe==='tequila.exe' && !explicitClassic && !experimentalNative && file(at('native/tequila.exe')))
       throw Error('Classic and Native engines detected. Confirm Classic in launcher-config.json.');
+    // Continued 1.1.4 labels the old renderer Legacy but still stores "normal".
+    // Its Native executable sits in native/ and may be the default on RTX.
+    if(host.exe==='vodka-continued.exe' && !explicitLegacy && file(at('native/vodka-native.exe')))
+      throw Error('Legacy and Native engines detected. Confirm Legacy (renderer normal) in launcher-config.json.');
     const home=host.exe==='suspect-classic.exe' ? path.resolve(bin,'../..')
       : host.exe==='larp.exe' && path.basename(bin).toLowerCase()==='bin' ? path.dirname(bin) : bin;
     const local=path.join(home,'data','7952987A');
@@ -385,9 +468,10 @@ function resolvePort(mode, root, saveDir='') {
         throw Error('Custom LARP_MODS_DIR unsupported.');
     }
     result.canInstall=true;
+    if(experimentalNative)result.name='Tequila Native (experimental SHVI)';
     result.capabilities={
       installLoader:!['existing','manual'].includes(host.profile), hostedMods:!host.proxy, saveCandidate:Boolean(result.saveRoot),
-      liveTracking:'unverified'
+      liveTracking:experimentalNative?'experimental-shvi':'unverified'
     };
   } catch (e) { result.reason=e.message; }
   return result;

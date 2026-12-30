@@ -954,6 +954,8 @@ def extract_from_jsav_bytes(jsav_bytes, *, plain_blocks=None):
             ]
             explored_regions = {
                 "visited": visited_list,
+                "visitedSlugs": [nr["key"] for nr in (f_res.get("namedRegions") or [])
+                                 if isinstance(nr, dict) and nr.get("key") and nr.get("visited") is True],
                 "visitedCount": int(f_res.get("visited") or sum(1 for nr in (f_res.get("namedRegions") or []) if isinstance(nr, dict) and nr.get("visited"))),
                 "totalNamed": int(f_res.get("knownNamed") or 52),
                 "revealedCells": int(f_res.get("regions") or 0),

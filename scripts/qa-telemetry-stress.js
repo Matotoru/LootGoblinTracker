@@ -26,6 +26,8 @@ async function run() {
     const input = data => server.udpSocket.emit('message',Buffer.from(JSON.stringify(data)),sender);
     const samples = [];
     let peak = 0;
+    // The same scan without model identity must never credit a nearby box.
+    input({type:'live_action_pickup',action:'object_already_looted',x:-4069.7,y:7404.1,z:27.9,subcats:['yellow-loot-boxes']});
     for(let block=0;block<12;block++) {
       if(block%3===0) client.pause();
       if(block%3===1) client.resume();
@@ -33,7 +35,7 @@ async function run() {
         const frame = block*27000+n;
         input({type:'telemetry',ts:1+Math.floor(frame*1000/30),x:frame%2048,y:frame%200,z:7});
         if(n%300===0) input({type:'live_action_pickup',action:'object_already_looted',
-          x:-4097.077,y:7168.524,z:73.891,subcats:['yellow-loot-boxes']});
+          x:-4097.077,y:7168.524,z:73.891,model:0xc0323ac3,subcats:['yellow-loot-boxes']});
         peak=Math.max(peak,peer.bufferedAmount);
         if(n%200===199) await yieldLoop();
       }
@@ -51,6 +53,7 @@ async function run() {
     } finally { clearTimeout(timer); }
     const response=await fetch('http://127.0.0.1:'+info.httpPort+'/api/progress');
     const progress=await response.json();
+    assert.equal(progress.items.some(p=>p.pinId==='yellow-loot-box-221'),false);
     assert.equal(progress.items.filter(p=>p.pinId==='yellow-loot-box-790').length,1);
     assert.ok(peak<65536,'Excessive telemetry backlog');
     console.log(JSON.stringify({frames:324000,observations:1080,peakBytes:peak,heapMiB:samples}));

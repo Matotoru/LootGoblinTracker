@@ -256,7 +256,7 @@ private:
         drawerHwnd_ = CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
             kDrawerClass,
-            L"LootGoblin Native Controls",
+            L"LootGoblin Overlay Controls",
             WS_POPUP,
             0, 44, static_cast<int>(kBaseDrawerWinW), static_cast<int>(kBaseDrawerWinH),
             nullptr, nullptr, hInst_, this);
@@ -759,7 +759,7 @@ private:
                 Gdiplus::SolidBrush txtLight(Gdiplus::Color(255, 242, 245, 255));
                 Gdiplus::SolidBrush txtMint(Gdiplus::Color(255, 46, 242, 165));
                 Gdiplus::SolidBrush txtMuted(Gdiplus::Color(255, 207, 194, 214));
-                g.DrawString(ru ? L"Нативная 3D-карта" : L"Native 3D Map Overlay", -1, &fontHead,
+                g.DrawString(ru ? L"Оверлей карты" : L"3D Map Overlay", -1, &fontHead,
                              Gdiplus::PointF(12.0f * s, py + 10.0f * s), &txtLight);
 
                 wchar_t stBuf[128]{};

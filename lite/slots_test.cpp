@@ -27,7 +27,7 @@ struct Host {
     liteio::Set found;
     void Persist(std::unique_lock<std::mutex>&){}
     liteio::Set Resolve(const liteio::Progress& p){return p.items;}
-    void ApplyBurst(const liteio::Set& items){
+    void ApplyBurst(const liteio::Set& items,const std::unordered_map<std::string,int>& = {}){
         std::lock_guard lock(mu_);
         found.insert(items.begin(),items.end());
     }

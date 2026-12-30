@@ -101,7 +101,7 @@ async function main(){
     let mobile=await connect();
     assert.ok((await get('/api/data/extended')).ok);
     const initial=await get('/api/overlay/pins?full=1');
-    assert.equal(initial.pins.length,10840);
+    assert.equal(initial.pins.length,10844);
     for(let b=0;b<cycles;b++){
       const phaseBegin=performance.now();
       await setSlot(b);
@@ -109,7 +109,7 @@ async function main(){
         await sendBatch([{...previousPacket,ts:Date.now()},{...previousControl,ts:Date.now()}]);
         assert.deepEqual(progressHashes(await get('/api/progress')),[],'old seq leaked across slot');
       }
-      const veto=packet({...box,not_looted:[{x:box.x,y:box.y,z:box.z}]});
+      const veto=packet({...box,not_looted:[[box.x,box.y,box.z]]});
       await sendBatch([veto]);
       assert.deepEqual(progressHashes(await get('/api/progress')),[],'closed competitor wrongly marked');
       previousPacket=packet({...box});previousControl=packet(stunt);
@@ -153,7 +153,7 @@ async function main(){
       assert.equal(p.lastTelemetry.sender_id,undefined);
       assert.equal(p.lastTelemetry.sender_seq,undefined);
       const overlay=await get('/api/overlay/pins?full=1');
-      assert.equal(overlay.pins.length,10840);
+      assert.equal(overlay.pins.length,10844);
       assert.equal(overlay.pins.find(pin=>pin.id==='yellow-loot-box-221')?.f,1);
       assert.equal(wrongFrame,0);
       const health=await get('/api/health');
