@@ -30,7 +30,8 @@
   },
   "position": {
     "file": "LootGoblinPosition.asi",
-    "sha256": "878effe0dcd33374d90ca56bd8bc6347f9795c2d3ff76dbecd475eda60819900",
+    "sha256": "2cf7bc65630df10471949d168189ce323c5ee3e034a93057456427af44726e13",
+    "previousSha256": "878effe0dcd33374d90ca56bd8bc6347f9795c2d3ff76dbecd475eda60819900",
     "vise": "1.2.1",
     "routes": [
       {

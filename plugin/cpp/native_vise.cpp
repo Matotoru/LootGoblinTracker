@@ -76,7 +76,8 @@ void VISE_CALL on_tick(void*,double) noexcept {
 } // namespace
 
 VISE_PLUGIN_ENTRY(const vise_host_api_v1* host,vise_plugin_info_v1* info) {
-    if(!info||info->size<sizeof(*info)||!host)return VISE_ERR_INVALID_ARG;
+    // VISE supplies an output record, zero-initialized by the host.
+    if(!info||!host)return VISE_ERR_INVALID_ARG;
 #ifdef LGT_POSITION_ONLY
     const auto base=matched_title(host);
 #else

@@ -104,7 +104,8 @@ int main(int argc,char** argv){
         const auto init=reinterpret_cast<vise_plugin_entry_fn>(GetProcAddress(dll,"vise_plugin_init"));
         const auto shutdown=reinterpret_cast<vise_plugin_shutdown_fn>(GetProcAddress(dll,"vise_plugin_shutdown"));
         check(init&&shutdown&&!GetProcAddress(dll,"shvi_plugin_load"),"distinct ABI exports only");
-        vise_plugin_info_v1 info{};info.size=sizeof info;
+        vise_plugin_info_v1 info{};
+        check(init(nullptr,&info)==VISE_ERR_INVALID_ARG && init(&api,nullptr)==VISE_ERR_INVALID_ARG,"reject null arguments");
         m.calls=0;m.registered=0;m.unregistered=0;m.owner=false;
 #if defined(LGT_SYNTHETIC_NATIVE)
         check(marker==7,"synthetic PE section linked");
@@ -122,7 +123,10 @@ int main(int argc,char** argv){
         DWORD timeout=1500;setsockopt(socket,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<char*>(&timeout),sizeof timeout);
         sockaddr_in addr{};addr.sin_family=AF_INET;addr.sin_addr.s_addr=htonl(INADDR_LOOPBACK);addr.sin_port=htons(UdpTelemetrySender::kDefaultPort);
         check(bind(socket,reinterpret_cast<sockaddr*>(&addr),sizeof addr)==0,"isolated UDP receiver (no user service may own it)");
+        info={};
         check(init(&api,&info)==VISE_OK&&m.registered==1&&m.tick,"actual export registered owner callback");
+        check(info.size==sizeof(info)&&info.abi_major==VISE_ABI_MAJOR&&info.abi_minor==VISE_ABI_MINOR&&
+              info.name.data&&info.name.len&&info.version.data&&info.version.len&&info.author.data&&info.author.len,"output metadata");
         check(m.calls==0,"no speculative native call during init");
         m.owner=true;m.tick(m.tickUser,0.1);
         char buf[2048]{};const int n=recv(socket,buf,sizeof(buf),0);

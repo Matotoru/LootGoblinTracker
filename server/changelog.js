@@ -2,6 +2,25 @@
 
 const RELEASES = [
   {
+    "version": "1.7.6",
+    "date": "2026-12-31",
+    "channel": "stable",
+    "requiresCleanReinstall": false,
+    "requiresPluginReinstall": true,
+    "reinstallNoteEn": "If you use LootGoblinPosition.asi, close the game and launcher. Update Full and run Setup again from the same folder, or run Install.cmd for Lite. Keep the existing Full configuration and receipt. If ownership cannot be verified, move only your old LootGoblinPosition.asi outside plugins before installing. Leave VISE and SHVI in place.",
+    "reinstallNoteRu": "Если используете LootGoblinPosition.asi, закройте игру и лаунчер. Обновите Full в той же папке и повторите установку через Setup. В Lite запустите Install.cmd. Сохраните конфигурацию Full с записью об установке. Если принадлежность файла подтвердить не удалось, перед установкой перенесите только свой старый LootGoblinPosition.asi за пределы plugins. VISE и SHVI оставьте на месте.",
+    "titleEn": "VISE position adapter startup fix",
+    "titleRu": "Исправление запуска адаптера координат VISE",
+    "highlightsEn": [
+      "Fixed #35. The plugin now fills the empty metadata record supplied by VISE 1.2.1.",
+      "Position only. Tested with a simulated host, pending in-game verification."
+    ],
+    "highlightsRu": [
+      "Исправлена ошибка #35. Плагин заполняет пустую структуру данных, которую передаёт VISE 1.2.1.",
+      "Доступны только координаты. Проверено на тестовом хосте, проверка в игре ещё нужна."
+    ]
+  },
+  {
     "version": "1.7.5",
     "date": "2026-12-30",
     "channel": "stable",

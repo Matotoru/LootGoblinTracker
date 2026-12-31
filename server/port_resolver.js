@@ -184,11 +184,11 @@ function discoveryHint(root) {
   return match?.name;
 }
 
-function requirePositionHash(p,expected) {
+function requirePositionHash(p,expected,previous) {
   assertPlainPaths([p]);
   const st=fs.lstatSync(p,{throwIfNoEntry:false});
   if (!st?.isFile() || st.nlink!==1 || st.size>32*1024*1024 ||
-      crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')!==expected) {
+      ![expected,previous].includes(crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'))) {
     throw Error('Native: VISE 1.2.1 missing or modified '+p+'. Expected the exact official file; custom files are unsupported.');
   }
 }
@@ -289,7 +289,7 @@ function positionPort(root,mode,saveRoot) {
   assertPlainPaths([plugin,plugin+'.disabled']);
   const existing=[plugin,plugin+'.disabled'].filter(p=>fs.existsSync(p));
   if (existing.length>1) throw Error('Both active and disabled tracker files exist: '+plugin);
-  if (existing.length) requirePositionHash(existing[0],spec.sha256);
+  if (existing.length) requirePositionHash(existing[0],spec.sha256,spec.previousSha256);
   return {canInstall:true,profile:'position',runtimeMode:'position',layout:'position',loader:'VISE 1.2.1',
     exe:r.exe||r.outer,exePath:path.join(root,r.exe||r.service),base:root,name:'Native Companion',saveRoot,
     capabilities:{installLoader:false,hostedMods:false,liveTracking:'position-only'}};

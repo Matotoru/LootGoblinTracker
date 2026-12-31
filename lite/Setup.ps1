@@ -126,7 +126,11 @@ if ($port.Layout -eq 'position') {
     if ((Get-FileHash -LiteralPath $src).Hash -ne $hash) {throw 'Position plugin integrity check failed.'}
     $plan=@()
     if (Test-Path -LiteralPath $dst) {
-        if ((Get-FileHash -LiteralPath $dst).Hash -ne $hash){throw "Existing file differs. Nothing installed. $dst"}
+        $installedHash=(Get-FileHash -LiteralPath $dst).Hash
+        if ($installedHash -ne $hash) {
+            if ($installedHash -ne $portRules.position.previousSha256){throw "Existing file differs. Nothing installed. $dst"}
+            $plan=@([pscustomobject]@{Source=$src;Target=$dst;Relative=$rel;Hash=$hash;OldHash=$installedHash;OldCreation=[IO.File]::GetCreationTimeUtc($dst)})
+        }
     } else {
         $plan=@([pscustomobject]@{Source=$src;Target=$dst;Relative=$rel;Hash=$hash})
     }

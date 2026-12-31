@@ -1195,7 +1195,7 @@ function cleanupPositionAfterHostLoss(options,configPath) {
   const result={ok:false,removed:[],restored:[],retained:[],locked:[],output:''};
   try {
     result.retained=present();
-    if (receipt?.kind!=='hosted' || !receipt.identity || receipt.hash!==ports.rules.position.sha256 ||
+    if (receipt?.kind!=='hosted' || !receipt.identity || ![ports.rules.position.sha256,ports.rules.position.previousSha256].includes(receipt.hash) ||
         !ports.rules.position.routes.some(route=>(route.exe || route.outer)===receipt.exe))
       throw Error('No matching position plugin installation receipt.');
     return withInstallationLock(root,checkLock=>{

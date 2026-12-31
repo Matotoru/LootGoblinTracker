@@ -11,7 +11,7 @@ global.fetch=(url,options)=>new URL(url).hostname==='127.0.0.1'?oldFetch(url,opt
 function create(name){
   const dir=path.join(root,name);fs.mkdirSync(dir);
   const configPath=path.join(dir,'config.json');
-  fs.writeFileSync(configPath,JSON.stringify({onboardingSeen:true,guideVersion:'1.7.5',lastSeenVersion:'1.7.5',saveDiscoveryDisabled:true}));
+  fs.writeFileSync(configPath,JSON.stringify({onboardingSeen:true,guideVersion:'1.7.6',lastSeenVersion:'1.7.6',saveDiscoveryDisabled:true}));
   return require('../server').createServer({rootDir:dir,configPath,host:'127.0.0.1',httpPort:0,wsPort:0,udpPort:0,commandUdpPort:0,enableAutoPluginSync:false,enableSaveWatcher:false,saveDirs:[]});
 }
 async function main(){

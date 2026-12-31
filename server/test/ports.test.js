@@ -1192,12 +1192,33 @@ for(const route of spec7.routes)test('Native Companion HTTP + packaged Lite '+ro
   assert.deepEqual(f.snapshot(),before);
   await post('deploy',{mode:'all'});
   assert.deepEqual(fs.readFileSync(f.target),fs.readFileSync(f.source));
+  const previous=process.env.LGT_PREVIOUS_POSITION_ASI;
+  if(previous){
+    // Reproduce an owned 1.7.5 install without replacing its NTFS identity.
+    assert.equal(crypto.createHash('sha256').update(fs.readFileSync(previous)).digest('hex'),spec7.previousSha256);
+    const config=JSON.parse(fs.readFileSync(f.configPath));
+    const receipt=Object.values(config.ownedRuntimeFiles).find(r=>r.hash===spec7.sha256);
+    assert.ok(receipt);
+    fs.writeFileSync(f.target,fs.readFileSync(previous));
+    receipt.hash=spec7.previousSha256;
+    fs.writeFileSync(f.configPath,JSON.stringify(config));
+    await post('deploy',{mode:'all',dryRun:true});
+    assert.deepEqual(fs.readFileSync(f.target),fs.readFileSync(previous));
+    await post('deploy',{mode:'all'});
+    assert.deepEqual(fs.readFileSync(f.target),fs.readFileSync(f.source));
+  }
   for (const paused of [true,false]){
     await post('plugin-pause',{paused});
     assert.ok(fs.existsSync(f.target+(paused?'.disabled':'')));
   }
   assert.match((await post('diagnose')).output,/position only/i);
   await post('uninstall');
+  if(previous){
+    // Full retains the original payload for recovery. Start Lite from a clean fixture.
+    const backup=f.target+'.lootgoblin.bak';
+    assert.deepEqual(fs.readFileSync(backup),fs.readFileSync(previous));
+    fs.unlinkSync(backup);
+  }
   assert.deepEqual(f.snapshot(),before);
   const lite=path.join(f.repoRoot,'lite7');
   fs.cpSync(bundle7,lite,{recursive:true});
@@ -1211,6 +1232,15 @@ for(const route of spec7.routes)test('Native Companion HTTP + packaged Lite '+ro
   assert.equal(result.status,0,result.stderr);
   assert.deepEqual(fs.readFileSync(f.target),fs.readFileSync(f.source));
   assert.deepEqual(f.snapshot().filter(([p])=>f.file(p)!==f.target),before);
+  if(previous){
+    fs.writeFileSync(f.target,fs.readFileSync(previous));
+    const upgrade=ps(path.join(lite,'Setup.ps1'),args);
+    assert.equal(upgrade.status,0,upgrade.stderr);
+    assert.deepEqual(fs.readFileSync(f.target),fs.readFileSync(f.source));
+    const bak=fs.readdirSync(path.dirname(f.target)).filter(name=>name.endsWith('.bak'));
+    assert.equal(bak.length,1);
+    assert.deepEqual(fs.readFileSync(path.join(path.dirname(f.target),bak[0])),fs.readFileSync(previous));
+  }
   // A second Full installation cannot claim a byte-identical Lite copy.
   await post('deploy',{mode:'asi'});
   await post('uninstall');
