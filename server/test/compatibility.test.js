@@ -15,7 +15,7 @@ function fixture(t, runtimeMode='larpcity') {
   const file = name=>path.join(root,name);
   const write = (name,content)=>fs.writeFileSync(file(name),content);
   const read = name=>fs.readFileSync(file(name),'utf8');
-  write(runtimeMode==='vodka'?'vodka.exe':'larp.exe','stub');
+  write(runtimeMode==='vodka'?'vodka.exe':'larp.exe',require('./runner_fixture')());
   saveConfig({runtimeMode,vodkaDir:root},configPath);
   const deploy = (options={})=>runDeploy({runtimeMode,vodkaDir:root,configPath,...options});
   return {file,read,write,deploy,configPath,detect:()=>detectVodkaEnvironment(configPath).detected};
@@ -37,6 +37,13 @@ test('VISE takes over a previous runner install only by opt-in and syncs its own
   f.write('xinput1_4.dll','vise_core_bootstrap');
   f.write('vise_core.dll','core');
   f.write('vise.ini','plugins_dir = plugins');
+  assert.equal((await f.deploy({useVise:true})).ok,false,'bootstrap string alone cannot authorize an unknown pair');
+  assert.equal(fs.existsSync(f.file('plugins')),false);
+  const rules=require('../port_resolver').rules;
+  const original=rules.hostedVisePairs;
+  const hash=s=>require('crypto').createHash('sha256').update(s).digest('hex');
+  rules.hostedVisePairs=[...original,{version:'fixture',proxySha256:hash('vise_core_bootstrap'),coreSha256:hash('core')}];
+  t.after(()=>rules.hostedVisePairs=original);
   f.write('shvi/plugins/auto_tracker.asi','old');
   assert.equal(f.detect().asiInstalled,false);
   assert.equal((await f.deploy()).ok,false);

@@ -29,7 +29,7 @@ function Test-HostedImage([string]$Path,[string]$Kind='hosted') {
                     ([BitConverter]::ToUInt16($b,$pe+22) -band 0x2002) -ne $expected) {return $false}
                 $sections=$pe+24+[BitConverter]::ToUInt16($b,$pe+20)
                 $count=[BitConverter]::ToUInt16($b,$pe+6)
-                if (!$count -or $sections+$count*40 -gt $n) {return $false}
+                if (!$count -or $count -gt 96 -or $sections -lt $pe+88 -or $sections+$count*40 -gt $n) {return $false}
                 if ($Kind -ne 'hosted') {return $true}
                 for ($i=0;$i -lt $count;$i++) {
                     if ([Text.Encoding]::ASCII.GetString($b,$sections+$i*40,4) -ceq '.nvi') {return $false}
@@ -98,7 +98,7 @@ function Assert-ExperimentalTequila([string]$Root,$Launch) {
             throw "Native: incompatible custom mod settings: $key"
         }
     }
-    if($Launch.customEnv -and ($Launch.customEnv|ConvertTo-Json -Depth 10) -match 'LARP_(?:MOD_COMPAT|MOD_PE_COMPAT|MODS_TITLE_WATCH|HOST_NAME|MODS_DIR|NO_MODS)'){
+    if($Launch.PSObject.Properties['customEnv'] -and $Launch.customEnv -and ($Launch.customEnv|ConvertTo-Json -Depth 10) -match 'LARP_(?:MOD_COMPAT|MOD_PE_COMPAT|MODS_TITLE_WATCH|HOST_NAME|MODS_DIR|NO_MODS)'){
         throw 'Native: remove custom mod compatibility overrides in the launcher before trying SHVI.'
     }
     Assert-SingleTracker $Root (Join-Path $Root 'mods\shvi\plugins\auto_tracker.asi') 'tequila.exe'
@@ -110,38 +110,156 @@ function Assert-ConfigNames($Object,[string[]]$Names) {
     }
 }
 
+function Get-PlainFile([string]$Path,[long]$Limit=128MB) {
+    Assert-PlainDirectory (Split-Path -Parent $Path)
+    $item=Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    if ($item.PSIsContainer -or $item.LinkType -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.Length -gt $Limit) {
+        throw "Linked, invalid or oversized file: $Path"
+    }
+    return $item
+}
+
+function Read-TrackerSettings([string]$Path,[long]$Limit=2MB) {
+    $null=Get-PlainFile $Path $Limit
+    $text=[Text.UTF8Encoding]::new($false,$true).GetString([IO.File]::ReadAllBytes($Path)).TrimStart([char]0xfeff)
+    $result=ConvertFrom-Json -InputObject $text -ErrorAction Stop
+    # Detect duplicate object members before relying on last-key-wins parsing.
+    $stack=[Collections.Stack]::new()
+    foreach($token in [regex]::Matches($text,'"(?:\\.|[^"\\])*"\s*:?|[{}]')) {
+        if($token.Value -eq '{'){$stack.Push(@{})}
+        elseif($token.Value -eq '}'){$null=$stack.Pop()}
+        elseif($token.Value.EndsWith(':')){
+            $key=$token.Value.TrimEnd(':').TrimEnd().Trim('"')
+            if($key.Contains('\') -or $stack.Peek().ContainsKey($key)){throw "Invalid or duplicate key in $Path"}
+            $stack.Peek()[$key]=$true
+        }
+    }
+    return $result
+}
+
+function Assert-ViseIni([string]$Path) {
+    $null=Get-PlainFile $Path 256KB
+    $text=[Text.UTF8Encoding]::new($false,$true).GetString([IO.File]::ReadAllBytes($Path)).TrimStart([char]0xfeff)
+    $spec=$portRules.viseIni
+    $seen=@{}
+    $fail='Unsupported vise.ini. Use default plugins, profiles and scripts directories; remove duplicate or unsupported settings.'
+    if(!$text.Trim() -or $text -match '[\x00-\x08\x0b\x0c\x0e-\x1f]|\r(?!\n)'){throw $fail}
+    $number=0
+    foreach($raw in $text -split '\r?\n'){
+        $number++
+        $line=($raw -split '[;#]',2)[0].Trim(" `t".ToCharArray())
+        if(!$line){continue}
+        if($line -match '[^\x20-\x7e\t]'){throw "$fail Line $number"}
+        if($line -match '^\[[ \t]*vise[ \t]*\]$' -and !$seen['[vise]']){$seen['[vise]']=$true;continue}
+        if($line.ToLowerInvariant() -cnotmatch '^([a-z_]+)[ \t]*=[ \t]*([a-z0-9_-]+)$'){throw "$fail Line $number"}
+        $key=$Matches[1];$value=$Matches[2]
+        if($spec.aliases.PSObject.Properties[$key]){$key=$spec.aliases.$key}
+        $pattern=if($key -in $spec.boolean){'true|false|1|0'}elseif($spec.patterns.PSObject.Properties[$key]){$spec.patterns.$key}
+        if(!$pattern -or $seen[$key] -or $value -cnotmatch "^(?:$pattern)$"){throw "$fail Line $number"}
+        $seen[$key]=$true
+    }
+}
+
 function Assert-PositionHost([string]$Root) {
     foreach ($name in 'profiles','plugins') {
         $dir=Join-Path $Root $name
         Assert-PlainDirectory $dir
-        if (!(Test-Path -LiteralPath $dir -PathType Container)) {throw "VISE 1.2.1 requires its default directory: $dir"}
+        if (!(Test-Path -LiteralPath $dir -PathType Container)) {throw "VISE requires its default directory: $dir"}
     }
     $profileFiles=@(Get-ChildItem -LiteralPath (Join-Path $Root 'profiles') -Filter '*.json' -Force -ErrorAction Stop)
     if ($profileFiles.Count -ne 2) {throw "Expected only the official VISE profile and native table in $Root\profiles."}
 
-    $pair=$portRules.hostedVisePairs | Where-Object version -eq $portRules.position.vise
-    foreach ($name in 'xinput1_4.dll','vise_core.dll','vise.ini','profiles/1.0.2.1.json','profiles/natives.1.0.2.1.json') {
+    foreach ($key in 'VISE_XINPUT_NO_BOOTSTRAP','VISE_DISABLE_BOOTSTRAP'){
+        $value=[Environment]::GetEnvironmentVariable($key)
+        if($value -and $value -notin '0','false'){throw "VISE disabled by $key"}
+    }
+    $proxy=Get-PlainFile "$Root\xinput1_4.dll" 32MB
+    $core=Get-PlainFile "$Root\vise_core.dll" 32MB
+    $ph=(Get-FileHash -LiteralPath $proxy.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
+    $ch=(Get-FileHash -LiteralPath $core.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
+    $pair=$portRules.hostedVisePairs | Where-Object {
+        $_.version -in $portRules.position.viseVersions -and $_.proxySha256 -eq $ph -and $_.coreSha256 -eq $ch
+    }
+    if(!$pair){throw 'Native: use a matching official VISE proxy and core.'}
+    Assert-ViseIni "$Root\vise.ini"
+    foreach ($name in 'profiles/1.0.2.1.json','profiles/natives.1.0.2.1.json') {
         $path=Join-Path $Root $name
-        $entry=Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
-        $expected=switch ($name) {
-            'xinput1_4.dll' {$pair.proxySha256}
-            'vise_core.dll' {$pair.coreSha256}
-            default {$portRules.positionHostFiles.$name}
-        }
-        if (!$entry -or $entry.PSIsContainer -or $entry.LinkType -or
-            ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $entry.Length -gt 32MB -or
-            $expected -notmatch '^[a-f0-9]{64}$' -or
+        $null=Get-PlainFile $path 32MB
+        $expected=$portRules.positionHostFiles.$name
+        if ($expected -notmatch '^[a-f0-9]{64}$' -or
             (Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash -ne $expected) {
-            if ($name -eq 'vise.ini') {throw "Official VISE 1.2.1 vise.ini required; custom configuration is unsupported: $path"}
-            throw "Expected an unlinked official VISE 1.2.1 file: $path"
+            throw "Expected an official VISE profile: $path"
+        }
+    }
+    return $pair
+}
+
+function Assert-PositionCopies([string]$Scope,[string]$Plugin,[string[]]$Conflicts) {
+    foreach($rel in $Conflicts) {
+        $p=Join-Path $Scope $rel
+        Assert-PlainDirectory (Split-Path -Parent $p)
+        if(Test-Path -LiteralPath $p -ErrorAction Stop){throw "Another loader location: $p"}
+    }
+    $blocked=@($portRules.trackerFiles)+'LootGoblinScriptHookVI.asi'+'ScriptHookVI.dll'+'auto_tracker.luau'
+    foreach($rel in @('')+$portRules.trackerDirs+$portRules.position.extraTrackerDirs) {
+        $folder=if($rel){Join-Path $Scope $rel}else{$Scope}
+        Assert-PlainDirectory $folder
+        if(!(Test-Path -LiteralPath $folder -PathType Container -ErrorAction Stop)){continue}
+        foreach($existing in Get-ChildItem -LiteralPath $folder -Force -ErrorAction Stop){
+            if(($existing.Name -replace '\.disabled$','') -notin $blocked){continue}
+            if($existing.FullName -eq $Plugin){
+                $null=Get-PlainFile $Plugin 32MB
+                $hash=(Get-FileHash -LiteralPath $Plugin -Algorithm SHA256 -ErrorAction Stop).Hash
+                if($hash -in $portRules.position.sha256,$portRules.position.previousSha256){continue}
+            }
+            throw "Another loader location: $($existing.FullName)"
         }
     }
 }
 
+function Resolve-ContinuedPosition([string]$Root,[string]$SaveRoot) {
+    foreach($key in 'VODKA_NATIVE_INSTALL_DIR','VODKA_NATIVE_VISE_DIR','VODKA_NATIVE_VISE','LARP_MODS_DIR_ONLY','LARP_MODS_DIR'){
+        if([Environment]::GetEnvironmentVariable($key)){throw "Native: remove the custom override $key"}
+    }
+    $builds=@($portRules.continuedNative)
+    foreach($name in $builds[0].files.PSObject.Properties.Name) {
+        $file=Get-PlainFile (Join-Path $Root $name)
+        $hash=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
+        $builds=@($builds | Where-Object {$_.files.$name -eq $hash})
+        if(!$builds.Count){throw 'Continued Native: unknown or mixed desktop build. Select Legacy in the launcher or use a verified Native build.'}
+    }
+    $pair=Assert-PositionHost $Root
+    foreach($name in $portRules.viseManifests.PSObject.Properties.Name) {
+        $file=Join-Path $Root $name
+        if(!(Test-Path -LiteralPath $file -ErrorAction Stop)){continue}
+        $manifest=Read-TrackerSettings $file 4MB
+        $valid=if($name -eq '.vise-install-manifest.json'){
+            $manifest.installed_files -is [array] -and @($manifest.installed_files|Where-Object {$_ -eq 'xinput1_4.dll'}).Count -eq 1
+        }else{
+            $files=@($manifest.files | Where-Object {$_.path -eq 'xinput1_4.dll'})
+            $manifest.files -is [array] -and $files.Count -eq 1 -and $files[0].sha256 -eq $pair.proxySha256
+        }
+        if(!$valid -or $manifest.schema -cne $portRules.viseManifests.$name){throw "Continued Native: VISE manifest mismatch: $name"}
+    }
+    foreach($scope in $Root,"$Root\native","$Root\bin","$Root\native\bin"){
+        $conflicts=@($portRules.position.conflicts)
+        if($scope -ne $Root){$conflicts+=@('xinput1_4.dll','vise_core.dll')}
+        Assert-PositionCopies $scope "$Root\plugins\$($portRules.position.file)" $conflicts
+    }
+    return @{Exe='vodka-continued.exe';Layout='position';Profile='position';SaveRoot=$SaveRoot;Loader="VISE $($pair.version)";
+        Base=$Root;LockRoot=$Root;PluginRoot="$Root\plugins";SelectionPath="$Root\vodka-continued.exe";
+        RunnerPath="$Root\native\vodka-native.exe";ServicePath="$Root\native\hustler_game.dll"}
+}
+
 function Resolve-PositionPort([string]$Root,[string]$Mode) {
     $spec=$portRules.position
+    if(Test-Path -LiteralPath "$Root\suspect-native.exe" -PathType Leaf){
+        if($spec.routes | Where-Object {Test-Path -LiteralPath (Join-Path $Root $_.service)}){throw 'Native: multiple service locations.'}
+        $Root=Join-Path $Root 'native'
+        Assert-PlainDirectory $Root
+    }
     if (!($spec.routes | Where-Object {Test-Path -LiteralPath (Join-Path $Root $_.service) -PathType Leaf})) {return}
-    $failure='Native: select the service folder with the official VISE 1.2.1 host and default plugins.'
+    $failure='Native: select one service folder with its own official VISE host and matching x64 runner.'
     $nested=(Split-Path -Leaf $Root) -eq 'native'
     $outer=if ($nested) {Split-Path -Parent $Root} else {$Root}
     $matchesRoute=@($spec.routes | Where-Object {
@@ -183,34 +301,17 @@ function Resolve-PositionPort([string]$Root,[string]$Mode) {
         if ($scope -ne $Root -and !($dualTequila -and $scope -eq $outer)) {
             $conflicts+=@('xinput1_4.dll','vise_core.dll')
         }
-        foreach($rel in $conflicts) {
-            $p=Join-Path $scope $rel
-            Assert-PlainDirectory (Split-Path -Parent $p)
-            if(Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue){throw "Another loader location: $p"}
-        }
-        foreach($rel in @('','plugins\.disabled','mods\disabled')+$portRules.trackerDirs) {
-            $folder=if($rel){Join-Path $scope $rel}else{$scope}
-            Assert-PlainDirectory $folder
-            if(!(Test-Path -LiteralPath $folder -PathType Container)){continue}
-            foreach($name in @($portRules.trackerFiles)+'LootGoblinScriptHookVI.asi') {
-                $p=Join-Path $folder $name
-                foreach($candidate in @($p,"$p.disabled")) {
-                    $existing=Get-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue
-                    if (!$existing){continue}
-                    if ($candidate -eq $plugin -and !$existing.PSIsContainer -and !$existing.LinkType -and
-                        !($existing.Attributes -band [IO.FileAttributes]::ReparsePoint)){continue}
-                    throw "Another loader location: $candidate"
-                }
-            }
-        }
+        Assert-PositionCopies $scope $plugin $conflicts
     }
     $outerKind=if ($dualTequila) {'hosted'} else {'runner'}
     if (!(Test-HostedImage (Join-Path $Root $r.service) 'service') -or
         !(Test-HostedImage (Join-Path $outer $r.outer) $outerKind) -or
         ($r.exe -and !(Test-HostedImage (Join-Path $Root $r.exe) 'runner'))){throw $failure}
-    Assert-PositionHost $Root
-    if ($dualTequila) {Assert-PositionHost $outer}
-    return @{Exe=$exe;Layout='position';Profile='position';SaveRoot=''}
+    $pair=Assert-PositionHost $Root
+    if ($dualTequila) {$null=Assert-PositionHost $outer}
+    $runner=if($r.exe){Join-Path $Root $r.exe}else{Join-Path $outer $r.outer}
+    return @{Exe=$exe;Layout='position';Profile='position';SaveRoot='';Loader="VISE $($pair.version)";
+        Base=$Root;LockRoot=$Root;PluginRoot="$Root\plugins";RunnerPath=$runner;ServicePath=(Join-Path $Root $r.service)}
 }
 
 function Resolve-TrackerPort([string]$Root,[string]$Mode) {
@@ -277,7 +378,9 @@ function Resolve-TrackerPort([string]$Root,[string]$Mode) {
         $exe=$found[0]
         if ($Mode -and $Mode -ne [IO.Path]::GetFileNameWithoutExtension($exe)) {throw 'Runner selection mismatch.'}
     }
-    if ((Get-Item -Force -LiteralPath (Join-Path $Root $exe)).Attributes -band [IO.FileAttributes]::ReparsePoint) {throw 'Linked runner.'}
+    $runnerInfo=Get-Item -Force -LiteralPath (Join-Path $Root $exe) -ErrorAction Stop
+    if ($runnerInfo.LinkType -or ($runnerInfo.Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw 'Linked runner.'}
+    if ($exe -in 'larp.exe','vodka.exe' -and !(Test-HostedImage $runnerInfo.FullName 'runner')) {throw 'Invalid x64 runner.'}
     # A parent/bin loader elsewhere is ambiguous, including a disabled bridge.
     # Preserve it untouched; never activate our own second loader.
     $siblingLoaderNames=@('xinput1_4.dll','vise_core.dll','shvi\ScriptHookVI.dll',
@@ -335,7 +438,7 @@ function Resolve-TrackerPort([string]$Root,[string]$Mode) {
     $mods=Join-Path $Root 'mods'
     if ($profile -ne 'legacy') {
         # Exact known VISE pair only; preserve it. Any second SHVI loader blocks installation.
-        $proxyNames=@('xinput1_4.dll','vise_core.dll','shvi\ScriptHookVI.dll',
+        $proxyNames=@('xinput1_4.dll','vise_core.dll','xinput1_4.dll.off','xinput1_4.dll.disabled','vise_core.dll.disabled','shvi\ScriptHookVI.dll',
             'plugins\LootGoblinScriptHookVI.asi','plugins\LootGoblinScriptHookVI.asi.disabled')
         $detected=@($proxyNames | Where-Object { Get-Item -LiteralPath (Join-Path $Root $_) -Force -ErrorAction SilentlyContinue })
         if ($detected.Count) {
@@ -343,7 +446,7 @@ function Resolve-TrackerPort([string]$Root,[string]$Mode) {
             if ($detected.Count -eq 2 -and 'xinput1_4.dll' -in $detected -and 'vise_core.dll' -in $detected) {
                 $proxy=Get-Item -LiteralPath (Join-Path $Root 'xinput1_4.dll') -Force
                 $core=Get-Item -LiteralPath (Join-Path $Root 'vise_core.dll') -Force
-                if (!$proxy.PSIsContainer -and !$core.PSIsContainer -and
+                if (!$proxy.PSIsContainer -and !$core.PSIsContainer -and !$proxy.LinkType -and !$core.LinkType -and
                     !(($proxy.Attributes -bor $core.Attributes) -band [IO.FileAttributes]::ReparsePoint) -and
                     $proxy.Length -le 32MB -and $core.Length -le 32MB) {
                     $ph=(Get-FileHash -LiteralPath $proxy.FullName -Algorithm SHA256).Hash
@@ -354,6 +457,7 @@ function Resolve-TrackerPort([string]$Root,[string]$Mode) {
                 }
             }
             if (!$known) {throw ('Conflicting runner proxy or loader: '+($detected -join ', ')+'. Unknown, incomplete or duplicate loader; no files changed.')}
+            if(Test-Path -LiteralPath "$Root\vise.ini"){Assert-ViseIni "$Root\vise.ini"}
         }
     }
     Assert-PlainDirectory $mods
@@ -361,7 +465,8 @@ function Resolve-TrackerPort([string]$Root,[string]$Mode) {
     $externalConfig=$false
     $appId=if($exe -eq 'tequila.exe'){'app.tequila.launcher'}elseif($exe -eq 'vodka-continued.exe'){'app.skuza.vodka'}else{''}
     $nativeCore=if($exe -eq 'tequila.exe'){'native\tequila.exe'}else{'native\vodka-native.exe'}
-    if($appId -and !(Test-Path -LiteralPath $config) -and (Test-Path -LiteralPath (Join-Path $Root $nativeCore) -PathType Leaf) -and
+    if($appId){Assert-PlainDirectory "$Root\native"}
+    if($appId -and !(Test-Path -LiteralPath $config) -and
        !(Test-Path -LiteralPath (Join-Path $Root 'tequila-portable.txt')) -and !(Test-Path -LiteralPath (Join-Path $Root 'vodka-portable.txt')) -and
        $env:APPDATA -and [IO.Path]::IsPathRooted($env:APPDATA)){
         try {
@@ -381,6 +486,7 @@ function Resolve-TrackerPort([string]$Root,[string]$Mode) {
     $explicitClassic=$false
     $explicitLegacy=$false
     $experimentalNative=$false
+    $continuedNative=$false
     $data=Join-Path $Root 'data'
     if ($exe -eq 'suspect-classic.exe' -and (Split-Path -Leaf (Split-Path -Parent $Root)) -eq 'versions') {
         $data=Join-Path (Split-Path -Parent (Split-Path -Parent $Root)) 'data'
@@ -388,26 +494,33 @@ function Resolve-TrackerPort([string]$Root,[string]$Mode) {
     if (Test-Path -LiteralPath $config) {
         $info=Get-Item -LiteralPath $config -Force
         if ($info.Length -gt 2MB -or ($info.Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw 'Invalid launcher-config.json'}
-        try { $cfg=Get-Content -LiteralPath $config -Raw -Encoding UTF8 | ConvertFrom-Json }
+        try { $cfg=Read-TrackerSettings $config }
         catch {throw 'Invalid launcher-config.json'}
         if ($cfg -isnot [pscustomobject]) {throw 'Invalid launcher-config.json'}
         Assert-ConfigNames $cfg @('launch','paths')
         if ($cfg.PSObject.Properties['launch']) {
             $launch=$cfg.launch
-            Assert-ConfigNames $launch @('engine','renderer')
+            if ($launch -isnot [pscustomobject]) {throw 'Invalid launcher-config.json'}
+            Assert-ConfigNames $launch @('engine','renderer','customEnv','disableNativeMods')
             $explicitClassic=$launch -and $launch.PSObject.Properties['engine'] -and $launch.engine -ceq 'classic'
             $explicitLegacy=$launch -and $launch.PSObject.Properties['renderer'] -and $launch.renderer -ceq 'normal'
-            $experimentalNative=$exe -eq 'tequila.exe' -and $launch.engine -ceq 'native' -and $launch.engine -is [string]
+            $experimentalNative=$exe -eq 'tequila.exe' -and $launch.PSObject.Properties['engine'] -and $launch.engine -ceq 'native' -and $launch.engine -is [string]
+            $continuedNative=$exe -eq 'vodka-continued.exe' -and $launch.PSObject.Properties['renderer'] -and $launch.renderer -is [string] -and $launch.renderer -ceq 'native'
             if ($launch -isnot [pscustomobject] -or
-                ($launch.PSObject.Properties['engine'] -and ($launch.engine -isnot [string] -or ($launch.engine -cne 'classic' -and !$experimentalNative))) -or
-                ($launch.PSObject.Properties['renderer'] -and ($launch.renderer -isnot [string] -or $launch.renderer -cne 'normal'))) {throw 'Native or unknown renderer unsupported.'}
+                ($launch.PSObject.Properties['engine'] -and ($continuedNative -or $launch.engine -isnot [string] -or ($launch.engine -cne 'classic' -and !$experimentalNative))) -or
+                ($launch.PSObject.Properties['renderer'] -and ($launch.renderer -isnot [string] -or ($launch.renderer -cne 'normal' -and !$continuedNative)))) {throw 'Native or unknown renderer unsupported.'}
+            if($launch.PSObject.Properties['customEnv'] -and $launch.customEnv -and ($launch.customEnv|ConvertTo-Json -Depth 20) -match 'LARP_(MOD|NO_MODS)|VISE_|VODKA_NATIVE_'){throw 'Native: remove custom loader compatibility overrides from the launcher.'}
+            if(!$continuedNative -and $launch.PSObject.Properties['disableNativeMods'] -and $launch.disableNativeMods){throw 'Mods disabled in launcher settings.'}
         }
         if($experimentalNative){Assert-ExperimentalTequila $Root $launch}
-        if($externalConfig -and (!$cfg.paths -or $cfg.paths.larpExe -isnot [string] -or ![IO.Path]::IsPathRooted($cfg.paths.larpExe))) {throw 'Launcher points to a different runner.'}
+        if($externalConfig -and (!$cfg.PSObject.Properties['paths'] -or !$cfg.paths -or !$cfg.paths.PSObject.Properties['larpExe'] -or $cfg.paths.larpExe -isnot [string] -or ![IO.Path]::IsPathRooted($cfg.paths.larpExe))) {throw 'Launcher points to a different runner.'}
         if ($cfg.PSObject.Properties['paths']) {
             $paths=$cfg.paths
-            Assert-ConfigNames $paths @('larpExe','modsDir','dataDir')
             if ($paths -isnot [pscustomobject]) {throw 'Invalid launcher-config.json'}
+            Assert-ConfigNames $paths @('larpExe','modsDir','dataDir')
+            foreach($key in 'larpExe','modsDir','dataDir'){
+                if($paths.PSObject.Properties[$key] -and $null -ne $paths.$key -and $paths.$key -isnot [string]){throw 'Invalid launcher-config.json'}
+            }
             if ($paths.PSObject.Properties['larpExe'] -and $paths.larpExe -and
                 [IO.Path]::GetFullPath([IO.Path]::Combine($Root,$paths.larpExe)) -ne (Join-Path $Root $exe)) {throw 'Launcher points to a different runner.'}
             if ($paths.PSObject.Properties['modsDir'] -and $paths.modsDir -and
@@ -417,6 +530,10 @@ function Resolve-TrackerPort([string]$Root,[string]$Mode) {
     }
     if ($exe -eq 'tequila.exe' -and !$explicitClassic -and !$experimentalNative -and (Test-Path -LiteralPath "$Root\native\tequila.exe")) {
         throw 'Classic and Native engines detected. Confirm Classic in launcher-config.json.'
+    }
+    if($continuedNative){
+        $saveRoot=if ($data -is [string] -and [IO.Path]::IsPathRooted($data)) {Join-Path $data '7952987A'} else {''}
+        return Resolve-ContinuedPosition $Root $saveRoot
     }
     if ($exe -eq 'vodka-continued.exe' -and !$explicitLegacy -and (Test-Path -LiteralPath "$Root\native\vodka-native.exe")) {
         throw 'Legacy and Native engines detected. Confirm Legacy (renderer normal) in launcher-config.json.'
@@ -434,7 +551,7 @@ function Resolve-TrackerPort([string]$Root,[string]$Mode) {
 
 function Assert-SingleTracker([string]$Root,[string]$Target,[string]$Exe) {
     $roots=@($Root)
-    if ($Exe -eq 'tequila.exe') {$roots+=Join-Path $Root 'native'}
+    if ($Exe -in 'tequila.exe','vodka-continued.exe') {$roots+=Join-Path $Root 'native'}
     $parent=Split-Path -Parent $Root
     if ((Split-Path -Leaf $Root) -eq 'bin') {$roots+=$parent}
     elseif (Test-Path -LiteralPath "$Root\bin" -PathType Container) {$roots+=Join-Path $Root 'bin'}
@@ -448,7 +565,7 @@ function Assert-SingleTracker([string]$Root,[string]$Target,[string]$Exe) {
         $roots+=$homeDir
     }
     foreach ($baseDir in $roots) {
-        foreach ($rel in $portRules.trackerDirs) {
+        foreach ($rel in @('')+$portRules.trackerDirs+$portRules.position.extraTrackerDirs) {
             $dir=Join-Path $baseDir $rel
             Assert-PlainDirectory $dir
             if (!(Test-Path -LiteralPath $dir -PathType Container)) {continue}

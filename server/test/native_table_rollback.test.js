@@ -19,7 +19,7 @@ function fixture(t) {
   const table=path.join(vodkaDir,'mods/shvi/natives/1794606036.json');
   const other=path.join(vodkaDir,'mods/shvi/plugins/Other.asi.disabled');
   const backup=table+'.lootgoblin.bak';
-  put(path.join(vodkaDir,'vodka.exe'),'fake VODKA');
+  put(path.join(vodkaDir,'vodka.exe'),require('./runner_fixture')());
   put(path.join(repoRoot,'runtime/scripthook-vi/mods-folder/mods/ScriptHookVI.dll'),'fake hook');
   put(path.join(repoRoot,'runtime/scripthook-vi/mods-folder/mods/shvi/shvi_crash.exe'),'fake crash');
   put(path.join(repoRoot,'plugin/build/auto_tracker.asi'),'fake ASI');

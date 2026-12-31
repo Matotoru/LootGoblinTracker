@@ -37,6 +37,7 @@
       <div class="telemetry-strip">
         <div class="ws-pill" id="ws-pill">
           <span class="ws-dot" id="ws-dot"></span>
+          <span>WS:</span>
           <span id="ws-status" data-i18n="ws_offline">Offline</span>
         </div>
         <div class="game-pill" id="game-pill" title="Live telemetry from in-game ASI plugin (UDP 8766)">
@@ -383,6 +384,7 @@
           <h4 data-wiz="install"></h4>
           <p data-wiz="installHelp"></p>
           <div class="status-pills" id="vodka-status-pills"></div>
+          <p data-game-connection role="status"></p>
           <p id="plugin-compatibility" role="status" hidden></p>
           <div class="setup-actions-row">
             <button class="btn btn-sm btn-accent" id="btn-vodka-deploy">Install Plugin</button>
@@ -393,6 +395,7 @@
         <section data-page="3" hidden>
           <h4 data-wiz="verify"></h4>
           <p data-wiz="syncHelp"></p>
+          <p data-game-connection role="status"></p>
           <label><input id="wizard-sync" type="checkbox"> <span data-wiz="enable"></span></label>
         <div class="setup-actions-row">
           <button class="btn btn-sm" id="btn-connect-saves" data-i18n="save_connect">Connect save import</button>
@@ -625,7 +628,7 @@
       <div class="modal-header">
         <div class="wn-title-wrap">
           <h3 id="wn-modal-title" data-i18n="wn_title">✨ What's New</h3>
-          <span class="wn-ver-badge" id="wn-version-badge">v1.7.6</span>
+          <span class="wn-ver-badge" id="wn-version-badge">v1.7.7</span>
         </div>
         <button class="btn-icon" id="btn-wn-close" aria-label="Close">×</button>
       </div>

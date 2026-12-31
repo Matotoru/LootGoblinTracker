@@ -189,7 +189,9 @@ const checks=files.map(name=>{
   const hash=require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(out,'plugin',name))).digest('hex');
   return "    '"+name+"'='"+hash+"'";
 });
-write(path.join(out,'Setup.ps1'),setup.replace('# BUILD_HASHES',checks.join('\n')));
+const portsHash=require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(out,'ports.json'))).digest('hex');
+assert.ok(setup.includes('# BUILD_PORTS_HASH') && setup.includes('# BUILD_HASHES'));
+write(path.join(out,'Setup.ps1'),setup.replace('# BUILD_HASHES',checks.join('\n')).replace('# BUILD_PORTS_HASH',portsHash));
 
 let src=fs.readFileSync('launcher/native_overlay.h','utf8').replace(/\r\n/g,'\n');
 function replace(a,b){

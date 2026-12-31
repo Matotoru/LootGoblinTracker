@@ -50,6 +50,7 @@
     extendedData: { regions: [], challenges: { categories: [], known: [], of: 80 }, trophies: [], animals: [], sideMissions: [] },
     extendedProgress: { challenges: null, animals: [], sideMissions: [] },
     lastTelemetryAt: 0,
+    lastGamePacket: 0,
     soundEnabled: localStorage.getItem('lootgoblin_sound') !== '0',
     audioCtx: null,
     trailEnabled: true,
@@ -1163,6 +1164,7 @@
     const wpBtn = popupEl.querySelector('.gta6-wp-btn');
     if (wpBtn && !localDashboard) wpBtn.remove();
     if (wpBtn && localDashboard) {
+      updatePopupGps(wpBtn);
       wpBtn.addEventListener('click', () => {
         const { wx, wy, wz } = markerDestination(m, latlng);
         if (navigation.mode === 'sending') return;
@@ -3661,11 +3663,33 @@
     trackVisit(msg);
     state.lastTelemetry = msg;
     state.lastTelemetryAt = Date.now();
+    state.lastGamePacket = msg.lastGamePacket ?? (msg.source === 'mock_player' ? state.lastGamePacket : Date.now());
     if (msg.source !== 'mock_player' && Number.isFinite(msg.x) && Number.isFinite(msg.y)) {
       navigation.lastPosition = { x: msg.x, y: msg.y, time: Date.now() };
       if (navigation.mode === 'waiting') void sendRouteStop();
     }
     displayTelemetry(msg);
+  }
+
+  function resetGameTelemetry() {
+    waypointRequest++;
+    state.lastTelemetry = navigation.lastPosition = visitCandidate = null;
+    state.followAnchor = null;
+    if (state.lastServerProgress) {
+      Object.assign(state.lastServerProgress,{lastTelemetry:null,lastTelemetryAt:0,lastGamePacket:0,activeWaypoint:null});
+    }
+    state.lastTelemetryAt = state.lastGamePacket = lastVisitSample = 0;
+    state.dotMotion?.cancel();
+    state.playerMarker?.remove();
+    state.playerMarker = null;
+    state.nativeBlipsActive = 0;
+    clearTrail();
+    for (const id of ['tel-x','tel-y','tel-z','tel-hdg','tel-mode']) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = '—';
+    }
+    if (['active','sending','waiting'].includes(navigation.mode)) pauseRoute();
+    refreshGameStatusPill();
   }
 
   function displayTelemetry(msg) {
@@ -3821,8 +3845,14 @@
       }
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'pong') return;
+      if (msg.type === 'runtime_capabilities' && msg.resetTelemetry) {
+        resetGameTelemetry();
+        applyRuntimeCapabilities(msg.capabilities,true);
+        return;
+      }
       if (state.switchingProfile && msg.type !== 'telemetry') return;
       if (msg.type === 'state_snapshot' && msg.progress) {
+        if (msg.progress.lastTelemetry === null && state.lastTelemetry) resetGameTelemetry();
         if (Object.hasOwn(msg.progress,'runtimeCapabilities')) applyRuntimeCapabilities(msg.progress.runtimeCapabilities,true);
         state.restoreSnapshot(msg.progress);
         return;
@@ -3938,6 +3968,7 @@
         state.wsPingTimer = null;
       }
       state.ws = null;
+      refreshGameStatusPill();
       navigation.lastPosition = null;
       if (['active', 'sending', 'waiting'].includes(navigation.mode)) pauseRoute();
       scheduleWsReconnect();
@@ -4374,6 +4405,10 @@
       window.LootI18n.t('overlay_blips').replace('{n}', String(state.nativeBlipsActive));
   }
 
+  function updatePopupGps(button) {
+    button.disabled=state.runtimeCapabilities?.gps===false;
+    button.title=button.disabled ? lmbCapabilityMessage('gps') : window.LootI18n.ui('Set in-game GPS Waypoint');
+  }
   function applyRuntimeCapabilities(capabilities, authoritative=false) {
     if (authoritative) state.runtimeCapsReceived=true;
     else if (state.runtimeCapsReceived) return;
@@ -4385,6 +4420,7 @@
     refreshOverlayModeTitle();
     const clear=document.getElementById('btn-waypoint-clear');
     if (clear) clear.disabled=state.runtimeCapabilities?.gps===false;
+    document.querySelectorAll('.gta6-wp-btn').forEach(updatePopupGps);
     if (state.runtimeCapabilities?.gps===false && ['waiting','sending','active'].includes(navigation.mode)) pauseRoute();
     else if (document.getElementById('btn-route-gps')) updateRouteControl();
     refreshGameStatusPill();
@@ -4394,15 +4430,22 @@
     const pill = document.getElementById('game-pill');
     const txt = document.getElementById('game-status');
     if (!pill || !txt) return;
-    const isLive = state.lastTelemetryAt > 0 && Date.now() - state.lastTelemetryAt < 10000;
+    const now = Date.now();
+    const demo = state.lastTelemetry?.source === 'mock_player' && now-state.lastTelemetryAt < 10000;
+    const isLive = !demo && state.ws?.readyState === WebSocket.OPEN &&
+      state.lastGamePacket > 0 && now >= state.lastGamePacket && now-state.lastGamePacket < 10000;
+    const connection = demo ? 'demo' : isLive ? 'live' : state.lastGamePacket ? 'stale' : 'waiting';
     pill.classList.toggle('is-live', isLive);
-    if (state.runtimeCapabilities) pill.title=lmbCapabilityMessage('status');
-    else pill.title='Live telemetry from in-game ASI plugin (UDP 8766)';
-    if (window.LootI18n) {
-      txt.textContent = window.LootI18n.t(isLive ? 'game_live' : 'game_idle') + (state.runtimeCapabilities ? ' · Native' : '');
-    } else {
-      txt.textContent = isLive ? window.LootI18n.ui("Game: Live") : window.LootI18n.ui("Game: Idle");
-    }
+    if (!window.LootI18n) return;
+    const key = `${connection}:${state.runtimeCapabilities?.mask}:${window.LootI18n.getLang()}`;
+    if (pill.dataset.statusKey===key) return;
+    pill.dataset.statusKey=key;
+    const t=window.LootI18n.t;
+    document.getElementById('ws-pill').title=t('tracker_connection');
+    const detail=t('coords_'+connection) + (state.runtimeCapabilities?.mask===1 ? ' '+t('coords_only') : '');
+    pill.title=detail;
+    txt.textContent=t(connection==='waiting' ? 'game_idle' : 'game_'+connection) + (state.runtimeCapabilities ? ' · Native' : '');
+    for (const status of document.querySelectorAll('[data-game-connection]')) status.textContent=detail;
   }
 
   function customPinsStorageKey() {
@@ -5297,7 +5340,7 @@
     return false;
   }
 
-  const GUIDE_VERSION = '1.7.6';
+  const GUIDE_VERSION = '1.7.7';
   const ONBOARDING_SLIDES = [
     {
       img: 'guide/guide-setup.svg',
@@ -6833,6 +6876,7 @@
       // or sending route commands from a historical position.
       if (sp.lastTelemetry && Number.isFinite(sp.lastTelemetryAt) && sp.lastTelemetryAt > state.lastTelemetryAt) {
         state.lastTelemetryAt = sp.lastTelemetryAt;
+        state.lastGamePacket = sp.lastGamePacket ?? (sp.lastTelemetry.source === 'mock_player' ? 0 : sp.lastTelemetryAt);
         state.lastTelemetry = sp.lastTelemetry;
         displayTelemetry(sp.lastTelemetry);
       }
@@ -7426,8 +7470,7 @@
       navigate: (marker, name) => {
         if (standaloneCollection) {
           if (localDashboard) {
-            setGameWaypoint(marker.wx, marker.wy, marker.wz, name);
-            showToast(`GPS → ${name || 'Waypoint'}`);
+            void setGameWaypoint(marker.wx, marker.wy, marker.wz, name);
           } else {
             showToast(name || 'Waypoint');
           }

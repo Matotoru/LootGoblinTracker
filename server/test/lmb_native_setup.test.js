@@ -68,8 +68,11 @@ function peFixture(section) {
   magic.write('MZ',0,'ascii');
   magic.writeUInt32LE(64,0x3c);
   magic.write('PE\0\0',64,'latin1');
+  magic.writeUInt16LE(0x8664,68);
   magic.writeUInt16LE(1,70);
   magic.writeUInt16LE(240,84);
+  magic.writeUInt16LE(0x202,86);
+  magic.writeUInt16LE(0x20b,88);
   magic.write(section,64+24+240,'ascii');
   return magic;
 }
@@ -110,11 +113,13 @@ test('Full and actual Lite CMD detect manifest-less current/legacy Native withou
     for(const [selected,nested] of [[root,false],[root,true],[bin,true]]){
       if(nested)fs.writeFileSync(path.join(bin,'larp.exe'),peFixture('.text'));
       const ambiguous=!native && nested && selected===root;
+      const corrupt=name==='truncated-header' && selected===root && !nested;
       const request={runtimeMode:'larpcity',vodkaDir:selected,configPath,dryRun:true};
       saveConfig(request,configPath);
       assert.equal(detectVodkaEnvironment(configPath).detected.nativeLmb,native,name);
       const full=await runDeploy(request);
-      assert.equal(full.ok,!native && !ambiguous,full.output);
+      assert.equal(full.ok,!native && !ambiguous && !corrupt,full.output);
+      if(corrupt)assert.match(full.output,/Invalid x64 runner/);
       if(ambiguous)assert.match(full.output,/Multiple runner cores/);
       if(native)assert.match(full.output,/Converted Native runtime detected/);
       if(process.platform==='win32'){
@@ -128,6 +133,9 @@ test('Full and actual Lite CMD detect manifest-less current/legacy Native withou
         }else if(ambiguous){
           assert.equal(result.status,1);
           assert.match(result.stdout+result.stderr,/Multiple runner cores/);
+        }else if(corrupt){
+          assert.equal(result.status,1);
+          assert.match(result.stdout+result.stderr,/Invalid x64 runner/);
         }else assert.equal(result.status,0,result.stdout+result.stderr);
       }
     }

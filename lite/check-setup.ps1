@@ -58,5 +58,16 @@ foreach ($mode in 'LARP','VODKA','vodka-continued','tequila','victory','suspect'
         if((Get-FileHash -LiteralPath $step.Target).Hash -ne (Get-FileHash -LiteralPath $step.Source).Hash){throw 'Copy mismatch'}
     }
     if(@(& $setup -Mode $mode -GameDir $copy -CheckOnly).Count){throw 'Repeat installation has pending changes'}
+    $removal=@(& (Join-Path $source 'Install.cmd') -CheckOnly $copy -Remove)
+    if ($LASTEXITCODE -or $removal.Count -ne $steps.Count -or (Compare-Object $removal $steps.Target)) {
+        throw "Removal preview differs from installed targets ($mode)"
+    }
+    & $setup -Mode $mode -GameDir $copy -Remove | Out-Null
+    foreach ($step in $steps) {
+        if (Test-Path -LiteralPath $step.Target) {throw "Removal failed: $($step.Target)"}
+    }
+    if (!(Test-Path -LiteralPath "$copy\$mode.exe") -or (Get-ChildItem -LiteralPath $source -Filter 'Lite-receipt-*.json')) {
+        throw "Unexpected runner or receipt state after removal ($mode)"
+    }
     Write-Output "$mode OK"
 }

@@ -357,6 +357,8 @@ test('Hosted rollback on receipt failure; edited files and identical preinstalle
 test('A failed staging unlink cannot leave an active unreceipted plugin',async t=>{
   const f=fixture(t);
   f.write('tequila.exe',core());
+  // Rollback must preserve pre-existing directories and remove its own.
+  fs.mkdirSync(path.dirname(f.file(asi)),{recursive:true});
   const unlink=fs.unlinkSync;
   let injected=false;
   t.mock.method(fs,'unlinkSync',file=>{
@@ -462,7 +464,7 @@ test('Windows: Full portable scripts exercise the same resolver and receipts',t=
     fs.copyFileSync(path.resolve(__dirname,'../..',name),dst);
     if(name==='server/port_resolver.js') {
       // Only the copied fixture module: simulate a closed runner, without touching live processes.
-      const marker='module.exports={resolvePort,assertClosed,assertPlainPaths,runningImages,rules};';
+      const marker='module.exports.checkTrackerRoots=checkTrackerRoots;';
       const source=fs.readFileSync(dst,'utf8');
       assert.ok(source.includes(marker));
       fs.writeFileSync(dst,source.replace(marker,marker+'\nmodule.exports.runningImages=()=>[];'));
@@ -567,6 +569,7 @@ test('Windows: packaged Lite Install.cmd and Setup.ps1 use the same targets',t=>
     [{'vodka-continued.exe':core(),'launcher-config.json':'{"launch":{"renderer":"native"}}'},/Native/],
     [{'tequila.exe':core(),'mods/all-off.txt':''},/Mods disabled/],
     [{'tequila.exe':core(),[hook]:'other'},/Existing file differs/],
+    ...['larp.exe','vodka.exe'].map(exe=>[{[exe]:Buffer.alloc(0)},/Invalid x64 runner/]),
     ...cores.slice(1).flatMap(exe=>brokenImages().map(b=>[{[exe]:b},/loader evidence/]))
   ]) {
     for(const [name,value] of Object.entries(files))f.write(name,value);

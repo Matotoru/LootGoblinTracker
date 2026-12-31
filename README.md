@@ -1,8 +1,8 @@
-# LootGoblin Tracker · 1.7.6
+# LootGoblin Tracker · 1.7.7
 
 > If you use LootGoblinPosition.asi, close the game and launcher. Update Full and run Setup again from the same folder, or run Install.cmd for Lite. Keep the existing Full configuration and receipt. If ownership cannot be verified, move only your old LootGoblinPosition.asi outside plugins before installing. Leave VISE and SHVI in place.
 
-**Hotfix:** fixes for slot-scoped progress and backups, exact event/category tracking, OBS, and save selection. Native ScriptHook VI for Tequila is experimental; VISE 1.2.2 is recognized on Continued Legacy. Real gameplay on new ports and physical DualSense are still untested. Back up tracker progress.
+**Installer hotfix:** fixes #36 and #37, adds reviewed Continued Native coordinate-only paths and VISE 1.2.1/1.2.2/1.2.5 compatibility, and improves safe installation, rollback, removal and connection status. Game testing on the new ports is pending.
 
 **English** · [Русский](README.ru.md) · [Releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new)
 
@@ -10,7 +10,7 @@ LootGoblin Tracker maps collectibles and tracks story mode progress in Leonida. 
 
 ## Choose a Windows x64 download
 
-| | [Download Full](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.6/Full-LootGoblinTracker-Portable.zip) | [Download Lite](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.6/Lite-LootGoblinTracker.zip) |
+| | [Download Full](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.7/Full-LootGoblinTracker-Portable.zip) | [Download Lite](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.7/Lite-LootGoblinTracker.zip) |
 | --- | --- | --- |
 | Best for | Reviewing your collection, tracking completion or using a second screen | Finding things during gameplay without a separate map window |
 | Map | Pause map, minimap, desktop window, browser and phone | Pause map and minimap |
@@ -32,13 +32,14 @@ These are installer checks. Live position, automatic tracking and saves on these
 
 **Experimental Tequila Native via ScriptHook VI.** Select the outer runner folder (not its Native service folder) after Tequila 1.0.0 has prepared the 1.0.2.1 Native image. The local or path-matched standard AppData launcher-config.json must explicitly select engine native. The installer checks the generated HUSTLER2 image metadata and service DLL; it uses the usual root mods folder with the bundled SHVI and rejects conflicting loaders, VISE, and custom compatibility overrides. Source inspection and community reports suggest live collection tracking is possible. Setup and safety checks passed on fixtures; game tracking, GPS and overlay are not verified in Native. Leave VISE disabled for this route. The separate position-only VISE route below is not full SHVI support.
 
-**Continued 1.1.4:** the old renderer is named Legacy; launcher-config.json still stores renderer normal. The official VISE 1.2.2 proxy/core pair is accepted for Legacy only, not Native. If both engines are present, Setup requires the local or path-matched standard config to confirm Legacy.
+**Continued Legacy:** the previous Normal renderer is called Legacy but `launcher-config.json` stores `renderer: normal`. The reviewed official VISE proxy/core pairs through 1.2.5 are accepted without overwriting VISE. If both engines are present, Setup requires the local or path-matched standard config to confirm the renderer. The separate Native coordinate-only mode is described below.
 
-**Experimental Native coordinates.** Close the game and launcher. An existing official Windows VISE 1.2.1 install is required, with unmodified DLLs, `vise.ini`, `profiles/1.0.2.1.json`, `profiles/natives.1.0.2.1.json`, and the default `plugins` folder beside the service DLL. The installer verifies hashes and adds only `plugins\LootGoblinPosition.asi`. Custom configurations, other versions, duplicate plugins and non-default paths are not supported; do not overwrite your configuration blindly. For two independent stock Classic and Native Tequila hosts, explicitly select the Native service directory.
+**Experimental Native coordinates.** Close the game and launcher. Install a matching official Windows VISE 1.2.1, 1.2.2 or 1.2.5 pair with the reviewed `profiles/1.0.2.1.json` and `profiles/natives.1.0.2.1.json`. The installer verifies DLL and profile hashes, accepts supported `vise.ini` settings and comments with default `plugins`, `profiles` and `scripts` directories, and adds only `plugins\LootGoblinPosition.asi`. Conflicting loaders, unsupported settings and non-default paths are refused. Keep your configuration. For two independent stock Classic and Native Tequila hosts, explicitly select the Native service directory.
 
 - Tequila: select the service folder with `tequila.exe` and `tequila_native.dll`, normally `native`. The conversion tool is not the game. A Classic fallback cannot load this adapter from the Native folder.
 - Darner: select `native` containing `darner.exe` and `darner_native.dll` below the outer `darner.exe`.
-- Suspect: select `native` with `suspect_native.dll` or `darner_native.dll` below `suspect-native.exe`. Do not use shared mods or assume the Classic save is active.
+- Suspect: select the service folder containing `suspect_native.dll` or `darner_native.dll` and the matching existing VISE files, including supported nested `native/native` layouts below the outer `suspect-native.exe`. The installer resolves the same actual plugin directory from the outer or service folder. Do not use shared mods or assume the Classic save is active.
+- Continued: for the exact official 1.1.5 or 1.1.6-beta.1 desktop bundle, select the outer runner folder with `vodka-continued.exe`, explicit renderer `native` and the matching official VISE installation. This route provides coordinates only.
 
 The host must report profile 1.0.2.1 and support the required reads at runtime. Installation cannot verify gameplay. This adapter does not provide in-game GPS, overlay or automatic pickups. Save import is separate. In Full, select the folder in Setup with automatic detection and use Companion. If host checks fail, no coordinates are sent.
 
@@ -52,7 +53,7 @@ Full installs the bundled `mods\ScriptHookVI.dll` and table for 1.0.2.1. It chec
 
 1. Extract Lite to a separate writable folder. Close the game and Full. If the Full 1.7.2–1.7.4 plugin already works, skip installation. Otherwise run `Install.cmd` and select the game runner executable.
 2. Start `LootGoblinLite.exe` and the game. Press **N** or hold **Y** on the pause map. Use **F6 / RT + Y** for GPS and **F8 / Y** to toggle a mark. In the development build DualSense uses Triangle (△) in place of Y and R2 in place of RT (physical controller testing pending). The cursor may remain visible after closing the map.
-3. Choose a save folder from the tray, review the slot and confirm import. Enable sync if desired. Lite detects compatible local reader profiles. If none is found, select your own JSON from the Save Garage menu. No keys are included. [Lite instructions](https://github.com/Matotoru/LootGoblinTracker/blob/v1.7.6/lite/README.en.md).
+3. Choose a save folder from the tray, review the slot and confirm import. Enable sync if desired. Lite detects compatible local reader profiles. If none is found, select your own JSON from the Save Garage menu. No keys are included. [Lite instructions](https://github.com/Matotoru/LootGoblinTracker/blob/v1.7.7/lite/README.en.md).
 
 The sections below cover **Full**.
 

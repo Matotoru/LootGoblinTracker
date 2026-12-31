@@ -119,7 +119,7 @@ test('Diagnostic failures survive HTTP 200 without exposing log text in the summ
   const f=await fixture(t,{saveDirs:[]});
   const bin=path.join(f.dir,'bin');
   fs.mkdirSync(path.join(bin,'shvi'),{recursive:true});
-  fs.writeFileSync(path.join(bin,'larp.exe'),'stub');
+  fs.writeFileSync(path.join(bin,'larp.exe'),require('./runner_fixture')());
   fs.writeFileSync(path.join(bin,'shvi','shvi.log'),'x'.repeat(100000)+'\nprivate-log-line');
   const res=await f.request('/api/vodka/diagnose',{runtimeMode:'larpcity',vodkaDir:f.dir});
   assert.equal(res.status,200);

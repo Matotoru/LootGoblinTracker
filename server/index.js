@@ -2,7 +2,7 @@
 
 const dgram = require('dgram');
 const {diagnosticSummary} = require('./diagnostics');
-const {CAP,createRuntimeCapabilityTracker} = require('./runtime_capabilities');
+const {CAP,FRESH_MS,freshStamp,createRuntimeCapabilityTracker} = require('./runtime_capabilities');
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
@@ -61,7 +61,7 @@ const DEFAULT_WS_PORT = 8765;
 const DEFAULT_UDP_PORT = 8766;
 const DEFAULT_CMD_UDP_PORT = 8767;
 const DEFAULT_DASHBOARD_DIR = path.resolve(__dirname, '..', 'dashboard');
-const APP_VERSION = '1.7.6';
+const APP_VERSION = '1.7.7';
 const GITHUB_RELEASE_LATEST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases/latest';
 const GITHUB_RELEASES_LIST_URL = 'https://api.github.com/repos/Matotoru/LootGoblinTracker/releases?per_page=10';
 
@@ -238,6 +238,11 @@ function createServer(options = {}) {
   let lastTelemetry = null;
   let lastTelemetryAt = 0;
   let lastGamePacket = 0;
+  function gameConnection() {
+    if (!lastGamePacket) return 'waiting';
+    const age=Date.now()-lastGamePacket;
+    return age>=0 && age<FRESH_MS ? 'live' : 'stale';
+  }
   let telemetryCount = 0;
   let mockRunner = null;
   let mockRunning = false;
@@ -858,7 +863,7 @@ function createServer(options = {}) {
     stalledTelemetry.add(client);
     client.send(encoded, error => {
       stalledTelemetry.delete(client);
-      if (error || client.readyState !== WebSocket.OPEN || packet === lastTelemetry) return;
+      if (error || client.readyState !== WebSocket.OPEN || !lastTelemetry || packet === lastTelemetry) return;
       sendPosition(client, lastTelemetry, JSON.stringify(lastTelemetry));
     });
   }
@@ -1408,6 +1413,8 @@ function createServer(options = {}) {
       items,
       lastTelemetry,
       lastTelemetryAt,
+      lastGamePacket,
+      gameConnection:gameConnection(),
       runtimeCapabilities: runtimeCaps.snapshot(),
       activeWaypoint,
       gangDetails: getMergedGangDetails(),
@@ -1467,18 +1474,55 @@ function createServer(options = {}) {
   // Freeze its high-water mark only on handover. Later packets within the
   // same slot may arrive out of order and still describe different pickups.
   const senderStreams = new Map();
+  const retiredSenders = new Set();
+  let installationBoundary = null;
+  function resetInstallation(runtimeMode) {
+    // A sender ID belongs to one plugin lifetime. A packet from the previous
+    // runner can arrive after the wizard has already switched to a new one.
+    for (const id of senderStreams.keys()) retiredSenders.add(id);
+    while (retiredSenders.size>64) retiredSenders.delete(retiredSenders.keys().next().value);
+    senderStreams.clear();
+    installationBoundary={wall:Date.now(),tick:performance.now()};
+    runtimeCaps.selectPosition(runtimeMode==='position',true);
+    lastTelemetry=null;
+    lastTelemetryAt=lastGamePacket=telemetryCount=0;
+    if (activeWaypoint) forgetWaypoint('installation_changed');
+    gameMapOpen=false;
+    nativeBlipsActive=lastNativeTelemetryRecoverAt=0;
+    lastNativeBlipSyncKey='';
+    lastNativeBlipSyncPos=null;
+    if (!runtimeCaps.allows(CAP.MAP) && overlayMode==='native') {
+      overlayMode='companion';
+      broadcast({type:'overlay_mode',mode:overlayMode,ts:Date.now()});
+    }
+    broadcast({type:'map_open',mapOpen:false,ts:Date.now()});
+    broadcast({type:'runtime_capabilities',capabilities:runtimeCaps.snapshot(),resetTelemetry:true,ts:Date.now()});
+  }
   function currentSenderPacket(msg, address) {
+    const utc=Number.isFinite(msg.ts) && msg.ts>=1e12;
+    if (msg.type==='telemetry' && utc && !freshStamp(msg.ts,Date.now())) return false;
+    if (installationBoundary && utc && !afterBoundary(msg.ts,installationBoundary)) return false;
     if (!Object.hasOwn(msg,'sender_id') && !Object.hasOwn(msg,'sender_seq')) return true;
     const {sender_id:id, sender_seq:seq} = msg;
     if (address !== '127.0.0.1' || typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id) ||
-        !Number.isSafeInteger(seq) || seq < 1 || !Number.isSafeInteger(msg.ts) || msg.ts < 1e12) return false;
+        retiredSenders.has(id) || !Number.isSafeInteger(seq) || seq < 1 || !freshStamp(msg.ts,Date.now())) return false;
     const stream = senderStreams.get(id) || {highest:0, cutoff:0};
     if (seq <= stream.cutoff) return false;
+    if (msg.type==='telemetry') return seq>(stream.positionSeq || 0) && msg.ts>=(stream.positionTs || 0);
+    rememberSender(id,seq);
+    return true;
+  }
+  function rememberSender(id,seq,positionTs) {
+    if (!id) return;
+    const stream = senderStreams.get(id) || {highest:0, cutoff:0};
+    if (positionTs) {
+      stream.positionSeq=seq;
+      stream.positionTs=positionTs;
+    }
     stream.highest = Math.max(stream.highest,seq);
     senderStreams.delete(id);
     senderStreams.set(id,stream);
     if (senderStreams.size > 16) senderStreams.delete(senderStreams.keys().next().value);
-    return true;
   }
   function currentProgressEvent(event) {
     if ('slotId' in event && event.slotId !== saveWatcher.slotId) return false;
@@ -1579,6 +1623,8 @@ function createServer(options = {}) {
         broadcast({type:'runtime_capabilities',capabilities,ts:Date.now()});
       }
       if (!decision.valid) return;
+      // Rejected or malformed coordinates must never advance a stream.
+      rememberSender(senderId,senderSeq,msg.ts);
       const x = hasXY ? msg.x : msg.pos.x;
       const y = hasXY ? msg.y : msg.pos.y;
       // Accept nested Z for the same top-level sample (legacy encoding), but
@@ -1624,9 +1670,12 @@ function createServer(options = {}) {
         }
       }
 
-      lastTelemetry = enriched;
       lastTelemetryAt = Date.now();
-      if (msg.source !== 'mock_player' && Number.isFinite(x) && Number.isFinite(y)) lastGamePacket = lastTelemetryAt;
+      if (msg.source !== 'mock_player') {
+        lastGamePacket = Number.isFinite(msg.ts) && msg.ts>=1e12 ? Math.min(lastTelemetryAt,msg.ts) : lastTelemetryAt;
+      }
+      enriched.lastGamePacket=lastGamePacket;
+      lastTelemetry = enriched;
       telemetryCount += 1;
       broadcast(enriched);
       if (mapOpenChanged) {
@@ -1815,14 +1864,14 @@ function createServer(options = {}) {
     initialCfg.vodkaDir && !fs.existsSync(path.join(initialCfg.vodkaDir,'vodka.exe')));
   const initialSaveDirs = options.saveDirs ?? (initialCfg.saveDir ? [initialCfg.saveDir] :
     initialCfg.saveDiscoveryDisabled || explicitSavesOnly ? [] : undefined);
-  const saveWatcher = new VodkaSaveWatcher({
+  const watcherOptions = {
     saveDirs: initialSaveDirs,
     pollIntervalMs: options.savePollIntervalMs || 5000,
     keysPath: options.keysPath,
     catalog: dataCatalog,
-    onSlotChanged: (previousSlot) => {
+    onSlotChanged: (previousSlot, directoryChanged=false) => {
       scopeVersion = generateScopeVersion();
-      if (previousSlot || !saveWatcher.slotId) {
+      if (directoryChanged || previousSlot || !saveWatcher.slotId) {
         progressBoundary = {wall:Date.now(),tick:performance.now()};
         for (const stream of senderStreams.values()) stream.cutoff = stream.highest;
       }
@@ -1946,9 +1995,51 @@ function createServer(options = {}) {
       broadcast({type: 'state_snapshot', progress: clientProgress()});
       if (overlayMode === 'native') void syncNativeInGameBlips(false);
     },
-  });
+  };
+  let saveWatcher = new VodkaSaveWatcher(watcherOptions);
 
   if (!waitingForSlot()) restoreLiveActionSlot(saveWatcher.slotId || 'default');
+
+  // An initial scan may fail after setDirectory has already cleared a slot.
+  // Keep the live watcher and all its callbacks intact until both the scan
+  // and the atomic configuration write have succeeded.
+  async function stageWatcher(dir) {
+    const events=[];
+    const staged=new VodkaSaveWatcher({...watcherOptions,saveDirs:[],onSlotChanged:()=>{},
+      onProgress:(...args)=>events.push(()=>watcherOptions.onProgress(...args)),
+      onSaveParsed:(...args)=>events.push(()=>watcherOptions.onSaveParsed(...args))});
+    try {
+      await staged.setDirectory(dir);
+    } catch (error) {
+      staged.stop();
+      throw error;
+    }
+    return {discard:()=>staged.stop(),commit() {
+      const previousSlot=saveWatcher.slotId;
+      saveWatcher.stop();
+      saveWatcher=staged;
+      for (const key of ['onProgress','onSaveParsed','onSlotChanged']) staged[key]=watcherOptions[key];
+      pendingLive.clear();
+      staged.onSlotChanged(previousSlot,true);
+      for (const apply of events) apply();
+      staged.start();
+    }};
+  }
+
+  const samePath=(a,b)=>a===b || Boolean(a && b && typeof a==='string' && typeof b==='string' &&
+    path.isAbsolute(a) && path.isAbsolute(b) && !path.relative(a,b));
+  const sameInstallation=(a,b)=>samePath(a.vodkaDir,b.vodkaDir) && a.runtimeMode===b.runtimeMode;
+  const sameSelection=(a,b)=>sameInstallation(a,b) && samePath(a.gameDir,b.gameDir) && samePath(a.saveDir,b.saveDir);
+  const selectionChanged='Setup paths changed. Reopen Setup and verify the folders.';
+  let savingPaths=false;
+  function selectedInstallation(body,res) {
+    const saved=loadConfig(options.configPath);
+    if (savingPaths || !sameSelection({...saved,...body},saved)) {
+      sendJson(res,409,{ok:false,error:selectionChanged});
+      return null;
+    }
+    return saved;
+  }
 
   // Static file server helper for ../dashboard/
   function serveDashboardStatic(req, res, pathname) {
@@ -2043,6 +2134,7 @@ function createServer(options = {}) {
         wsClients: wss ? wss.clients.size : 0,
         gameCommandsEnabled: commandUdpPort > 0 && (runtimeCaps.allows(CAP.GPS) || runtimeCaps.allows(CAP.BLIPS)),
         runtimeCapabilities: runtimeCaps.snapshot(),
+        gameConnection:gameConnection(),
         calibrated: Boolean(calibration && calibration.calibrated),
         telemetryCount,
         trackedCount: progressByHash.size,
@@ -2317,6 +2409,7 @@ function createServer(options = {}) {
       sendJson(res, 200, {
         ...detectVodkaEnvironment(options.configPath, options.rootDir || ROOT_DIR),
         mockRunning,
+        gameConnection:gameConnection(),
         importStatus: saveWatcher.importStatus,
         pluginSync: pluginSyncState,
         network: getLanUrls(httpAddr ? httpAddr.port : httpPort, wsAddr ? wsAddr.port : wsPort),
@@ -2325,39 +2418,57 @@ function createServer(options = {}) {
     }
 
     if (req.method === 'POST' && pathname === '/api/vodka/config') {
+      let staged, ownsPaths=false;
       try {
         const body = await readJsonBody(req);
-        if (body.setupStep === 'paths') {
+        const previous=loadConfig(options.configPath);
+        const setup=body.setupStep==='paths' || 'vodkaDir' in body || 'runtimeMode' in body;
+        if (setup || 'saveDir' in body || 'gameDir' in body) {
+          if (savingPaths) return sendJson(res,409,{ok:false,error:selectionChanged});
+          savingPaths=ownsPaths=true;
+        }
+        if (setup) {
+          if (typeof body.vodkaDir!=='string' || !body.vodkaDir.trim()) throw Error('Choose a runner folder.');
+          body.vodkaDir=body.vodkaDir.trim();
+          body.runtimeMode ||= 'auto';
           const port=validateSetupPaths(body,options.rootDir || ROOT_DIR,options.configPath);
           // Persist the resolved legacy key, never the transient wizard choice.
-          if (body.runtimeMode==='auto') body.runtimeMode=port.runtimeMode;
+          body.runtimeMode=port.runtimeMode;
           // A legacy auto-search may watch an unrelated installation.
           if (body.saveDir!=null && typeof body.saveDir!=='string') throw Error('saveDir');
           if ((port.installationChanged || port.profile!=='legacy') && !body.saveDir) body.saveDir='';
         }
-        const persisted=saveConfig(body, options.configPath);
-        const positionOnly=persisted.runtimeMode==='position';
-        runtimeCaps.selectPosition(positionOnly);
-        if (positionOnly) {
-          if (activeWaypoint) forgetWaypoint('runtime_unsupported');
-          if (overlayMode!=='companion') {
-            overlayMode='companion';
-            broadcast({type:'overlay_mode',mode:overlayMode,ts:Date.now()});
+        const switched=setup && !sameInstallation(body,previous);
+        if (enableSaveWatcher && typeof body.saveDir==='string') {
+          const dir=body.saveDir.trim();
+          if (switched || saveWatcher.saveDirs.length!==(dir?1:0) || saveWatcher.saveDirs[0]!== (dir || undefined)) {
+            staged=await stageWatcher(dir);
+            if (!sameSelection(previous,loadConfig(options.configPath))) throw Error(selectionChanged);
+            if (setup) validateSetupPaths(body,options.rootDir || ROOT_DIR,options.configPath);
           }
         }
-        if (body.setupStep==='paths') broadcast({type:'runtime_capabilities',capabilities:runtimeCaps.snapshot(),ts:Date.now()});
+        const persisted=saveConfig(body, options.configPath);
+        if (switched) {
+          resetInstallation(persisted.runtimeMode);
+          clearInterval(pluginSyncRetryTimer);
+          pluginSyncRetryTimer=null;
+          pluginSyncState={status:'idle',updatedFiles:[],lockedFiles:[],ts:0};
+        }
+        if (staged) {
+          const {commit}=staged;
+          staged=null;
+          commit();
+        }
         delete updateCheckCache.stable;
         delete updateCheckCache.beta;
-        const syncRes = enableAutoPluginSync && body.setupStep !== 'paths' ? runAutoPluginSync(true) : pluginSyncState;
+        const syncRes = enableAutoPluginSync && !setup ? runAutoPluginSync(true) : pluginSyncState;
         const env = detectVodkaEnvironment(options.configPath, options.rootDir || ROOT_DIR);
-        if (enableSaveWatcher && typeof body.saveDir === 'string' &&
-            (saveWatcher.saveDirs.length !== (env.detected.saveDir ? 1 : 0) ||
-             saveWatcher.saveDirs[0] !== (env.detected.saveDir || undefined))) {
-          await saveWatcher.setDirectory(env.detected.saveDir);
-        }
-        sendJson(res, 200, { ok: true, ...env, pluginSync: syncRes, importStatus: saveWatcher.importStatus });
+        sendJson(res, 200, { ok: true, ...env, gameConnection:gameConnection(), pluginSync: syncRes, importStatus: saveWatcher.importStatus });
       } catch (err) {
         sendJson(res, 400, { ok: false, error: err.message });
+      } finally {
+        staged?.discard();
+        if (ownsPaths) savingPaths=false;
       }
       return;
     }
@@ -2386,9 +2497,12 @@ function createServer(options = {}) {
 
     if (req.method === 'POST' && pathname === '/api/vodka/plugin-pause') {
       try {
-        const {paused} = await readJsonBody(req);
+        const body = await readJsonBody(req);
+        if (!selectedInstallation(body,res)) return;
+        const {paused}=body;
         if (typeof paused !== 'boolean') return sendJson(res,400,{error:'Expected paused flag'});
         const env = setPluginPaused(options.configPath, paused, options.rootDir || ROOT_DIR);
+        if (paused) resetInstallation(env.detected.runtimeMode);
         sendJson(res,200,{ok:true,env});
       } catch (err) {
         sendJson(res,409,{error:err.message});
@@ -2399,9 +2513,9 @@ function createServer(options = {}) {
     if (req.method === 'POST' && pathname === '/api/vodka/deploy') {
       try {
         const body = await readJsonBody(req);
-        const env = detectVodkaEnvironment(options.configPath,options.rootDir || ROOT_DIR);
-        const vodkaDir = body.vodkaDir || env.detected.vodkaDir;
-        const runtimeMode = body.runtimeMode || env.detected.runtimeMode || 'vodka';
+        const saved=selectedInstallation(body,res);
+        if (!saved) return;
+        const {vodkaDir,runtimeMode}=saved;
         if (!vodkaDir) {
           sendJson(res, 400, { ok: false, error: 'Select the runner folder first.' });
           return;
@@ -2425,13 +2539,15 @@ function createServer(options = {}) {
     if (req.method === 'POST' && pathname === '/api/vodka/uninstall') {
       try {
         const body = await readJsonBody(req);
-        const env = detectVodkaEnvironment(options.configPath, options.rootDir || ROOT_DIR);
+        const saved=selectedInstallation(body,res);
+        if (!saved) return;
         const result = await runUninstall({
-          vodkaDir: (body && body.vodkaDir) || env.detected.vodkaDir,
-          runtimeMode: (body && body.runtimeMode) || env.detected.runtimeMode || 'vodka',
+          vodkaDir:saved.vodkaDir,
+          runtimeMode:saved.runtimeMode,
           configPath: options.configPath,
           repoRoot: options.rootDir || ROOT_DIR,
         });
+        if (result.ok) resetInstallation(saved.runtimeMode);
         sendJson(res, result.ok ? 200 : 400, result);
       } catch (err) {
         sendJson(res, 500, { ok: false, error: err.message });
@@ -2442,19 +2558,23 @@ function createServer(options = {}) {
     if (req.method === 'POST' && pathname === '/api/vodka/diagnose') {
       try {
         const body = await readJsonBody(req);
-        const saved = loadConfig(options.configPath);
+        const saved = body.savedSelection ? selectedInstallation(body,res) : loadConfig(options.configPath);
+        if (!saved) return;
+        const sameRoot=samePath(body.vodkaDir ?? saved.vodkaDir,saved.vodkaDir);
         const selection = {
-          vodkaDir: body.vodkaDir || saved.vodkaDir || '',
-          gameDir: body.gameDir || saved.gameDir || '',
-          runtimeMode: body.runtimeMode || saved.runtimeMode || 'vodka',
-          saveDir: body.saveDir ?? (body.vodkaDir && body.vodkaDir!==saved.vodkaDir ? '' : saved.saveDir || ''),
+          vodkaDir: body.vodkaDir ?? saved.vodkaDir,
+          gameDir: body.gameDir ?? (sameRoot ? saved.gameDir : ''),
+          runtimeMode: body.runtimeMode || (sameRoot ? saved.runtimeMode : 'auto'),
+          saveDir: body.saveDir ?? (sameRoot ? saved.saveDir : ''),
         };
+        if (!selection.vodkaDir && saved.vodkaDir) throw Error(selectionChanged);
         const {detected} = detectVodkaEnvironment(options.configPath, options.rootDir || ROOT_DIR, selection);
         const result = await runDiagnose({...selection,configPath:options.configPath,repoRoot:options.rootDir || ROOT_DIR});
-        const sameInstallation = selection.vodkaDir===saved.vodkaDir && selection.runtimeMode===saved.runtimeMode;
+        const current=sameInstallation(selection,saved);
         const summary = diagnosticSummary({
-          checksOk: result.ok, detected, pluginSync: sameInstallation ? pluginSyncState.status : 'idle',
-          lastPacket: lastGamePacket, save: saveWatcher.getStatus(), update: selfUpdater.getStatus(),
+          checksOk: result.ok, detected, pluginSync: current ? pluginSyncState.status : 'idle',
+          lastPacket: current ? lastGamePacket : 0,
+          save: sameSelection(selection,saved) ? saveWatcher.getStatus() : {}, update: selfUpdater.getStatus(),
         });
         sendJson(res, 200, {...result,summary});
       } catch (err) {
@@ -2507,8 +2627,8 @@ function createServer(options = {}) {
         activeWaypoint = waypoint;
         broadcast({ type: 'waypoint_updated', waypoint, ts: Date.now() });
         await sendCommandToPlugin({ cmd: 'set_waypoint', x: wx, y: wy, z: wz });
-        const gameLive = Boolean(lastTelemetryAt && Date.now() - lastTelemetryAt < 10000);
-        const pluginOutdated = Boolean(detectVodkaEnvironment().detected.pluginOutdated);
+        const gameLive = gameConnection()==='live';
+        const pluginOutdated = Boolean(detectVodkaEnvironment(options.configPath,options.rootDir || ROOT_DIR).detected.pluginOutdated);
         sendJson(res, 200, { ok: true, waypoint, gameLive, pluginOutdated });
       } catch (err) {
         sendJson(res, 400, { ok: false, error: err.message });
@@ -3292,7 +3412,7 @@ function createServer(options = {}) {
     httpServer,
     get wss() { return wss; },
     udpSocket,
-    saveWatcher,
+    get saveWatcher() { return saveWatcher; },
     dataCatalog,
     getCalibration: () => calibration,
     getProgressSnapshot,

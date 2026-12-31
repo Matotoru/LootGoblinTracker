@@ -259,8 +259,10 @@ bool Bind(unsigned short port){
 }
 std::string Packet(){
     char buf[8192];
-    int n=recv(sock,buf,sizeof(buf),0);
-    return n>0?std::string(buf,n):"";
+    sockaddr_in peer{};
+    int size=sizeof(peer);
+    int n=recvfrom(sock,buf,sizeof(buf),0,reinterpret_cast<sockaddr*>(&peer),&size);
+    return n>0 && peer.sin_addr.s_addr==htonl(INADDR_LOOPBACK)?std::string(buf,n):"";
 }
 // Drain a bounded burst and publish at most one new pin snapshot.
 void ApplyBurst(const Keys& ids,const EncounterStates& groupStates={}){
@@ -318,28 +320,65 @@ std::wstring PositionStatus(){
 private:
 ULONGLONG positionTick_=0;
 double positionZ_=0;
+std::string telemetrySender_;
+uint64_t telemetrySeq_=0,telemetryStamp_=0;
+static uint64_t TelemetryUtcMs(){
+    FILETIME ft{};
+    GetSystemTimeAsFileTime(&ft);
+    return ((uint64_t(ft.dwHighDateTime)<<32)|ft.dwLowDateTime)/10000ULL-11644473600000ULL;
+}
+void ReceiveTelemetry(const std::string& msg){
+    using namespace liteio;
+    try {
+        const auto packet=JsonObject::Parse(winrt::to_hstring(msg));
+        if(packet.GetNamedString(L"type")!=L"telemetry" ||
+            packet.GetNamedString(L"source",L"")==L"mock_player")return;
+        const auto pos=packet.HasKey(L"pos")?packet.GetNamedObject(L"pos"):packet;
+        const double x=pos.GetNamedNumber(L"x"),y=pos.GetNamedNumber(L"y"),z=pos.GetNamedNumber(L"z",NAN);
+        if(!std::isfinite(x)||!std::isfinite(y))return;
+        const bool direct=packet.HasKey(L"runtime_profile")||packet.HasKey(L"runtime_capabilities");
+        if(direct && (packet.GetNamedString(L"runtime_profile")!=L"lmb_native" ||
+            packet.GetNamedNumber(L"runtime_capabilities")!=1 || !std::isfinite(z)))return;
+        const bool stamped=direct||packet.HasKey(L"sender_id")||packet.HasKey(L"sender_seq");
+        const double ts=packet.HasKey(L"ts")?packet.GetNamedNumber(L"ts"):0;
+        const auto wall=TelemetryUtcMs();
+        if((stamped||ts>=1e12) && (!std::isfinite(ts)||ts<1e12||std::floor(ts)!=ts||
+            ts>double(wall)+1000 || double(wall)-ts>=3000))return;
+        std::string sender;
+        double seq=0;
+        if(stamped){
+            sender=winrt::to_string(packet.GetNamedString(L"sender_id"));
+            seq=packet.GetNamedNumber(L"sender_seq");
+            if(sender.size()!=32||sender.find_first_not_of("0123456789abcdef")!=std::string::npos||
+                !std::isfinite(seq)||seq<1||seq>9007199254740991.0||std::floor(seq)!=seq)return;
+        }
+        const bool open=!direct && packet.GetNamedBoolean(L"map_open",false);
+        std::lock_guard<std::mutex> lock(mu_);
+        const auto now=GetTickCount64();
+        if(positionTick_ && now-positionTick_<=3000 && (!direct || sender!=telemetrySender_))return;
+        if(stamped){
+            if(sender==telemetrySender_ && (uint64_t(seq)<=telemetrySeq_ || uint64_t(ts)<telemetryStamp_))return;
+            telemetrySender_=sender;
+            telemetrySeq_=uint64_t(seq);
+            telemetryStamp_=uint64_t(ts);
+        }
+        positionTick_=direct?now:0;
+        if(direct){pending=Request::None;state_.hasWaypoint=false;}
+        state_.playerX=x;state_.playerY=y;state_.hasPlayerPos=true;
+        positionZ_=z;
+        if(state_.gameMapOpen!=open){state_.gameMapOpen=open;Wake();}
+    }catch(const winrt::hresult_error&){return;}
+}
 void Receive(const std::string& msg,Keys* batch=nullptr){
     auto mark=[&](const std::string& id){
         if(encounterIds.count(id)||rangeIds.count(id)||effigyPins.count(id))return;
         if(batch)batch->insert(id);else ApplyBurst(Keys{id});
     };
     const auto type=JsonExtractString(msg,"type");
+    if(type=="telemetry")return ReceiveTelemetry(msg);
     auto num=[&](const char* key){return JsonExtractNumber(msg,key,NAN);};
     const double x=num("x"),y=num("y"),z=num("z");
-    if(type=="telemetry" && std::isfinite(x)&&std::isfinite(y)){
-        std::lock_guard<std::mutex> lock(mu_);
-        const bool direct=JsonExtractString(msg,"runtime_profile")=="lmb_native";
-        const auto now=GetTickCount64();
-        if(direct && (num("runtime_capabilities")!=1 || !std::isfinite(z)))return;
-        // A delayed legacy packet must not replace a fresh position-only feed.
-        if(!direct && positionTick_ && now-positionTick_<=3000)return;
-        positionTick_=direct?now:0;
-        if(direct){pending=Request::None;state_.hasWaypoint=false;}
-        state_.playerX=x;state_.playerY=y;state_.hasPlayerPos=true;
-        positionZ_=z;
-        const bool open=!direct && JsonExtractBool(msg,"map_open",false);
-        if(state_.gameMapOpen!=open){state_.gameMapOpen=open;Wake();}
-    } else if(positionTick_){
+    if(positionTick_){
         // Only a new normal telemetry sample may restore live actions.
         return;
     } else if(type=="progress_update"||type=="hoop_score_update"){

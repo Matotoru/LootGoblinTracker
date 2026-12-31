@@ -9,8 +9,41 @@
     {"version":"1.1.0","host":"vodka-continued.exe","proxySha256":"1468947b34a42fd3cc6faffa6bb70bbd2c3ade378710e23cc8c4cfed31864873","coreSha256":"f4a7cef12fe1a80e9cb891ea060601c2d2c4e4107c10557b3222b7dc42fcf3bc"},
     {"version":"1.2.0","host":"vodka-continued.exe","proxySha256":"becf31bd59b90ee0764557aaa37fadec53ccfe14efe8cea48cc243e7b7837d23","coreSha256":"bbb8b306ed886cd30922f2fbd83bc285bdf7997b7f33a95a947345b541e2b18e"},
     {"version":"1.2.1","host":"vodka-continued.exe","proxySha256":"35d8b07a2c3988a7c90058e85d6e73f832baa1cfc1848c6c02fdf75596cc400f","coreSha256":"ef2056659feab5996bb1c9841cc847735baa4422e0e71f9a4d4e041b7d3df818"},
-    {"version":"1.2.2","host":"vodka-continued.exe","proxySha256":"f8a26120ae1c9b181015f38b3100db9c3caef97576c24a3360761a4e44a3a9e6","coreSha256":"a6651556d28a47e885c646d39a0126f80bf26df468030cbd034b14ec56a455a9"}
+    {"version":"1.2.2","host":"vodka-continued.exe","proxySha256":"f8a26120ae1c9b181015f38b3100db9c3caef97576c24a3360761a4e44a3a9e6","coreSha256":"a6651556d28a47e885c646d39a0126f80bf26df468030cbd034b14ec56a455a9"},
+    {"version":"1.2.5","host":"vodka-continued.exe","proxySha256":"83f88bfba2a5a8a9a5f71bb4eebf9aa2db2345142df0f3313a7e064a40bf8741","coreSha256":"ebc290b36971d0106639911d39044f9e478ddee5d05d3ff5a424353c084dd845"}
   ],
+  "continuedNative": [
+    {"version":"1.1.5","files":{
+      "vodka-continued.exe":"70414a14a0ca3fe88d0a6420f4a66acbef43332f0f5714fa4583eb1ff790c9ed",
+      "vodka-continued-launcher.exe":"4caafde61c97faadf60116e9c95028fbbb733ef6e8c43bb59ed3f383dc3495bd",
+      "native/vodka-native.exe":"1ee8a6d973e85e7824fd0f7c061a4f3f074d5f36252818617b12d376b820edc4",
+      "native/hustler_game.dll":"a5c9a5d6da0eadd4b92d70322bee0d1a4b3fcc80017f3abb8e4d6309771febd2"
+    }},
+    {"version":"1.1.6-beta.1","files":{
+      "vodka-continued.exe":"73440124f8e376a3426d4bffcdfeb3fbc539472627e9e7688808bd04acb0b4db",
+      "vodka-continued-launcher.exe":"4bf17510df029fedfd472799eec7365f13cbaae1e6ab1747f2a6cb7fdfbe8b3b",
+      "native/vodka-native.exe":"7c3871a2be3049ef0e636d795d5043319aa8d9c7f75ce45d53834a0da63e1c6f",
+      "native/hustler_game.dll":"68e2d1f2e28ac0eac61f6df0e30c34556b7660472598dacdc03212d7906ce0c0"
+    }}
+  ],
+  "viseManifests":{
+    ".vise-install-manifest.json":"vise.installer_manifest.v1",
+    ".vise-manage-manifest.json":"vise.manage-manifest.v1",
+    ".vise-stage-manifest.json":"vise.stage-manifest.v1"
+  },
+  "viseIni": {
+    "boolean":["enable_luau_watch","enable_plugin_watch","enable_overlay","overlay_defer_until_ready","enable_save_blob","stop_game_watchdog","hide_cursor","auto_skip_intro","skip_intro_videos","update_reminder","game_ui_phone","game_ui_text","pause_plugins_submenu","lock_game_input"],
+    "aliases":{"overlay_enabled":"enable_overlay","check_updates":"update_reminder"},
+    "patterns":{
+      "plugins_dir":"plugins","profiles_dir":"profiles","scripts_dir":"scripts",
+      "tick_hz":"[1-9]|[1-9][0-9]|1[0-9]{2}|2[0-3][0-9]|240",
+      "poll_interval_ms":"[5-9]|[1-9][0-9]{1,2}|1000","overlay_init_delay_ms":"[0-9]{1,5}|1[01][0-9]{4}|120000",
+      "game_tick":"frame|fixed","log_level":"trace|debug|info|warn|error",
+      "language":"[a-z0-9_-]{1,32}","menu_window":"hidden|visible|auto",
+      "frame_gen_compat":"auto|automatic|safe|off","game_input_fallback":"auto|automatic|on|off|true|false|yes|no|1|0",
+      "settings_tab":"[a-z0-9_-]{1,32}","text_label_max_overrides":"[0-9]{1,9}","text_label_store_kib":"[0-9]{1,9}"
+    }
+  },
   "publishedTrackerAsi": [
     "78d1bfa07bceb27c5e468867f898b761a5e92bdb59ff089a3c653887e20474fc",
     "89ca657211a8ddcfdb6087ffcee2ee2c47fc1003137e8600e8813c1648ffb70a",
@@ -24,7 +57,6 @@
   "discoveryOnly": ["darner.exe","hustler.exe","Fidelity-Hustler.exe","CoinTosser.exe","Kelvaroq.exe","Coroq.exe","clancy.exe","jaxe.exe","MiniXS.exe","ReVIctory.exe","Anachronic.exe"],
   "trackerDirs": ["plugins","shvi/plugins","mods","mods/shvi/plugins","plugins/shvi/plugins"],
   "positionHostFiles": {
-    "vise.ini": "551c3de13a1b43794d8764c62f4c75133d245225c3ef75e58d17ff7b632f7a33",
     "profiles/1.0.2.1.json": "4f13109f83f8010214a173d26952297ba84e72fde2ea01d2e1ecb859873f2be4",
     "profiles/natives.1.0.2.1.json": "2ae5631f14f1c71ba3309ec6371226841128af288c10c6068c3819b2e24e15fd"
   },
@@ -32,7 +64,7 @@
     "file": "LootGoblinPosition.asi",
     "sha256": "2cf7bc65630df10471949d168189ce323c5ee3e034a93057456427af44726e13",
     "previousSha256": "878effe0dcd33374d90ca56bd8bc6347f9795c2d3ff76dbecd475eda60819900",
-    "vise": "1.2.1",
+    "viseVersions": ["1.2.1","1.2.2","1.2.5"],
     "routes": [
       {
         "outer": "tequila.exe",
@@ -62,6 +94,11 @@
       "mods/disabled/shvi/plugins","plugins/shvi/plugins/.disabled","plugins/shvi/plugins/disabled"
     ],
     "conflicts": [
+      "xinput1_4.dll.off",
+      "vise_core.dll.off",
+      "dinput8.dll",
+      "mods/vise_core.dll",
+      "mods/ViceHook.dll",
       "ScriptHookVI.dll",
       "ScriptHookVI.dll.disabled",
       "shvi/ScriptHookVI.dll",

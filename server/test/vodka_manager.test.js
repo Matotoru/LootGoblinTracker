@@ -26,7 +26,7 @@ test('resolveLarpBinDir detects both root Larp\\ and direct Larp\\bin\\', () => 
     const rootWithBin = path.join(tmp, 'LarpRoot');
     const binDir = path.join(rootWithBin, 'bin');
     fs.mkdirSync(binDir, { recursive: true });
-    fs.writeFileSync(path.join(binDir, 'larp.exe'), 'stub');
+    fs.writeFileSync(path.join(binDir, 'larp.exe'), require('./runner_fixture')());
 
     assert.equal(resolveLarpBinDir(rootWithBin), binDir);
     assert.equal(resolveLarpBinDir(binDir), binDir);
@@ -44,7 +44,7 @@ test('runDeploy installs runner proxy + shvi plugins cleanly for LARPCity and ru
     const cfgPath = path.join(tmp, 'config.json');
     fs.mkdirSync(larpBin, { recursive: true });
     fs.mkdirSync(saveDir, { recursive: true });
-    fs.writeFileSync(path.join(larpBin, 'larp.exe'), 'stub');
+    fs.writeFileSync(path.join(larpBin, 'larp.exe'), require('./runner_fixture')());
 
     saveConfig({ runtimeMode: 'larpcity', vodkaDir: larpRoot, saveDir }, cfgPath);
     assert.equal(loadConfig(cfgPath).runtimeMode, 'larpcity');
@@ -93,7 +93,7 @@ test('autoSyncInstalledPlugin refreshes outdated owned artifacts and skips when 
 
     fs.mkdirSync(shviPlugins, { recursive: true });
     fs.mkdirSync(shviNatives, { recursive: true });
-    fs.writeFileSync(path.join(vodkaDir,'vodka.exe'),'stub');
+    fs.writeFileSync(path.join(vodkaDir,'vodka.exe'),require('./runner_fixture')());
     fs.copyFileSync(path.resolve(__dirname,'../../runtime/scripthook-vi/mods-folder/mods/ScriptHookVI.dll'),
       path.join(vodkaDir, 'mods', 'ScriptHookVI.dll'));
     saveConfig({ runtimeMode: 'vodka', vodkaDir }, cfgPath);
@@ -136,14 +136,14 @@ test('autoSyncInstalledPlugin refreshes outdated owned artifacts and skips when 
   }
 });
 
-test('runUninstall removes LootGoblin plugin files and restores .lootgoblin.bak backups cleanly', async () => {
+test('runUninstall removes LootGoblin plugin files and preserves external loaders and backups', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lg-uninstall-'));
   try {
     const larpRoot = path.join(tmp, 'Larp');
     const larpBin = path.join(larpRoot, 'bin');
     const cfgPath = path.join(tmp, 'config.json');
     fs.mkdirSync(larpBin, { recursive: true });
-    fs.writeFileSync(path.join(larpBin, 'larp.exe'), 'stub');
+    fs.writeFileSync(path.join(larpBin, 'larp.exe'), require('./runner_fixture')());
     const proxyPath = path.join(larpBin, 'xinput1_4.dll');
 
     const dep = await runDeploy({
@@ -166,7 +166,7 @@ test('runUninstall removes LootGoblin plugin files and restores .lootgoblin.bak 
     assert.equal(fs.existsSync(path.join(larpBin, 'shvi', 'ScriptHookVI.dll')), false);
     assert.equal(fs.existsSync(proxyPath), false);
 
-    // Verify backup restoration when .lootgoblin.bak exists
+    // Neither an external loader nor its backup belongs to this installation.
     const bakPath = proxyPath + '.lootgoblin.bak';
     fs.writeFileSync(proxyPath, 'new-third-party-loader');
     fs.writeFileSync(bakPath, 'original-before-upgrade');
@@ -200,13 +200,13 @@ test('runUninstall removes LootGoblin plugin files and restores .lootgoblin.bak 
 test('Victory / Suspect runtime supports both mods\\ layout and bin\\ runner layout deploy, diagnose, and uninstall', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lg-victory-test-'));
   try {
-    // 1. Runner layout with bin\victory.exe and existing xinput1_4.dll backup restore
+    // 1. Runner layout with bin\victory.exe and an unverified proxy backup
     const runnerRoot = path.join(tmp, 'VictoryRunner');
     const runnerBin = path.join(runnerRoot, 'bin');
     const runnerSaves = path.join(runnerRoot, 'data', '7952987A');
     fs.mkdirSync(runnerBin, { recursive: true });
     fs.mkdirSync(runnerSaves, { recursive: true });
-    fs.writeFileSync(path.join(runnerBin, 'victory.exe'), 'victory');
+    fs.writeFileSync(path.join(runnerBin, 'victory.exe'), require('./runner_fixture')());
     const proxyPath = path.join(runnerBin, 'xinput1_4.dll');
     fs.writeFileSync(proxyPath, 'original-victory-proxy');
 
@@ -243,17 +243,19 @@ test('Victory / Suspect runtime supports both mods\\ layout and bin\\ runner lay
     assert.equal(diagRunner.ok, true);
     assert.match(diagRunner.output, /VIctory \/ Suspect Diagnostics/);
 
-    // Verify uninstall restores an existing .lootgoblin.bak proxy backup cleanly
+    // A filename alone cannot authorize installing a DLL.
     fs.writeFileSync(`${proxyPath}.lootgoblin.bak`, 'restored-victory-proxy');
     const unRunner = await runUninstall({ vodkaDir: runnerRoot, runtimeMode: 'victory', configPath: cfgRunner });
     assert.equal(unRunner.ok, true, unRunner.output);
     assert.equal(fs.existsSync(path.join(runnerBin, 'shvi', 'plugins', 'auto_tracker.asi')), false);
-    assert.equal(fs.readFileSync(proxyPath, 'utf8'), 'restored-victory-proxy');
+    assert.equal(fs.existsSync(proxyPath),false);
+    assert.equal(fs.readFileSync(`${proxyPath}.lootgoblin.bak`, 'utf8'), 'restored-victory-proxy');
+    assert.deepEqual(unRunner.restored,[]);
 
     // 2. Mods-folder layout (suspect.exe + mods\)
     const modsRoot = path.join(tmp, 'VictoryMods');
     fs.mkdirSync(path.join(modsRoot, 'mods'), { recursive: true });
-    fs.writeFileSync(path.join(modsRoot, 'suspect.exe'), 'suspect');
+    fs.writeFileSync(path.join(modsRoot, 'suspect.exe'), require('./runner_fixture')());
     const cfgMods = path.join(tmp, 'config-mods.json');
     saveConfig({ runtimeMode: 'victory', vodkaDir: modsRoot }, cfgMods);
 
@@ -283,7 +285,7 @@ test('GrandTheftMenu (GTM) detection deploys overlay.off + input.off compatibili
     const soloBin = path.join(soloRoot, 'bin');
     const soloCfg = path.join(tmp, 'config-solo.json');
     fs.mkdirSync(soloBin, { recursive: true });
-    fs.writeFileSync(path.join(soloBin, 'larp.exe'), 'stub');
+    fs.writeFileSync(path.join(soloBin, 'larp.exe'), require('./runner_fixture')());
     saveConfig({ runtimeMode: 'larpcity', vodkaDir: soloRoot }, soloCfg);
 
     const depSolo = await runDeploy({ vodkaDir: soloRoot, runtimeMode: 'larpcity', configPath: soloCfg });
@@ -303,7 +305,7 @@ test('GrandTheftMenu (GTM) detection deploys overlay.off + input.off compatibili
     const cleanBin = path.join(cleanRoot, 'bin');
     const cleanCfg = path.join(tmp, 'config-clean.json');
     fs.mkdirSync(path.join(cleanBin, 'shvi', 'plugins'), { recursive: true });
-    fs.writeFileSync(path.join(cleanBin, 'larp.exe'), 'stub');
+    fs.writeFileSync(path.join(cleanBin, 'larp.exe'), require('./runner_fixture')());
     fs.writeFileSync(path.join(cleanBin, 'shvi', 'plugins', 'trainer.asi'), 'third-party-asi');
     saveConfig({ runtimeMode: 'larpcity', vodkaDir: cleanRoot }, cleanCfg);
 
@@ -341,7 +343,7 @@ test('GrandTheftMenu (GTM) detection deploys overlay.off + input.off compatibili
     const gtmCfg = path.join(tmp, 'config-gtm.json');
     fs.mkdirSync(path.join(gtmBin, 'plugins'), { recursive: true });
     fs.mkdirSync(gtmShvi, { recursive: true });
-    fs.writeFileSync(path.join(gtmBin, 'larp.exe'), 'stub');
+    fs.writeFileSync(path.join(gtmBin, 'larp.exe'), require('./runner_fixture')());
     fs.writeFileSync(path.join(gtmBin, 'plugins', 'GTM_PC.asi'), 'gtm-asi');
     fs.writeFileSync(path.join(gtmShvi, 'overlay.off'), 'user-created\n');
     saveConfig({ runtimeMode: 'larpcity', vodkaDir: gtmRoot }, gtmCfg);
@@ -377,7 +379,7 @@ test('RTX40MFG / MFGUnlocker detection deploys overlay.off + input.off and overl
     const larpBin = path.join(larpRoot, 'bin');
     const cfgPath = path.join(tmp, 'config-mfg.json');
     fs.mkdirSync(path.join(larpBin, 'mfg'), { recursive: true });
-    fs.writeFileSync(path.join(larpBin, 'larp.exe'), 'stub');
+    fs.writeFileSync(path.join(larpBin, 'larp.exe'), require('./runner_fixture')());
     fs.writeFileSync(path.join(larpBin, 'RTX40MFG-UI.ini'), '[ui]\n');
     saveConfig({ runtimeMode: 'larpcity', vodkaDir: larpRoot }, cfgPath);
 
@@ -408,7 +410,7 @@ test('RTX40MFG / MFGUnlocker detection deploys overlay.off + input.off and overl
   }
 });
 
-test('runUninstall retains unknown ASI backups, removes bundled hook backup and restores third-party proxy', async () => {
+test('runUninstall preserves unreceipted ASI, identical hook and third-party proxy backups in place', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lg-uninstall-selfbak-'));
   try {
     const larpRoot = path.join(tmp, 'Larp');
@@ -417,7 +419,7 @@ test('runUninstall retains unknown ASI backups, removes bundled hook backup and 
     const pluginsDir = path.join(shviDir, 'plugins');
     const cfgPath = path.join(tmp, 'config.json');
     fs.mkdirSync(pluginsDir, { recursive: true });
-    fs.writeFileSync(path.join(larpBin, 'larp.exe'), 'stub');
+    fs.writeFileSync(path.join(larpBin, 'larp.exe'), require('./runner_fixture')());
     saveConfig({ runtimeMode: 'larpcity', vodkaDir: larpRoot }, cfgPath);
 
     const dep = await runDeploy({ vodkaDir: larpRoot, runtimeMode: 'larpcity', configPath: cfgPath });
@@ -427,7 +429,7 @@ test('runUninstall retains unknown ASI backups, removes bundled hook backup and 
     fs.writeFileSync(`${asiPath}.lootgoblin.bak`, 'old-asi-0');
     fs.writeFileSync(`${asiPath}.lootgoblin.1.bak`, 'old-asi-1');
 
-    // Simulate an older bundled ScriptHookVI.dll backup (reuse current bundled bytes so hash matches isOwnHash)
+    // Even identical bundled bytes cannot establish who created this backup.
     const shviPath = path.join(shviDir, 'ScriptHookVI.dll');
     fs.copyFileSync(shviPath, `${shviPath}.lootgoblin.bak`);
 
@@ -441,10 +443,11 @@ test('runUninstall retains unknown ASI backups, removes bundled hook backup and 
     assert.equal(fs.readFileSync(`${asiPath}.lootgoblin.bak`,'utf8'), 'old-asi-0');
     assert.equal(fs.readFileSync(`${asiPath}.lootgoblin.1.bak`,'utf8'), 'old-asi-1');
     assert.equal(fs.existsSync(shviPath), false);
-    assert.equal(fs.existsSync(`${shviPath}.lootgoblin.bak`), false);
-    assert.equal(fs.existsSync(proxyPath), true);
-    assert.equal(fs.readFileSync(proxyPath, 'utf8'), 'third-party-proxy');
-    assert.equal(fs.existsSync(`${proxyPath}.lootgoblin.bak`), false);
+    assert.deepEqual(fs.readFileSync(`${shviPath}.lootgoblin.bak`),
+      fs.readFileSync(path.resolve(__dirname,'../../runtime/scripthook-vi/mods-folder/mods/ScriptHookVI.dll')));
+    assert.equal(fs.existsSync(proxyPath), false);
+    assert.equal(fs.readFileSync(`${proxyPath}.lootgoblin.bak`, 'utf8'), 'third-party-proxy');
+    assert.deepEqual(res.restored,[]);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -456,7 +459,7 @@ test('Adding and removing a second ASI reconciles only tracker-owned compatibili
   const bin=path.join(dir,'bin'), shvi=path.join(bin,'shvi');
   const configPath=path.join(dir,'config.json');
   fs.mkdirSync(shvi,{recursive:true});
-  fs.writeFileSync(path.join(bin,'larp.exe'),'stub');
+  fs.writeFileSync(path.join(bin,'larp.exe'),require('./runner_fixture')());
   const setup={runtimeMode:'larpcity',vodkaDir:dir};
   saveConfig(setup,configPath);
   const own=path.join(shvi,'input.off');
@@ -487,12 +490,12 @@ test('Adding and removing a second ASI reconciles only tracker-owned compatibili
   assert.equal(fs.readFileSync(own,'utf8'),'manual');
 });
 
-test('uninstall preserves a shared loader, its native table and other plugin; restores backed-up user pickup config', async t => {
+test('uninstall preserves shared dependencies, other plugins, edited pickup config and unverified backups', async t => {
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'lgt-shared-uninstall-'));
   t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
   for (const suffix of ['.asi','.asi.disabled']) {
     const bin=path.join(temp,suffix), cfg=path.join(bin,'config.json');
-    fs.mkdirSync(bin); fs.writeFileSync(path.join(bin,'larp.exe'),'legacy');
+    fs.mkdirSync(bin); fs.writeFileSync(path.join(bin,'larp.exe'),require('./runner_fixture')());
     const req={runtimeMode:'larpcity',vodkaDir:bin,configPath:cfg};
     assert.equal((await runDeploy(req)).ok,true);
     const shvi=path.join(bin,'shvi'), plugins=path.join(shvi,'plugins');
@@ -507,7 +510,9 @@ test('uninstall preserves a shared loader, its native table and other plugin; re
     const result=await runUninstall(req);
     assert.equal(result.ok,true); assert.match(result.output,/Shared ScriptHook/);
     protectedFiles.forEach((f,i)=>assert.deepEqual(fs.readFileSync(f),before[i]));
-    assert.equal(fs.readFileSync(ini,'utf8'),'previous user settings');
+    assert.equal(fs.existsSync(ini),false);
+    assert.equal(fs.readFileSync(ini+'.lootgoblin.bak','utf8'),'previous user settings');
+    assert.deepEqual(result.restored,[]);
     assert.equal(fs.readFileSync(json,'utf8'),'locally edited settings');
     assert.equal(fs.readFileSync(json+'.lootgoblin.bak','utf8'),'previous JSON');
     assert.equal(fs.existsSync(path.join(plugins,'auto_tracker.asi')),false);
@@ -518,7 +523,7 @@ test('uninstall does not claim an identical pre-existing loader; a clean tracked
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'lgt-runtime-owner-'));
   t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
   const bin=path.join(temp,'bin'),cfg=path.join(temp,'config.json');
-  fs.mkdirSync(bin); fs.writeFileSync(path.join(bin,'larp.exe'),'legacy');
+  fs.mkdirSync(bin); fs.writeFileSync(path.join(bin,'larp.exe'),require('./runner_fixture')());
   const src=path.resolve(__dirname,'../../runtime/scripthook-vi/runner/runner/xinput1_4.dll');
   const proxy=path.join(bin,'xinput1_4.dll'); fs.copyFileSync(src,proxy);
   const req={runtimeMode:'larpcity',vodkaDir:bin,configPath:cfg};

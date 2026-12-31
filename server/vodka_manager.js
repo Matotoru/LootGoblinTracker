@@ -51,7 +51,7 @@ function fileIdentity(file,links=1n) {
   return [st.dev,st.ino,st.birthtimeNs].join(':');
 }
 function ownedRuntimeFiles(configPath) {
-  const receipts = loadConfig(configPath).ownedRuntimeFiles;
+  const receipts = loadConfigForWrite(configPath).ownedRuntimeFiles;
   return receipts && typeof receipts === 'object' && !Array.isArray(receipts) ? {...receipts} : {};
 }
 
@@ -77,16 +77,19 @@ function loadConfigForWrite(configPath) {
     throw Error('Tracker configuration is invalid or unreadable. Original file preserved; no files changed. Check config.json.');
   }
 }
-const activeConfigLocks = new Set();
+const activeConfigLocks = new Map();
 const lockWait = new Int32Array(new SharedArrayBuffer(4));
-function withConfigLock(configPath, action, allowNested = false) {
+function configLockPath(configPath) {
   ports.assertPlainPaths([configPath]);
   const absolute = path.resolve(configPath);
   const parent = fs.realpathSync.native(path.dirname(absolute));
-  const lock = path.join(parent, path.basename(absolute) + '.lgt-write.lock');
-  const key = process.platform === 'win32' ? lock.toLowerCase() : lock;
+  return path.join(parent, path.basename(absolute) + '.lgt-write.lock');
+}
+const lockKey=lock=>process.platform==='win32'?lock.toLowerCase():lock;
+function withConfigLock(configPath, action) {
+  const lock=configLockPath(configPath);
+  const key=lockKey(lock);
   if (activeConfigLocks.has(key)) {
-    if (allowNested) return action();
     throw Error('Tracker configuration is already being updated. Retry after the operation finishes.');
   }
   const deadline = process.hrtime.bigint() + 5000000000n;
@@ -103,11 +106,19 @@ function withConfigLock(configPath, action, allowNested = false) {
     ? [st.dev,st.ino,st.birthtimeNs].join(':') : '';
   const own = identity(fs.lstatSync(lock,{bigint:true,throwIfNoEntry:false}));
   if (!own) throw Error('Cannot identify the tracker configuration lock. No files changed.');
-  activeConfigLocks.add(key);
   let result, cleanupWarning='';
   try {
     // Refuse malformed/linked existing configuration before any game-file write.
     loadConfigForWrite(configPath);
+    const configId=fileIdentity(configPath);
+    const original=configId?fs.readFileSync(configPath):null;
+    activeConfigLocks.set(key,()=>{
+      if (identity(fs.lstatSync(lock,{bigint:true,throwIfNoEntry:false}))!==own)
+        throw Error('Tracker configuration lock changed. Retry setup.');
+      if (original ? fileIdentity(configPath)!==configId || !fs.readFileSync(configPath).equals(original)
+                   : fs.lstatSync(configPath,{throwIfNoEntry:false}))
+        throw Error('Tracker configuration changed during setup. Retry after other changes finish.');
+    });
     result=action();
   } finally {
     activeConfigLocks.delete(key);
@@ -142,17 +153,30 @@ function withTargetLock(options,action) {
   // a matching locked target below even if discovery changes during a retry.
   if (!initial.port?.canInstall) return action(null);
   const root=fs.realpathSync.native(initial.base);
-  // A hosted parent and a proxy selection of its bin share one runner.
-  const runnerDir=fs.realpathSync.native(path.dirname(initial.port.exePath));
+  // Explicit Native service routes share the physical plugin-root lock with
+  // Lite (the executable may be in a different directory). Legacy parent/bin
+  // selections still share the runner directory.
+  const lockDir=port=>fs.realpathSync.native(port.lockRoot || path.dirname(port.exePath));
+  const runnerDir=lockDir(initial.port);
   return withInstallationLock(runnerDir,checkLock=>{
-    const check=port=>{
-      if (!port?.canInstall || port.exe!==initial.port.exe || port.layout!==initial.port.layout ||
+    const check=(port,refresh=true)=>{
+      // Resolve again at transaction boundaries. The caller's snapshot cannot
+      // detect a renderer switch or an external loader update during staging.
+      const current=refresh ? inspect() : initial;
+      const verified=current.port;
+      if (!port?.canInstall || !verified?.canInstall || current.conflict!==initial.conflict ||
+          current.bridgeConflict!==initial.bridgeConflict || current.customPlugins!==initial.customPlugins ||
+          ['exe','layout','profile','loader','exePath','servicePath','pluginRoot'].some(key=>
+            verified[key]!==initial.port[key] || port[key]!==initial.port[key]) ||
+          verified.capabilities?.liveTracking!==initial.port.capabilities?.liveTracking ||
+          path.relative(root,fs.realpathSync.native(verified.base)) ||
+          path.relative(runnerDir,lockDir(verified)) ||
           path.relative(root,fs.realpathSync.native(port.base)) ||
-          path.relative(runnerDir,fs.realpathSync.native(path.dirname(port.exePath))))
+          path.relative(runnerDir,lockDir(port)))
         throw Error('Runner layout or installation lock changed. Retry setup.');
       checkLock();
     };
-    check(inspect().port);
+    check(initial.port);
     return action(check);
   });
 }
@@ -192,15 +216,15 @@ function withInstallationLock(runnerDir,action) {
   return result;
 }
 
-function checkMutation(check,port) {
+function checkMutation(check,port,refresh=true) {
   if (!check) throw Error('Game installation changed. Retry setup.');
-  check(port);
+  check(port,refresh);
 }
 
 function saveConfig(patch, configPath = DEFAULT_CONFIG_PATH) {
-  return withConfigLock(configPath,()=>saveConfigLocked(patch,configPath),true);
+  return withConfigLock(configPath,()=>saveConfigLocked(patch,configPath));
 }
-function saveConfigLocked(patch, configPath) {
+function saveConfigLocked(patch, configPath, beforeCommit) {
   const current = loadConfigForWrite(configPath);
   const next = {
     ...current,
@@ -235,6 +259,11 @@ function saveConfigLocked(patch, configPath) {
       fs.writeFileSync(fd,bytes);
       fs.fsyncSync(fd);
     } finally { fs.closeSync(fd); }
+    beforeCommit?.();
+    ports.assertPlainPaths([tmpPath,configPath]);
+    const check=activeConfigLocks.get(lockKey(configLockPath(configPath)));
+    if (!check) throw Error('Missing configuration lock.');
+    check();
     if (fileIdentity(tmpPath)!==identity || !fs.readFileSync(tmpPath).equals(bytes))
       throw Error('Incomplete staged configuration.');
     fs.renameSync(tmpPath,configPath);
@@ -401,7 +430,7 @@ function pluginLayout(runtime, dir, repoRoot, saveDir='', configPath=DEFAULT_CON
   const present = fs.existsSync(proxy);
   const own = runner && present && !filesDiffer(bundled, proxy);
   const viseCore = isFile(path.join(base, 'vise_core.dll'));
-  const vise = viseCore && present && containsMarker(proxy, 'vise_core_bootstrap');
+  const vise = viseCore && present && ports.knownLegacyVisePair(base);
   const viaVise = runner && vise;
   const root = viaVise ? path.join(base,'plugins') : runner ? base : path.join(base,'mods');
   const shvi = path.join(root,'shvi');
@@ -431,8 +460,10 @@ function pluginLayout(runtime, dir, repoRoot, saveDir='', configPath=DEFAULT_CON
     if (!runner && fs.existsSync(path.join(root,'auto_tracker.asi'))) throw Error('Move the legacy root auto_tracker.asi out of mods first.');
   } catch(e) {return {port:{...port,reason:e.message,canInstall:false}};}
   const ini = path.join(base,'vise.ini');
-  const customPlugins = viaVise && isFile(ini) && fs.readFileSync(ini,'utf8').split(/\r?\n/)
-    .some(line => /^\s*plugins_dir\s*=/i.test(line) && !/^\s*plugins_dir\s*=\s*"?plugins"?\s*([;#].*)?$/i.test(line));
+  let customPlugins=false;
+  if (viaVise && fs.lstatSync(ini,{throwIfNoEntry:false})) {
+    try { ports.checkViseIni(ini); } catch {customPlugins=true;}
+  }
   const dxgi = path.join(base,'dxgi.dll');
   const menyoo = isFile(dxgi) && (['Menyoo.log','Menyoo.ini','MenyooDX12.log','MenyooDX12.ini']
     .some(name => isFile(path.join(base,name))) || containsMarker(dxgi,'menyoo'));
@@ -483,11 +514,16 @@ function hasThirdPartyShviPlugins(layout, {protectInactive=false} = {}) {
   if (!layout || !layout.shvi) return false;
   const pluginsDir = path.join(layout.shvi, 'plugins');
   try {
-    if (!fs.existsSync(pluginsDir)) return false;
-    return fs.readdirSync(pluginsDir).some((name) => {
-      const lower = name.toLowerCase();
-      if (lower === 'auto_tracker.asi' || lower === 'auto_tracker.asi.disabled') return false;
-      return lower.endsWith('.asi') || (protectInactive && lower.endsWith('.asi.disabled'));
+    const folders = protectInactive ? ['', 'disabled', '.disabled'] : [''];
+    return folders.some(folder => {
+      const dir = path.join(pluginsDir,folder);
+      ports.assertPlainPaths([dir]);
+      if (!fs.lstatSync(dir,{throwIfNoEntry:false})) return false;
+      return fs.readdirSync(dir).some(name => {
+        const lower = name.toLowerCase();
+        if (!folder && (lower === 'auto_tracker.asi' || lower === 'auto_tracker.asi.disabled')) return false;
+        return lower.endsWith('.asi') || (protectInactive && lower.endsWith('.asi.disabled'));
+      });
     });
   } catch {
     return protectInactive; // An unreadable plugin directory is not evidence that the loader is unused.
@@ -562,60 +598,66 @@ function setPluginPausedLocked(configPath, paused, repoRoot, check) {
   if (!isFile(src) || fs.lstatSync(src).isSymbolicLink() || fs.existsSync(dst)) {
     throw new Error('Unexpected plugin files. Check auto_tracker.asi and .disabled before retrying.');
   }
-  if (!managedMatch(ownedRuntimeFiles(configPath)[receiptKey(active)],src))
+  const receipt=ownedRuntimeFiles(configPath)[receiptKey(active)];
+  if (!managedMatch(receipt,src))
     throw Error('Missing matching plugin receipt.');
-  fs.renameSync(src,dst);
+  ports.assertClosed(d.port);
+  checkMutation(check,d.port);
+  moveExclusive(src,dst,receipt);
   return detectVodkaEnvironment(configPath,repoRoot);
 }
 
-function preserveFile(file, dryRun = false, logs = [], undo) {
+function linkExclusive(src,dst) {
+  try { fs.linkSync(src,dst); }
+  catch (err) {
+    if (['ENOTSUP','EOPNOTSUPP','ENOSYS','EXDEV','EINVAL','EPERM'].includes(err.code))
+      throw Error('Safe installation requires hard link support and permission in this folder: '+err.message);
+    throw err;
+  }
+}
+
+function assertPrivatePair(src,dst,stamp) {
+  ports.assertPlainPaths([path.dirname(src),path.dirname(dst)]);
+  if (fileIdentity(src,2n)!==stamp.identity || fileIdentity(dst,2n)!==stamp.identity ||
+      fileSha256(src)!==stamp.hash) throw Error('Changed during operation: '+src);
+}
+
+// Exclusively claim the new name and retain the original file ID. A plain
+// rename would silently replace a concurrent file at the destination.
+function moveExclusive(src,dst,stamp) {
+  ports.assertPlainPaths([src,dst]);
+  if (!matchesStamp(stamp,src)) throw Error('Changed; preserved '+src);
+  linkExclusive(src,dst);
+  try {
+    assertPrivatePair(src,dst,stamp);
+    fs.unlinkSync(src);
+  } catch (e) {
+    removeTemporary(dst,stamp.identity,stamp.hash);
+    throw e;
+  }
+}
+
+function preserveFile(file,logs,undo,cleanup,proxy=false) {
+  ports.assertPlainPaths([file]);
   const stat = fs.lstatSync(file,{throwIfNoEntry:false});
-  if (!stat) return;
+  if (!stat) throw Error('Missing backup source: '+file);
   if (!stat.isFile() || stat.nlink !== 1) throw new Error('Refusing to replace linked or special file: '+file);
   for (let i=0; i<100; i++) {
     const backup = file+'.lootgoblin'+(i ? '.'+i : '')+'.bak';
     const existing = fs.lstatSync(backup,{throwIfNoEntry:false});
     if (existing) {
-      if (existing.isFile() && existing.nlink === 1 && !filesDiffer(file,backup)) return backup;
+      if (proxy && existing.isFile() && existing.nlink === 1 && !filesDiffer(file,backup)) return;
       continue;
     }
-    if (!dryRun) {
-      fs.copyFileSync(file,backup,fs.constants.COPYFILE_EXCL);
-      if (undo) {
-        const identity=fileIdentity(backup),hash=fileSha256(backup);
-        if (!identity || !hash) throw Error('Cannot verify backup: '+backup);
-        undo.push(()=>{if (fileSha256(file)===hash) removeTemporary(backup,identity,hash);});
-      }
-    }
+    const {tmp,stamp}=stageBytes(file,fs.readFileSync(file),cleanup);
+    if (!matchesStamp(stamp,tmp) || fileSha256(file)!==stamp.hash) throw Error('Changed backup source: '+file);
+    moveExclusive(tmp,backup,stamp);
+    undo.push(()=>{if (fileSha256(file)===stamp.hash) removeTemporary(backup,stamp.identity,stamp.hash);});
+    if (!matchesStamp(stamp,backup)) throw Error('Cannot verify backup: '+backup);
     logs.push('[BACKUP] '+backup);
-    return backup;
+    return {backup,identity:stamp.identity};
   }
   throw new Error('Backup limit reached for '+file);
-}
-
-function nativeTableReceiptMatches(receipt, file) {
-  return receipt?.kind === 'native-table' && Boolean(receipt.identity && receipt.hash &&
-    receipt.identity === fileIdentity(file) && receipt.hash === fileSha256(file));
-}
-
-// Copy adjacent to the destination and atomically replace it only while our
-// observed original still matches. Never remove the original first.
-function replaceNativeTable(src, dst, expectedIdentity, expectedHash, sourceHash) {
-  const tmp = dst + '.lootgoblin.' + crypto.randomUUID() + '.tmp';
-  let staged = false;
-  try {
-    fs.copyFileSync(src,tmp,fs.constants.COPYFILE_EXCL);
-    staged = true;
-    if (fileSha256(tmp) !== sourceHash || fileIdentity(dst) !== expectedIdentity ||
-        fileSha256(dst) !== expectedHash) {
-      throw new Error('Native table changed while preparing replacement: '+dst);
-    }
-    fs.renameSync(tmp,dst);
-  } finally {
-    if (staged) {
-      try { fs.unlinkSync(tmp); } catch { /* renamed or no longer accessible */ }
-    }
-  }
 }
 
 function detectVodkaEnvironment(configPath = DEFAULT_CONFIG_PATH, repoRoot = REPO_ROOT, selection = null) {
@@ -772,13 +814,16 @@ function assertTrackerTarget(file,src,configPath) {
   throw Error('Unverified or modified tracker file: '+file);
 }
 function managedMatch(receipt,file) {
-  return ['hosted','tracker'].includes(receipt?.kind) && receipt.identity && receipt.identity===fileIdentity(file) &&
-    receipt.hash && receipt.hash===fileSha256(file);
+  return ['hosted','tracker'].includes(receipt?.kind) && matchesStamp(receipt,file);
+}
+function matchesStamp(receipt,file) {
+  return Boolean(receipt?.identity && receipt.hash && receipt.identity===fileIdentity(file) &&
+    receipt.hash===fileSha256(file));
 }
 
 function foreignTracker(layout,receipts) {
   const receipt=receipts[receiptKey(layout.plugin)];
-  return [layout.plugin,layout.plugin+'.disabled'].some(p=>fs.existsSync(p) && !managedMatch(receipt,p));
+  return [layout.plugin,layout.plugin+'.disabled'].some(p=>fs.lstatSync(p,{throwIfNoEntry:false}) && !managedMatch(receipt,p));
 }
 
 function positionBinary(root) {
@@ -806,7 +851,15 @@ function hostedPlan(layout,repoRoot) {
   return plan;
 }
 
-function updateHosted(layout,{repoRoot,configPath,dryRun=false,logs=[]}) {
+function requireSource(src) {
+  if (!src || !isFile(src)) throw Error('Missing source: '+src);
+  ports.assertPlainPaths([src]);
+  const st=fs.lstatSync(src);
+  if (!st.isFile() || !st.size || st.nlink!==1) throw Error('Invalid or linked source: '+src);
+  fs.accessSync(src,fs.constants.R_OK);
+}
+
+function updateHosted(layout,{repoRoot,configPath,dryRun=false,logs=[],check}) {
   const receipts=ownedRuntimeFiles(configPath);
   const shared=hasThirdPartyShviPlugins(layout,{protectInactive:true}) || foreignTracker(layout,receipts);
   const pending=[];
@@ -821,9 +874,10 @@ function updateHosted(layout,{repoRoot,configPath,dryRun=false,logs=[]}) {
   for (const [dst,src,runtime] of hostedPlan(layout,repoRoot)) {
     ports.assertPlainPaths([dst]);
     const key=receiptKey(dst), previous=receipts[key] || (dst===layout.plugin ? migrated : null);
-    const exists=fs.existsSync(dst);
+    const exists=Boolean(fs.lstatSync(dst,{throwIfNoEntry:false}));
+    if (exists && !fileIdentity(dst)) throw Error('Unexpected existing file: '+dst);
     if (!src && (exists || shared || (path.basename(dst)==='map_pick.on' && isFile(path.join(layout.shvi,'map_pick.off'))))) continue;
-    if (src && !isFile(src)) throw Error('Missing source: '+src);
+    if (src) requireSource(src);
     if (layout.position && fileSha256(src)!==ports.rules.position.sha256) throw Error('Position plugin integrity check failed.');
     if (exists && !filesDiffer(src,dst)) continue;
     if (previous?.exe && previous.exe!==layout.port.exe) throw Error('Runner changed since installation.');
@@ -839,18 +893,19 @@ function updateHosted(layout,{repoRoot,configPath,dryRun=false,logs=[]}) {
     const bytes=src?fs.readFileSync(src):Buffer.from(SHVI_COMPAT_FLAG_MARKER);
     pending.push({dst,key,bytes,previous:exists?previous:null});
   }
-  return dryRun ? [] : commitPlan(layout,configPath,receipts,pending,logs);
+  return dryRun ? [] : commitPlan(layout,configPath,receipts,pending,logs,{check});
 }
 
 // Preserve the legacy receipt formats. Only new shared files are ours, and
 // replacing a table keeps the first user's backup through subsequent upgrades.
-function legacyPlan(layout,pairs,{configPath,dryRun=false,logs=[],flags=true,backupProxy=false}) {
+function legacyPlan(layout,pairs,{configPath,dryRun=false,logs=[],flags=true,backupProxy=false,check}) {
   const receipts=ownedRuntimeFiles(configPath);
   const pending=[];
   for (const [src,dst] of pairs) {
-    if (!src || !isFile(src)) throw Error('Missing source: '+src);
+    requireSource(src);
     ports.assertPlainPaths([dst]);
     const exists=Boolean(fs.lstatSync(dst,{throwIfNoEntry:false}));
+    if (exists && !fileIdentity(dst)) throw Error('Unexpected existing file: '+dst);
     if (exists && !filesDiffer(src,dst)) continue;
     const name=path.basename(dst).toLowerCase();
     const key=receiptKey(dst);
@@ -880,95 +935,148 @@ function legacyPlan(layout,pairs,{configPath,dryRun=false,logs=[],flags=true,bac
   }
   if (flags) planCompatFlags(layout,receipts,pending,dryRun,logs);
   if (dryRun) return [];
-  return commitPlan(layout,configPath,receipts,pending,logs,backupProxy);
+  return commitPlan(layout,configPath,receipts,pending,logs,{backupProxy,check});
 }
 
-function commitPlan(layout,configPath,receipts,pending,logs,backupProxy=false) {
-  if (!pending.length && !backupProxy) return [];
-  const undo=[],cleanup=[];
-  let committed=false;
-  const backup=dst=>preserveFile(dst,false,logs,undo);
+function stageBytes(dst,bytes,cleanup) {
+  const tmp=dst+'.lootgoblin.'+crypto.randomUUID()+'.tmp';
+  ports.assertPlainPaths([dst,tmp]);
+  const stamp={hash:crypto.createHash('sha256').update(bytes).digest('hex')};
+  const fd=fs.openSync(tmp,'wx');
   try {
-    if (backupProxy) backup(layout.proxy);
+    const st=fs.fstatSync(fd,{bigint:true});
+    if (!st.ino || !st.birthtimeNs) throw Error('Cannot identify temporary file: '+tmp);
+    stamp.identity=[st.dev,st.ino,st.birthtimeNs].join(':');
+    cleanup.push(()=>removeTemporary(tmp,stamp.identity));
+    fs.writeFileSync(fd,bytes);
+    fs.fsyncSync(fd);
+  } finally { fs.closeSync(fd); }
+  ports.assertPlainPaths([dst,tmp]);
+  if (!matchesStamp(stamp,tmp)) throw Error('Incomplete staged file: '+dst);
+  return {tmp,stamp};
+}
+
+function prepareDirectory(dir,created) {
+  ports.assertPlainPaths([dir]);
+  if (fs.lstatSync(dir,{throwIfNoEntry:false})) return;
+  prepareDirectory(path.dirname(dir),created);
+  fs.mkdirSync(dir);
+  const st=fs.lstatSync(dir,{bigint:true});
+  created.unshift(()=>{
+    ports.assertPlainPaths([dir]);
+    const now=fs.lstatSync(dir,{bigint:true});
+    if (!st.ino || st.dev!==now.dev || st.ino!==now.ino || st.birthtimeNs!==now.birthtimeNs)
+      throw Error('Changed; preserved '+dir);
+    fs.rmdirSync(dir);
+  });
+}
+
+// Keep a private link to the original until the config rename succeeds.
+// If rollback cannot reclaim the path, preserve the original for recovery.
+function replaceWithUndo({dst,tmp,stamp,previous},undo,cleanup) {
+  const original=tmp+'.undo';
+  let published=false,restored=false;
+  linkExclusive(dst,original);
+  cleanup.push(committed=>{
+    if (!published || committed) removeTemporary(original,previous.identity,previous.hash);
+    else if (!restored) throw Error('Original preserved at '+original);
+  });
+  assertPrivatePair(dst,original,previous);
+  if (!matchesStamp(stamp,tmp)) throw Error('Changed during upgrade: '+dst);
+  fs.renameSync(tmp,dst);
+  published=true;
+  undo.push(()=>{
+    ports.assertPlainPaths([dst,original]);
+    if (!matchesStamp(previous,original) || !matchesStamp(stamp,dst)) throw Error('Changed; preserved '+dst);
+    fs.renameSync(original,dst);
+    restored=true;
+    if (!matchesStamp(previous,dst)) throw Error('Check restored file: '+dst);
+  });
+}
+
+function commitPlan(layout,configPath,receipts,pending,logs,{check,backupProxy=false,uninstall=false,validate}={}) {
+  if (!pending.length && !backupProxy && !validate) return [];
+  const undo=[],cleanup=[],created=[];
+  let committed=false;
+  const guard=(final=false)=>{
+    ports.assertClosed(layout.port);
+    checkMutation(check,layout.port);
+    validate?.(final);
+  };
+  try {
     for (const item of pending) {
-      const {dst,key,bytes,previous,kind='hosted'}=item;
+      if (item.remove) continue;
+      prepareDirectory(path.dirname(item.dst),created);
+      Object.assign(item,stageBytes(item.dst,item.bytes,cleanup));
+    }
+    guard();
+    if (backupProxy) preserveFile(layout.proxy,logs,undo,cleanup,true);
+    for (const item of pending) {
+      const {dst,key,previous,tmp,stamp,kind='hosted'}=item;
+      checkMutation(check,layout.port,false);
       ports.assertPlainPaths([dst]);
-      const tmp=dst+'.lootgoblin.'+crypto.randomUUID()+'.tmp';
       if (item.remove) {
-        if (!managedMatch(previous,dst) || !isLootGoblinCompatFlag(dst)) throw Error('Changed flag: '+dst);
-        fs.renameSync(dst,tmp);
+        const held=dst+'.lootgoblin.'+crypto.randomUUID()+'.undo';
+        moveExclusive(dst,held,previous);
+        undo.push(()=>moveExclusive(held,dst,previous));
+        cleanup.push(done=>{if (done) removeTemporary(held,previous.identity,previous.hash);});
+        item.held=held;
         delete receipts[key];
-        undo.push(()=>{
-          if (!managedMatch(previous,tmp)) throw Error('Changed; preserved '+tmp);
-          fs.linkSync(tmp,dst);
-          fs.unlinkSync(tmp);
-        });
-        cleanup.push(()=>{if (committed) removeTemporary(tmp,previous.identity,previous.hash);});
         continue;
       }
-      fs.mkdirSync(path.dirname(dst),{recursive:true});
-      const hash=crypto.createHash('sha256').update(bytes).digest('hex');
-      const fd=fs.openSync(tmp,'wx');
-      const stamp={kind:'hosted',exe:layout.port.exe,identity:'',hash};
-      try {
-        stamp.identity=fileIdentity(tmp);
-        if (!stamp.identity) throw Error('Cannot identify temporary file: '+tmp);
-        cleanup.push(()=>removeTemporary(tmp,stamp.identity));
-        fs.writeFileSync(fd,bytes);
-        fs.fsyncSync(fd);
-      } finally { fs.closeSync(fd); }
       ports.assertPlainPaths([dst,tmp]);
-      if (!managedMatch(stamp,tmp)) throw Error('Incomplete staged file: '+dst);
+      const hash=stamp.hash;
+      if (!matchesStamp(stamp,tmp)) throw Error('Incomplete staged file: '+dst);
       if (previous) {
-        if (!managedMatch(previous,dst)) throw Error('Changed during upgrade: '+dst);
-        const bak=backup(dst);
-        item.backup=path.basename(bak);
-        if (!fileIdentity(bak) || fileSha256(bak)!==previous.hash || !managedMatch(previous,dst))
-          throw Error('Changed during backup: '+dst);
-        // Keep the original file ID for rollback. Restoring a byte copy would
-        // invalidate the existing receipt. Only our private link may coexist.
-        const original=tmp+'.undo';
-        fs.linkSync(dst,original);
-        cleanup.push(()=>removeTemporary(original,previous.identity,previous.hash));
-        if (fileIdentity(dst,2n)!==previous.identity || fileIdentity(original,2n)!==previous.identity ||
-            fileSha256(dst)!==previous.hash || !managedMatch(stamp,tmp)) throw Error('Changed during upgrade: '+dst);
-        fs.renameSync(tmp,dst);
-        undo.push(()=>{
-          ports.assertPlainPaths([dst,original]);
-          if (!managedMatch(previous,original) || !managedMatch(stamp,dst)) throw Error('Changed; preserved '+dst);
-          fs.renameSync(original,dst);
-          if (!managedMatch(previous,dst)) throw Error('Check restored file: '+dst);
-        });
+        if (!matchesStamp(previous,dst)) throw Error('Changed during upgrade: '+dst);
+        if (uninstall) {
+          if (hash!==previous.backupHash || !verifiedTableBackup(previous,dst))
+            throw Error('Changed during restoration: '+dst);
+        } else {
+          const {backup:bak,identity}=preserveFile(dst,logs,undo,cleanup);
+          item.backup=path.basename(bak);
+          item.backupIdentity=identity;
+          if (!matchesStamp({identity,hash:previous.hash},bak) || !matchesStamp(previous,dst))
+            throw Error('Changed during backup: '+dst);
+        }
+        replaceWithUndo(item,undo,cleanup);
       } else {
-        // Exclusive publication: never replace a file created after planning.
-        fs.linkSync(tmp,dst);
-        undo.push(()=>{
-          ports.assertPlainPaths([dst,tmp]);
-          const ownPair=fileIdentity(tmp,2n)===stamp.identity && fileIdentity(dst,2n)===stamp.identity;
-          if (!(ownPair && fileSha256(dst)===stamp.hash) && !managedMatch(stamp,dst))
-            throw Error('Changed; preserved '+dst);
-          fs.unlinkSync(dst);
-        });
-        fs.unlinkSync(tmp);
+        moveExclusive(tmp,dst,stamp);
+        undo.push(()=>removeTemporary(dst,stamp.identity,stamp.hash));
       }
-      item.stamp=stamp;
-      if (!managedMatch(stamp,dst)) throw Error('Cannot verify installed file: '+dst);
+      if (!matchesStamp(stamp,dst)) throw Error('Cannot verify installed file: '+dst);
+      if (uninstall) {
+        delete receipts[key];
+        continue;
+      }
+      const prior=receipts[key];
+      const next={...stamp,kind,exe:layout.port.exe};
       if (kind==='shared') {
-        if (!previous || receipts[key]===previous.identity) receipts[key]=stamp.identity;
+        if (!previous || prior===previous.identity ||
+            (prior?.kind==='shared' && prior.identity===previous.identity && prior.hash===previous.hash))
+          receipts[key]=next;
       } else if (kind==='native-table') {
-        const prior=receipts[key];
-        const tracked=previous && prior?.kind==='native-table' && prior.identity===previous.identity && prior.hash===previous.hash;
-        receipts[key]={kind,identity:stamp.identity,hash,backup:tracked?prior.backup:item.backup||'',
+        const tracked=prior?.kind==='native-table' && (!previous || (prior.identity===previous.identity && prior.hash===previous.hash));
+        receipts[key]={...next,backup:tracked?prior.backup:item.backup||'',
+          backupIdentity:tracked?prior.backupIdentity:item.backupIdentity||'',
           backupHash:tracked?prior.backupHash:previous?.hash||''};
-      } else receipts[key]={...stamp,kind};
-      logs.push('[OK] Installed '+dst);
+      } else receipts[key]=next;
     }
-    for (const {dst,stamp,remove} of pending) {
-      if (remove ? fs.lstatSync(dst,{throwIfNoEntry:false}) : !managedMatch(stamp,dst))
-        throw Error('Changed before saving receipt: '+dst);
-    }
-    if (pending.length) saveConfig({[receiptPatch]:receipts},configPath);
+    // Both locks are still held. Recheck after the last staged write and
+    // immediately before publishing the installation receipts.
+    if (pending.length || validate) saveConfigLocked({[receiptPatch]:receipts,...(uninstall?{pluginPaused:false}:{})},configPath,()=>{
+      guard(true);
+      for (const {dst,stamp,held,previous,backup,backupIdentity} of pending) {
+        ports.assertPlainPaths([dst,held]);
+        if (held ? fs.lstatSync(dst,{throwIfNoEntry:false}) || !matchesStamp(previous,held) : !matchesStamp(stamp,dst))
+          throw Error('Changed before saving receipt: '+dst);
+        if (backup && !matchesStamp({identity:backupIdentity,hash:previous.hash},path.join(path.dirname(dst),backup)))
+          throw Error('Changed backup: '+dst);
+        if (uninstall && !held && !verifiedTableBackup(previous,dst)) throw Error('Changed backup: '+dst);
+      }
+    });
     committed=true;
+    if (!uninstall) for (const item of pending) if (!item.remove) logs.push('[OK] Installed '+item.dst);
     return pending.map(p=>path.basename(p.dst));
   } catch(e) {
     for (const rollback of undo.reverse()) {
@@ -976,14 +1084,14 @@ function commitPlan(layout,configPath,receipts,pending,logs,backupProxy=false) {
     }
     throw e;
   } finally {
-    for (const clear of cleanup) {
-      try { clear(); } catch(err) { logs.push('[WARN] Temporary file: '+err.message); }
+    for (const clear of committed?cleanup:[...cleanup,...created]) {
+      try { clear(committed); } catch(err) { logs.push('[WARN] Temporary file: '+err.message); }
     }
   }
 }
 
 function removeTemporary(file,identity,expectedHash) {
-  ports.assertPlainPaths([file]);
+  ports.assertPlainPaths([path.dirname(file)]);
   const st=fs.lstatSync(file,{bigint:true,throwIfNoEntry:false});
   if (!st) return;
   if (fileIdentity(file,st.nlink)!==identity || (expectedHash && fileSha256(file)!==expectedHash))
@@ -991,34 +1099,88 @@ function removeTemporary(file,identity,expectedHash) {
   fs.unlinkSync(file);
 }
 
-function uninstallHosted(layout,configPath,repoRoot) {
-  const receipts=ownedRuntimeFiles(configPath),removed=[],locked=[],logs=[];
+// Only the native table may replace pre-existing user data. No loader,
+// executable or plugin is ever promoted from a discovered .bak filename.
+function verifiedTableBackup(receipt,file) {
+  const name=path.basename(file);
+  if (name!==NATIVE_TABLE_NAME || receipt.kind!=='native-table' || !receipt.backupIdentity ||
+      typeof receipt.backup!=='string' || !receipt.backup.startsWith(name) ||
+      !/^\.lootgoblin(?:\.[1-9][0-9]?)?\.bak$/.test(receipt.backup.slice(name.length))) return '';
+  const backup=path.join(path.dirname(file),receipt.backup);
+  ports.assertPlainPaths([backup]);
+  return matchesStamp({identity:receipt.backupIdentity,hash:receipt.backupHash},backup)?backup:'';
+}
+
+function uninstallTargets(layout,repoRoot) {
+  if (layout.port.profile!=='legacy')
+    return hostedPlan(layout,repoRoot).map(([file,,shared])=>[file,'hosted',shared]);
+  const {plugin,shvi,base,runner,proxy,core}=layout;
+  const rt=path.join(repoRoot,'runtime/scripthook-vi');
+  const crash=firstExisting([path.join(rt,'runner/runner/shvi/shvi_crash.exe'),
+    path.join(rt,'mods-folder/mods/shvi/shvi_crash.exe')]);
+  return [
+    [plugin,'tracker'],
+    ...['pickup_natives.ini','pickup_natives.json'].map(n=>[path.join(shvi,'plugins',n),'tracker']),
+    ...(!runner?[[path.join(base,'scripts/auto_tracker.luau'),'tracker']]:[]),
+    ...SHVI_FLAGS.map(n=>[path.join(shvi,n),'flag']),
+    [path.join(shvi,'natives',NATIVE_TABLE_NAME),'native-table',true],
+    ...(runner && !layout.viaVise?[[proxy,'shared',true,path.join(rt,'runner/runner/xinput1_4.dll')]]:[]),
+    [core,'shared',true,bundledScriptHook(repoRoot)],
+    [path.join(shvi,'shvi_crash.exe'),'shared',true,crash],
+  ];
+}
+
+function uninstallOwned(layout,configPath,repoRoot,check) {
+  const receipts=ownedRuntimeFiles(configPath),pending=[],logs=[];
+  const result={ok:false,removed:[],restored:[],locked:[]};
   const shared=hasThirdPartyShviPlugins(layout,{protectInactive:true}) || foreignTracker(layout,receipts);
-  for (const [target,,runtime] of hostedPlan(layout,repoRoot)) {
-    const key=receiptKey(target);
-    const dst=layout.paused && target===layout.plugin ? target+'.disabled':target;
-    try {
+  if (shared) logs.push('[KEEP] Shared ScriptHook runtime, native table and loader: other plugins or uncertain ownership.');
+  try {
+    for (const [target,kind,runtime,reference] of uninstallTargets(layout,repoRoot)) {
+      if (runtime && shared) continue;
+      const key=receiptKey(target);
+      const dst=layout.paused && target===layout.plugin ? target+'.disabled':target;
       ports.assertPlainPaths([dst]);
-      if (!fs.existsSync(dst)) continue;
-      if ((runtime && (shared || locked.length)) || receipts[key]?.exe!==layout.port.exe || !managedMatch(receipts[key],dst)) {
-        logs.push('[KEEP] Shared or unowned: '+dst);
+      if (!fs.lstatSync(dst,{throwIfNoEntry:false})) continue;
+      let previous=receipts[key];
+      // Older shared receipts stored only the file ID. Require independent
+      // confirmation from the matching bundled binary or a known old core.
+      if (kind==='shared' && typeof previous==='string') {
+        const hash=fileSha256(dst);
+        if (hash && (hash===fileSha256(reference) || (dst===layout.core && KNOWN_BUNDLED_SHVI_HASHES.has(hash))))
+          previous={kind,identity:previous,hash};
+      }
+      if (previous?.kind!==kind || ((previous.exe || kind==='hosted') && previous.exe!==layout.port.exe) ||
+          !matchesStamp(previous,dst) || (kind==='flag' && !isLootGoblinCompatFlag(dst))) {
+        logs.push('[KEEP] No matching tracker install receipt: '+dst);
         continue;
       }
-      fs.unlinkSync(dst);
-      delete receipts[key];
-      removed.push(dst);
-      logs.push('[REMOVED] '+dst);
-    } catch (e) { locked.push(dst); logs.push('[LOCKED] '+e.message); }
-  }
-  try {
-    if (removed.length) saveConfig({[receiptPatch]:receipts},configPath);
+      if (kind==='native-table' && (previous.backup!=='' || previous.backupHash!=='' || previous.backupIdentity)) {
+        const backup=verifiedTableBackup(previous,dst);
+        if (!backup) {
+          logs.push('[KEEP] Native table backup missing, unverified or different: '+dst);
+          continue;
+        }
+        pending.push({dst,key,previous,bytes:fs.readFileSync(backup),runtime});
+      } else pending.push({dst,key,previous,remove:true,runtime});
+    }
+    if (pending.length) commitPlan(layout,configPath,receipts,pending,logs,{check,uninstall:true,validate:()=>{
+      if (pending.some(p=>p.runtime) && (hasThirdPartyShviPlugins(layout,{protectInactive:true}) || foreignTracker(layout,receipts)))
+        throw Error('Shared plugin directory changed during uninstall.');
+    }});
+    for (const {dst,remove} of pending) {
+      result[remove?'removed':'restored'].push(dst);
+      logs.push((remove?'[REMOVED] ':'[RESTORED] ')+dst);
+    }
+    result.ok=true;
   } catch (e) {
-    locked.push(configPath);
-    logs.push('[ERROR] Could not update installation receipts: '+e.message);
+    result.locked.push(e.path || configPath);
+    logs.push('[ERROR] '+e.message);
   }
-  const retained=[layout.plugin,layout.plugin+'.disabled'].filter(f=>fs.existsSync(f));
-  if (retained.length) logs.push('[KEEP] Tracker files retained: '+retained.join(', '));
-  return {ok:!locked.length,removed,restored:[],retained,locked,output:logs.join('\n'),env:detectVodkaEnvironment(configPath,repoRoot)};
+  result.retained=[layout.plugin,layout.plugin+'.disabled'].filter(f=>fs.existsSync(f));
+  if (result.retained.length) logs.push('[KEEP] Tracker files retained: '+result.retained.join(', '));
+  if (!logs.length) logs.push('[INFO] No LootGoblin plugin files found in the selected game runtime folder.');
+  return {...result,output:logs.join('\n'),env:detectVodkaEnvironment(configPath,repoRoot)};
 }
 
 async function runDeploy(options = {}) {
@@ -1072,11 +1234,11 @@ function runDeployLocked({
     if (layout.customPlugins) throw new Error('VISE requires the default plugins directory.');
     if (layout.port.profile!=='legacy') {
       if (useVise || !['asi','all'].includes(mode)) throw Error('Only ScriptHook VI is supported on this host.');
-      logs.push(layout.position?'VISE 1.2.1 / Companion / position only': 'ScriptHook VI: '+layout.port.loader);
-      updateHosted(layout,{repoRoot,configPath,dryRun,logs});
+      logs.push(layout.position?layout.port.loader+' / Companion / position only': 'ScriptHook VI: '+layout.port.loader);
+      updateHosted(layout,{repoRoot,configPath,dryRun,logs,check});
       return {ok:true,exitCode:0,output:logs.join('\n'),env:detectVodkaEnvironment(configPath,repoRoot)};
     }
-    const commit=()=>legacyPlan(layout,pairs,{configPath,dryRun,logs,flags:layout.runner || mode!=='vise',backupProxy:layout.viaVise});
+    const commit=()=>legacyPlan(layout,pairs,{configPath,dryRun,logs,check,flags:layout.runner || mode!=='vise',backupProxy:layout.viaVise});
     if (layout.runner || mode!=='vise') {
       assertTrackerTarget(layout.plugin,path.join(repoRoot,'plugin/build/auto_tracker.asi'),configPath);
       for (const n of ['pickup_natives.ini','pickup_natives.json'])
@@ -1180,59 +1342,67 @@ function cleanupPositionAfterHostLoss(options,configPath) {
       !path.isAbsolute(saved.vodkaDir || '') || !path.isAbsolute(selected || '')) return null;
   ports.assertPlainPaths([saved.vodkaDir,selected]);
   if (!isDir(saved.vodkaDir) || !isDir(selected)) return null;
-  const root=fs.realpathSync.native(saved.vodkaDir);
-  if (path.relative(root,fs.realpathSync.native(selected))) return null;
-  if (ports.resolvePort('position',root,saved.saveDir || '').canInstall) return null;
+  const selectedRoot=fs.realpathSync.native(saved.vodkaDir);
+  if (path.relative(selectedRoot,fs.realpathSync.native(selected))) return null;
+  if (ports.resolvePort('position',selectedRoot,saved.saveDir || '').canInstall) return null;
 
+  const receipts=saved.ownedRuntimeFiles || {};
+  // Suspect's outer selection can refer to its immediate native service
+  // child. On host loss, recover the exact owned plugin root from the receipt,
+  // not from an unverified runner or a guessed arbitrary directory.
+  const candidateRoots=[selectedRoot,path.join(selectedRoot,'native')];
+  const known=candidateRoots.filter(base=>{
+    const r=receipts[receiptKey(path.join(base,'plugins',ports.rules.position.file))];
+    return r?.kind==='hosted' && r.identity && [ports.rules.position.sha256,ports.rules.position.previousSha256].includes(r.hash)
+      && (base===selectedRoot || r.exe==='suspect-native.exe');
+  });
+  const root=known.length===1?known[0]:selectedRoot;
   const plugin=path.join(root,'plugins',ports.rules.position.file);
   const key=receiptKey(plugin);
-  const receipts=saved.ownedRuntimeFiles || {};
   const receipt=receipts[key];
   const present=()=>{
     ports.assertPlainPaths([path.dirname(plugin)]);
     return [plugin,plugin+'.disabled'].filter(p=>fs.lstatSync(p,{throwIfNoEntry:false}));
   };
   const result={ok:false,removed:[],restored:[],retained:[],locked:[],output:''};
+  const logs=[];
   try {
     result.retained=present();
-    if (receipt?.kind!=='hosted' || !receipt.identity || ![ports.rules.position.sha256,ports.rules.position.previousSha256].includes(receipt.hash) ||
-        !ports.rules.position.routes.some(route=>(route.exe || route.outer)===receipt.exe))
+    if (known.length!==1 || receipt?.kind!=='hosted' || !receipt.identity || ![ports.rules.position.sha256,ports.rules.position.previousSha256].includes(receipt.hash) ||
+        !(receipt.exe==='vodka-continued.exe' || ports.rules.position.routes.some(route=>(route.exe || route.outer)===receipt.exe)))
       throw Error('No matching position plugin installation receipt.');
+    ports.assertPlainPaths([root,plugin]);
+    if (path.relative(root,fs.realpathSync.native(root))) throw Error('Installation root changed. Retry uninstall.');
     return withInstallationLock(root,checkLock=>{
       ports.assertClosed({exe:receipt.exe});
       const checkRoot=()=>{
         ports.assertPlainPaths([root,path.dirname(plugin)]);
         if (path.relative(root,fs.realpathSync.native(root))) throw Error('Installation root changed. Retry uninstall.');
         checkLock();
-        ports.assertClosed({exe:receipt.exe});
       };
       checkRoot();
       result.retained=present();
       if (result.retained.length>1) throw Error('Both active and disabled position plugins exist.');
       const [target]=result.retained;
-      if (target) {
-        checkRoot();
-        if (!managedMatch(receipt,target)) throw Error('Position plugin identity or contents differ from the receipt.');
-        try { fs.unlinkSync(target); }
-        catch (e) { result.locked.push(target); throw e; }
-        result.removed.push(target);
-        result.retained=[];
-      }
-      // If the previous attempt removed the plugin but could not persist the
-      // receipt change, recheck both names before completing that same cleanup.
-      checkRoot();
-      result.retained=present();
-      if (result.retained.length) throw Error('Position plugin changed during cleanup.');
-      delete receipts[key];
-      try { saveConfig({[receiptPatch]:receipts},configPath); }
-      catch (e) { result.locked.push(configPath); throw e; }
+      if (target && !managedMatch(receipt,target)) throw Error('Position plugin identity or contents differ from the receipt.');
+      const pending=target?[{dst:target,key,previous:receipt,remove:true}]:[];
+      if (!target) delete receipts[key];
+      try {
+        commitPlan({port:{exe:receipt.exe}},configPath,receipts,pending,logs,{
+          check:checkRoot,uninstall:true,validate:final=>{
+            if (present().some(p=>final || p!==target)) throw Error('Position plugin changed during cleanup.');
+          },
+        });
+      } catch (e) { result.locked.push(e.path || target || configPath); throw e; }
+      if (target) result.removed.push(target);
+      result.retained=[];
       result.ok=true;
-      result.output=target?'[REMOVED] '+target:'[OK] Removed receipt for the absent position plugin.';
+      result.output=[...logs,target?'[REMOVED] '+target:'[OK] Removed receipt for the absent position plugin.'].join('\n');
       return result;
     });
   } catch (e) {
     try { result.retained=present(); } catch { /* Do not follow a replaced plugins directory. */ }
-    result.output=[...result.removed.map(p=>'[REMOVED] '+p),'[ERROR] '+e.message,
+    result.output=[...logs,...result.removed.map(p=>'[REMOVED] '+p),'[ERROR] '+e.message,
       ...result.retained.map(p=>'[KEEP] '+p)].join('\n');
     return result;
   }
@@ -1283,235 +1453,11 @@ function runUninstallLocked({
     if (!layout.port.canInstall) throw Error(layout.port.reason);
     checkMutation(check,layout.port);
     ports.assertClosed(layout.port);
-    if (layout.port.profile!=='legacy') return uninstallHosted(layout,configPath,repoRoot);
+    return uninstallOwned(layout,configPath,repoRoot,check);
   } catch(e) {
     return {ok:false, removed:[], restored:[], locked:[], output:e.message,
       env:detectVodkaEnvironment(configPath, repoRoot)};
   }
-  const rtRunner = path.join(repoRoot, 'runtime', 'scripthook-vi', 'runner');
-  const rtMods = path.join(repoRoot, 'runtime', 'scripthook-vi', 'mods-folder');
-  const shviDllSrc = bundledScriptHook(repoRoot);
-  const crashExeSrc = firstExisting([
-    path.join(rtRunner, 'runner', 'shvi', 'shvi_crash.exe'),
-    path.join(rtMods, 'mods', 'shvi', 'shvi_crash.exe'),
-  ]);
-  const xinputSrc = path.join(rtRunner, 'runner', 'xinput1_4.dll');
-  const nativesSrc = firstExisting([
-    path.join(rtMods, 'extras', 'native_table_full.json'),
-    path.join(rtRunner, 'extras', 'native_table_full.json'),
-  ]);
-
-  const removed = [];
-  const restored = [];
-  const locked = [];
-  const logs = [];
-
-  const listBackups = (targetFile) => {
-    const out = [];
-    for (let i = 99; i >= 0; --i) {
-      const bak = `${targetFile}.lootgoblin${i ? `.${i}` : ''}.bak`;
-      if (isFile(bak)) out.push(bak);
-    }
-    return out;
-  };
-
-  const removeOwnedFile = (targetFile, bundledRef = null, { alwaysOwned = false, knownHashes = null } = {}) => {
-    if (!targetFile) return;
-    const allBackups = listBackups(targetFile);
-    const exists = fs.existsSync(targetFile);
-    if (!exists && allBackups.length === 0) return;
-
-    if (alwaysOwned) {
-      try {
-        if (exists) {
-          fs.unlinkSync(targetFile);
-          removed.push(targetFile);
-          logs.push(`[REMOVED] ${targetFile}`);
-        }
-      } catch (err) {
-        locked.push(targetFile);
-        logs.push(`[LOCKED] ${targetFile} (${err.code || err.message} — close the game first)`);
-      }
-      return;
-    }
-
-    const bundledHash = bundledRef ? fileSha256(bundledRef) : '';
-    const isOwnHash = (h) => Boolean(h && ((bundledHash && h === bundledHash) || (knownHashes && knownHashes.has(h))));
-
-    const selfBackups = [];
-    let restoreBak = null;
-    for (const bak of allBackups) {
-      if (isOwnHash(fileSha256(bak))) {
-        selfBackups.push(bak);
-      } else if (!restoreBak) {
-        restoreBak = bak;
-      }
-    }
-
-    // A backup is not proof that the currently installed file is still ours.
-    if (exists && bundledRef && !isOwnHash(fileSha256(targetFile))) {
-      logs.push(`[KEEP] ${targetFile} (modified or owned by another mod)`);
-      return;
-    }
-
-    try {
-      if (exists) {
-        fs.unlinkSync(targetFile);
-        removed.push(targetFile);
-        logs.push(`[REMOVED] ${targetFile}`);
-      }
-      for (const bak of selfBackups) {
-        fs.unlinkSync(bak);
-        removed.push(bak);
-        logs.push(`[REMOVED] ${bak}`);
-      }
-      if (restoreBak) {
-        fs.copyFileSync(restoreBak, targetFile);
-        fs.unlinkSync(restoreBak);
-        restored.push(targetFile);
-        logs.push(`[RESTORED] ${targetFile} from ${path.basename(restoreBak)}`);
-      }
-    } catch (err) {
-      locked.push(targetFile);
-      logs.push(`[LOCKED] ${targetFile} (${err.code || err.message} — close the game first)`);
-    }
-  };
-
-  const shviRoot = layout.shvi;
-  const pluginsDir = shviRoot ? path.join(shviRoot, 'plugins') : '';
-  const nativesDir = shviRoot ? path.join(shviRoot, 'natives') : '';
-
-  // The byte-identical shared hook is not proof of exclusive use.
-  const receipts = ownedRuntimeFiles(configPath);
-  const shared = hasThirdPartyShviPlugins(layout, {protectInactive:true}) || foreignTracker(layout,receipts);
-  const relatedReceipts = new Set();
-  function removeSharedFile(file, ref, options) {
-    if (!file) return;
-    const key = receiptKey(file);
-    relatedReceipts.add(key);
-    const receipt = receipts[key];
-    if (receipt?.kind === 'native-table') {
-      // Keep restoration evidence while other mods need this table or the
-      // current file/backup is uncertain; a later explicit uninstall may retry.
-      relatedReceipts.delete(key);
-      if (shared || !nativeTableReceiptMatches(receipt,file)) {
-        logs.push('[KEEP] Shared or modified tracked native table: '+file);
-        return;
-      }
-      if (!receipt.backup) {
-        // It was created by this tracker, so there is no prior file to restore.
-        // A backup made during a sync may contain an older tracker payload.
-        try {
-          fs.unlinkSync(file);
-          removed.push(file);
-          relatedReceipts.add(key);
-          logs.push('[REMOVED] '+file);
-        } catch (err) {
-          locked.push(file);
-          logs.push('[LOCKED] '+file+' ('+(err.code || err.message)+')');
-        }
-        return;
-      }
-      if (typeof receipt.backup !== 'string') return;
-      const suffix = receipt.backup.slice(path.basename(file).length);
-      const backup = path.join(path.dirname(file),receipt.backup);
-      if (!receipt.backup.startsWith(path.basename(file)) ||
-          !/^\.lootgoblin(?:\.[1-9][0-9]?)?\.bak$/.test(suffix) ||
-          !receipt.backupHash || !fileIdentity(backup) || fileSha256(backup)!==receipt.backupHash) {
-        logs.push('[KEEP] Native table backup missing or different: '+file);
-        return;
-      }
-      try {
-        replaceNativeTable(backup,file,receipt.identity,receipt.hash,receipt.backupHash);
-        restored.push(file);
-        relatedReceipts.add(key);
-        logs.push('[RESTORED] '+file+' from '+receipt.backup+' (backup retained)');
-      } catch (err) {
-        locked.push(file);
-        logs.push('[LOCKED] '+file+' ('+(err.code || err.message)+')');
-      }
-      return;
-    }
-    if (shared) return;
-    if (!receipt || receipt !== fileIdentity(file)) {
-      if (fs.existsSync(file)) logs.push('[KEEP] No matching tracker install receipt: ' + file);
-      return;
-    }
-    removeOwnedFile(file, ref, options);
-  }
-  // 1. Remove our tracker only; preserve edited pickup configs and recover their backups.
-  const ownFiles = [
-    layout.plugin,
-    layout.plugin ? `${layout.plugin}.disabled` : '',
-    pluginsDir ? path.join(pluginsDir, 'pickup_natives.ini') : '',
-    pluginsDir ? path.join(pluginsDir, 'pickup_natives.json') : '',
-    nativesDir ? path.join(nativesDir, '1794606036.json') : '',
-  ];
-  if (effectiveRuntime === 'vodka' || layout.victoryMods) {
-    ownFiles.push(
-      path.join(targetDir, 'scripts', 'auto_tracker.luau')
-    );
-  }
-  for (const f of ownFiles) {
-    if (!f) continue;
-    const name = path.basename(f);
-    if (name === '1794606036.json') {removeSharedFile(f,nativesSrc); continue;}
-    if (!fs.existsSync(f)) continue;
-    const key=receiptKey(f===layout.plugin+'.disabled'?layout.plugin:f);
-    if (receipts[key]?.kind!=='tracker' || !managedMatch(receipts[key],f)) {
-      logs.push('[KEEP] Unverified or modified tracker file: '+f);
-      continue;
-    }
-    relatedReceipts.add(key);
-    const ref = ['pickup_natives.ini','pickup_natives.json'].includes(name) ? path.join(repoRoot, 'plugin', 'cpp', name) : null;
-    removeOwnedFile(f, ref, {alwaysOwned:!ref});
-  }
-  if (shviRoot) {
-    for (const flagName of SHVI_FLAGS) {
-      const flagPath = path.join(shviRoot, flagName);
-      if (ownedFlag(flagPath,receipts)) {
-        relatedReceipts.add(receiptKey(flagPath));
-        removeOwnedFile(flagPath, null, { alwaysOwned: true });
-      }
-    }
-  }
-
-  // 2. Runtime binaries: remove if owned by LootGoblin (current or previously bundled hash),
-  // and restore only genuine third-party backups.
-  if (shared) {
-    logs.push('[KEEP] Shared ScriptHook runtime, native table and loader: other active or disabled plugins were found, or the plugin directory could not be inspected.');
-  }
-  if (layout.runner) removeSharedFile(layout.proxy, xinputSrc);
-  removeSharedFile(layout.core, shviDllSrc, { knownHashes: KNOWN_BUNDLED_SHVI_HASHES });
-  removeSharedFile(shviRoot ? path.join(shviRoot, 'shvi_crash.exe') : '', crashExeSrc);
-
-  try {
-    if (locked.length === 0) for (const key of relatedReceipts) delete receipts[key];
-    saveConfig({ pluginPaused: false, [receiptPatch]:receipts }, configPath);
-  } catch (e) {
-    locked.push(configPath);
-    logs.push('[ERROR] Could not update installation receipts: '+e.message);
-  }
-
-  const retained=[layout.plugin,layout.plugin+'.disabled'].filter(f=>fs.existsSync(f));
-  if (retained.length) {
-    logs.push('[KEEP] Tracker files retained: '+retained.join(', '));
-  } else if (removed.length === 0 && restored.length === 0 && locked.length === 0) {
-    logs.push('[INFO] No LootGoblin plugin files found in the selected game runtime folder.');
-  } else if (locked.length === 0) {
-    logs.push('');
-    logs.push('LootGoblin plugin cleanly removed from game runtime. You can delete this portable folder anytime.');
-  }
-
-  return {
-    ok: locked.length === 0,
-    removed,
-    restored,
-    retained,
-    locked,
-    output: logs.join('\n'),
-    env: detectVodkaEnvironment(configPath, repoRoot),
-  };
 }
 
 // Avoid blocking telemetry or allocating the entire game log for a short preview.
@@ -1550,7 +1496,7 @@ async function runDiagnose({
     layout.port?.reason || 'Select a runner directory.'};
   if (layout.position) {
     const installed=isFile(layout.plugin)&&fileSha256(layout.plugin)===ports.rules.position.sha256;
-    return {ok:installed,exitCode:installed?0:1,output:[layout.port.exe,'VISE 1.2.1 / Companion / position only',
+    return {ok:installed,exitCode:installed?0:1,output:[layout.port.exe,layout.port.loader+' / Companion / position only',
       (installed?'[OK] ':layout.paused?'[PAUSED] ':'[MISSING] ')+layout.plugin].join('\n')};
   }
   if (layout.port.exe!=='vodka.exe') {
@@ -1858,6 +1804,33 @@ function autoSyncInstalledPluginLocked({ configPath, repoRoot },check) {
   const { detected } = detectVodkaEnvironment(configPath, repoRoot);
   if (detected.nativeLmb) return {ok:true, status:'unsupported_runtime', reason:LMB_NATIVE_NOTICE,
     updatedFiles:[], lockedFiles:[], runtimeMode:detected.runtimeMode, ts:Date.now()};
+  const failure=error=>({ok:false,status:'error',error,updatedFiles:[],lockedFiles:[],
+    runtimeMode:detected.runtimeMode,ts:Date.now()});
+  const rtRunner = path.join(repoRoot, 'runtime', 'scripthook-vi', 'runner');
+  const rtMods = path.join(repoRoot, 'runtime', 'scripthook-vi', 'mods-folder');
+  const shviDllSrc = bundledScriptHook(repoRoot);
+  const nativesSrc = firstExisting([
+    path.join(rtMods, 'extras', 'native_table_full.json'),
+    path.join(rtRunner, 'extras', 'native_table_full.json'),
+  ]);
+  if (detected.vodkaDir && !detected.pluginPaused) {
+    try {
+      // Missing bundled loader bytes can themselves cause detection to reject
+      // the ABI or proxy. Check the package before reporting an absent install.
+      if (detected.port?.profile==='legacy' && detected.port.base) {
+        const runner=detected.port.layout==='runner';
+        const root=path.join(detected.port.base,runner?(detected.viaVise?'plugins':''):'mods','shvi');
+        const target=path.join(root,'plugins','auto_tracker.asi');
+        ports.assertPlainPaths([target]);
+        if (isFile(target)) {
+          requireSource(shviDllSrc);
+          requireSource(firstExisting([path.join(rtRunner,'runner/shvi/shvi_crash.exe'),path.join(rtMods,'mods/shvi/shvi_crash.exe')]));
+          if (runner && !detected.viaVise) requireSource(path.join(rtRunner,'runner/xinput1_4.dll'));
+        }
+      }
+      if (!detected.port?.canInstall) return failure(detected.port?.reason || 'Runner layout changed.');
+    } catch (e) { return failure(e.message); }
+  }
   if (!detected.vodkaDir || !detected.asiInstalled) {
     return {
       ok: true,
@@ -1876,7 +1849,7 @@ function autoSyncInstalledPluginLocked({ configPath, repoRoot },check) {
     if (detected.port.profile!=='legacy') {
       const layout=pluginLayout(detected.runtimeMode,detected.vodkaDir,repoRoot,'',configPath);
       if (!layout.port?.canInstall || layout.paused) throw Error('Runner layout changed.');
-      const updatedFiles=updateHosted(layout,{repoRoot,configPath});
+      const updatedFiles=updateHosted(layout,{repoRoot,configPath,check});
       return {ok:true,status:updatedFiles.length?'updated':'up_to_date',updatedFiles,lockedFiles:[],
         runtimeMode:detected.runtimeMode,ts:Date.now()};
     }
@@ -1884,13 +1857,6 @@ function autoSyncInstalledPluginLocked({ configPath, repoRoot },check) {
     return {ok:false,status:'locked',updatedFiles:[],lockedFiles:[{file:'runner',message:e.message}],
       runtimeMode:detected.runtimeMode,ts:Date.now()};
   }
-
-  const rtRunner = path.join(repoRoot, 'runtime', 'scripthook-vi', 'runner');
-  const rtMods = path.join(repoRoot, 'runtime', 'scripthook-vi', 'mods-folder');
-  const nativesSrc = firstExisting([
-    path.join(rtMods, 'extras', 'native_table_full.json'),
-    path.join(rtRunner, 'extras', 'native_table_full.json'),
-  ]);
 
   const pairs = [
     [path.join(repoRoot, 'plugin', 'build', 'auto_tracker.asi'), path.join(shviRoot, 'plugins', 'auto_tracker.asi')],
@@ -1909,6 +1875,8 @@ function autoSyncInstalledPluginLocked({ configPath, repoRoot },check) {
   const updatedFiles = [];
   const lockedFiles = [];
   const compatLayout = pluginLayout(detected.runtimeMode, detected.vodkaDir, repoRoot,'',configPath);
+  try { for (const [src] of pairs) requireSource(src); }
+  catch (e) { return failure(e.message); }
   try {
     if (!compatLayout.port?.canInstall || compatLayout.port.profile!=='legacy' || compatLayout.plugin!==detected.installedAsiPath)
       throw Error('Runner layout changed.');
@@ -1917,14 +1885,13 @@ function autoSyncInstalledPluginLocked({ configPath, repoRoot },check) {
     return {ok:false,status:'locked',updatedFiles:[],lockedFiles:[{file:'tracker',message:e.message}],
       runtimeMode:detected.runtimeMode,ts:Date.now()};
   }
-  const shviDllSrc = bundledScriptHook(repoRoot);
   if (compatLayout.core && isFile(compatLayout.core) && isFile(shviDllSrc) &&
       filesDiffer(shviDllSrc, compatLayout.core) &&
       KNOWN_BUNDLED_SHVI_HASHES.has(fileSha256(compatLayout.core))) {
     pairs.push([shviDllSrc, compatLayout.core]);
   }
   try {
-    updatedFiles.push(...legacyPlan(compatLayout,pairs.filter(([src])=>src && isFile(src)),{configPath}));
+    updatedFiles.push(...legacyPlan(compatLayout,pairs,{configPath,check}));
   } catch (err) {
     lockedFiles.push({file:'tracker',code:err.code || 'ERR',message:err.message});
   }

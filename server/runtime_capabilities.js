@@ -5,13 +5,18 @@
 const CAP = Object.freeze({POSITION:1, PROGRESS:2, GPS:4, MAP:8, BLIPS:16});
 const MASK = 31;
 const profile = 'lmb_native';
+const FRESH_MS = 10000;
+// Plugin and tracker run on the same host. Uptime-based legacy samples
+// have no UTC stamp and are handled separately by the receiver.
+const freshStamp = (ts,now) => Number.isSafeInteger(ts) && ts>=1e12 &&
+  ts<=now+1000 && now-ts<FRESH_MS;
 const stamped = (id,seq,ts,address) => address==='127.0.0.1' &&
   typeof id==='string' && /^[a-f0-9]{32}$/.test(id) &&
   Number.isSafeInteger(seq) && seq>0 && Number.isSafeInteger(ts) && ts>=1e12;
 function createRuntimeCapabilityTracker() {
   let active=null,positionOnly=false;
-  function selectPosition(value) {
-    if (positionOnly===value) return;
+  function selectPosition(value,reset=false) {
+    if (!reset && positionOnly===value) return;
     positionOnly=value;
     active=null;
   }
@@ -27,10 +32,11 @@ function createRuntimeCapabilityTracker() {
     if (tagged) {
       const mask=msg.runtime_capabilities;
       if (msg.source==='mock_player' || msg.runtime_profile!==profile ||
-          !stamped(id,seq,msg.ts,address) || !Number.isInteger(mask) || mask<1 || mask>MASK ||
+          !stamped(id,seq,msg.ts,address) || !freshStamp(msg.ts,now) ||
+          !Number.isInteger(mask) || mask<1 || mask>MASK ||
           !(mask&CAP.POSITION) || ((mask&CAP.BLIPS) && !(mask&CAP.MAP))) return {valid:false,changed:false};
       if (active && ((id===active.id && seq<=active.seq) ||
-          (id!==active.id && msg.ts<active.ts))) return {valid:false,changed:false};
+          msg.ts<active.ts)) return {valid:false,changed:false};
       // A second live native source makes any action authority ambiguous.
       // Keep the selected position stream, force read-only, and require a
       // full quiet interval before its advertised capabilities can recover.
@@ -51,7 +57,7 @@ function createRuntimeCapabilityTracker() {
     // ASI stream after the native one has expired may resume normal operation.
     if (active && msg.source!=='mock_player' && id!==active.id &&
         stamped(id,seq,msg.ts,address) && now-active.at>=15000 &&
-        msg.ts>active.ts && Math.abs(now-msg.ts)<=10000) {
+        msg.ts>active.ts && freshStamp(msg.ts,now)) {
       active=null;
       return {valid:true,changed:true};
     }
@@ -70,4 +76,4 @@ function createRuntimeCapabilityTracker() {
   }
   return {observe,snapshot,allows,allowsProgress,allowsCommand,selectPosition};
 }
-module.exports={CAP,createRuntimeCapabilityTracker};
+module.exports={CAP,FRESH_MS,freshStamp,createRuntimeCapabilityTracker};

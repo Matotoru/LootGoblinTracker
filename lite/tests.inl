@@ -1148,7 +1148,24 @@ int SelfTest(const std::wstring& root,const std::wstring& scratch) {
     reload.TriggerDrawerAction(31);
     reload.TriggerDrawerAction(50);
     if(reload.state_.activeCategories!=chosen||reload.state_.hideFound)return 47;
+    const auto sampleTime=TelemetryUtcMs();
+    const auto positionPacket=[&](int coord,uint64_t ts,int seq,char sender='a'){
+        return std::string(R"({"type":"telemetry","pos":{"x":)")+std::to_string(coord)+
+            R"(,"y":40,"z":5},"map_open":true,"runtime_profile":"lmb_native","runtime_capabilities":1,"sender_id":")"+
+            std::string(32,sender)+R"(","sender_seq":)"+std::to_string(seq)+R"(,"ts":)"+std::to_string(ts)+"}";
+    };
     Receive(R"({"type":"telemetry","pos":{"x":30,"y":40,"z":5},"map_open":true,"runtime_profile":"lmb_native","runtime_capabilities":1})");
+    Receive(positionPacket(15,sampleTime-60000,1));
+    Receive(positionPacket(15,sampleTime+60000,1));
+    Receive(positionPacket(15,sampleTime,0));
+    Receive(positionPacket(15,sampleTime,1,'z'));
+    if(positionTick_ || !PositionStatus().empty())return 350;
+    Receive(positionPacket(30,sampleTime,2));
+    Receive(positionPacket(40,sampleTime,2));
+    Receive(positionPacket(41,sampleTime,1));
+    Receive(positionPacket(42,sampleTime-1,3));
+    Receive(positionPacket(43,sampleTime,3,'b'));
+    Receive(R"({"type":"telemetry","pos":{"x":44,"y":40,"z":5},"runtime_profile":"other","runtime_capabilities":1})");
     if(PositionStatus().find(L"X 30.0")==std::wstring::npos || state_.gameMapOpen)return 237;
     // A previous plugin can have an outstanding acquisition or map packet
     // when the position-only adapter starts. Neither grants capabilities.
@@ -1157,6 +1174,8 @@ int SelfTest(const std::wstring& root,const std::wstring& scratch) {
     if(state_.gameMapOpen || state_.playerX!=30 || PositionStatus().empty())return 341;
     positionTick_-=3001;
     if(!PositionStatus().empty())return 238;
+    Receive(positionPacket(50,sampleTime,2));
+    if(!PositionStatus().empty() || state_.playerX!=30)return 351;
     if(!wire("2c65966e","weapons","weapon_owned","0x0368842118780FA2").empty())return 343;
     Receive(R"({"type":"telemetry","pos":{"x":23.25,"y":-15.5},"map_open":true})");
     if(!PositionStatus().empty())return 239;

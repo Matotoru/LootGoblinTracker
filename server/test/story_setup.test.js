@@ -35,6 +35,8 @@ test('Setup validates both runtimes and rejects invalid paths before saving', t 
   const args = {runtimeMode:'vodka',vodkaDir:root,saveDir:root,gameDir:''};
   assert.throws(()=>validateSetupPaths(args),/vodka.exe/);
   fs.writeFileSync(path.join(root,'vodka.exe'),'');
+  assert.throws(()=>validateSetupPaths(args),/x64/);
+  fs.writeFileSync(path.join(root,'vodka.exe'),require('./runner_fixture')());
   validateSetupPaths(args);
   assert.throws(()=>validateSetupPaths({...args,saveDir:path.join(root,'vodka.exe')}),/saveDir/);
   assert.throws(()=>validateSetupPaths({...args,gameDir:path.join(root,'missing')}),/gameDir/);
@@ -46,6 +48,6 @@ test('Setup validates both runtimes and rejects invalid paths before saving', t 
   assert.throws(()=>validateSetupPaths({...larp,vodkaDir:path.join(root,'data')}),/larp.exe/);
   assert.throws(()=>validateSetupPaths({...larp,vodkaDir:path.join(root,'bin')}),/larp.exe/);
   fs.unlinkSync(path.join(root,'vodka.exe'));
-  fs.writeFileSync(path.join(root,'bin','larp.exe'),'');
+  fs.writeFileSync(path.join(root,'bin','larp.exe'),require('./runner_fixture')());
   validateSetupPaths({...args,runtimeMode:'larpcity'});
 });

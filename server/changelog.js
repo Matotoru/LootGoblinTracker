@@ -2,6 +2,31 @@
 
 const RELEASES = [
   {
+    "version": "1.7.7",
+    "date": "2026-12-31",
+    "channel": "stable",
+    "requiresCleanReinstall": false,
+    "requiresPluginReinstall": false,
+    "reinstallNoteEn": "Close the game, launcher and other tracker instances. Update in the same Full or Lite folder to keep your progress and installation receipts. Run Setup or Install.cmd again if installation was previously blocked. Do not remove existing VISE/SHVI files or overwrite your settings.",
+    "reinstallNoteRu": "Закройте игру, лаунчер и другие экземпляры трекера. Обновите Full или Lite в той же папке, сохранив прогресс и записи установки. Если установка не проходила, повторите Setup или Install.cmd. Не удаляйте существующие VISE/SHVI и не заменяйте свои настройки.",
+    "titleEn": "Installer compatibility and transactional safety",
+    "titleRu": "Совместимость и безопасная установка",
+    "highlightsEn": [
+      "Fixed #36: matching official Continued 1.1.5 / 1.1.6-beta.1 Native installations can use the separate VISE Companion position adapter; Legacy accepts the reviewed VISE pairs.",
+      "Fixed #37: standard-path VISE configuration may contain supported user settings and comments. Suspect's nested service folder is recognized consistently.",
+      "Full and Lite verify installation ownership, prevent concurrent writes and roll back failed file and receipt changes.",
+      "Companion connection status requires fresh position telemetry from the selected installation.",
+      "Native VISE remains coordinates only. These are offline installer and contract checks; in-game behavior is not yet confirmed."
+    ],
+    "highlightsRu": [
+      "Исправление #36: проверенные Continued 1.1.5 / 1.1.6-beta.1 Native допускают отдельный адаптер координат VISE Companion; Legacy распознаёт проверенные пары VISE.",
+      "Исправление #37: VISE с поддерживаемыми пользовательскими настройками и комментариями больше не отклоняется из-за хеша INI. Вложенная папка службы Suspect определяется одинаково.",
+      "Full и Lite проверяют принадлежность файлов, защищают от параллельной установки и откатывают изменения при сбое файлов или записи установки.",
+      "Статус подключения Companion требует свежих координат от выбранной установки.",
+      "Native VISE передаёт только координаты. Проверены офлайн-установка и контракт; работа в самой игре пока не подтверждена."
+    ]
+  },
+  {
     "version": "1.7.6",
     "date": "2026-12-31",
     "channel": "stable",

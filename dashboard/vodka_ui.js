@@ -12,15 +12,15 @@
     plugin:['3 · Plugin','3 · Плагин'], sync:['4 · Sync','4 · Прогресс'], tools:['Tools','Сервис'],
     choose:['GTA VI installation','Установка GTA VI'],
     autoHost:['Detect from folder','Определить по папке'],
-    runtimeHelp:['Choose the runner folder for Normal or Classic. For experimental Companion coordinates only, select the Native service folder with VISE 1.2.1. Manual requires matching ScriptHook VI and native table.', 'Выберите папку запуска игры для Normal или Classic. Для передачи координат в Companion выберите папку службы Native с VISE 1.2.1. Для ручной установки нужны совместимые ScriptHook VI и таблица нативов.'],
+    runtimeHelp:['Choose the runner folder for Normal or Classic. For experimental Companion coordinates only, select the Native service folder with a supported VISE installation. Manual requires matching ScriptHook VI and native table.', 'Выберите папку запуска игры для Normal или Classic. Для передачи координат в Companion выберите папку службы Native с поддерживаемой версией VISE. Для ручной установки нужны совместимые ScriptHook VI и таблица нативов.'],
     manualHost:['Manual · existing SHVI','Вручную · установленный SHVI'],
     find:['Locate your files','Укажите папки'],
     pathsHelp:['Next checks and saves your folders. Select the folder containing your story slots to import earlier progress.', 'Кнопка «Сохранить и далее» проверит и запомнит пути. Для импорта пройденного выберите папку с файлами сюжетных сохранений.'],
     game:['Game folder (optional)', 'Папка игры (необязательно)'],
     saves:['Story saves · 7952987A', 'Сюжетные сохранения · 7952987A'],
     browse:['Browse…','Выбрать…'], back:['Back','Назад'],
-    install:['Connect the game','Подключите игру'],
-    installHelp:['Close the game, launcher and runner before installing. If the plugin is ready, continue to sync.', 'Закройте игру, лаунчер и раннер перед установкой. Если плагин уже установлен и актуален, перейдите к проверке прогресса.'],
+    install:['Install the plugin','Установка плагина'],
+    installHelp:['Close the game, launcher and runner before installing. After installation, launch the game and load a save to check for coordinates.', 'Перед установкой закройте игру, лаунчер и раннер. После установки запустите игру и загрузите сохранение для проверки координат.'],
     verify:['Check your progress','Проверьте прогресс'],
     syncHelp:['Load a story slot. Encrypted saves require a one-time connection. The tracker checks for changes every five seconds.', 'Загрузите сюжетное сохранение. Для зашифрованных сохранений один раз подключите импорт. Трекер проверяет изменения каждые пять секунд.'],
     enable:['Sync this profile with the game','Синхронизация этого профиля с игрой'],
@@ -100,6 +100,7 @@
   }
 
   function setupError(message) {
+    if (message==='Setup paths changed. Reopen Setup and verify the folders.') return window.LootI18n.t('setup_changed');
     if (message==='Converted Native runtime detected. Live tracking with the bundled ScriptHook VI is unverified for this mode. No files changed. The map and manual tracking remain available.')
       return text(message,'Обнаружен преобразованный режим Native. Работа встроенного ScriptHook VI здесь не подтверждена. Файлы не изменены. Карта и ручные отметки доступны.');
     if (['larp.exe','victory.exe / suspect.exe','vodka.exe / vodka-continued.exe / tequila.exe'].includes(message))
@@ -156,8 +157,8 @@
     const messages = [];
     if (detected.port?.reason) messages.push(setupError(detected.port.reason));
     if (mode==='position') {
-      messages.push(text('Experimental VISE 1.2.1. Companion coordinates only. No GPS, overlay or automatic pickups.',
-        'Экспериментальный VISE 1.2.1. Только координаты в Companion. GPS, оверлей и автозачёт подбора недоступны.'));
+      messages.push(text('Experimental VISE. Companion coordinates only.',
+        'Экспериментальный VISE. Только координаты в Companion.'));
     } else if (detected.port?.capabilities?.liveTracking==='experimental-shvi') {
       messages.push(text('Experimental Native ScriptHook VI. Do not mix with VISE. Live gameplay has not been verified.',
         'Экспериментальный Native через ScriptHook VI. Не совмещайте с VISE. Работа в игре пока не подтверждена.'));
@@ -175,7 +176,7 @@
     if (detected.customPlugins) messages.push(text(
       'This build supports only the default VISE plugins folder.',
       'Поддерживается только стандартная папка plugins в VISE.'));
-    else if (detected.viaVise) messages.push(text(
+    else if (detected.viaVise && mode!=='position') messages.push(text(
       'Experimental VISE mode keeps xinput1_4.dll and loads ScriptHook VI through VISE. Check plugins/shvi/shvi.log after restarting.',
       'Экспериментальный режим VISE сохраняет xinput1_4.dll и загружает ScriptHook VI через VISE. После перезапуска проверьте plugins/shvi/shvi.log.'));
     if (detected.menyoo) messages.push(text(
@@ -186,8 +187,9 @@
       'Плагин на паузе. Импорт сохранений доступен. Для позиции игрока, подбора в реальном времени и GPS включите плагин.'));
     warning.textContent = messages.join(' ');
     warning.hidden = !messages.length;
-    deploy.dataset.vise = String(detected.viaVise);
+    deploy.dataset.vise = String(!!detected.viaVise && mode!=='position');
     deploy.disabled = !!(!detected.port?.canInstall || detected.bridgeConflict || detected.proxyConflict || detected.customPlugins || detected.pluginPaused);
+    deploy.dataset.blocked = String(deploy.disabled);
     deploy.textContent = detected.viaVise ? text('Install via VISE','Установить через VISE') :
       text('Install plugin','Установить плагин');
     pause.hidden = !detected.asiInstalled && !detected.pluginPaused;
@@ -203,7 +205,7 @@
     const pills = mode==='position'
       ? [
           { label: runnerLabel(), ok: detected.port?.canInstall },
-          { label: 'VISE 1.2.1', ok: detected.port?.canInstall },
+          { label: detected.port?.loader || 'VISE', ok: detected.port?.canInstall },
           { label: 'LootGoblinPosition.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: asiWarnText },
         ]
       : isLarp
@@ -233,7 +235,10 @@
       const pill=document.createElement('span');
       pill.className='status-pill '+(p.ok?'pill-ok':'pill-warn');
       const state=document.createElement('strong');
-      state.textContent=p.warnText || (p.ok ? text('Ready','Готово') : text('Not installed','Нет'));
+      const runner=p.label===runnerLabel();
+      state.textContent=p.warnText || (runner
+        ? p.ok ? text('Detected','Обнаружен') : text('Check folder','Проверьте папку')
+        : p.ok ? text('Installed','Установлено') : text('Not installed','Нет'));
       pill.append(p.label+': ',state);
       return pill;
     }));
@@ -259,19 +264,6 @@
     const { ok, data } = await apiJson('/api/vodka/config');
     if (!ok) return null;
     showSaveStatus(data.importStatus);
-    const det = data.detected || {};
-    const vodkaInput = document.getElementById('input-vodka-dir');
-    const gameInput = document.getElementById('input-game-dir');
-    const saveInput = document.getElementById('input-save-dir');
-
-    if (vodkaInput) vodkaInput.value = det.vodkaDir || '';
-    if (gameInput) gameInput.value = det.gameDir || '';
-    savedDirectory = det.saveDir || '';
-    if (saveInput) saveInput.value = savedDirectory;
-
-    resolvedMode = det.runtimeMode || 'vodka';
-    applyRuntimeModeUI(resolvedMode);
-    renderBadges(det, data.pluginSync || null);
     updateMockButton(Boolean(data.mockRunning));
     const betaChk = document.getElementById('chk-beta-updates');
     if (betaChk && data.config) {
@@ -393,8 +385,24 @@
       gameDir:fields[1].value.trim(), saveDir:fields[2].value.trim()});
     let step = 0, saved = '', autoSearch = false, busy = false, pluginReady = false, timer;
     const dirty = () => saved && saved !== JSON.stringify(readPaths());
+    const selection = () => ({...JSON.parse(saved),runtimeMode:resolvedMode,savedSelection:true});
+    const canAct = () => !busy && saved && !dirty();
+    function rememberConfig(config) {
+      const d=config?.detected;
+      if (d) {
+        resolvedMode=d.runtimeMode;
+        applyRuntimeModeUI(resolvedMode);
+        fields[0].value=d.vodkaDir;
+        fields[1].value=d.gameDir;
+        fields[2].value=savedDirectory=d.saveDir;
+        renderBadges(d,config.pluginSync);
+      }
+      saved=d ? JSON.stringify(readPaths()) : '';
+      autoSearch=!!d && !savedDirectory && !config.config?.saveDiscoveryDisabled;
+      pluginReady=ready(d);
+    }
     const ready = d => Boolean(
-      d && d.asiInstalled && !d.pluginOutdated && (d.shviDllInstalled || d.port?.profile==='position') && (
+      d && d.port?.canInstall && d.asiInstalled && !d.pluginOutdated && (d.shviDllInstalled || d.port?.profile==='position') && (
         d.runtimeMode === 'larpcity'
           ? d.larpExeExists && (d.proxyDllInstalled || d.viaVise)
           : d.runtimeMode === 'victory'
@@ -404,6 +412,11 @@
     );
     function refreshControls() {
       back.disabled = busy || step === 0;
+      const deploy=document.getElementById('btn-vodka-deploy');
+      deploy.disabled=!canAct() || deploy.dataset.blocked==='true';
+      for (const id of ['btn-plugin-pause','btn-vodka-uninstall','btn-vodka-diagnose']) {
+        document.getElementById(id).disabled=!canAct();
+      }
       next.disabled = busy || (!saved && step < 3);
       next.textContent = step === 1 ? text('Save & next','Сохранить и далее') :
         step === 2 && !pluginReady ? text('Skip for now','Пропустить') :
@@ -540,9 +553,7 @@
       const config = await refreshVodkaConfig();
       setupModal.querySelector('.modal-body').inert=false;
       busy=false;
-      saved=config ? JSON.stringify(readPaths()) : '';
-      autoSearch=!!config && !savedDirectory && !config.config?.saveDiscoveryDisabled;
-      pluginReady=!!config && ready(config.detected);
+      rememberConfig(config);
       refreshControls();
       if (!config) setOutput(text('Could not load settings. Reopen Setup.', 'Не удалось загрузить настройки. Откройте окно заново.'),true);
     }
@@ -587,13 +598,7 @@
         refreshControls();
         return;
       }
-      resolvedMode = data.detected.runtimeMode;
-      applyRuntimeModeUI(resolvedMode);
-      saved=JSON.stringify(paths);
-      savedDirectory=data.detected.saveDir;
-      autoSearch=autoSearch && !savedDirectory && !data.config?.saveDiscoveryDisabled;
-      pluginReady=ready(data.detected);
-      renderBadges(data.detected,data.pluginSync);
+      rememberConfig(data);
       showSaveStatus(data.importStatus);
       page(2);
     });
@@ -812,18 +817,18 @@
 
     const pauseBtn = document.getElementById('btn-plugin-pause');
     pauseBtn.addEventListener('click',async () => {
-      if (busy || !window.confirm(text('Close the game first. Change the plugin state for the next launch?',
+      if (!canAct() || !window.confirm(text('Close the game first. Change the plugin state for the next launch?',
         'Сначала закройте игру. Изменить состояние плагина для следующего запуска?'))) return;
       const paused = pauseBtn.dataset.paused !== 'true';
       busy=true;
       refreshControls();
-      const {ok,data} = await apiJson('/api/vodka/plugin-pause',{method:'POST',body:JSON.stringify({paused})});
+      const {ok,data} = await apiJson('/api/vodka/plugin-pause',{method:'POST',body:JSON.stringify({...selection(),paused})});
       busy=false;
       if (ok && data.env) {
         pluginReady=ready(data.env.detected);
         renderBadges(data.env.detected);
         output.classList.add('hidden');
-      } else setOutput(data.error,true);
+      } else setOutput(setupError(data.error || 'Setup failed'),true);
       refreshControls();
     });
 
@@ -831,11 +836,10 @@
     const deployBtn = document.getElementById('btn-vodka-deploy');
     if (deployBtn) {
       deployBtn.addEventListener('click', async () => {
-        if (busy) return;
+        if (!canAct()) return;
         const useVise = deployBtn.dataset.vise === 'true';
         if (useVise && !window.confirm(text('Install experimental ScriptHook VI support in VISE plugins?',
           'Установить экспериментальную поддержку ScriptHook VI в папку plugins VISE?'))) return;
-        const vodkaDir = document.getElementById('input-vodka-dir')?.value || '';
         busy=true;
         refreshControls();
         deployBtn.disabled = true;
@@ -845,7 +849,7 @@
         ));
         const { ok, data } = await apiJson('/api/vodka/deploy', {
           method: 'POST',
-          body: JSON.stringify({ vodkaDir, runtimeMode: currentRuntimeMode, mode: 'all', useVise }),
+          body: JSON.stringify({ ...selection(), mode: 'all', useVise }),
         });
         busy=false;
         deployBtn.disabled = false;
@@ -854,7 +858,7 @@
           renderBadges(data.env.detected);
         }
         refreshControls();
-        setOutput(data.output || data.error || (ok ? text('Plugin installed!', 'Плагин установлен!') : text('Deploy failed', 'Ошибка установки')), !ok || !data.ok);
+        setOutput(data.output || (data.error && setupError(data.error)) || (ok && data.ok ? text('Plugin installed!', 'Плагин установлен!') : text('Deploy failed', 'Ошибка установки')), !ok || !data.ok);
       });
     }
 
@@ -862,23 +866,23 @@
     const diagBtn = document.getElementById('btn-vodka-diagnose');
     if (diagBtn) {
       diagBtn.addEventListener('click', async () => {
-        const vodkaDir = document.getElementById('input-vodka-dir')?.value || '';
-        const gameDir = document.getElementById('input-game-dir')?.value || '';
-        const saveDir = document.getElementById('input-save-dir')?.value || '';
-        diagBtn.disabled = true;
+        if (!canAct()) return;
+        busy=true;
+        refreshControls();
         setOutput(text(
           'Checking runner and plugin…',
           'Проверка раннера и плагина…'
         ));
         const { ok, data } = await apiJson('/api/vodka/diagnose', {
           method: 'POST',
-          body: JSON.stringify({ vodkaDir, gameDir, saveDir, runtimeMode: currentRuntimeMode }),
+          body: JSON.stringify(selection()),
         });
-        diagBtn.disabled = false;
+        busy=false;
+        refreshControls();
         const report=data.summary ? diagnosis(data.summary) : '';
         const failed=!ok || data.ok!==true || ['locked','conflict','failed','missing'].includes(data.summary?.installation)
           || ['decode_error','error','missing'].includes(data.summary?.slot) || data.summary?.updater==='error';
-        const detail=data.output || data.error || (failed ? text('Diagnostics failed.', 'Ошибка диагностики.') :
+        const detail=data.output || (data.error && setupError(data.error)) || (failed ? text('Diagnostics failed.', 'Ошибка диагностики.') :
           text('Diagnostics complete.', 'Диагностика завершена.'));
         setOutput([report,detail].filter(Boolean).join('\n\n'), failed);
       });
@@ -1090,23 +1094,22 @@
     const uninstallBtn = document.getElementById('btn-vodka-uninstall');
     if (uninstallBtn) {
       uninstallBtn.addEventListener('click', async () => {
-        if (busy) return;
+        if (!canAct()) return;
         const confirmMsg = text(
           'Close the game first. Remove LootGoblin plugin files from your game runtime and restore any backups?',
           'Сначала закройте игру. Удалить файлы плагина LootGoblin из папки игры и восстановить резервные копии?'
         );
         if (!window.confirm(confirmMsg)) return;
-        const vodkaDir = document.getElementById('input-vodka-dir')?.value || '';
         busy = true;
         refreshControls();
         setOutput(text('Uninstalling LootGoblin plugin files…', 'Удаление файлов плагина LootGoblin…'));
         const { ok, data } = await apiJson('/api/vodka/uninstall', {
           method: 'POST',
-          body: JSON.stringify({ vodkaDir, runtimeMode: currentRuntimeMode }),
+          body: JSON.stringify(selection()),
         });
+        setOutput(data?.output || (data?.error && setupError(data.error)) || (ok ? 'Uninstalled.' : 'Uninstall failed.'), !ok);
+        if (ok) rememberConfig(await refreshVodkaConfig());
         busy = false;
-        setOutput(data?.output || data?.error || (ok ? 'Uninstalled.' : 'Uninstall failed.'), !ok);
-        await refreshVodkaConfig();
         refreshControls();
       });
     }

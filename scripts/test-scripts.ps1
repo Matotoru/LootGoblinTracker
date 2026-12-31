@@ -111,7 +111,8 @@ try {
     $deployScript = Join-Path $fixtureScripts 'deploy.ps1'
 
     # Mock VODKA binaries & VISE files
-    Set-Content -Path (Join-Path $mockVodka 'vodka.exe') -Value 'MZ' -Encoding Ascii
+    & node -e "require('fs').writeFileSync(process.argv[2],require(process.argv[1])())" (Join-Path $PSScriptRoot '..\server\test\runner_fixture.js') (Join-Path $mockVodka 'vodka.exe')
+    if ($LASTEXITCODE) {throw 'Failed to prepare x64 test fixture'}
     Set-Content -Path (Join-Path $mockVodka 'mods\vicehook.dll') -Value 'MZ' -Encoding Ascii
     Set-Content -Path (Join-Path $mockVodka 'vise_core.dll') -Value 'MZ' -Encoding Ascii
 
