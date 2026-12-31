@@ -3208,6 +3208,9 @@
   // Only the active playthrough's ordinary manual rows are projected into
   // the existing map/catalog keys. Inactive rows remain available for backups.
   const scopedManualRows = new Map();
+  // Automatic imports are cached per loaded profile. A temporary switch to
+  // another save must not permanently evict the imported rows from the map.
+  const importedRows = new Map();
   function isOrdinaryManual(row) {
     return row?.source==='manual' && row.category!=='encounters' && row.category!=='visits' &&
       typeof row.itemKey==='string' && !row.itemKey.startsWith('encounters:') && !row.itemKey.startsWith('missions:random-event-');
@@ -3218,11 +3221,20 @@
   }
   function loadProgressRow(row) {
     if(isOrdinaryManual(row))rememberManualRow(row);
+    else if(row.source==='backup')importedRows.set(manualIdentity(row),row);
     else state.progressMap.set(row.itemKey,row);
+  }
+  function activateImportedRows(slot,sync) {
+    const wanted=sync?(slot||null):null;
+    for(const [key,row] of state.progressMap)
+      if(row.source==='backup' && (row.slotId||null)!==wanted)state.progressMap.delete(key);
+    for(const row of importedRows.values())
+      if((row.slotId||null)===wanted && !state.progressMap.has(row.itemKey))state.progressMap.set(row.itemKey,row);
   }
   function activateManualRows(slot=state.slotId,sync=state.gameSync) {
     for(const [key,row] of state.progressMap)if(isOrdinaryManual(row))state.progressMap.delete(key);
     const wanted=sync?(slot||null):'offline';
+    activateImportedRows(slot,sync);
     for(const row of scopedManualRows.values())if((row.slotId||null)===wanted)state.progressMap.set(row.itemKey,row);
   }
   const encounterPins = new Map(), encounterRevisions = new Map();
@@ -4267,6 +4279,7 @@
         state.backupKeys = keys;
         state.progressMap.clear();
         scopedManualRows.clear();
+        importedRows.clear();
         let hadLegacyRandomEvents = false;
         for (const r of records) {
           if (!r || !r.itemKey || isLegacyWeaponMark(r)) continue;
@@ -4779,6 +4792,18 @@
       if (window.LootI18n) {
         const curLang = window.LootI18n.getLang();
         window.LootI18n.apply();
+        // Unlike static labels, the encounter hint includes a live count.
+        // Refresh its tooltip and accessible description immediately on a
+        // language switch, without rebuilding the sidebar or losing focus.
+        const encounterPill = document.querySelector('button[data-subcat="encounters"]');
+        if (encounterPill) {
+          const badge = encounterPill.querySelector('.g6-encounter-started');
+          const count = badge ? badge.textContent.slice(1) : '0';
+          const label = window.LootI18n.t('encounter_unfinished_count').replace('{n}',count);
+          encounterPill.title = window.LootI18n.t('encounter_category_hint') + ' ' + label;
+          encounterPill.setAttribute('aria-description',label);
+          if (badge) badge.title = label;
+        }
         renderSavedCollection();
         syncMapButtons();
         updateCalibrationStepHint();
@@ -5340,7 +5365,7 @@
     return false;
   }
 
-  const GUIDE_VERSION = '1.7.7';
+  const GUIDE_VERSION = '1.7.8';
   const ONBOARDING_SLIDES = [
     {
       img: 'guide/guide-setup.svg',
@@ -5908,6 +5933,7 @@
         state.backupKeys = keys;
         state.progressMap.clear();
         scopedManualRows.clear();
+        importedRows.clear();
         for (const r of records) {
           if (!isLegacyWeaponMark(r)) loadProgressRow(r);
         }
@@ -6678,13 +6704,17 @@
                   : "Nine locations: manual tracking. Kirk's quest completion does not prove individual finds.",
               };
               const tipText = it.key==='encounters' ? window.LootI18n.t('encounter_category_hint') : tierTips[it.key] || '';
-              const tipAttr = tipText ? ` title="${escapeHtml(tipText)}"` : '';
+              const startedLabel = it.key==='encounters'
+                ? escapeHtml(window.LootI18n.t('encounter_unfinished_count').replace('{n}',encountersStarted)) : '';
+              const tipAttr = startedLabel
+                ? ` title="${escapeHtml(tipText)} ${startedLabel}" aria-description="${startedLabel}"`
+                : tipText ? ` title="${escapeHtml(tipText)}"` : '';
               return (
                 `<button type="button" class="g6-subcat-pill${isOn ? ' is-active' : ''}" data-subcat="${escapeHtml(it.key)}" aria-pressed="${isOn}"${tipAttr}>` +
                 `  <span class="g6-subcat-icon">${iconSvg}</span>` +
                 `  <span class="g6-subcat-label" data-i18n="filter_${escapeHtml(it.key)}" data-default-label="${escapeHtml(it.label)}">${escapeHtml(window.LootI18n.t("filter_" + it.key, it.label))}</span>` +
                 `  <span class="g6-subcat-count">${found}/${total}</span>` +
-                (it.key==='encounters' && encountersStarted ? `<span class="g6-encounter-started" title="${escapeHtml(window.LootI18n.t('encounter_started'))}" aria-label="${escapeHtml(window.LootI18n.t('encounter_started'))}: ${encountersStarted}">!${encountersStarted}</span>`:'') +
+                (startedLabel && encountersStarted ? `<span class="g6-encounter-started" title="${startedLabel}" aria-hidden="true">!${encountersStarted}</span>`:'') +
                 `</button>`
               );
             })
@@ -6860,6 +6890,7 @@
         if (!state.gameSync || item.source === 'save_parser' || item.source === 'server' ||
             (item.slotId || null) !== state.slotId) state.progressMap.delete(key);
       }
+      activateImportedRows(state.slotId,state.gameSync);
       for (const preset of state.extendedData?.standouts || []) {
         const key = makeItemKey('vehicles', preset.id);
         const manual = [...preset.locations,...(preset.aliases || [])].map(id => state.progressMap.get(makeItemKey('vehicles',id)))
@@ -6932,7 +6963,7 @@
           if (item) rememberPickup(item,p);
         }
         const itemKey = makeItemKey(cat, hash);
-        if (!state.progressMap.has(itemKey)) {
+        if (!state.progressMap.has(itemKey) || state.progressMap.get(itemKey).source==='backup') {
           const rec = {
             itemKey,
             category: cat,

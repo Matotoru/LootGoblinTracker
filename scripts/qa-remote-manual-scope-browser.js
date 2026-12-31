@@ -11,7 +11,7 @@ const {CdpClient,waitForCdpTarget,findBrowserBinary}=req('scripts/qa-live-browse
 const origFetch=global.fetch;
 global.fetch=(u,o)=>['127.0.0.1','127.0.0.2'].includes(new URL(u).hostname)?origFetch(u,o):Promise.reject(Error('offline'));
 const host='127.0.0.2',configPath=path.join(root,'config.json');
-fs.writeFileSync(configPath,JSON.stringify({onboardingSeen:true,guideVersion:'1.7.7',lastSeenVersion:'1.7.7',saveDiscoveryDisabled:true}));
+fs.writeFileSync(configPath,JSON.stringify({onboardingSeen:true,guideVersion:'1.7.8',lastSeenVersion:'1.7.8',saveDiscoveryDisabled:true}));
 const srv=req('server').createServer({rootDir:root,configPath,calibrationPath:path.join(root,'cal.json'),
   host,httpPort:0,wsPort:0,udpPort:0,commandUdpPort:0,enableAutoPluginSync:false,enableSaveWatcher:false,saveDirs:[]});
 async function main(){

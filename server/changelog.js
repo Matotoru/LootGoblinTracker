@@ -2,6 +2,20 @@
 
 const RELEASES = [
   {
+    version: '1.7.8', date: '2026-12-31', channel: 'stable',
+    requiresCleanReinstall: false, requiresPluginReinstall: false,
+    titleEn: 'Full: backup import and encounter counts',
+    titleRu: 'Full: импорт резервных копий и счётчик событий',
+    highlightsEn: [
+      'Restore valid 1.7.0 exports made after opening a newer progress database. Imported automatic marks for different saves remain separate.',
+      'The yellow ! count shows encounters found or started but not completed.'
+    ],
+    highlightsRu: [
+      'Поддержан импорт корректных файлов 1.7.0 после открытия более новой базы прогресса. Импортированные автоотметки разных сохранений хранятся отдельно.',
+      'Жёлтый счётчик ! показывает события, которые найдены или начаты, но не завершены.'
+    ]
+  },
+  {
     "version": "1.7.7",
     "date": "2026-12-31",
     "channel": "stable",

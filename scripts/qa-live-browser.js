@@ -234,7 +234,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-ob-finish').click();`);
     await cdp.waitFor(
       `const m = document.getElementById('onboarding-modal');
-       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1.7.7' ? true : null;`,
+       return m && m.classList.contains('hidden') && localStorage.getItem('lootgoblin_onboarding_seen') === '1.7.8' ? true : null;`,
       'Onboarding modal closes and persists seen flag'
     );
 
@@ -248,14 +248,14 @@ async function run() {
       await cdp.call('Page.reload', {ignoreCache:true});
       await sleep(600);
       await cdp.waitFor(`return document.querySelector('#whats-new-modal:not(.hidden)') &&
-        document.querySelector('#onboarding-modal.hidden') && document.querySelector('#wn-latest-section').textContent.includes('1.7.7') ? true : null;`, 'Upgrade shows news first');
+        document.querySelector('#onboarding-modal.hidden') && document.querySelector('#wn-latest-section').textContent.includes('1.7.8') ? true : null;`, 'Upgrade shows news first');
       await cdp.eval(`document.querySelector('#btn-wn-ack').click();`);
       await cdp.waitFor(`return document.querySelector('#whats-new-modal.hidden') &&
         document.querySelector('#onboarding-modal:not(.hidden)') &&
         document.querySelector('#ob-slide-img').src.endsWith('guide-lite.svg') ? true : null;`, 'Upgrade opens the Lite slide after news');
       await cdp.eval(`document.querySelector('#btn-ob-skip').click();`);
       await cdp.waitFor(`const {config}=await (await fetch('/api/vodka/config')).json();
-        return config.guideVersion==='1.7.7' && config.lastSeenVersion==='1.7.7' ? true : null;`, 'Updated guide and news persisted');
+        return config.guideVersion==='1.7.8' && config.lastSeenVersion==='1.7.8' ? true : null;`, 'Updated guide and news persisted');
       await cdp.call('Page.reload', {ignoreCache:true});
       await sleep(1500);
       assert.ok(await cdp.eval(`return !!document.querySelector('#onboarding-modal.hidden') &&
@@ -912,7 +912,7 @@ async function run() {
       const box = link.getBoundingClientRect();
       return !document.querySelector('#region-chips,#regions-explored-badge,[data-region]') &&
         link.href === 'https://github.com/Matotoru/LootGoblinTracker' &&
-        link.textContent.includes('v1.7.7') && box.bottom <= innerHeight && box.width > 0 &&
+        link.textContent.includes('v1.7.8') && box.bottom <= innerHeight && box.width > 0 &&
         link.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));`);
     assert.equal(await footerVisible(), true);
     await cdp.eval(
@@ -1102,6 +1102,16 @@ async function run() {
         return p?.encounterStatus===${status} && p.f===(${status}===2?1:0);
       `,'Server/native event status '+status);
       await openEvent();
+      const checkStartedBadge = async n => {
+        const label=`Encounters found or started but not completed: ${n}.`;
+        await cdp.waitFor(`const pill=document.querySelector('button[data-subcat=encounters]');
+          const badge=pill?.querySelector('.g6-encounter-started');
+          return pill?.getAttribute('aria-description')===${JSON.stringify(label)} &&
+            pill.title.includes(${JSON.stringify(label)}) &&
+            ${n ? `badge?.textContent==='!${n}' && badge.title===${JSON.stringify(label)}` : '!badge'};`,
+          'Accessible encounter count '+n);
+      };
+      await checkStartedBadge(0);
       assert.deepEqual(await cdp.eval(`return [...document.querySelector('${eventSelect}').options].map(o=>[o.value,o.textContent.trim()]);`),
         [['0','Not found'],['1','Found / started'],['2','Completed']]);
       assert.equal(await cdp.eval(`return !document.querySelector('.gta6-found-btn') && document.querySelector('${eventSelect}').value==='0';`),true);
@@ -1116,7 +1126,20 @@ async function run() {
       `),true,'Backup preserves the explicit intermediate status');
 
       assert.equal(await found(anotherEventId),false,'Other occurrence independent');
-      assert.equal(await cdp.eval("return document.querySelector('.g6-encounter-started')?.textContent.trim();"),'!1');
+      await checkStartedBadge(1);
+      await cdp.eval(`const l=document.getElementById('language-select');l.value='ru';l.dispatchEvent(new Event('change',{bubbles:true}));`);
+      await cdp.waitFor(`const p=document.querySelector('button[data-subcat=encounters]');
+        return p?.getAttribute('aria-description')===window.LootI18n.t('encounter_unfinished_count').replace('{n}','1') &&
+          p.querySelector('.g6-encounter-started')?.title===p.getAttribute('aria-description') && window.LootI18n.getLang()==='ru';`,'Started badge Russian language switched');
+      await cdp.eval(`const l=document.getElementById('language-select');l.value='en';l.dispatchEvent(new Event('change',{bubbles:true}));`);
+      await checkStartedBadge(1);
+      await openPin(anotherEventId);
+      await chooseEventStatus(1);
+      await checkStartedBadge(2);
+      assert.equal(await found(anotherEventId),false);
+      await chooseEventStatus(0);
+      await checkStartedBadge(1);
+      await openEvent();
       await hideFound();
       assert.equal(await onMap(eventId),true,'Hide Found leaves started events visible');
       await chooseEventStatus(2);
@@ -1646,20 +1669,20 @@ async function run() {
 
     // 14. Update Checker API, Local Self-Update Modal & What's New Modal
     const updateApi = await cdp.eval(`return await (await fetch('/api/app/update-check')).json();`);
-    assert.equal(updateApi.currentVersion, '1.7.7', 'Update API must report 1.7.7');
+    assert.equal(updateApi.currentVersion, '1.7.8', 'Update API must report 1.7.8');
     assert.equal(typeof updateApi.canSelfUpdate, 'boolean', 'Update API must expose canSelfUpdate boolean');
     const pillRect = await cdp.eval(
       `const pill = document.getElementById('btn-app-update');
-       pill.textContent = '⬆ Update v1.7.7';
+       pill.textContent = '⬆ Update v1.7.8';
        pill.classList.remove('hidden');
        pill.hidden = false;
        if (typeof window.openAppUpdateModal === 'function') {
          window.openAppUpdateModal({
-           currentVersion: '1.7.7',
-           latestVersion: '1.7.7',
+           currentVersion: '1.7.8',
+           latestVersion: '1.7.8',
            downloadSize: 28 * 1024 * 1024,
-           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.7/Full-LootGoblinTracker-Portable.zip',
-           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.7.7',
+           downloadUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.8/Full-LootGoblinTracker-Portable.zip',
+           releaseUrl: 'https://github.com/Matotoru/LootGoblinTracker/releases/tag/v1.7.8',
            canSelfUpdate: true,
            requiresPluginReinstall: true,
            highlightsEn: ["Automatic What's New modal", 'Plugin reinstall warning'],
@@ -1685,7 +1708,7 @@ async function run() {
        const wnModal = document.getElementById('whats-new-modal');
        const wnLatest = document.getElementById('wn-latest-section');
        const wnCards = document.querySelectorAll('#wn-history-list .wn-release-card').length;
-       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.7.7') && wnCards >= 5);
+       const okWhatsNew = Boolean(wnModal && !wnModal.classList.contains('hidden') && wnLatest && wnLatest.textContent.includes('1.7.8') && wnCards >= 5);
        document.getElementById('btn-wn-ack')?.click();
        await new Promise((res) => setTimeout(res, 100));
        const okWhatsNewClosed = Boolean(wnModal && wnModal.classList.contains('hidden'));
@@ -1843,7 +1866,7 @@ async function run() {
     await cdp.eval(`document.getElementById('btn-check-app-update').click();`);
     await cdp.waitFor(
       `const out = document.getElementById('vodka-output');
-       return out && !out.classList.contains('hidden') && out.textContent.includes('1.7.7') ? out.textContent : null;`,
+       return out && !out.classList.contains('hidden') && out.textContent.includes('1.7.8') ? out.textContent : null;`,
       'Check Updates button shows update check result in Setup output'
     );
     await cdp.eval(`document.getElementById('btn-vodka-close').click();`);

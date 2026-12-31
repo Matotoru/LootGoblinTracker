@@ -1,8 +1,8 @@
-# LootGoblin Tracker · 1.7.7
+# LootGoblin Tracker · 1.7.8
 
 > If you use LootGoblinPosition.asi, close the game and launcher. Update Full and run Setup again from the same folder, or run Install.cmd for Lite. Keep the existing Full configuration and receipt. If ownership cannot be verified, move only your old LootGoblinPosition.asi outside plugins before installing. Leave VISE and SHVI in place.
 
-**Installer hotfix:** fixes #36 and #37, adds reviewed Continued Native coordinate-only paths and VISE 1.2.1/1.2.2/1.2.5 compatibility, and improves safe installation, rollback, removal and connection status. Game testing on the new ports is pending.
+**Full backup hotfix (#38):** Full can import a 1.7.0 backup made after opening a newer dashboard database and keep imported automatic marks separate by save. On the map, yellow `!1` means one encounter was found or started but not completed. `!N` counts those encounters; zero hides the badge. Only completed encounters count toward the fraction. Lite does not use this browser database.
 
 **English** · [Русский](README.ru.md) · [Releases](https://github.com/Matotoru/LootGoblinTracker/releases) · [Report an issue](https://github.com/Matotoru/LootGoblinTracker/issues/new)
 
@@ -10,7 +10,7 @@ LootGoblin Tracker maps collectibles and tracks story mode progress in Leonida. 
 
 ## Choose a Windows x64 download
 
-| | [Download Full](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.7/Full-LootGoblinTracker-Portable.zip) | [Download Lite](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.7/Lite-LootGoblinTracker.zip) |
+| | [Download Full](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.8/Full-LootGoblinTracker-Portable.zip) | [Download Lite](https://github.com/Matotoru/LootGoblinTracker/releases/download/v1.7.8/Lite-LootGoblinTracker.zip) |
 | --- | --- | --- |
 | Best for | Reviewing your collection, tracking completion or using a second screen | Finding things during gameplay without a separate map window |
 | Map | Pause map, minimap, desktop window, browser and phone | Pause map and minimap |
@@ -53,7 +53,7 @@ Full installs the bundled `mods\ScriptHookVI.dll` and table for 1.0.2.1. It chec
 
 1. Extract Lite to a separate writable folder. Close the game and Full. If the Full 1.7.2–1.7.4 plugin already works, skip installation. Otherwise run `Install.cmd` and select the game runner executable.
 2. Start `LootGoblinLite.exe` and the game. Press **N** or hold **Y** on the pause map. Use **F6 / RT + Y** for GPS and **F8 / Y** to toggle a mark. In the development build DualSense uses Triangle (△) in place of Y and R2 in place of RT (physical controller testing pending). The cursor may remain visible after closing the map.
-3. Choose a save folder from the tray, review the slot and confirm import. Enable sync if desired. Lite detects compatible local reader profiles. If none is found, select your own JSON from the Save Garage menu. No keys are included. [Lite instructions](https://github.com/Matotoru/LootGoblinTracker/blob/v1.7.7/lite/README.en.md).
+3. Choose a save folder from the tray, review the slot and confirm import. Enable sync if desired. Lite detects compatible local reader profiles. If none is found, select your own JSON from the Save Garage menu. No keys are included. [Lite instructions](https://github.com/Matotoru/LootGoblinTracker/blob/v1.7.8/lite/README.en.md).
 
 The sections below cover **Full**.
 

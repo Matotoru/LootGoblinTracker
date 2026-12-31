@@ -1,4 +1,4 @@
-# LootGoblin Lite · 1.7.7 для Windows x64
+# LootGoblin Lite · 1.7.8 для Windows x64
 
 > Если используете LootGoblinPosition.asi, закройте игру и лаунчер. Обновите Full в той же папке и повторите установку через Setup. В Lite запустите Install.cmd. Сохраните конфигурацию Full с записью об установке. Если принадлежность файла подтвердить не удалось, перед установкой перенесите только свой старый LootGoblinPosition.asi за пределы plugins. VISE и SHVI оставьте на месте.
 

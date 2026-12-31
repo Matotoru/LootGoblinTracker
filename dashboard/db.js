@@ -188,12 +188,16 @@
   const scopedManual = row => row?.source==='manual' && row.category!=='encounters' && row.category!=='visits' &&
     typeof row.itemKey==='string' && !row.itemKey.startsWith('encounters:') && !row.itemKey.startsWith('missions:random-event-');
   const manualIdentity = row => JSON.stringify([row.itemKey, row.slotId || null]);
-  const durableKey = row => scopedManual(row) ? 'manual-scope:'+encodeURIComponent(manualIdentity(row)) : row.itemKey;
+  function durableKey(row) {
+    if (scopedManual(row)) return 'manual-scope:'+encodeURIComponent(manualIdentity(row));
+    if (row.source==='backup') return 'backup-scope:'+encodeURIComponent(manualIdentity(row));
+    return row.itemKey;
+  }
   function mergeScopedRecords(rows) {
     const groups=new Map(),rest=[];
     for(const row of rows){
-      if(!scopedManual(row)){rest.push(row);continue;}
-      const slot=row.slotId||null;
+      if(!scopedManual(row) && row.source!=='backup' && row.preserveBackupSlot!==true){rest.push(row);continue;}
+      const slot=JSON.stringify([row.source,row.slotId||null]);
       if(!groups.has(slot))groups.set(slot,[]);
       groups.get(slot).push(row);
     }
@@ -211,31 +215,59 @@
   async function getAllProgress() {
     return mergeScopedRecords(await readStoredProgress());
   }
+  // The 1.7.0 exporter can see newer IndexedDB keys after a downgrade.
+  // Its own importer drops logicalItemKey. Rebuild the key from the typed
+  // fields and compare the entire encoded identity, never trust a prefix.
+  const manualCategories = new Set([
+    'collectibles','cards','stunts','waink','activities','crime','shops','travel','mysteries','spawns',
+    'properties','local places','vehicles','robberies','style','collectible cards','weapons','missions',
+    'food & drink','landmarks','gang_operations','challenges','trophies','animals','side_missions','checklist'
+  ]);
+  function recoverScopedManual(row) {
+    if (row?.source!=='manual' || !manualCategories.has(row.category) ||
+        typeof row.item_hash!=='string' || !row.item_hash.trim() || row.item_hash.length>256 ||
+        /[\x00-\x1f\x7f]/.test(row.item_hash) || typeof row.collected!=='boolean' ||
+        (row.slotId!==null && (typeof row.slotId!=='string' || !row.slotId || row.slotId.length>256)) ||
+        (row.category==='checklist' ? row.item_hash!=='playlists' : Object.hasOwn(row,'count'))) return null;
+    const itemKey=row.category+':'+row.item_hash;
+    if (Object.hasOwn(row,'logicalItemKey') && row.logicalItemKey!==itemKey) return null;
+    const logical={...row,itemKey};
+    if (!scopedManual(logical) || durableKey(logical)!==row.itemKey) return null;
+    delete logical.logicalItemKey;
+    return logical;
+  }
   function logicalRecord(row,pid) {
     const stored=stripProfilePrefix(row.itemKey,pid);
-    if(stored.startsWith('manual-scope:')&&typeof row.logicalItemKey==='string'){
+    if((stored.startsWith('manual-scope:') || stored.startsWith('backup-scope:')) && typeof row.logicalItemKey==='string'){
       const logical={...row,itemKey:row.logicalItemKey};
       if(durableKey(logical)===stored){delete logical.logicalItemKey;return logical;}
     }
-    return {...row,itemKey:stored};
+    const plain={...row,itemKey:stored};
+    return stored.startsWith('manual-scope:') ? recoverScopedManual(plain) || plain : plain;
   }
 
   async function readStoredProgress() {
     const pid = getActiveProfileId();
+    function profileRows(rows) {
+      const owned=rows.filter(r=>r && belongsToProfile(r.itemKey,pid));
+      const keys=new Set(owned.map(r=>r.itemKey));
+      // Older versions stored one backup under the plain item key. Keep it
+      // unless a scoped replacement exists for that exact slot and profile.
+      return owned.filter(r=>{
+        const key=stripProfilePrefix(r.itemKey,pid);
+        return r.source!=='backup' || key.startsWith('backup-scope:') ||
+          !keys.has(toStoredKey(durableKey({...r,itemKey:key}),pid));
+      }).map(r=>logicalRecord(r,pid));
+    }
     const db = await openDb();
     if (!db) {
-      return Object.values(loadFallbackState().progress)
-        .filter((r) => r && belongsToProfile(r.itemKey, pid))
-        .map(r => logicalRecord(r,pid));
+      return profileRows(Object.values(loadFallbackState().progress));
     }
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_PROGRESS, 'readonly');
       const req = tx.objectStore(STORE_PROGRESS).getAll();
       req.onsuccess = () => {
-        const rows = (req.result || [])
-          .filter((r) => r && belongsToProfile(r.itemKey, pid))
-          .map(r => logicalRecord(r,pid));
-        resolve(rows);
+        resolve(profileRows(req.result || []));
       };
       req.onerror = () => reject(req.error);
     });
@@ -254,7 +286,7 @@
     const storedKey = toStoredKey(durableKey(record), pid);
     const item = {
       itemKey: storedKey,
-      ...(scopedManual(record)?{logicalItemKey:record.itemKey}:{}),
+      ...(scopedManual(record)||record.source==='backup'?{logicalItemKey:record.itemKey}:{}),
       category: record.category || 'collectibles',
       item_hash: record.item_hash || '',
       item_name: record.item_name || '',
@@ -287,7 +319,7 @@
     if (!Array.isArray(records) || (!records.length && !metadata.length)) return;
     const items = records.filter(r=>r?.itemKey).map(r=>({
       itemKey: toStoredKey(durableKey(r), pid),
-      ...(scopedManual(r)?{logicalItemKey:r.itemKey}:{}),
+      ...(scopedManual(r)||r.source==='backup'?{logicalItemKey:r.itemKey}:{}),
       category: r.category || 'collectibles',
       item_hash: r.item_hash || '',
       item_name: r.item_name || '',
@@ -426,12 +458,23 @@
     }
     for(const row of authoritative.progress)
       allManual.set(scopedManual(row)?manualIdentity(row):row.itemKey,row);
-    const progress=mergeScopedRecords([...snapshot.filter(r=>r.source!=='manual'),...allManual.values()]).filter(r=>!clearedPlaylist(r));
+    const automatic=new Map();
+    for (const row of stored.filter(r=>r.source==='backup')) automatic.set(manualIdentity(row),row);
+    for (const row of snapshot.filter(r=>r.source!=='manual')) {
+      const scoped=Object.hasOwn(row,'slotId')?row:{...row,slotId:scope.slot};
+      const identity=manualIdentity(scoped);
+      // A newer live snapshot may replace a previously imported value, but
+      // its durable slot must survive a subsequent backup/import. Retain the
+      // original source, so unsupported automatic outcomes remain filtered.
+      automatic.set(identity,automatic.has(identity) ? {...scoped,preserveBackupSlot:true} : row);
+    }
+    const progress=mergeScopedRecords([...automatic.values(),...allManual.values()]).filter(r=>!clearedPlaylist(r));
     const calibration = await getMeta('calibration');
     const settings = await getMeta('settings');
     assertProgressScope(scope);
     return {
       schema: 'vodka-gta6-tracker-v1',
+      scopedAutomaticBackups: true,
       profileId: pid,
       exportedAt: new Date().toISOString(),
       unnamedCollectibles: global.VodkaDB.unnamedKeys?.() || [],
@@ -456,19 +499,31 @@
     const manual = new Set((await getAllProgress()).filter(r=>r.source==='manual').map(r=>scopedManual(r)?manualIdentity(r):r.itemKey));
     const records = [];
     const manualSlot=global.VodkaDB.currentManualSlot?.() ?? slot;
-    const validRows = payload.progress.filter(r=>!clearedPlaylist(r)).map(r=>
+    const validRows = payload.progress.map(row=>{
+      if (typeof row?.itemKey!=='string' || !row.itemKey.startsWith('manual-scope:')) return row;
+      const logical=recoverScopedManual(row);
+      if (!logical) throw new Error('Invalid progress record in backup');
+      return logical;
+    }).filter(r=>!clearedPlaylist(r)).map(r=>
       scopedManual(r)&&!Object.hasOwn(r,'slotId')?{...r,slotId:manualSlot}:r);
     // Historical backups which never recorded a slot are intentionally
     // imported into the selected playthrough; explicit scopes are preserved.
     for (const r of validRows) {
       if (typeof r?.itemKey !== 'string' || !r.itemKey.includes(':') || r.itemKey.startsWith('p:') ||
-          r.itemKey.startsWith('manual-scope:') ||
+          r.itemKey.startsWith('manual-scope:') || r.itemKey.startsWith('backup-scope:') ||
           (r.slotId!=null && (typeof r.slotId!=='string' || r.slotId.length>256)) ||
+          (Object.hasOwn(r,'preserveBackupSlot') && (payload.scopedAutomaticBackups!==true || r.preserveBackupSlot!==true || r.source==='manual' || !Object.hasOwn(r,'slotId'))) ||
+          (Object.hasOwn(r,'count') && (!Number.isInteger(r.count) || r.count<0 ||
+            r.count>(r.category==='challenges'?80:7))) ||
           (typeof r.collected !== 'boolean' && !(r.collected === undefined && Number.isInteger(r.count)))) {
         throw new Error('Invalid progress record in backup');
       }
     }
-    for (const r of mergeScopedRecords(validRows)) {
+    // Keep old single-playthrough exports portable. Only a new export
+    // explicitly identifies previously imported rows as durable slot data.
+    const importRows=validRows.map(r=>r.source==='backup' ?
+      {...r,slotId:payload.scopedAutomaticBackups===true && Object.hasOwn(r,'slotId') ? r.slotId : slot} : r);
+    for (const r of mergeScopedRecords(importRows)) {
       if (r.source === 'random_event' || (r.source === 'runtime_hook' && r.itemKey.startsWith('weapons:'))) continue;
       if (r.category === 'encounters' || /^(missions|encounters):random-event-\d{3,}/.test(r.itemKey)) {
         // Old automatic encounters were family/proximity guesses: never import them.
@@ -488,8 +543,11 @@
             manual.has(scopedManual(r)?manualIdentity(r):r.itemKey)) continue;
         records.push(r);
         manual.add(scopedManual(r)?manualIdentity(r):r.itemKey);
-      } else if (!manual.has(r.itemKey) && !manual.has(manualIdentity({...r,slotId:slot}))) {
-        records.push({ ...r, source: 'backup', slotId: slot });
+      } else {
+        const preserveSlot=payload.scopedAutomaticBackups===true && r.preserveBackupSlot===true && Object.hasOwn(r,'slotId');
+        const imported={...r,source:'backup',slotId:r.source==='backup'||preserveSlot?r.slotId:slot};
+        delete imported.preserveBackupSlot;
+        if (!manual.has(r.itemKey) && !manual.has(manualIdentity(imported))) records.push(imported);
       }
     }
     assertProgressScope(scope);
