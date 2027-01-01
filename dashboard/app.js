@@ -808,7 +808,11 @@
       zh:['区域','全部区域','区域边界为估算值。按区域筛选时仅显示有坐标的条目。'],
       it:['Regione','Tutte le regioni','Confini approssimativi. Solo elementi con coordinate nel catalogo.'],
       ru:['Регион','Все регионы','Границы приблизительные. В каталоге только объекты с координатами.']
-    })[lang] || ['Region','All regions','Estimated boundaries for unlabelled pins. Only located entries in filtered categories.'];
+    })[lang] || ['Region','All regions','Estimated boundaries for unlabelled pins. Only located entries in filtered categories.'].map(window.LootI18n.ui);
+    for (const [part,title] of [['in','Zoom in'],['out','Zoom out']]) {
+      const zoom = document.querySelector('.leaflet-control-zoom-'+part);
+      if (zoom) { zoom.title = window.LootI18n.ui(title); zoom.setAttribute('aria-label',zoom.title); }
+    }
     select.labels[0].textContent = label;
     select.add(new Option(all,''));
     for (const name of zoneCenters.keys()) select.add(new Option(name,name));
@@ -955,10 +959,11 @@
     if (!state.map || !window.L) return;
     const L = window.L;
     const isFound = isMarkerFound(m);
+    const localizeCardText = value => !m.isCustomPin && window.LootI18n?.getLang() === 'pt' ? window.LootI18n.ui(String(value ?? '')) : String(value ?? '');
     const popupEl = document.createElement('div');
     popupEl.className = 'gta6-popup-card gta6-rich-card';
-    const subText = m.subtitle ? `<div class="gta6-popup-subtitle">${escapeHtml(m.subtitle)}</div>` : '';
-    const descText = m.desc ? `<p class="gta6-popup-desc">${escapeHtml(m.desc)}</p>` : '';
+    const subText = m.subtitle ? `<div class="gta6-popup-subtitle">${escapeHtml(localizeCardText(m.subtitle))}</div>` : '';
+    const descText = m.desc ? `<p class="gta6-popup-desc">${escapeHtml(localizeCardText(m.desc))}</p>` : '';
     const coordsStr = Number.isFinite(m.wx) ? `${Math.round(m.wx)}, ${Math.round(m.wy)}` : `${m.x.toFixed(3)}, ${m.y.toFixed(3)}`;
     const zStr = Number.isFinite(m.wz) ? `${Math.round(m.wz)}m` : '—';
     const hashRow = m.gameHash ? `<div class="gta6-meta-row"><span>Hash</span><strong>${escapeHtml(m.gameHash)}</strong></div>` : '';
@@ -970,15 +975,15 @@
     popupEl.innerHTML =
       `<div class="gta6-card-banner${m.screenshotUrl ? ' has-shot' : ''}">` +
       `  ${bannerContent}` +
-      `  <span class="gta6-card-banner-tag">${escapeHtml(m.sectionTitle || m.category)}</span>` +
+      `  <span class="gta6-card-banner-tag">${escapeHtml(localizeCardText(m.sectionTitle || m.category))}</span>` +
       `</div>` +
       `<div class="gta6-card-body">` +
       `  <div class="gta6-popup-title">${escapeHtml(m.isCustomPin ? m.name : window.LootI18n.pinLabel(m.name))}</div>` +
-      `  <div class="gta6-popup-catrow"><span class="gta6-mini-icon">${svgHtml}</span><span>${escapeHtml(m.catName || m.category)}</span></div>` +
+      `  <div class="gta6-popup-catrow"><span class="gta6-mini-icon">${svgHtml}</span><span>${escapeHtml(localizeCardText(m.catName || m.category))}</span></div>` +
       `  ${subText}${descText}` +
       `  <div class="gta6-meta-table">` +
-      `    <div class="gta6-meta-row"><span>Coords</span><strong>${escapeHtml(coordsStr)}</strong></div>` +
-      `    <div class="gta6-meta-row"><span>Elevation</span><strong>${escapeHtml(zStr)}</strong></div>` +
+      `    <div class="gta6-meta-row"><span>${escapeHtml(window.LootI18n.ui('Coords'))}</span><strong>${escapeHtml(coordsStr)}</strong></div>` +
+      `    <div class="gta6-meta-row"><span>${escapeHtml(window.LootI18n.ui('Elevation'))}</span><strong>${escapeHtml(zStr)}</strong></div>` +
       `    ${hashRow}` +
       `  </div>` +
       `  <div class="gta6-kv-host"></div>` +
@@ -1005,7 +1010,7 @@
       next.type = 'button';
       next.className = 'gta6-card-next-photo';
       next.setAttribute('aria-label', window.LootI18n?.getLang() === 'ru' ? 'Следующее фото' :
-        window.LootI18n?.getLang() === 'it' ? 'Foto successiva' : 'Next photo');
+        window.LootI18n?.getLang() === 'it' ? 'Foto successiva' : window.LootI18n.ui('Next photo'));
       const update = () => { next.textContent = (current + 1) + ' / ' + m.screenshotUrls.length + '  ›'; };
       next.onclick = event => {
         event.stopPropagation();
@@ -1765,13 +1770,15 @@
           if (container) container.style.cursor = 'pointer';
           if (this._tooltip) {
             const isRu = window.LootI18n?.getLang() === 'ru';
+            const isPt = window.LootI18n?.getLang() === 'pt';
             if (hit.type === 'cluster') {
               const sumPart = hit.summary ? ` — ${hit.summary}` : '';
               this._tooltip.textContent = isRu
                 ? `${hit.count} меток${sumPart} (клик — приблизить)`
-                : `${hit.count} markers${sumPart} (click to zoom)`;
+                : `${window.LootI18n.ui('{n} markers').replace('{n}', hit.count)}${sumPart} ${window.LootI18n.ui('(click to zoom)')}`;
             } else {
-              this._tooltip.textContent = hit.m?.name || (isRu ? 'Метка' : 'Marker');
+              const markerName = hit.m?.name || '';
+              this._tooltip.textContent = markerName ? (hit.m?.isCustomPin ? markerName : (isPt ? window.LootI18n.pinLabel(markerName) : markerName)) : (isRu ? 'Метка' : window.LootI18n.ui('Marker'));
             }
             const oe = ev.originalEvent;
             if (oe && Number.isFinite(oe.clientX) && Number.isFinite(oe.clientY)) {
@@ -2002,9 +2009,11 @@
     if (!stepText) return;
     const n = state.calibPoints.length;
     const isRu = window.LootI18n?.getLang() === 'ru';
+    const isPt = window.LootI18n?.getLang() === 'pt';
     if (n < 3) {
       stepText.textContent = isRu
         ? `Нажмите точку ${n + 1}/3 на карте в текущей позиции персонажа.`
+        : isPt ? window.LootI18n.ui('Click point {n}/3 on the map matching your current in-game position.').replace('{n}', String(n + 1))
         : `Click point ${n + 1}/3 on the map matching your current in-game position.`;
     } else {
       stepText.textContent = window.LootI18n
@@ -2083,7 +2092,7 @@
       });
       const data = await res.json();
       if (!res.ok) {
-        if (resultEl) resultEl.textContent = `Error: ${data?.error || res.status}`;
+        if (resultEl) resultEl.textContent = `${window.LootI18n.ui('Error: ')}${data?.error || res.status}`;
         return;
       }
       applyCalibrationState(data);
@@ -2758,7 +2767,7 @@
       item.className = 'threshold-item';
       item.innerHTML = `
         <div class="threshold-top">
-          <span class="threshold-name" title="${escapeHtml(t.category)}">${escapeHtml(t.category)}</span>
+          <span class="threshold-name" title="${escapeHtml(window.LootI18n.ui(t.category))}">${escapeHtml(window.LootI18n.ui(t.category))}</span>
           <span class="threshold-nums ${ratio >= 1 ? 'done' : ''}">${curTxt}/${reqTxt}</span>
         </div>
         <div class="progress-track">
@@ -2804,7 +2813,7 @@
       const lowerBound=!storedValid&&unknownCount>0;
       pctEl.textContent = `${lowerBound?'≥ ':''}${overallPct.toFixed(1)}%`;
       const lang=window.LootI18n?.getLang?.();
-      pctEl.title=lowerBound?(lang==='ru'?'Подтверждённый минимум; прочерк означает отсутствие данных.':lang==='it'?'Minimo confermato; un trattino indica dati mancanti.':'Confirmed lower bound; a dash means evidence unavailable.'):'';
+      pctEl.title=lowerBound?(lang==='ru'?'Подтверждённый минимум; прочерк означает отсутствие данных.':lang==='it'?'Minimo confermato; un trattino indica dati mancanti.':window.LootI18n.ui('Confirmed lower bound; a dash means evidence unavailable.')):'';
     }
     if (barEl) barEl.style.width = `${overallPct.toFixed(1)}%`;
   }
@@ -2990,7 +2999,7 @@
     sel.innerHTML =
       `<option value="all">${escapeHtml(window.LootI18n.t("map_all"))} (${items.length})</option>` +
       sorted
-        .map(([k, n]) => `<option value="${escapeHtml(k)}">${escapeHtml(k)} (${n})</option>`)
+        .map(([k, n]) => `<option value="${escapeHtml(k)}">${escapeHtml(window.LootI18n.ui(k))} (${n})</option>`)
         .join('');
     if (state.subcatFilter !== 'all' && !counts.has(state.subcatFilter)) {
       state.subcatFilter = 'all';
@@ -3084,7 +3093,7 @@
         gtr.className = 'catalog-group-row';
         const gtd = document.createElement('td');
         gtd.colSpan = 4;
-        gtd.textContent = groupName;
+        gtd.textContent = window.LootI18n.ui(groupName);
         gtr.appendChild(gtd);
         frag.appendChild(gtr);
       }
@@ -3098,7 +3107,7 @@
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.checked = collected;
-      cb.setAttribute('aria-label', `Mark ${item.name}`);
+      cb.setAttribute('aria-label', `${window.LootI18n.ui('Mark ')}${window.LootI18n.pinLabel(item.name)}`);
       if (item.isChallengeCategory || item.category === 'story') {
         cb.disabled = true;
         cb.title = window.LootI18n.ui("Live in-game & save progress");
@@ -3124,7 +3133,7 @@
         const pct = item.of > 0 ? Math.min(100, Math.round((item.done / item.of) * 100)) : 0;
         extraHtml = `<div class="ext-prog-bar"><div class="ext-prog-fill" style="width:${pct}%"></div></div>`;
       } else if (item.desc) {
-        extraHtml = `<div class="muted" style="font-size:11px;margin-top:2px;">${escapeHtml(item.desc)}</div>`;
+        extraHtml = `<div class="muted" style="font-size:11px;margin-top:2px;">${escapeHtml(window.LootI18n.getLang() === 'pt' ? window.LootI18n.ui(item.desc) : item.desc)}</div>`;
       }
       tdName.innerHTML = `<span class="cat-row-title"><span class="cat-row-icon">${iconSvg}</span><span>${escapeHtml(window.LootI18n.pinLabel(item.name))}</span></span>${extraHtml}`;
 
@@ -3132,13 +3141,13 @@
       const badge = document.createElement('span');
       if (item.grade) {
         badge.className = `trophy-badge trophy-${item.grade}`;
-        badge.textContent = item.grade.toUpperCase();
+        badge.textContent = window.LootI18n.ui(item.grade.toUpperCase());
       } else if (item.isChallengeCategory) {
         badge.className = 'cat-badge';
         badge.textContent = `${item.done}/${item.of}`;
       } else {
         badge.className = 'cat-badge';
-        badge.textContent = item.sub;
+        badge.textContent = window.LootI18n.getLang() === 'pt' ? window.LootI18n.ui(item.sub) : item.sub;
       }
       tdSub.appendChild(badge);
 
@@ -3363,7 +3372,7 @@
     return { profile: window.VodkaDB.getActiveProfileId(), slot: state.slotId || null, gameSync: state.gameSync, scopeVersion:state.encounterScopeVersion };
   }
   function manualWarning() {
-    showToast(window.LootI18n?.getLang() === 'ru' ? 'Не удалось синхронизировать отметки' : 'Could not sync map marks');
+    showToast(window.LootI18n?.getLang() === 'ru' ? 'Не удалось синхронизировать отметки' : window.LootI18n.ui('Could not sync map marks'));
   }
   function manualRequest(endpoint, payload) {
     const run = manualQueue.then(async () => {
@@ -3742,7 +3751,7 @@
       }
       if (typeof state.refreshSidebarCounts === 'function') state.refreshSidebarCounts();
       renderMarkers();
-      if (!silent) showToast(`Synced ${msg.items.length} progress items`);
+      if (!silent) showToast(window.LootI18n.ui('Synced {n} progress items').replace('{n}', msg.items.length));
       return;
     }
 
@@ -3817,7 +3826,7 @@
       renderThresholdsAndOverall();
     }
     if (!silent) {
-      showToast(`Auto-marked: ${item.name} (${item.category})`);
+      showToast(`${window.LootI18n.ui('Auto-marked: ')}${window.LootI18n.pinLabel(item.name)} (${window.LootI18n.ui(item.category)})`);
       playDiscoveryChime();
     }
   }
@@ -4025,11 +4034,11 @@
       }
       const prefixHits = [];
       const subHits = [];
-      const zhSearch = window.LootI18n.getLang() === 'zh';
+      const localizedSearch = ['zh','pt'].includes(window.LootI18n.getLang());
       for (const m of state.markers) {
         if (!inZone(m)) continue;
         const name = String(m.name || '').toLowerCase();
-        const localizedName = zhSearch && !m.isCustomPin ? String(window.LootI18n.pinLabel(m.name || '', 'zh')).toLowerCase() : name;
+        const localizedName = localizedSearch && !m.isCustomPin ? String(window.LootI18n.pinLabel(m.name || '', window.LootI18n.getLang())).toLowerCase() : name;
         const sub = String(m.subtitle || '').toLowerCase();
         const cat = String(m.catName || '').toLowerCase();
         if (shouldHideFoundMarker(m)) continue;
@@ -4249,7 +4258,7 @@
       for (const p of profiles) {
         const opt = document.createElement('option');
         opt.value = p.id;
-        opt.textContent = p.name;
+        opt.textContent = p.id === 'default' ? window.LootI18n.ui(p.name) : p.name;
         if (p.id === activeId) opt.selected = true;
         select.appendChild(opt);
       }
@@ -4343,7 +4352,7 @@
 
     if (newBtn) {
       newBtn.addEventListener('click', async () => {
-        const name = window.prompt(window.LootI18n.ui("New playthrough profile name:"), `Playthrough ${window.VodkaDB.getProfiles().length + 1}`);
+        const name = window.prompt(window.LootI18n.ui("New playthrough profile name:"), `${window.LootI18n.ui("Playthrough")} ${window.VodkaDB.getProfiles().length + 1}`);
         if (!name || !name.trim()) return;
         const created = window.VodkaDB.createProfile(name.trim());
         window.VodkaDB.setActiveProfile(created.id);
@@ -4408,7 +4417,7 @@
       map:{en:'The map overlay is not supported by this experimental runtime.',ru:'Оверлей карты недоступен в этом экспериментальном режиме.',zh:'此实验性模式不支持地图叠加层。',it:'Overlay della mappa non supportato in questa modalità sperimentale.'},
       status:{en:'Native runtime (experimental; check supported features)',ru:'Рантайм Native (экспериментальный; проверьте доступные функции)',zh:'Native 运行时（实验性；请查看支持的功能）',it:'Runtime Native (sperimentale; verificare le funzioni supportate)'}
     };
-    return messages[feature]?.[lang] || messages[feature]?.en || '';
+    return messages[feature]?.[lang] || window.LootI18n.ui(messages[feature]?.en || '');
   }
   function refreshOverlayModeTitle() {
     const button=document.querySelector('#overlay-mode-switcher [data-overlay-mode="native"]');
@@ -4529,7 +4538,7 @@
       const d = Math.hypot(wp.x - pos.x, wp.y - pos.y, dz);
       distStr = d >= 1000 ? ` (${(d / 1000).toFixed(1)}km)` : ` (${Math.round(d)}m)`;
     }
-    textEl.textContent = `📍 ${wp.name || 'Waypoint'}${distStr}`;
+    textEl.textContent = `📍 ${wp.name ? window.LootI18n.pinLabel(wp.name) : window.LootI18n.ui('Waypoint')}${distStr}`;
   }
 
   function applyActiveWaypoint(wp) {
@@ -4572,7 +4581,7 @@
     if (key === state.lastNotifiedPluginSync) return;
     if (ps.status === 'updated' && Array.isArray(ps.updatedFiles) && ps.updatedFiles.length > 0) {
       state.lastNotifiedPluginSync = key;
-      showToast(`✓ In-game plugin auto-updated (${ps.updatedFiles.join(', ')})`);
+      showToast(`${window.LootI18n.ui('✓ In-game plugin auto-updated')} (${ps.updatedFiles.join(', ')})`);
     } else if (ps.status === 'locked') {
       state.lastNotifiedPluginSync = key;
       showToast(window.LootI18n.ui("⏳ Close the game to finish auto-updating auto_tracker.asi"));
@@ -4596,16 +4605,16 @@
       if (request !== waypointRequest) return false;
       if (json && json.ok && json.waypoint) {
         if (revision === waypointRevision) applyActiveWaypoint(json.waypoint);
-        if (!json.gameLive) showToast('Waypoint saved on the dashboard. No live game telemetry.');
+        if (!json.gameLive) showToast(window.LootI18n.ui('Waypoint saved on the dashboard. No live game telemetry.'));
         if (json.pluginOutdated) {
-          showToast('⚠ Installed auto_tracker.asi is outdated! Open ⚙ Setup → Install Plugin & restart game.');
+          showToast(window.LootI18n.ui('⚠ Installed auto_tracker.asi is outdated! Open ⚙ Setup → Install Plugin & restart game.'));
         }
         return true;
       } else {
-        showToast(json?.error || 'Waypoint request failed');
+        showToast(window.LootI18n.ui(json?.error || 'Waypoint request failed'));
       }
     } catch (err) {
-      showToast(`Waypoint error: ${err.message}`);
+      showToast(`${window.LootI18n.ui('Waypoint error: ')}${err.message}`);
     }
   }
 
@@ -4618,7 +4627,7 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       if (request === waypointRequest && revision === waypointRevision) applyActiveWaypoint(null);
     } catch (err) {
-      showToast(`Waypoint error: ${err.message}`);
+      showToast(`${window.LootI18n.ui('Waypoint error: ')}${err.message}`);
     }
   }
 
@@ -4820,7 +4829,7 @@
           fetch('/api/overlay/config', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ lang: ['ru','zh'].includes(curLang) ? curLang : 'en' }),
+            body: JSON.stringify({ lang: ['ru','zh','pt'].includes(curLang) ? curLang : 'en' }),
           }).catch(() => {});
         }
       }
@@ -4933,7 +4942,7 @@
           ? tr('upd_clean_reinstall_title', '⚠ Clean Reinstall Required')
           : tr('upd_plugin_reinstall_title', '⚠ Plugin Update Required (auto_tracker.asi)');
         const body = document.createElement('div');
-        const serverNote = lang === 'ru' ? info.reinstallNoteRu : info.reinstallNoteEn;
+        const serverNote = lang === 'ru' ? info.reinstallNoteRu : lang === 'pt' ? window.LootI18n.ui(info.reinstallNoteEn || '') : info.reinstallNoteEn;
         body.textContent = serverNote || (info.requiresCleanReinstall
           ? tr('upd_clean_reinstall_body', 'Fresh ZIP extract required.')
           : tr('upd_plugin_reinstall_body', 'Reinstall auto_tracker.asi via Setup -> Install Plugin with game closed.'));
@@ -4957,7 +4966,7 @@
         const ul = document.createElement('ul');
         for (const item of rawList) {
           const li = document.createElement('li');
-          li.textContent = String(item);
+          li.textContent = lang === 'pt' ? window.LootI18n.ui(String(item)) : String(item);
           ul.appendChild(li);
         }
         hlEl.appendChild(hTitle);
@@ -5062,7 +5071,7 @@
               if (statusTxt) {
                 statusTxt.textContent = (window.LootI18n?.getLang() === 'ru')
                   ? 'Обновлено! Закрываем старое окно…'
-                  : 'Updated! Closing old window…';
+                  : window.LootI18n?.ui('Updated! Closing old window…') || 'Updated! Closing old window…';
               }
               window.close();
               setTimeout(() => {
@@ -5132,7 +5141,7 @@
             const mbNote = st.totalBytes > 0
               ? ` (${formatBytesMb(st.downloadedBytes)} / ${formatBytesMb(st.totalBytes)})`
               : '';
-            statusTxt.textContent = `${st.step || st.state}${st.state === 'downloading' ? mbNote : ''}`;
+            statusTxt.textContent = `${window.LootI18n.ui(st.step || st.state)}${st.state === 'downloading' ? mbNote : ''}`;
           }
           if (st.state === 'restarting') {
             waitForServerRestart();
@@ -5142,7 +5151,7 @@
             statusTimer = null;
             installBtn.disabled = false;
             if (errEl) {
-              errEl.textContent = st.error || window.LootI18n.ui("Self-update failed.");
+              errEl.textContent = (st.error && window.LootI18n.ui(st.error)) || window.LootI18n.ui("Self-update failed.");
               errEl.classList.remove('hidden');
             }
           }
@@ -5182,7 +5191,7 @@
           ? tr('upd_clean_reinstall_title', '⚠ Clean Reinstall Required')
           : tr('upd_plugin_reinstall_title', '⚠ Plugin Update Required (auto_tracker.asi)');
         const p = document.createElement('div');
-        const note = lang === 'ru' ? r.noteRu : r.noteEn;
+        const note = lang === 'ru' ? r.noteRu : lang === 'pt' ? window.LootI18n.ui(r.noteEn || '') : r.noteEn;
         p.textContent = note || (r.pluginLocked
           ? tr('upd_plugin_locked_body', 'Close the game and reinstall auto_tracker.asi via Setup.')
           : tr('upd_plugin_reinstall_body', 'Open Setup -> Install Plugin with game closed.'));
@@ -5210,7 +5219,7 @@
 
       const chSpan = document.createElement('span');
       chSpan.className = `wn-channel-badge ${rel.channel === 'beta' ? 'is-beta' : 'is-stable'}`;
-      chSpan.textContent = rel.channel === 'beta' ? 'BETA' : 'STABLE';
+      chSpan.textContent = window.LootI18n.ui(rel.channel === 'beta' ? 'BETA' : 'STABLE');
       left.appendChild(chSpan);
 
       if (rel.requiresCleanReinstall || rel.requiresPluginReinstall) {
@@ -5224,7 +5233,7 @@
 
       const titleSpan = document.createElement('span');
       titleSpan.className = 'wn-rel-title';
-      titleSpan.textContent = (lang === 'ru' && rel.titleRu) ? rel.titleRu : (rel.titleEn || '');
+      titleSpan.textContent = (lang === 'ru' && rel.titleRu) ? rel.titleRu : window.LootI18n.ui(rel.titleEn || '');
       left.appendChild(titleSpan);
 
       const dateSpan = document.createElement('span');
@@ -5243,7 +5252,7 @@
         ul.className = 'wn-rel-list';
         for (const item of bullets) {
           const li = document.createElement('li');
-          li.textContent = String(item);
+          li.textContent = window.LootI18n.getLang() === 'pt' ? window.LootI18n.ui(String(item)) : String(item);
           ul.appendChild(li);
         }
         card.appendChild(ul);
@@ -5325,6 +5334,7 @@
       document.getElementById('btn-vodka-setup')?.click();
     });
     window.addEventListener('lootgoblin:lang-changed', () => {
+      renderThresholdsAndOverall();
       if (modal && !modal.classList.contains('hidden')) renderWhatsNewModal();
       const updModal = document.getElementById('app-update-modal');
       if (updModal && !updModal.classList.contains('hidden') && state.latestUpdateInfo) {
@@ -5528,6 +5538,7 @@
     onboardingIndex = safeIdx;
     const slide = ONBOARDING_SLIDES[safeIdx];
     const isRu = window.LootI18n && window.LootI18n.getLang() === 'ru';
+    const isPt = window.LootI18n && window.LootI18n.getLang() === 'pt';
 
     const imgEl = document.getElementById('ob-slide-img');
     const kickerEl = document.getElementById('ob-slide-kicker');
@@ -5542,7 +5553,8 @@
     const setupCta = document.getElementById('btn-ob-setup');
 
     if (imgEl) {
-      imgEl.src = slide.img;
+      imgEl.src = isPt && slide.img === 'guide/guide-map.svg' ? 'guide/guide-map-pt.svg' :
+        isPt && slide.img === 'guide/guide-settings.svg' ? 'guide/guide-settings-pt.svg' : slide.img;
       imgEl.alt = isRu ? slide.titleRu : window.LootI18n.ui(slide.titleEn);
     }
     if (kickerEl) kickerEl.textContent = isRu ? slide.kickerRu : window.LootI18n.ui(slide.kickerEn);
@@ -5880,16 +5892,16 @@
           const dialog=document.createElement('dialog');dialog.id='legacy-hoop-review';
           dialog.style.cssText='max-width:min(38rem,92vw);max-height:85vh;overflow:auto;color:inherit;background:var(--bg-card,#18212c);padding:1rem;border:1px solid #8894a8;';
           const ru=window.LootI18n?.getLang()==='ru';
-          const title=document.createElement('h3');title.textContent=ru?'Старые отметки баскетбола':'Legacy hoop marks';dialog.append(title);
-          const desc=document.createElement('p');desc.textContent=ru?'11 неточных старых точек исключены из 100 проверенных колец. Отметки не переносятся автоматически. При необходимости отметь правильное новое кольцо отдельно.':'11 uncertain old pins are excluded from the 100 exact hoops. Marks never transfer automatically. Mark the correct new hoop separately if needed.';dialog.append(desc);
+          const title=document.createElement('h3');title.textContent=ru?'Старые отметки баскетбола':window.LootI18n.ui('Legacy hoop marks');dialog.append(title);
+          const desc=document.createElement('p');desc.textContent=ru?'11 неточных старых точек исключены из 100 проверенных колец. Отметки не переносятся автоматически. При необходимости отметь правильное новое кольцо отдельно.':window.LootI18n.ui('11 uncertain old pins are excluded from the 100 exact hoops. Marks never transfer automatically. Mark the correct new hoop separately if needed.');dialog.append(desc);
           for(const row of review.rows){
             const records=()=>[...state.progressMap.values()].filter(r=>normalizeHash(r.item_hash)===row.id&&(r.slotId||null)===(ctx.gameSync?ctx.slot:'offline'));
             const line=document.createElement('p');
             const label=document.createElement('span');
             const current=records();
-            const status=()=>current.some(r=>r.collected===true)||row.found===true?'FOUND':current.length||row.found!==null?'CLEARED':'not recorded';
+            const status=()=>window.LootI18n.ui(current.some(r=>r.collected===true)||row.found===true?'FOUND':current.length||row.found!==null?'CLEARED':'not recorded');
             label.textContent=row.name+' ['+row.id+'] '+row.wx+' / '+row.wy+' — '+status()+' ';line.append(label);
-            const clear=document.createElement('button');clear.type='button';clear.className='btn btn-sm';clear.textContent=ru?'Очистить':'Clear';
+            const clear=document.createElement('button');clear.type='button';clear.className='btn btn-sm';clear.textContent=ru?'Очистить':window.LootI18n.ui('Clear');
             clear.disabled=!current.length&&row.found===null;
             clear.addEventListener('click',async ()=>{
               if(!same())return;
@@ -5901,12 +5913,12 @@
                   await window.VodkaDB.bulkSetProgress(changed,[],ctx.profile);
                   if(same())for(const r of changed){rememberManualRow(r);state.progressMap.set(r.itemKey,r);}
                 }
-                label.textContent=row.name+' ['+row.id+'] '+row.wx+' / '+row.wy+' — CLEARED ';
+                label.textContent=row.name+' ['+row.id+'] '+row.wx+' / '+row.wy+' — '+window.LootI18n.ui('CLEARED')+' ';
               }catch(e){clear.disabled=false;showToast(e.message);}
             });
             line.append(clear);dialog.append(line);
           }
-          const close=document.createElement('button');close.type='button';close.className='btn btn-sm';close.textContent=ru?'Закрыть':'Close';close.addEventListener('click',()=>dialog.close());dialog.append(close);
+          const close=document.createElement('button');close.type='button';close.className='btn btn-sm';close.textContent=ru?'Закрыть':window.LootI18n.ui('Close');close.addEventListener('click',()=>dialog.close());dialog.append(close);
           dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
         }catch(e){showToast(e.message);}
       });
@@ -5943,7 +5955,7 @@
         updateTabCounts();
         renderThresholdsAndOverall();
         renderCatalogTable();
-        showToast(`Imported ${records.length} progress records`);
+        showToast(window.LootI18n.ui('Imported {n} progress records').replace('{n}', records.length));
       } catch (err) {
         showToast(`${window.LootI18n.ui("Import failed: ")}${err.message}`);
       } finally {
@@ -6703,6 +6715,7 @@
                   ? 'Девять точек: отметка вручную. Завершение квеста Кирка не подтверждает каждую точку.'
                   : "Nine locations: manual tracking. Kirk's quest completion does not prove individual finds.",
               };
+              if (!isRu && window.LootI18n.getLang() === 'pt') for (const key of Object.keys(tierTips)) tierTips[key] = window.LootI18n.ui(tierTips[key]);
               const tipText = it.key==='encounters' ? window.LootI18n.t('encounter_category_hint') : tierTips[it.key] || '';
               const startedLabel = it.key==='encounters'
                 ? escapeHtml(window.LootI18n.t('encounter_unfinished_count').replace('{n}',encountersStarted)) : '';
@@ -6724,7 +6737,7 @@
             `<div class="g6-section" data-sec="${escapeHtml(sec.id)}">` +
             `  <div class="g6-sec-header">` +
             `    <button type="button" class="g6-sec-toggle" data-sec-collapse="${escapeHtml(sec.id)}"><span class="g6-chevron">▾</span> <span data-i18n="map_${escapeHtml(sec.id)}">${escapeHtml(window.LootI18n.t("map_" + sec.id, sec.title))}</span></button>` +
-            `    <button type="button" class="g6-eye-btn${anyOn ? ' is-on' : ''}" data-sec-eye="${escapeHtml(sec.id)}" aria-pressed="${anyOn}" title="Show/Hide all ${escapeHtml(sec.title)}">${eyeSvg}</button>` +
+            `    <button type="button" class="g6-eye-btn${anyOn ? ' is-on' : ''}" data-sec-eye="${escapeHtml(sec.id)}" aria-pressed="${anyOn}" title="${escapeHtml(window.LootI18n.ui('Show/Hide all '))}${escapeHtml(window.LootI18n.ui(sec.title))}">${eyeSvg}</button>` +
             `  </div>` +
             `  <div class="g6-sec-items">${rowsHtml}</div>` +
             `</div>`
@@ -7486,7 +7499,7 @@
       new URLSearchParams(window.location.search).get('screen') === 'collection';
     if (standaloneCollection) {
       document.body.classList.add('collection-standalone');
-      document.title = 'LootGoblin Tracker — Collection';
+      document.title = window.LootI18n.ui('LootGoblin Tracker — Collection');
     }
 
     gallery = window.CollectionUI.mount({
@@ -7543,8 +7556,8 @@
         catch { /* The button reports failure and remains retryable. */ }
         finally { syncFiltersBtn.disabled = false; }
         const isRu = window.LootI18n && window.LootI18n.getLang() === 'ru';
-        syncFiltersBtn.textContent = ok ? (isRu ? '✓ Синхронизировано' : '✓ Synced')
-          : (isRu ? 'Ошибка · повторить' : 'Failed · retry');
+        syncFiltersBtn.textContent = ok ? (isRu ? '✓ Синхронизировано' : window.LootI18n.ui('✓ Synced'))
+          : (isRu ? 'Ошибка · повторить' : window.LootI18n.ui('Failed · retry'));
         if (syncFeedbackTimer) clearTimeout(syncFeedbackTimer);
         syncFeedbackTimer = setTimeout(() => {
           syncFeedbackTimer = null;
@@ -7567,7 +7580,7 @@
               storedLang = '';
             }
             const curLang = window.LootI18n ? window.LootI18n.getLang() : '';
-            if (['ru','en','zh'].includes(storedLang) && curLang === storedLang && d.config.lang !== storedLang &&
+            if (['ru','en','zh','pt'].includes(storedLang) && curLang === storedLang && d.config.lang !== storedLang &&
                 ['localhost', '127.0.0.1'].includes(window.location.hostname)) {
               fetch('/api/overlay/config', {
                 method: 'POST',

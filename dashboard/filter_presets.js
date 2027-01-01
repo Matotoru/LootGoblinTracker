@@ -33,7 +33,10 @@
     secrets:['Secrets & Easter eggs','Секреты и пасхалки','Segreti ed Easter egg'],
     hunt:['Hunting & fishing','Охота и рыбалка','Caccia e pesca']
   };
-  const t = key => labels[key][({ru:1,it:2})[window.LootI18n?.getLang()] || 0];
+  const t = key => {
+    const i = ({ru:1,it:2})[window.LootI18n?.getLang()] || 0;
+    return i || !window.LootI18n ? labels[key][i] : window.LootI18n.ui(labels[key][0]);
+  };
   const byId = id => document.getElementById(id);
   const title = (el,key) => {
     el.title=t(key);

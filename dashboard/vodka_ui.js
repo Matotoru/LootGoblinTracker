@@ -42,7 +42,7 @@
 
   function diagnosis({installation,connection,slot,updater}) {
     const lang=window.LootI18n.getLang();
-    const tr=(en,ru,it)=>lang==='ru'?ru:lang==='it'?it:en;
+    const tr=(en,ru,it)=>lang==='ru'?ru:lang==='it'?it:window.LootI18n.ui(en);
     const plugin={
       conflict:tr('Check loader compatibility','Проверьте совместимость загрузчиков','Verifica compatibilità dei loader'),
       paused:tr('Plugin paused','Плагин на паузе','Plugin in pausa'),
@@ -142,7 +142,11 @@
       'Select the version-specific Classic engine folder under versions with matching ScriptHook VI.':'Укажите подпапку версии Classic в versions с совместимым ScriptHook VI.'
     };
     if (ru() && Object.hasOwn(errors,message)) return errors[message];
-    return window.LootI18n.ui(message);
+    const translated = window.LootI18n.ui(message);
+    if (translated !== message) return translated;
+    // Errors such as "Missing source: C:\file" carry a path after the fixed text.
+    const cut = message.lastIndexOf(': ') + 2;
+    return window.LootI18n.ui(message.slice(0,cut)) + message.slice(cut);
   }
 
   function renderBadges(detected, pluginSync = null) {
@@ -229,7 +233,7 @@
             { label: 'ScriptHookVI.dll', ok: detected.shviDllInstalled },
             { label: 'auto_tracker.asi', ok: detected.asiInstalled && !detected.pluginOutdated, warnText: asiWarnText },
             ...(detected.vodkaExeExists ? [{ label: 'VISE .luau', ok: detected.viseInstalled }] : []),
-            { label: text('Mod loading','Загрузка модов'), ok: !detected.larpNoMods, warnText: detected.larpNoMods ? 'BLOCKED (=1)' : 'OK' },
+            { label: text('Mod loading','Загрузка модов'), ok: !detected.larpNoMods, warnText: detected.larpNoMods ? window.LootI18n.ui('BLOCKED (=1)') : 'OK' },
           ];
     host.replaceChildren(...pills.map(p=>{
       const pill=document.createElement('span');
@@ -446,7 +450,7 @@
         card.hidden = true;
         return;
       }
-      const tr = (en,ru,it) => ({en,ru,it})[window.LootI18n.getLang()] || en;
+      const tr = (en,ru,it) => ({ru,it})[window.LootI18n.getLang()] || window.LootI18n.ui(en);
       const title = document.createElement('strong');
       title.textContent = window.LootI18n.t('overlay_keyboard');
       const status = document.createElement('span');
@@ -665,7 +669,7 @@
       if (fpDrives) {
         const items = [
           ...(data.drives || []).map((d) => ({ label: `💾 ${d}`, path: d })),
-          ...(data.shortcuts || []).map((s) => ({ label: `★ ${s.label}`, path: s.path })),
+          ...(data.shortcuts || []).map((s) => ({ label: `★ ${window.LootI18n.ui(s.label)}`, path: s.path })),
         ];
         fpDrives.innerHTML = '';
         for (const it of items) {
@@ -685,7 +689,7 @@
         for (const badge of badges) {
           const label = document.createElement('span');
           label.className = 'fp-badge';
-          label.textContent = '✓ ' + badge;
+          label.textContent = '✓ ' + window.LootI18n.ui(badge);
           fpCurrentBadges.appendChild(label);
         }
       }
@@ -710,7 +714,7 @@
           for (const bg of d.badges) {
             const chip = document.createElement('span');
             chip.className = 'fp-badge';
-            chip.textContent = bg;
+            chip.textContent = window.LootI18n.ui(bg);
             right.appendChild(chip);
           }
           row.appendChild(right);
@@ -1107,7 +1111,7 @@
           method: 'POST',
           body: JSON.stringify(selection()),
         });
-        setOutput(data?.output || (data?.error && setupError(data.error)) || (ok ? 'Uninstalled.' : 'Uninstall failed.'), !ok);
+        setOutput(data?.output || (data?.error && setupError(data.error)) || window.LootI18n.ui(ok ? 'Uninstalled.' : 'Uninstall failed.'), !ok);
         if (ok) rememberConfig(await refreshVodkaConfig());
         busy = false;
         refreshControls();

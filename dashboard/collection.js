@@ -20,7 +20,8 @@
   };
   function unlockHint(group, hash, language) {
     const hint = unlocks[group]?.[hash];
-    return hint?.[language === 'ru' ? 0 : language === 'it' ? 2 : 1] || '';
+    const text = hint?.[language === 'ru' ? 0 : language === 'it' ? 2 : 1] || '';
+    return language === 'pt' ? window.LootI18n.ui(text) : text;
   }
 
   // The card checklist counts variants, including those with alternate sites.
@@ -479,7 +480,7 @@
       }
       const titleFor = row => {
         const name = row.entry?.titleI18n ? row.name : row.entry?.markerId || (showPlaces && row.entry?.title) ? row.entry.title : row.name;
-        if (window.LootI18n.getLang() === 'zh') return window.LootI18n.pinLabel(name);
+        if (['zh','pt'].includes(window.LootI18n.getLang())) return window.LootI18n.pinLabel(name);
         if ((!showPlaces && !row.entry?.markerId) || window.LootI18n.getLang() !== 'ru') return name;
         if (row.entry?.titleRu) return row.entry.titleRu;
         return name.replace(/^Cocaine Flamingo:/,'Фламинго ·').replace(/^Meteorite:/,'Метеорит ·')
@@ -530,7 +531,7 @@
         'Named Wildlife':t('Дикие животные','Named Wildlife'), 'Rare Animals':t('Редкие животные','Rare Animals'),
         'Unique Animals':t('Уникальные животные','Unique Animals')
       };
-      const caption = s => (s || '').split(' • ').map(v=>categories[v] || v).join(' • ');
+      const caption = s => (s || '').split(' • ').map(v=>categories[v] || window.LootI18n.ui(v)).join(' • ');
       const subs = [...new Set(records.map(sub).filter(Boolean))].sort();
       if (!subs.includes(filter)) filter='';
       for (const s of ['', ...subs]) {
@@ -715,7 +716,7 @@
         const pins = targets(row);
         info.append(element('h2','',titleFor(row)),
           element('p','album-status',status(row)));
-        if (row.entry?.title && !row.entry.titleI18n && !row.entry.markerId && !showPlaces && row.name!==row.entry.title) info.append(element('p','',row.entry.title));
+        if (row.entry?.title && !row.entry.titleI18n && !row.entry.markerId && !showPlaces && row.name!==row.entry.title) info.append(element('p','',window.LootI18n.pinLabel(row.entry.title)));
         if (row.entry?.inferred) info.append(element('p','album-note',t(
           'Предварительное сопоставление издания с игровым ID. Требуется проверка при подборе.',
           'Provisional title for this game ID. Pickup verification is pending.')));
