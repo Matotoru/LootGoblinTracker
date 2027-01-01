@@ -164,6 +164,7 @@
   </div>
 
   <script src="socket.js"></script>
+  <script src="ptbr-card-translations.js"></script>
   <script src="i18n.js"></script>
   <script>
     (() => {
@@ -176,7 +177,7 @@
         document.documentElement.style.setProperty('background', '#010203', 'important');
         document.body.style.setProperty('background', '#010203', 'important');
       }
-      const supportedLang = value => ['en','ru','zh'].includes(value);
+      const supportedLang = value => ['en','ru','zh','pt'].includes(value);
       const explicitLang = supportedLang(params.get('lang')) ? params.get('lang') : null;
       let lang = explicitLang || (supportedLang(window.LootI18n.getLang()) ? window.LootI18n.getLang() : 'en');
       function setLang(next) {

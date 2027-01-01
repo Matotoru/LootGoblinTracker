@@ -149,6 +149,7 @@
 
   <script src="lib/leaflet-1.9.4/leaflet.js"></script>
   <script src="socket.js"></script>
+  <script src="ptbr-card-translations.js"></script>
   <script src="i18n.js"></script>
   <script src="icons.js"></script>
   <script type="module" src="hd_map_layer.js"></script>
@@ -170,7 +171,7 @@
       const hud = document.getElementById('ov-hud');
       const wsDot = document.getElementById('ov-dot');
 
-      const supportedLang = value => ['en','ru','zh'].includes(value);
+      const supportedLang = value => ['en','ru','zh','pt'].includes(value);
       const explicitLang = supportedLang(params.get('lang')) ? params.get('lang') : null;
       function applyOverlayLang(nextLang) {
         if (!window.LootI18n) return;

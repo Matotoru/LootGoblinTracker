@@ -140,6 +140,7 @@
   </div>
 
   <script src="socket.js"></script>
+  <script src="ptbr-card-translations.js"></script>
   <script src="i18n.js"></script>
   <script>
     (function () {
@@ -150,7 +151,7 @@
       let lastTelemetryAt = 0;
       let lastVisited = 0;
       let lastTotalNamed = 52;
-      const supportedLang = value => ['en','ru','zh'].includes(value);
+      const supportedLang = value => ['en','ru','zh','pt'].includes(value);
       const explicitLang = supportedLang(params.get('lang')) ? params.get('lang') : null;
       let ovLang = explicitLang || (supportedLang(window.LootI18n.getLang()) ? window.LootI18n.getLang() : 'en');
       function setOvLang(next) {

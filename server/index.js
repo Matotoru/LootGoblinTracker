@@ -350,7 +350,7 @@ function createServer(options = {}) {
       syncFilters: typeof src.syncFilters === 'boolean' ? src.syncFilters : DEFAULT_OVERLAY_CONFIG.syncFilters,
       activeCategories,
       lowGpuMode: typeof src.lowGpuMode === 'boolean' ? src.lowGpuMode : DEFAULT_OVERLAY_CONFIG.lowGpuMode,
-      lang: ['ru','en','zh'].includes(src.lang) ? src.lang : DEFAULT_OVERLAY_CONFIG.lang,
+      lang: ['ru','en','zh','pt'].includes(src.lang) ? src.lang : DEFAULT_OVERLAY_CONFIG.lang,
     };
   }
   const bootCfg = loadConfig(options.configPath);
