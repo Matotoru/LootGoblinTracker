@@ -1900,8 +1900,9 @@ private:
                     lastMouseMoveMs = nowMs;
                 }
             }
-            float curX = snap.cursorX * (viewW / (std::max)(1.0f, snap.vpW));
-            float curY = snap.cursorY * (viewH / (std::max)(1.0f, snap.vpH));
+            float curX = 0.0f, curY = 0.0f;
+            snap.normToDip(snap.cursorX / (std::max)(1.0f, snap.vpW),
+                           snap.cursorY / (std::max)(1.0f, snap.vpH), viewW, viewH, curX, curY);
             if (fg == gameHwnd && (nowMs - lastMouseMoveMs) < 3500ULL) {
                 POINT clPt = mousePt;
                 if (ScreenToClient(gameHwnd, &clPt) && clPt.x >= 0 && clPt.x <= cw && clPt.y >= 0 && clPt.y <= ch) {
