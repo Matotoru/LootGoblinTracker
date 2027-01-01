@@ -107,8 +107,17 @@ struct NativeMapSnapshot {
         return std::isfinite(outNx) && std::isfinite(outNy);
     }
 
+    // Super-ultrawide (32:9): the pause map keeps 16:9 horizontal scaling,
+    // centred in the window. Other aspect ratios use the full width as before.
+    static void mapSpanX(float viewW, float viewH, float& offX, float& spanW) noexcept {
+        spanW = (viewW > viewH * 2.5f) ? viewH * (16.0f / 9.0f) : viewW;
+        offX = (viewW - spanW) * 0.5f;
+    }
+
     void normToDip(float nx, float ny, float viewW, float viewH, float& sx, float& sy) const noexcept {
-        sx = nx * viewW;
+        float offX = 0.0f, spanW = 0.0f;
+        mapSpanX(viewW, viewH, offX, spanW);
+        sx = offX + nx * spanW;
         sy = ny * viewH;
     }
 
@@ -163,8 +172,10 @@ struct NativeMapSnapshot {
     bool visibleWorldRect(float viewW, float viewH, float marginDip,
                           double& minWx, double& minWy, double& maxWx, double& maxWy) const noexcept {
         if (viewW <= 1.0f || viewH <= 1.0f) return false;
-        const float nx0 = -marginDip / viewW;
-        const float nx1 = 1.0f + marginDip / viewW;
+        float offX = 0.0f, spanW = 0.0f;
+        mapSpanX(viewW, viewH, offX, spanW);
+        const float nx0 = (-marginDip - offX) / spanW;
+        const float nx1 = (viewW + marginDip - offX) / spanW;
         const float ny0 = -marginDip / viewH;
         const float ny1 = 1.0f + marginDip / viewH;
         const float corners[4][2] = {{nx0, ny0}, {nx1, ny0}, {nx0, ny1}, {nx1, ny1}};
